@@ -76,6 +76,9 @@ class TestUpdateRules:
 
         assert written == [pattern]
 
+    @pytest.mark.skipif(
+        os.name != "posix", reason="POSIX file modes; Windows chmod only toggles read-only"
+    )
     def test_the_file_mode_is_preserved(self, tmp_path):
         target = _ignore_file(tmp_path)
         target.write_text("*.log\n", encoding="utf-8")

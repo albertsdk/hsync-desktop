@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import stat
 
+import pytest
 from hsync_common.constants import HSYNCIGNORE_FILENAME
 from PySide6.QtWidgets import QDialogButtonBox
 
@@ -65,6 +66,9 @@ class TestSave:
         written = (tmp_path / HSYNCIGNORE_FILENAME).read_text(encoding="utf-8")
         assert written == "*.log\n/build/\n"
 
+    @pytest.mark.skipif(
+        os.name != "posix", reason="POSIX file modes; Windows chmod only toggles read-only"
+    )
     def test_save_keeps_the_file_mode(self, qtbot, tmp_path):
         """The file is synchronised: its permissions travel to the peers."""
         target = tmp_path / HSYNCIGNORE_FILENAME
