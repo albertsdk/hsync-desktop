@@ -483,6 +483,7 @@ translations: dict[str, str] = {
     "notif.remedy_rdv_token_required": "De zoekserver herkent deze groep niet. Gebruik op elk apparaat hetzelfde gedeelde wachtwoord en geef de beheerder van de zoekserver de sleutel uit ‘Groepssleutel tonen…’.",
     "notif.remedy_tofu": "De identiteit van dit apparaat is de eerste keer automatisch geaccepteerd. Je kunt de beveiligingscode controleren onder Vertrouwde sleutels beheren; elke latere wijziging wordt geweigerd.",
     "notif.remedy_relay_unavailable": "Een apparaat is niet rechtstreeks bereikbaar (thuisrouter). Zet in Instellingen → Directe modus ‘Poort automatisch op mijn router openen’ aan, of vraag de beheerder van de zoekserver de datarelay aan te laten.",
+    "notif.remedy_upnp_unavailable": "De router heeft de automatische poorttoewijzing niet geaccepteerd. Leid de poort handmatig door op de router of schakel UPnP/IGD daar in, zodat apparaten op andere netwerken dit apparaat kunnen bereiken.",
     "notif.remedy_numbers": "Deze map heeft {needed} bewakingen nodig; de huidige limiet is {limit}.",
     "notif.success": "Klaar",
     "notif.transfers_failed": "{count} overdracht(en) mislukt",

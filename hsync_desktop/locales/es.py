@@ -395,6 +395,7 @@ translations: dict[str, str] = {
     "notif.remedy_rdv_token_required": "El servidor de búsqueda no reconoce este grupo. Usa la misma contraseña compartida en todos los dispositivos y entrega al operador del servidor la clave de «Mostrar clave del grupo…».",
     "notif.remedy_tofu": "La identidad de este dispositivo se aceptó automáticamente la primera vez. Puedes comprobar su código de seguridad en Gestionar claves de confianza; a partir de ahora cualquier cambio se rechaza.",
     "notif.remedy_relay_unavailable": "Un dispositivo no es accesible directamente (router doméstico). En Configuración → Modo directo activa «Abrir el puerto en mi router automáticamente», o pide al operador del servidor de búsqueda que mantenga activo el relay de datos.",
+    "notif.remedy_upnp_unavailable": "El router no aceptó la asignación automática del puerto. Redirige el puerto manualmente en el router o activa UPnP/IGD en él, para que los dispositivos de otras redes puedan alcanzar este.",
     "notif.remedy_numbers": "Esta carpeta necesita {needed} vigilancias; el límite actual es {limit}.",
     "notif.success": "Hecho",
     "notif.transfers_failed": "{count} transferencia(s) fallida(s)",

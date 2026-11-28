@@ -1915,6 +1915,25 @@ class TestInfoToast:
         assert tr("notif.remedy_relay_unavailable") in message
         assert calls[0][1]["help_url"] == TROUBLESHOOTING
 
+    def test_a_upnp_unavailable_warning_carries_the_remedy(self, window, monkeypatch):
+        """A refused UPnP mapping tells the user to forward the port by hand."""
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            window, "_notify_warning", lambda *a, **k: calls.append((a, k)), raising=False
+        )
+        window._user_stopped = False
+
+        window._on_engine_warning(
+            "UPnP port mapping unavailable: the router did not accept the mapping",
+            "upnp",
+            False,
+            {"reason": "unavailable"},
+        )
+
+        message = calls[0][0][1]
+        assert tr("notif.remedy_upnp_unavailable") in message
+        assert calls[0][1]["help_url"] == TROUBLESHOOTING
+
     def test_a_descriptor_limit_warning_also_deep_links(self, window, monkeypatch):
         """Every watcher remedy lives on the client page, not only inotify."""
         calls: list[tuple] = []

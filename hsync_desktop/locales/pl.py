@@ -483,6 +483,7 @@ translations: dict[str, str] = {
     "notif.remedy_rdv_token_required": "Serwer wyszukiwania nie rozpoznaje tej grupy. Użyj tego samego wspólnego hasła na każdym urządzeniu i przekaż operatorowi serwera klucz z „Pokaż klucz grupy…”.",
     "notif.remedy_tofu": "Tożsamość tego urządzenia została zaakceptowana automatycznie przy pierwszym użyciu. Kod bezpieczeństwa sprawdzisz w Zarządzaj zaufanymi kluczami; każda późniejsza zmiana jest odrzucana.",
     "notif.remedy_relay_unavailable": "Urządzenie nie jest osiągalne bezpośrednio (router domowy). W Ustawienia → Tryb bezpośredni włącz „Otwieraj port na routerze automatycznie” lub poproś operatora serwera wyszukiwania o utrzymanie przekaźnika danych.",
+    "notif.remedy_upnp_unavailable": "Router nie przyjął automatycznego mapowania portu. Przekieruj port ręcznie na routerze lub włącz w nim UPnP/IGD, aby urządzenia w innych sieciach mogły dotrzeć do tego urządzenia.",
     "notif.remedy_numbers": "Ten folder wymaga {needed} obserwacji; obecny limit to {limit}.",
     "notif.success": "Gotowe",
     "notif.transfers_failed": "Niepowodzenie {count} transferów",

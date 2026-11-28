@@ -395,6 +395,7 @@ translations: dict[str, str] = {
     "notif.remedy_rdv_token_required": "Le serveur de recherche ne reconnaît pas ce groupe. Utilisez le même mot de passe partagé sur chaque appareil, puis donnez à l'opérateur du serveur la clé de « Afficher la clé du groupe… ».",
     "notif.remedy_tofu": "L'identité de cet appareil a été acceptée automatiquement la première fois. Vous pouvez vérifier son code de sécurité dans Gérer les clés de confiance ; tout changement ultérieur sera refusé.",
     "notif.remedy_relay_unavailable": "Un appareil n'est pas joignable directement (routeur domestique). Dans Paramètres → Mode direct, activez « Ouvrir le port sur mon routeur automatiquement », ou demandez à l'opérateur du serveur de recherche de garder le relais de données actif.",
+    "notif.remedy_upnp_unavailable": "Le routeur n'a pas accepté la redirection automatique du port. Redirigez le port manuellement sur le routeur ou activez UPnP/IGD dessus, pour que les appareils d'autres réseaux puissent atteindre celui-ci.",
     "notif.remedy_numbers": "Ce dossier a besoin de {needed} surveillances ; la limite actuelle est {limit}.",
     "notif.success": "Terminé",
     "notif.transfers_failed": "{count} transfert(s) échoué(s)",

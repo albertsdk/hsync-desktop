@@ -395,6 +395,7 @@ translations: dict[str, str] = {
     "notif.remedy_rdv_token_required": "Der Suchserver erkennt diese Gruppe nicht. Verwenden Sie auf allen Geräten dasselbe gemeinsame Passwort und geben Sie dem Betreiber des Suchservers den Schlüssel aus „Gruppenschlüssel anzeigen…“.",
     "notif.remedy_tofu": "Die Identität dieses Geräts wurde beim ersten Mal automatisch akzeptiert. Den Sicherheitscode können Sie unter „Vertrauenswürdige Schlüssel verwalten“ prüfen; jede spätere Änderung wird abgelehnt.",
     "notif.remedy_relay_unavailable": "Ein Gerät ist nicht direkt erreichbar (Heimrouter). Aktivieren Sie in Einstellungen → Direktmodus „Port automatisch am Router öffnen“ oder bitten Sie den Betreiber des Suchservers, das Datenrelais eingeschaltet zu lassen.",
+    "notif.remedy_upnp_unavailable": "Der Router hat die automatische Portzuordnung nicht angenommen. Leiten Sie den Port manuell am Router weiter oder aktivieren Sie UPnP/IGD am Router, damit Geräte in anderen Netzwerken dieses Gerät erreichen können.",
     "notif.remedy_numbers": "Dieser Ordner braucht {needed} Watches; das aktuelle Limit ist {limit}.",
     "notif.success": "Fertig",
     "notif.transfers_failed": "{count} Übertragung(en) fehlgeschlagen",

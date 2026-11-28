@@ -43,6 +43,11 @@ _RELAY_UNAVAILABLE_REMEDY_KEY = "notif.remedy_relay_unavailable"
 # the user can verify the fingerprint out of band (a later change is refused).
 _TOFU_REMEDY_KEY = "notif.remedy_tofu"
 
+# The router did not accept the UPnP port mapping (no UPnP/IGD, CGNAT, or a
+# reboot that dropped it). The port must be forwarded by hand for the primary
+# device to be reachable from another network.
+_UPNP_UNAVAILABLE_REMEDY_KEY = "notif.remedy_upnp_unavailable"
+
 
 def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
     """Return the localized remedy for a warning, or ``""`` when there is none.
@@ -55,6 +60,8 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
         return tr(_RENDEZVOUS_TOKEN_REMEDY_KEY)
     if source == "relay" and str((details or {}).get("reason")) == "relay_unavailable":
         return tr(_RELAY_UNAVAILABLE_REMEDY_KEY)
+    if source == "upnp" and str((details or {}).get("reason")) == "unavailable":
+        return tr(_UPNP_UNAVAILABLE_REMEDY_KEY)
     if str((details or {}).get("reason")) == "tofu_first_use":
         return tr(_TOFU_REMEDY_KEY)
     if source != "watcher":

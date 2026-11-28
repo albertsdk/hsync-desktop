@@ -66,6 +66,10 @@ class TestRemedyText:
             "notif.remedy_relay_unavailable"
         )
 
+    def test_the_upnp_unavailable_warning_has_a_remedy(self):
+        """A router that refused the port mapping needs a manual-forward fix."""
+        assert remedy_text("upnp", {"reason": "unavailable"}) == tr("notif.remedy_upnp_unavailable")
+
     def test_another_rendezvous_reason_has_no_remedy(self):
         assert remedy_text("rendezvous", {"reason": "unreachable"}) == ""
 

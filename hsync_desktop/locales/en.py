@@ -483,6 +483,7 @@ translations: dict[str, str] = {
     "notif.remedy_rdv_token_required": "The search server does not recognise this group. Use the same shared password on every device, then give the search server's operator the key from “Show group key…”.",
     "notif.remedy_tofu": "This device's identity was accepted automatically the first time. You can check its security code under Manage trusted keys; a change from now on is always refused.",
     "notif.remedy_relay_unavailable": "A device cannot be reached directly (home router). In Settings → Direct mode turn on “Open the port on my router automatically”, or ask the search server's operator to keep the data relay enabled.",
+    "notif.remedy_upnp_unavailable": "The router did not accept the automatic port mapping. Forward the port manually on the router or enable UPnP/IGD on it, so devices on other networks can reach this device.",
     "notif.remedy_numbers": "This folder needs {needed} watches; the current limit is {limit}.",
     "notif.success": "Done",
     "notif.transfers_failed": "{count} transfer(s) failed",

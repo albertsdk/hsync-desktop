@@ -483,6 +483,7 @@ translations: dict[str, str] = {
     "notif.remedy_rdv_token_required": "搜索服务器无法识别此组。请在所有设备上使用相同的共享密码，然后把“显示组密钥…”中的密钥交给服务器管理员。",
     "notif.remedy_tofu": "此设备的身份在首次使用时已被自动接受。可在“管理受信密钥”中核对安全代码；此后的任何更改都会被拒绝。",
     "notif.remedy_relay_unavailable": "无法直接连接到某台设备（家用路由器）。请在 设置 → 直连模式 中开启“自动在路由器上打开端口”，或请搜索服务器的管理员保持数据中继开启。",
+    "notif.remedy_upnp_unavailable": "路由器未接受自动端口映射。请在路由器上手动转发端口，或启用 UPnP/IGD，以便其他网络的设备可以访问此设备。",
     "notif.remedy_numbers": "此文件夹需要 {needed} 个监控；当前上限为 {limit}。",
     "notif.success": "完成",
     "notif.transfers_failed": "{count} 个传输失败",
