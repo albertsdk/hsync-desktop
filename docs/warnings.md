@@ -96,10 +96,10 @@ With **Open the port on my router automatically** (UPnP) on, the router may not
 support UPnP/IGD, may sit behind carrier-grade NAT, or may have refused the
 mapping. The client keeps the run going — the device stays reachable on the
 local network — and shows a warning whose remedy asks you to forward the port by
-hand on the router. The client re-checks the mapping every five minutes while
-the device serves as primary, so a router reboot that dropped the mapping is
-repaired automatically; if the router never accepts one, the warning stays until
-the port is forwarded manually or UPnP is enabled on the router. See
+hand on the router. While the device serves as primary the client re-checks the
+mapping periodically, so a router reboot that dropped the mapping is repaired
+automatically; if the router never accepts one, the warning stays until the port
+is forwarded manually or UPnP is enabled on the router. See
 [Troubleshooting → Devices stay on "Connecting…"](troubleshooting.md#devices-stay-on-connecting-or-flip-to-disconnected-though-the-search-server-is-fine).
 
 A warning that heals itself — real-time changes queued faster than they could be
