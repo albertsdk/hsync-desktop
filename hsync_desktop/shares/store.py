@@ -23,11 +23,26 @@ from hsync_common.time_utils import quarantine_timestamp
 from PySide6.QtCore import QSettings
 
 from hsync_desktop.config import DEFAULT_BUCKET, SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.crypto import (
+    credential_ref,
+    drop_credential,
+    put_credential,
+    resolve_secret,
+)
 from hsync_desktop.shares.keys import SHARE_KEYS, SHARE_PREFIXES
 from hsync_desktop.shares.model import Share, ShareBook
 from hsync_desktop.wizard.defaults import default_share_name
 
 BOOK_KEY = "shares/v1"
+
+# The two secret keys: each share owns its own credential-store entries
+# (``shares/<id>/<key>``), so its record only references them.
+_SECRET_KEYS = ("connection/api_key", "p2p/key")
+
+
+def _share_account(share_id: str, key: str) -> str:
+    """The credential-store account holding a share's own copy of *key*."""
+    return f"shares/{share_id}/{key}"
 
 
 def _canonical(folder: str) -> str:
@@ -135,6 +150,27 @@ class ShareStore:
                 values[key] = self._s.value(key, default, kind)
         return values
 
+    def _scope_secrets(self, share_id: str, values: dict[str, object]) -> None:
+        """Re-point the two secret keys at this share's own credential entries.
+
+        The flat keys are the active projection, so their secret is the *live*
+        one; with a single shared account two shares holding different keys
+        would overwrite each other. Every share owns ``shares/<id>/<key>``
+        entries and its record references them, so the value travels with the
+        share. A legacy value (an ``enc::`` token or a plain string) moves the
+        same way; an empty value stays empty, and when the store is unusable
+        the record keeps the flat value (the live configuration remains the
+        source of truth).
+        """
+        for key in _SECRET_KEYS:
+            stored = str(values.get(key, ""))
+            account = _share_account(share_id, key)
+            if not stored or stored == credential_ref(account):
+                continue
+            plain = resolve_secret(stored)
+            if plain and put_credential(account, plain):
+                values[key] = credential_ref(account)
+
     def snapshot_active(self) -> Share | None:
         """Write the current flat keys into the active share's record.
 
@@ -151,6 +187,7 @@ class ShareStore:
         if share is None:
             return None
         values = self._capture()
+        self._scope_secrets(share.id, values)
         conflict = self.folder_in_use(str(values.get("path/local", "")), exclude_id=share.id)
         if conflict is not None:
             values["path/local"] = str(share.values.get("path/local", ""))
@@ -217,7 +254,9 @@ class ShareStore:
         book = self._book()
         if book.shares or not self._is_configured():
             return
-        share = Share(id=uuid.uuid4().hex, name=self._default_name(), values=self._capture())
+        values = self._capture()
+        share = Share(id=uuid.uuid4().hex, name=self._default_name(), values=values)
+        self._scope_secrets(share.id, values)
         book.shares = [share]
         book.active = share.id
         self._write(book)
@@ -247,6 +286,7 @@ class ShareStore:
         values["path/local"] = folder
         values["sync/bucket"] = self.bucket_for(name, folder)
         share = Share(id=uuid.uuid4().hex, name=name.strip(), values=values)
+        self._scope_secrets(share.id, values)
         book.shares.append(share)
         self._write(book)
         return share
@@ -267,6 +307,7 @@ class ShareStore:
         values["path/local"] = folder
         values["sync/bucket"] = self.bucket_for(name, folder)
         share = Share(id=uuid.uuid4().hex, name=name.strip(), values=values)
+        self._scope_secrets(share.id, values)
         book.shares.append(share)
         self._write(book)
         return share
@@ -287,12 +328,16 @@ class ShareStore:
         share was the active one — its visible neighbour — so the window lands on
         the row the user is looking at instead of an arbitrary record. The
         caller owns the engine stop and the optional client-state reset; the
-        store never touches files.
+        store never touches files. The share's own credential-store entries
+        (``shares/<id>/<key>``) are withdrawn with it.
         """
         book = self._book()
         if len(book.shares) <= 1:
             raise ValueError("cannot delete the last share")
         book.shares = [s for s in book.shares if s.id != share_id]
+        # The deleted share's own credential entries have no owner any more.
+        for key in _SECRET_KEYS:
+            drop_credential(_share_account(share_id, key))
         if book.active == share_id:
             survivors = {s.id for s in book.shares}
             if next_active in survivors:

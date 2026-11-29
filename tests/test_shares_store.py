@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 
+import hsync_desktop.crypto as crypto
 from hsync_desktop.shares import BOOK_KEY, ShareStore
 from hsync_desktop.shares.model import SCHEMA_VERSION, ShareBook
 from tests._helpers import _settings
@@ -150,15 +151,52 @@ class TestCrud:
         assert found is not None and found.id == first.id
         assert store.folder_in_use(str(tmp_path / "Team"), exclude_id=first.id) is None
 
-    def test_secrets_are_copied_verbatim(self, tmp_path):
+    def test_secrets_are_scoped_per_share(self, tmp_path):
+        """A legacy value moves into the share's own credential entry."""
         s, store = _store_with_one_share(tmp_path)
         store.snapshot_active()
         s.setValue("connection/api_key", "enc:secret")
         store.snapshot_active()
+        first = store.active()
 
         copied = store.create_from_active("B", str(tmp_path / "B"))
 
-        assert copied.values["connection/api_key"] == "enc:secret"
+        own = f"keyring::shares/{first.id}/connection/api_key"
+        assert store.active().values["connection/api_key"] == own
+        assert copied.values["connection/api_key"] == (
+            f"keyring::shares/{copied.id}/connection/api_key"
+        )
+
+    def test_two_shares_keep_their_own_secrets(self, tmp_path):
+        """Switching shares resolves each share's own key, never another's."""
+        s, store = _store_with_one_share(tmp_path)
+        s.setValue("connection/api_key", "key-a")
+        store.snapshot_active()
+        first = store.active()
+
+        second = store.create_from_active("B", str(tmp_path / "B"))
+        store.apply(second.id)
+        s.setValue("connection/api_key", "key-b")
+        store.snapshot_active()
+
+        store.apply(first.id)
+        assert crypto.resolve_secret(str(s.value("connection/api_key"))) == "key-a"
+        store.apply(second.id)
+        assert crypto.resolve_secret(str(s.value("connection/api_key"))) == "key-b"
+
+    def test_deleting_a_share_withdraws_its_credentials(self, tmp_path):
+        s, store = _store_with_one_share(tmp_path)
+        s.setValue("connection/api_key", "key-a")
+        store.snapshot_active()
+        first = store.active()
+        second = store.create_from_active("B", str(tmp_path / "B"))
+        fake = crypto._keyring
+        assert ("hsync-desktop", f"shares/{first.id}/connection/api_key") in fake.entries
+
+        store.delete(second.id)
+
+        assert ("hsync-desktop", f"shares/{second.id}/connection/api_key") not in fake.entries
+        assert ("hsync-desktop", f"shares/{first.id}/connection/api_key") in fake.entries
 
     def test_delete_refuses_the_last_share(self, tmp_path):
         _, store = _store_with_one_share(tmp_path)

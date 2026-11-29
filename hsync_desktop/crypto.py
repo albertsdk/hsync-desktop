@@ -188,13 +188,41 @@ def store_secret(key: str, value: str, settings: SettingsLike | None = None) -> 
     """
     store = settings if settings is not None else _settings()
     if not value:
-        _keyring_delete(key)
+        drop_credential(key)
         store.setValue(key, "")
         return
-    if _keyring_store(key, value):
-        store.setValue(key, _keyring_ref(key))
+    if put_credential(key, value):
+        store.setValue(key, credential_ref(key))
         return
     store.setValue(key, encrypt_value(value))
+
+
+def put_credential(account: str, value: str) -> bool:
+    """Write *value* under *account* in the credential store, verified.
+
+    Returns False when no backend works; the caller then keeps its previous
+    storage (the encrypted settings value). Consumers:
+    ``hsync_desktop/shares/store.py`` (per-share entries) and ``store_secret``.
+    """
+    return _keyring_store(account, value)
+
+
+def drop_credential(account: str) -> None:
+    """Remove *account*'s credential-store entry (an absent entry is fine).
+
+    Consumers: ``hsync_desktop/shares/store.py`` (share deletion) and
+    ``store_secret``.
+    """
+    _keyring_delete(account)
+
+
+def credential_ref(account: str) -> str:
+    """The settings value that references *account*'s credential-store entry.
+
+    Consumers: ``hsync_desktop/shares/store.py`` (per-share records) and
+    ``store_secret``.
+    """
+    return _keyring_ref(account)
 
 
 def _get_machine_id() -> str:

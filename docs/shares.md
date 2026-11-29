@@ -12,6 +12,11 @@ syncs at a time.
 - the sync parameters: direction, deletion policy, filters, bandwidth limits,
   advanced tuning, the log file and the secrets (API key, group password).
 
+Each share keeps **its own** API key and group password: the secrets live in the
+operating system's credential store under per-share entries, so switching shares
+switches credentials and two shares never overwrite each other's key. See
+[Secrets](secrets.md).
+
 Appearance, language, notifications, the log panel visibility and the update
 check are **not** per-share: they apply to the whole application.
 

@@ -846,9 +846,12 @@ shares** and swaps the projection on switch.
   be truthy). Global keys (`appearance/*`, `ui/*`, `output/verbose`,
   `output/quiet`, `binary/*`, `window/*`) are never stored per share.
   `hsync_desktop/shares/keys.py::SHARE_PREFIXES` bounds what `apply` may write, so a
-  hand-edited blob can never clobber a global setting; the encrypted keys
-  (`connection/api_key`, `p2p/key`) are copied verbatim as stored (never decrypted
-  or logged; see `hsync_desktop/crypto.py`).
+  hand-edited blob can never clobber a global setting; the secret keys
+  (`connection/api_key`, `p2p/key`) are scoped at snapshot time: each share owns
+  ``shares/<id>/<key>`` entries in the credential store
+  (`hsync_desktop/shares/store.py::ShareStore._scope_secrets`) and its record
+  references them, so two shares with different keys never overwrite each other
+  and the entries are withdrawn when the share is deleted.
 - **Storage** — `BOOK_KEY` = `shares/v1`: a versioned JSON blob
   (`hsync_desktop/shares/model.py::ShareBook`) with the shares and the active id, in the same
   `QSettings`. An unreadable/unknown-version blob is moved aside

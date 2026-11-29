@@ -77,7 +77,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   system's credential store (Secret Service on Linux, Keychain on macOS,
   Credential Manager on Windows) and the settings file keeps only a reference;
   an existing encrypted value is migrated on first use, and a host without a
-  store keeps the previous encrypted file.
+  store keeps the previous encrypted file. **Shares** keep their own entries, so
+  switching shares switches credentials without overwriting another share's key.
 
 ### Fixed
 
