@@ -183,6 +183,20 @@ def apply_label_column(dlg: SettingsDialog) -> None:
                     widget.setMinimumWidth(_LABEL_COLUMN_MIN_WIDTH)
 
 
+def _detach_layout(widget: QWidget) -> None:
+    """Detach *widget*'s current layout so a fresh one can be installed.
+
+    Qt has no "remove layout": clearing the emptied layout and re-parenting it
+    to a transient ``QWidget`` releases the original widget.
+    """
+    old = widget.layout()
+    if old is not None:
+        while old.count():
+            old.takeAt(0)
+        _tmp = QWidget()
+        _tmp.setLayout(old)
+
+
 def _group_box(title_key: str) -> QGroupBox:
     """A titled group box whose title shows its ``&`` literally."""
 
@@ -268,12 +282,7 @@ def reorganize_general_tab(dlg: SettingsDialog) -> None:
     lbl_theme: QLabel = dlg.findChild(QLabel, "lblTheme")  # type: ignore[assignment]
 
     # Detach the original form layout.
-    old = general_tab.layout()
-    if old is not None:
-        while old.count():
-            old.takeAt(0)
-        _tmp = QWidget()
-        _tmp.setLayout(old)
+    _detach_layout(general_tab)
 
     _outer, vbox = _scrollable_page(general_tab)
 
@@ -329,12 +338,7 @@ def reorganize_sync_tab(dlg: SettingsDialog) -> None:
     lbl_filter: QLabel = dlg.findChild(QLabel, "lblFilterPath")  # type: ignore[assignment]
 
     # ── Detach old layout ──────────────────────────────────
-    old = sync_tab.layout()
-    if old is not None:
-        while old.count():
-            old.takeAt(0)
-        _tmp = QWidget()
-        _tmp.setLayout(old)
+    _detach_layout(sync_tab)
 
     # ── Build new grouped layout inside a scroll area ──────
     _, vbox = _scrollable_page(sync_tab)
@@ -445,12 +449,7 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     manage_direct = _action_row(dlg.btn_manage_trusted_keys, dlg.btn_test_rendezvous)
     manage_server = _action_row(dlg.btn_manage_trusted_keys_server, dlg.btn_test_connection)
 
-    old = page.layout()
-    if old is not None:
-        while old.count():
-            old.takeAt(0)
-        _tmp = QWidget()
-        _tmp.setLayout(old)
+    _detach_layout(page)
 
     _, vbox = _scrollable_page(page)
 
@@ -564,12 +563,7 @@ def reorganize_advanced_tab(dlg: SettingsDialog) -> None:
 
     lbl_logfile: QLabel = dlg.findChild(QLabel, "lblLogfile")  # type: ignore[assignment]
 
-    old = advanced_tab.layout()
-    if old is not None:
-        while old.count():
-            old.takeAt(0)
-        _tmp = QWidget()
-        _tmp.setLayout(old)
+    _detach_layout(advanced_tab)
 
     _, vbox = _scrollable_page(advanced_tab)
 
