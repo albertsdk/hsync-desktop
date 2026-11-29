@@ -11,7 +11,7 @@
 
 set -euo pipefail
 
-readonly DEFAULT_VERSION="v1.2.0-beta.1"
+readonly DEFAULT_VERSION="v1.2.0-rc.1"
 readonly REPO="albertsdk/hsync-desktop"
 readonly APP="hsync-desktop"
 
