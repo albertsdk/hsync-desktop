@@ -25,7 +25,7 @@ from hsync_desktop.config import (
     SETTINGS_APP,
     SETTINGS_ORG,
 )
-from hsync_desktop.crypto import decrypt_value, encrypt_value
+from hsync_desktop.crypto import load_secret, store_secret
 
 __all__ = [
     "DRAFT_VERSION",
@@ -231,12 +231,11 @@ def should_auto_open(settings: QSettings | None = None) -> bool:
 
 
 def _save_secret(s: QSettings, key: str, value: str) -> None:
-    s.setValue(key, encrypt_value(value) if value else "")
+    store_secret(key, value, settings=s)
 
 
 def _load_secret(s: QSettings, key: str) -> str:
-    raw = str(s.value(key, "", str))
-    return decrypt_value(raw) if raw else ""
+    return load_secret(key, settings=s)
 
 
 def save_draft(settings: QSettings | None, draft: WizardDraft, step: int) -> None:

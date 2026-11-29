@@ -30,7 +30,7 @@ from hsync_desktop.config import (
     DEFAULT_SERVER_TRUST,
     DEFAULT_SYNC_DIRECTION,
 )
-from hsync_desktop.crypto import decrypt_value
+from hsync_desktop.crypto import resolve_secret
 from hsync_desktop.engine import (
     AsyncProbe,
     ProbeOutcome,
@@ -342,7 +342,7 @@ class SharesMixin:
         if bool(values.get("p2p/enabled", DEFAULT_P2P_ENABLED)):
             return None
         base = normalize_server_endpoint(str(values.get("connection/server_url", "")).strip())
-        api_key = decrypt_value(str(values.get("connection/api_key", ""))).strip()
+        api_key = resolve_secret(str(values.get("connection/api_key", ""))).strip()
         if base is None or not api_key:
             return None
         trust = ShareTrust(

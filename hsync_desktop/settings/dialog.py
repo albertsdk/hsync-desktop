@@ -109,7 +109,7 @@ from hsync_desktop.config import (
     SETTINGS_APP,
     SETTINGS_ORG,
 )
-from hsync_desktop.crypto import decrypt_value, encrypt_value
+from hsync_desktop.crypto import load_secret, store_secret
 from hsync_desktop.deletion_risk import forget_acknowledgement
 from hsync_desktop.docs_links import SETTINGS_TAB_GUIDES, open_docs_link
 from hsync_desktop.engine import (
@@ -1841,7 +1841,7 @@ class SettingsDialog(QDialog):
         s.setValue("path/local", self.shared_path.text())
         self._folder_loaded = self.shared_path.text().strip()
         s.setValue("connection/server_url", self.server_url.text())
-        s.setValue("connection/api_key", encrypt_value(self.api_key.text()))
+        store_secret("connection/api_key", self.api_key.text(), settings=s)
         s.setValue("connection/insecure", self.insecure.isChecked())
         s.setValue("connection/ca_cert", self.ca_cert.text())
         s.setValue("connection/server_trust", self.server_trust.currentData())
@@ -1897,7 +1897,7 @@ class SettingsDialog(QDialog):
         )
         s.setValue("p2p/upnp_enabled", self.p2p_upnp.isChecked())
         s.setValue("p2p/no_mdns", self.no_mdns.isChecked())
-        s.setValue("p2p/key", encrypt_value(self.p2p_key.text().strip()))
+        store_secret("p2p/key", self.p2p_key.text().strip(), settings=s)
         s.setValue("p2p/key_mode", self._effective_p2p_key_mode())
         s.setValue("p2p/port", self.p2p_port.value())
         s.setValue("p2p/rendezvous_timeout", self.rendezvous_timeout.value())
@@ -1966,7 +1966,7 @@ class SettingsDialog(QDialog):
         self.shared_path.setText(str(s.value("path/local", "", str)))
         self._folder_loaded = self.shared_path.text().strip()
         self.server_url.setText(str(s.value("connection/server_url", "", str)))
-        self.api_key.setText(decrypt_value(str(s.value("connection/api_key", "", str))))
+        self.api_key.setText(load_secret("connection/api_key", settings=s))
         self.insecure.setChecked(bool(s.value("connection/insecure", DEFAULT_INSECURE, bool)))
         self.ca_cert.setText(str(s.value("connection/ca_cert", DEFAULT_CA_CERT, str)))
         trust_index = self.server_trust.findData(
@@ -2098,7 +2098,7 @@ class SettingsDialog(QDialog):
         self.p2p_rendezvous_transport.setCurrentIndex(max(index, 0))
         self.p2p_upnp.setChecked(bool(s.value("p2p/upnp_enabled", DEFAULT_P2P_UPNP_ENABLED, bool)))
         self.no_mdns.setChecked(bool(s.value("p2p/no_mdns", DEFAULT_P2P_NO_MDNS, bool)))
-        self.p2p_key.setText(decrypt_value(str(s.value("p2p/key", DEFAULT_P2P_KEY, str))))
+        self.p2p_key.setText(load_secret("p2p/key", DEFAULT_P2P_KEY, settings=s))
         self._p2p_key_loaded = self.p2p_key.text().strip()
         self._p2p_key_mode_loaded = str(s.value("p2p/key_mode", "raw", str)) or "raw"
         # Snapshot of the derived discovery-server key: the inline warning and

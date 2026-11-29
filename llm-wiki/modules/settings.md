@@ -705,14 +705,34 @@ being silently re-applied; an invalid non-empty value also falls back to
 
 ## crypto.py — secrets at rest
 
-Secrets stored in `QSettings` are Fernet-encrypted with a machine-derived key:
-`encrypt_value` (`hsync_desktop/crypto.py::encrypt_value`) / `decrypt_value` (`hsync_desktop/crypto.py::decrypt_value`); key derivation
-`_derive_key` (`hsync_desktop/crypto.py::_derive_key`) from `_get_machine_id` (`hsync_desktop/crypto.py::_get_machine_id`) + `_APP_SALT` (`hsync_desktop/crypto.py::_APP_SALT`);
-stored values carry the `_ENC_PREFIX` (`hsync_desktop/crypto.py::_ENC_PREFIX`) marker. **Both** the API key
-(`connection/api_key`) and the p2p key (`p2p/key`) go through encrypt/decrypt
-on save/load (`settings/dialog.py`). `decrypt_value` accepts a plaintext
-value (no prefix), so an unencrypted stored p2p key stays readable until the
-next save. Plaintext secrets only ever leave via the engine's pipe FDs.
+The API key (`connection/api_key`) and the p2p key (`p2p/key`) go through one
+policy that picks the backend per value:
+
+- **OS credential store first** — `store_secret`
+  (`hsync_desktop/crypto.py::store_secret`) writes the secret through `keyring`
+  (Secret Service / Keychain / Credential Manager) and keeps only
+  `_KEYRING_REF_PREFIX` (`hsync_desktop/crypto.py::_KEYRING_REF_PREFIX`)
+  + the settings key in `QSettings`; `load_secret`
+  (`hsync_desktop/crypto.py::load_secret`) and `resolve_secret`
+  (`hsync_desktop/crypto.py::resolve_secret`) read it back. The write is
+  verified with a read-back before a legacy value is replaced, so a store that
+  drops entries never costs the secret.
+- **Fernet fallback** — when no backend works (headless host, locked store,
+  build without the backend) the value stays in `QSettings` as an
+  `_ENC_PREFIX` (`hsync_desktop/crypto.py::_ENC_PREFIX`) token from
+  `encrypt_value` (`hsync_desktop/crypto.py::encrypt_value`) /
+  `decrypt_value` (`hsync_desktop/crypto.py::decrypt_value`), keyed by
+  `_derive_key` (`hsync_desktop/crypto.py::_derive_key`) from
+  `_get_machine_id` (`hsync_desktop/crypto.py::_get_machine_id`) + `_APP_SALT`
+  (`hsync_desktop/crypto.py::_APP_SALT`). That is obfuscation, not protection:
+  the same machine identifiers decrypt it, which is why the store is preferred.
+- **Migration** — `load_secret` resolves a legacy value (token or plain text),
+  writes it to the store and rewrites the settings entry as the reference. A
+  damaged token, a non-ASCII value and a dangling reference all yield the
+  caller's default (`decrypt_value` never raises), so a broken settings file
+  leaves the field empty instead of failing to load.
+
+Plaintext secrets only ever leave via the engine's pipe FDs.
 
 The stored p2p secret is either a shared password (the client derives the group
 key) or a raw group key, recorded in `p2p/key_mode`. The dialog persists the
@@ -828,7 +848,7 @@ shares** and swaps the projection on switch.
   `hsync_desktop/shares/keys.py::SHARE_PREFIXES` bounds what `apply` may write, so a
   hand-edited blob can never clobber a global setting; the encrypted keys
   (`connection/api_key`, `p2p/key`) are copied verbatim as stored (never decrypted
-  or logged; see `hsync_desktop/settings/crypto.py`).
+  or logged; see `hsync_desktop/crypto.py`).
 - **Storage** — `BOOK_KEY` = `shares/v1`: a versioned JSON blob
   (`hsync_desktop/shares/model.py::ShareBook`) with the shares and the active id, in the same
   `QSettings`. An unreadable/unknown-version blob is moved aside

@@ -52,6 +52,34 @@ def _settings(tmp_path) -> QSettings:
     return s
 
 
+class _FakeKeyring:
+    """In-memory stand-in for the ``keyring`` module.
+
+    Tests never touch the developer's real OS credential store: the autouse
+    ``_isolated_credential_store`` fixture installs one of these in its place,
+    and a test that needs the platform store opts back in explicitly.
+    """
+
+    def __init__(self, *, fail_on_write: bool = False, drop_writes: bool = False) -> None:
+        self.entries: dict[tuple[str, str], str] = {}
+        self.fail_on_write = fail_on_write
+        self.drop_writes = drop_writes
+
+    def set_password(self, service: str, user: str, password: str) -> None:
+        if self.fail_on_write:
+            raise RuntimeError("the store is unavailable")
+        if not self.drop_writes:
+            self.entries[(service, user)] = password
+
+    def get_password(self, service: str, user: str) -> str | None:
+        return self.entries.get((service, user))
+
+    def delete_password(self, service: str, user: str) -> None:
+        if (service, user) not in self.entries:
+            raise KeyError("no such entry")
+        del self.entries[(service, user)]
+
+
 def _resolve_dialog(monkeypatch, label: str | None) -> list[int]:
     """Make QMessageBox.exec a no-op recording the call and clickedButton pick *label*.
 

@@ -51,7 +51,9 @@ class TestServerModeMapping:
         apply_draft(store, draft)
         assert store.value("p2p/enabled", True, bool) is False
         assert store.value("connection/server_url") == "https://host.example.com:9753"
-        assert store.value("connection/api_key").startswith("enc::")
+        # The secret lives in the credential store; settings keep only the
+        # reference, so a copied profile carries no usable key.
+        assert store.value("connection/api_key") == "keyring::connection/api_key"
         assert store.value("sync/direction") == "upload-only"
         assert store.value("sync/deletion_policy") == "keep"
         assert store.value("appearance/start_at_login", False, bool) is True
@@ -87,7 +89,7 @@ class TestP2pModeMapping:
         apply_draft(store, draft)
         assert store.value("p2p/enabled", False, bool) is True
         assert store.value("p2p/group") == "grp"
-        assert store.value("p2p/key").startswith("enc::")
+        assert store.value("p2p/key") == "keyring::p2p/key"
         assert store.value("p2p/key_mode") == "passphrase"
         assert store.value("p2p/rendezvous_server_endpoints", "x", str) == ""
         assert store.value("p2p/rendezvous_server_trust") == "ask"

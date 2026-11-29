@@ -43,9 +43,10 @@ On a fresh install (no saved settings yet) the app starts in **Direct mode**.
 ## Secrets
 
 The API key (Server mode) and the shared password (Direct mode) are the two
-secrets. They are entered through dedicated dialogs, stored encrypted with a key
-derived from the machine, and handed to the engine over a private channel —
-never on the command line. See [Secrets](secrets.md).
+secrets. They are entered through dedicated dialogs, kept in your operating
+system's credential store (with a machine-keyed encrypted fallback on a host
+without one), and handed to the engine over a private channel — never on the
+command line. See [Secrets](secrets.md).
 
 ## Updates
 
@@ -64,7 +65,8 @@ be reminded again for that version silences it until the next one.
 
 ## Where settings are stored
 
-Settings are persisted by Qt `QSettings`; secrets are stored encrypted (see
+Settings are persisted by Qt `QSettings`; the secrets themselves live in the OS
+credential store and the file keeps only a reference (see
 [Secrets](secrets.md)). The settings live in the per-user Qt location:
 
 - Linux: `~/.config/HSYNC/HSYNCDesktop.conf`

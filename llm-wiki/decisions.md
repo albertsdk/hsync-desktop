@@ -42,8 +42,15 @@ disable unsupported controls) is realized in
   coupling is through CLI flags + the event stream + stdin commands. New
   capabilities land in the client (and `hsync-common` vocabulary) first; the
   desktop only *consumes* them.
-- **Secrets never on argv**: API/p2p keys are Fernet-encrypted at rest
-  (`crypto.py`) and reach the client without touching the command line — through
+- **Secrets in the OS credential store**: the API/p2p keys live in the platform
+  store (Secret Service / Keychain / Credential Manager) through `keyring`;
+  `QSettings` keeps only a `keyring::<key>` reference, so a copied profile or
+  machine backup carries no usable secret. A legacy value is migrated only after
+  the store has read the new entry back, and the machine-keyed Fernet encryption
+  stays as the fallback for a host without a store
+  (`hsync_desktop/crypto.py::store_secret`).
+- **Secrets never on argv**: API/p2p keys are held by the OS credential store at
+  rest (`crypto.py`) and reach the client without touching the command line — through
   inherited pipe FDs on POSIX (`--api-key-fd`/`--p2p-key-fd`) and through the
   process environment on Windows
   (`HSYNC_API_KEY` / `HSYNC_P2P_KEY` / `HSYNC_P2P_PASSPHRASE`). Windows cannot

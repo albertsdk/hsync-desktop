@@ -13,7 +13,23 @@ from collections.abc import Generator
 
 import pytest
 
-from tests._helpers import _patch_all, _patch_settings_qsettings, _settings
+from tests._helpers import _FakeKeyring, _patch_all, _patch_settings_qsettings, _settings
+
+
+@pytest.fixture(autouse=True)
+def _isolated_credential_store(monkeypatch) -> Generator[None]:
+    """Never let a test touch the developer's real OS credential store.
+
+    ``hsync_desktop.crypto`` writes secrets to the platform store by default;
+    without this every settings test would create entries in the developer's
+    keyring. A test that exercises the platform store itself overrides the
+    patch explicitly.
+    """
+    import hsync_desktop.crypto as crypto
+
+    monkeypatch.setattr(crypto, "_keyring", _FakeKeyring())
+    monkeypatch.setattr(crypto, "_keyring_warned", False)
+    yield
 
 
 @pytest.fixture

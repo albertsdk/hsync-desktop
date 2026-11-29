@@ -20,7 +20,7 @@ from PySide6.QtCore import QSettings
 
 from hsync_desktop import autostart
 from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
-from hsync_desktop.crypto import encrypt_value
+from hsync_desktop.crypto import store_secret
 from hsync_desktop.engine import (
     add_rendezvous_trust,
     add_server_trust,
@@ -152,13 +152,13 @@ def apply_draft(
         s.setValue("p2p/rendezvous_server_endpoints", "")
         s.setValue("p2p/rendezvous_transport", "")
         s.setValue("connection/server_url", normalize_server_endpoint(draft.server_url) or "")
-        s.setValue("connection/api_key", encrypt_value(draft.api_key) if draft.api_key else "")
+        store_secret("connection/api_key", draft.api_key, settings=s)
         if draft.accept_server_cert:
             s.setValue("connection/server_trust", "ask")
     else:
         s.setValue("p2p/enabled", True)
         s.setValue("p2p/group", draft.p2p_group.strip())
-        s.setValue("p2p/key", encrypt_value(draft.p2p_key) if draft.p2p_key else "")
+        store_secret("p2p/key", draft.p2p_key, settings=s)
         s.setValue("p2p/key_mode", "passphrase")
         s.setValue("p2p/rendezvous_server_trust", "ask")
         rendezvous_server = (

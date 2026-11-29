@@ -35,7 +35,7 @@ from hsync_desktop.config import (
     SETTINGS_APP,
     SETTINGS_ORG,
 )
-from hsync_desktop.crypto import decrypt_value
+from hsync_desktop.crypto import load_secret
 from hsync_desktop.i18n import register_language_callback, tr, unregister_language_callback
 from hsync_desktop.icons import icon, themed_icon
 from hsync_desktop.wizard import messages
@@ -198,9 +198,9 @@ class SetupWizard(QDialog):
         d.local_path = str(s.value("path/local", "", str))
         d.bucket = str(s.value("sync/bucket", DEFAULT_BUCKET, str))
         d.server_url = str(s.value("connection/server_url", "", str))
-        d.api_key = decrypt_value(str(s.value("connection/api_key", "", str)))
+        d.api_key = load_secret("connection/api_key", settings=s)
         d.p2p_group = str(s.value("p2p/group", DEFAULT_GROUP, str))
-        d.p2p_key = decrypt_value(str(s.value("p2p/key", "", str)))
+        d.p2p_key = load_secret("p2p/key", settings=s)
         d.rendezvous_server = str(s.value("p2p/rendezvous_server_endpoints", "", str))
         d.rendezvous_transport = str(
             s.value("p2p/rendezvous_transport", DEFAULT_P2P_RENDEZVOUS_TRANSPORT, str)

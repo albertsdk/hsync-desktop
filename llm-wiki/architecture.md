@@ -20,7 +20,8 @@ A thin Qt (PySide6) front-end over the `hsync` client binary. The GUI owns
 ## Runtime flow
 
 ```
-SettingsDialog ──save──► QSettings (secrets Fernet-encrypted, crypto.py)
+SettingsDialog ──save──► QSettings (secrets → OS credential store; the file
+        │                 keeps a keyring:: reference, crypto.py)
         │
 MainWindow ──start──► build_hsync_args(local_path) ──► HsyncEngine.start(args)
         │                                                   │

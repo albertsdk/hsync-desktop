@@ -169,7 +169,8 @@ through the primary.
   `my-nas` or `my-nas:9753`: `https://` and port 9753 are implied. Leave it empty
   to use Direct mode only.
 - **API key** — the account token (`hs_<id>_<secret>`), entered through a
-  dedicated dialog and stored encrypted; see [Secrets](secrets.md).
+  dedicated dialog and kept in your OS credential store; see
+  [Secrets](secrets.md).
 - **Identity check** — how the app checks the server's identity: `Check the
   server's identity (recommended)` (standard certificate verification),
   `Ask on first use`, `Accept automatically`, `Require the saved identity` or

@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
-from hsync_desktop.crypto import decrypt_value, encrypt_value
+from hsync_desktop.crypto import load_secret, store_secret
 from hsync_desktop.docs_links import GROUP_KEY, SECRETS
 from hsync_desktop.fonts import monospace_font
 from hsync_desktop.i18n import tr
@@ -65,7 +65,7 @@ class ApiKeyDialog(QDialog):
 
         # Load current API key if any
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        current_key = decrypt_value(str(s.value("connection/api_key", "", str)))
+        current_key = load_secret("connection/api_key", settings=s)
         self._api_key_edit.setText(current_key)
 
         # Buttons
@@ -87,7 +87,7 @@ class ApiKeyDialog(QDialog):
         api_key = self._api_key_edit.text().strip()
         if api_key:
             s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-            s.setValue("connection/api_key", encrypt_value(api_key))
+            store_secret("connection/api_key", api_key, settings=s)
             self.accept()
         else:
             # Show warning if empty
@@ -131,7 +131,7 @@ class P2PKeyDialog(QDialog):
 
         # Load current p2p key if any
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        current_key = decrypt_value(str(s.value("p2p/key", "", str)))
+        current_key = load_secret("p2p/key", settings=s)
         self._loaded_key = current_key
         self._p2p_key_edit.setText(current_key)
 
@@ -169,7 +169,7 @@ class P2PKeyDialog(QDialog):
             )
             return
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        s.setValue("p2p/key", encrypt_value(p2p_key))
+        store_secret("p2p/key", p2p_key, settings=s)
         s.setValue("p2p/key_mode", "passphrase")
         # A changed password invalidates the key a configured discovery server
         # was provisioned with; point the user at the new line before closing.

@@ -139,8 +139,8 @@ class TestDraft:
             start_at_login=True,
         )
         save_draft(store, draft, step=2)
-        assert store.value("wizard/draft/api_key") != "secret-api"
-        assert store.value("wizard/draft/api_key").startswith("enc::")
+        # Draft secrets go to the credential store, never into the file.
+        assert store.value("wizard/draft/api_key") == "keyring::wizard/draft/api_key"
         loaded, step = load_draft(store)
         assert step == 2
         assert loaded.mode == WizardMode.BACKUP

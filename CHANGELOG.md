@@ -73,6 +73,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pending** in the file-panel navigation bar carries a funnel icon, so the
   button reads as a filter (it lists the share-wide pending scope) rather than a
   plain label.
+- The **API key** and the **shared password** are stored in the operating
+  system's credential store (Secret Service on Linux, Keychain on macOS,
+  Credential Manager on Windows) and the settings file keeps only a reference;
+  an existing encrypted value is migrated on first use, and a host without a
+  store keeps the previous encrypted file.
 
 ### Fixed
 
@@ -236,3 +241,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stopping a sync now ends the whole engine process tree: a bundled one-file
   engine left its payload running (and the folder instance-locked), so the
   next Start was refused with "Another hsync process is already syncing".
+- A damaged stored secret (a truncated token or a non-ASCII character) loads as
+  an empty field instead of raising, so the settings dialog stays usable and the
+  value can be entered again.

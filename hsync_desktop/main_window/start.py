@@ -26,7 +26,7 @@ from hsync_desktop.config import (
     DEFAULT_P2P_ENABLED,
     DEFAULT_SYNC_DIRECTION,
 )
-from hsync_desktop.crypto import decrypt_value
+from hsync_desktop.crypto import load_secret
 from hsync_desktop.deletion_risk import (
     REASON_DOWNLOAD_ONLY,
     acknowledge,
@@ -407,7 +407,7 @@ class StartMixin:
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)
         if not s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool):
             return True
-        p2p_key = decrypt_value(str(s.value("p2p/key", "", str)))
+        p2p_key = load_secret("p2p/key", settings=s)
         if p2p_key:
             return True
 

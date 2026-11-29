@@ -89,8 +89,10 @@ directory — and a rename of an untracked path is a no-op). `bytes_sent` /
 ## Persisted configuration
 
 Not a model — `QSettings` keyed by `config.py` `DEFAULT_*` constants. Secrets are
-stored Fernet-encrypted (`crypto.py`, `_ENC_PREFIX` marker). See
-[settings.md](modules/settings.md) for keys, encryption, and the
+held by the OS credential store and referenced from `QSettings`
+(`crypto.py::load_secret` / `::store_secret`, `keyring::` marker), with the
+`_ENC_PREFIX` Fernet fallback for a host without a store. See
+[settings.md](modules/settings.md) for keys, storage and the
 config→CLI-args mapping.
 
 ## Setup wizard models
@@ -99,7 +101,7 @@ config→CLI-args mapping.
 | ---- | -------- | ---- |
 | `WizardMode` | `hsync_desktop/wizard/model.py::WizardMode` | StrEnum of the four use cases |
 | `WizardProfile` | `hsync_desktop/wizard/model.py::WizardProfile` | derived defaults per mode |
-| `WizardDraft` | `hsync_desktop/wizard/model.py::WizardDraft` | editable wizard state (secrets in clear in memory, encrypted at rest) |
+| `WizardDraft` | `hsync_desktop/wizard/model.py::WizardDraft` | editable wizard state (secrets in clear in memory, OS credential store at rest) |
 | `Issue` | `hsync_desktop/wizard/validation.py::Issue` | `(level, code, field)` validation issue |
 | `ProbeOutcome` | `hsync_desktop/engine/async_probe.py::ProbeOutcome` | async probe result (wizard, Settings probes, trust pre-flight) |
 | `ServerProbeResult` | `hsync_desktop/engine/probes.py::ServerProbeResult` | HTTP probe result (status/latency/auth) |

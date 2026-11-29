@@ -662,6 +662,10 @@ class _TpSettings:
     def value(self, key, default=None, type=None):  # noqa: A002 - Qt signature
         return self._values.get(key, default)
 
+    def setValue(self, key, value):
+        """Record a write: ``load_secret`` migrates a legacy value in place."""
+        self._values[key] = value
+
 
 class TestSubprocessTransport:
     """Secret/event transport: POSIX pipe fds, Windows environment + stderr.

@@ -52,7 +52,7 @@ from hsync_desktop.config import (
     DEFAULT_SERVER_TRUST,
     normalize_trust_value,
 )
-from hsync_desktop.crypto import decrypt_value
+from hsync_desktop.crypto import load_secret
 from hsync_desktop.engine.cli import find_hsync_binary
 from hsync_desktop.subprocess_utils import create_no_window, no_console_kwargs
 
@@ -630,7 +630,7 @@ class HsyncEngine(QObject):
         inherited pipe fd (never in argv or the environment); Windows cannot
         inherit those fds, so the value goes through the environment instead.
         """
-        api_key = decrypt_value(str(settings.value("connection/api_key", "", str)))
+        api_key = load_secret("connection/api_key", settings=settings)
         if api_key and mode == "server":
             if _IS_WINDOWS:
                 env.insert("HSYNC_API_KEY", api_key)
@@ -639,7 +639,7 @@ class HsyncEngine(QObject):
                 pipe_fds.append(read_fd)
                 pipe_args.extend(["--api-key-fd", str(read_fd)])
 
-        p2p_key = decrypt_value(str(settings.value("p2p/key", "", str)))
+        p2p_key = load_secret("p2p/key", settings=settings)
         p2p_key_mode = str(settings.value("p2p/key_mode", "raw", str)) or "raw"
         if p2p_key and mode == "p2p":
             secret_mode = p2p_secret_mode(p2p_key, p2p_key_mode)

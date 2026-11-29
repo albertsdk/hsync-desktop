@@ -423,7 +423,8 @@ _windowed_flag() {
 # builds. --strip and --distpath are added by the caller; --workpath/--specpath
 # are added by the rpi caller only. Backslash continuations (not embedded
 # newlines) keep the expansion on a single line so it is safe to interpolate
-# inside a ``bash -c`` string.
+# inside a ``bash -c`` string. ``keyring`` ships with ``--collect-submodules``
+# plus its metadata: it discovers the platform backend through entry points.
 _onefile_pyi_flags() {
     printf '%s' "--clean --onefile \
         --name ${APP_NAME} \
@@ -431,6 +432,8 @@ _onefile_pyi_flags() {
         --hidden-import PySide6.QtCore \
         --hidden-import PySide6.QtGui \
         --hidden-import PySide6.QtWidgets \
+        --collect-submodules keyring \
+        --copy-metadata keyring \
         --exclude-module pytest \
         --exclude-module tkinter \
         --exclude-module unittest \
@@ -448,6 +451,8 @@ _onedir_pyi_flags() {
         --hidden-import PySide6.QtCore \
         --hidden-import PySide6.QtGui \
         --hidden-import PySide6.QtWidgets \
+        --collect-submodules keyring \
+        --copy-metadata keyring \
         --exclude-module pytest \
         --exclude-module tkinter \
         --exclude-module unittest \
