@@ -481,7 +481,7 @@ class HsyncEngine(QObject):
     # clean stop — leaving the reason in the log only.
     fatal_exit = Signal(int, str)
     master_conflict = Signal(str, str, str)  # conflict_type, peer_cid, peer_address
-    no_master_warning = Signal(str)  # no master elected (all peers never-master)
+    no_master_warning = Signal(str, str)  # detail, reason (no_peers|no_eligible)
     no_peers_warning = Signal(str)  # a p2p one-shot found no peer to sync with
     # classification not possible yet: reason, published devices, expected ones
     sync_pending = Signal(str, int, int)
@@ -1391,7 +1391,10 @@ class HsyncEngine(QObject):
         )
 
     def _on_no_master_event(self, event: UiEventDict) -> None:
-        self.no_master_warning.emit(str(event.get("message", "")))
+        # ``reason`` names the cause the client diagnosed: no other device
+        # (``no_peers``) or no device allowed to serve (``no_eligible``). The two
+        # need different wording and different advice.
+        self.no_master_warning.emit(str(event.get("message", "")), str(event.get("reason", "")))
 
     def _on_no_peers_event(self, event: UiEventDict) -> None:
         self.no_peers_warning.emit(str(event.get("message", "")))

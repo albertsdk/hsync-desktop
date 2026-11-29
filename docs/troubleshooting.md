@@ -95,7 +95,21 @@ acknowledgement that silences the prompt and the control that brings it back.
 - If a search server is set but cannot be reached, the app warns you and keeps
   working on the local network — devices on this network are still found. The
   server only adds devices on *other* networks.
+- The connection icon's tooltip names the **discovery channel** in use (local
+  network, search server, or both, with the server address): check it before
+  changing anything.
+- If the badge reads **No network connection**, this computer has no network at
+  all: fix the cable or Wi-Fi. The app reconnects on its own as soon as one
+  comes back.
 - A shared password is only needed to authorize writes.
+
+## The search server's identity changed
+
+The app refuses a search server that presents a different certificate than the
+one trusted before (a reinstall, a replaced node, or an impostor) and says so in
+the connection badge. Verify the new fingerprint out of band before trusting it
+again: the procedure is in
+[Trust, fingerprints and identity checks](choose-trust.md#where-to-review-what-is-trusted).
 
 ## Devices stay on "Connecting…" (or flip to "Disconnected") though the search server is fine
 

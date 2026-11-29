@@ -823,6 +823,112 @@ class TestLinkLossBadge:
         assert state == ("lost", "conn.state.lost")
 
 
+class TestConnectionProblemReasons:
+    """The badge names the actual cause instead of the nearest familiar one."""
+
+    @staticmethod
+    def _live(window) -> None:
+        window._p2p_enabled = True
+        window._is_master = False
+        window._ever_connected = False
+        window._link_status = "connecting"
+
+    def test_an_offline_host_wins_over_every_other_reason(self, window):
+        """With no network nothing else can work, so it is the reason to show."""
+        self._live(window)
+        window._problems.record_warning("network", "No network connection", "", reason="offline")
+        window._problems.record_warning("master", "No primary", "", reason="")
+
+        with _engine_running(window):
+            state = window._derived_connection_badge(True)
+
+        assert state == ("problem", "conn.p2p.offline")
+
+    def test_an_untrusted_search_server_is_not_reported_as_unreachable(self, window):
+        self._live(window)
+        window._problems.record_warning("rendezvous", "identity changed", "", reason="untrusted")
+
+        with _engine_running(window):
+            state = window._derived_connection_badge(True)
+
+        assert state == ("problem", "conn.p2p.rendezvous_untrusted")
+
+    def test_a_discovery_plan_is_named_in_the_tooltip(self, window):
+        self._live(window)
+        window._on_rendezvous_changed("mdns+rendezvous", "rdv.example.org:443")
+
+        tip = window._connection_tooltip("problem", True)
+
+        expected = tr("conn.tip.discovery").format(
+            plan=f"{tr('conn.discovery.mdns_rendezvous')}: rdv.example.org:443"
+        )
+        assert expected in tip
+
+    def test_an_unknown_plan_never_leaks_a_key(self, window):
+        self._live(window)
+        window._on_rendezvous_changed("carrier-pigeon", "")
+
+        assert window._discovery_tip() == ""
+
+
+class TestNoMasterWording:
+    """The two causes of "no primary" carry different advice."""
+
+    @staticmethod
+    def _detail(window) -> str:
+        problem = next(w for w in window._problems.warnings if w.key == "master")
+        return problem.detail
+
+    def test_no_other_device_says_to_start_the_other_device(self, window):
+        window._on_no_master_warning("no master", "no_peers")
+
+        assert self._detail(window) == tr("notif.no_master_msg_no_peers")
+
+    def test_ineligible_devices_keep_the_role_advice(self, window):
+        window._on_no_master_warning("no master", "no_eligible")
+
+        assert self._detail(window) == tr("notif.no_master_msg")
+
+    def test_an_unqualified_event_keeps_the_role_advice(self, window):
+        """Older payload shape without a reason must stay readable."""
+        window._on_no_master_warning("no master")
+
+        assert self._detail(window) == tr("notif.no_master_msg")
+
+
+class TestPeerJoinNotification:
+    """A device joining is news; connect/disconnect churn is not."""
+
+    class _Notifier:
+        def __init__(self) -> None:
+            self.calls: list[tuple[int, int]] = []
+
+        def peer_joined(self, connected: int, total: int) -> None:
+            self.calls.append((connected, total))
+
+    def test_a_new_device_is_announced_once(self, window):
+        notifier = self._Notifier()
+        window._notifier = notifier
+        window._notified_peers_total = 1
+
+        window._on_peers(2, 2)  # a device joined
+        window._on_peers(1, 2)  # the same device dropped its session
+        window._on_peers(2, 2)  # it reconnected
+
+        assert notifier.calls == [(2, 2)]
+
+    def test_a_device_that_leaves_and_returns_is_announced_again(self, window):
+        notifier = self._Notifier()
+        window._notifier = notifier
+        window._notified_peers_total = 1
+
+        window._on_peers(2, 2)
+        window._on_peers(1, 1)  # the device left the group
+        window._on_peers(2, 2)  # and came back
+
+        assert notifier.calls == [(2, 2), (2, 2)]
+
+
 class TestPeerLabelSemantics:
     """The title says what the counter counts: devices (p2p) or members (server)."""
 
@@ -1933,6 +2039,62 @@ class TestInfoToast:
         message = calls[0][0][1]
         assert tr("notif.remedy_upnp_unavailable") in message
         assert calls[0][1]["help_url"] == TROUBLESHOOTING
+
+    def test_an_offline_host_warning_carries_the_remedy(self, window, monkeypatch):
+        """The one cause the user checks on the device itself."""
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            window, "_notify_warning", lambda *a, **k: calls.append((a, k)), raising=False
+        )
+        window._user_stopped = False
+
+        window._on_engine_warning(
+            "No network connection: this device has no route to any network",
+            "network",
+            False,
+            {"reason": "offline"},
+        )
+
+        assert tr("notif.remedy_network_offline") in calls[0][0][1]
+        assert calls[0][1]["help_url"] == TROUBLESHOOTING
+
+    def test_an_untrusted_search_server_warning_carries_the_remedy(self, window, monkeypatch):
+        """An identity refusal points at the trust list, never at the network."""
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            window, "_notify_warning", lambda *a, **k: calls.append((a, k)), raising=False
+        )
+        window._user_stopped = False
+
+        window._on_engine_warning(
+            "Discovery server identity changed",
+            "rendezvous",
+            False,
+            {"reason": "untrusted"},
+        )
+
+        assert tr("notif.remedy_rendezvous_untrusted") in calls[0][0][1]
+
+    def test_a_relayed_session_is_a_quiet_notice_not_a_problem(self, window, monkeypatch):
+        """A path fact must not park in the badge nor reach the OS."""
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            window, "_notify_warning", lambda *a, **k: calls.append((a, k)), raising=False
+        )
+        window._user_stopped = False
+
+        window._on_engine_warning(
+            "[P2P QUIC] master … has no punched udp path",
+            "p2p_quic",
+            False,
+            {"reason": "direct_unavailable"},
+        )
+
+        assert calls == []
+        assert window._problems.warning_count == 0
+        assert window._info_banner_kind == "notice"
+        assert tr("notif.direct_unavailable_msg") in window._info_banner_label.text()
+        assert window._info_timer.isActive()
 
     def test_a_descriptor_limit_warning_also_deep_links(self, window, monkeypatch):
         """Every watcher remedy lives on the client page, not only inotify."""

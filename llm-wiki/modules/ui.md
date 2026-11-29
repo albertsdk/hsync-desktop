@@ -65,7 +65,12 @@ stay visible in the window. The event's `reason="transient"` instead selects
 the `notice` kind: same warning tone, auto-hidden, never a system
 notification and never a remedy, because a self-healing condition (dropped
 events, an unreadable file recovered by the next scan) is not actionable. The
-client already deduplicates that stream per `(source, message)` window, and a
+same `notice` rendering applies to a **quiet notice**: `hsync_desktop/warnings.py::notice_text`
+maps a `(source, reason)` pair whose condition is a *fact about the path in use*
+rather than a problem — `p2p_quic`/`direct_unavailable` (the devices are reached
+through the data relay) — to a localized sentence, so a permanent network
+characteristic (two peers behind carrier-grade NAT) can never park in the badge.
+The client already deduplicates that stream per `(source, message)` window, and a
 warning arriving after an operator stop is logged but not notified. A
 *persistent* warning is a state: it is recorded in the problems registry (see
 *Problems badge*) and the client retracts it with `warning_cleared` when the
@@ -657,9 +662,13 @@ the searching state because the client is already retrying.
 
 Reasons come from the client's stable code on a connection `error` (`conn.reason.*`,
 `hsync_common/protocol/events.py::ConnectionErrorCode`) with precedence over the p2p
-problems already in `ProblemRegistry` (`master` → `conn.p2p.no_master`, `rendezvous`
-`unreachable`/`token_required`, `relay`, and the one-shot `no_peers` override). The tooltip
-states the localized reason plus the log/menu hint; clicking the icon/host opens the
+problems already in `ProblemRegistry` (`network` → `conn.p2p.offline` first, because a
+host with no network explains every other symptom; then `master` →
+`conn.p2p.no_master`, `rendezvous` `unreachable`/`token_required`/`untrusted`, `relay`,
+and the one-shot `no_peers` override). The tooltip states the localized reason, the
+active **discovery channel** (`EventsMixin._on_rendezvous_changed` stores the client's
+`plan`, rendered as `conn.discovery.*` with the server list) plus the log/menu hint;
+clicking the icon/host opens the
 `lifecycle.py::LifecycleMixin.eventFilter` menu (*Show log*, and *Server settings* in Server
 Mode). It re-renders from `_set_status_label` (the seam that also covers the finish-time
 `disconnected`), `_on_engine_error`, `_problems.changed` and `_update_path_display`.

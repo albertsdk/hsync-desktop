@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from hsync_desktop.i18n import set_language, tr
-from hsync_desktop.warnings import remedy_text
+from hsync_desktop.warnings import notice_text, remedy_text
 
 
 class TestRemedyText:
@@ -70,6 +70,16 @@ class TestRemedyText:
         """A router that refused the port mapping needs a manual-forward fix."""
         assert remedy_text("upnp", {"reason": "unavailable"}) == tr("notif.remedy_upnp_unavailable")
 
+    def test_the_offline_host_has_a_remedy(self):
+        """No network at all is the one cause the user checks on the device."""
+        assert remedy_text("network", {"reason": "offline"}) == tr("notif.remedy_network_offline")
+
+    def test_an_untrusted_search_server_has_a_remedy(self):
+        """An identity refusal must point at the trust list, not at the network."""
+        assert remedy_text("rendezvous", {"reason": "untrusted"}) == tr(
+            "notif.remedy_rendezvous_untrusted"
+        )
+
     def test_another_rendezvous_reason_has_no_remedy(self):
         assert remedy_text("rendezvous", {"reason": "unreachable"}) == ""
 
@@ -90,3 +100,19 @@ class TestRemedyText:
             )
         finally:
             set_language("en")
+
+
+class TestNoticeText:
+    """``notice_text`` renders a path fact, not a problem the user must clear."""
+
+    def test_the_relayed_session_is_a_quiet_notice(self):
+        assert notice_text("p2p_quic", {"reason": "direct_unavailable"}) == tr(
+            "notif.direct_unavailable_msg"
+        )
+
+    def test_an_unknown_condition_has_no_notice(self):
+        assert notice_text("p2p_quic", {"reason": "something_else"}) == ""
+        assert notice_text("relay", {"reason": "direct_unavailable"}) == ""
+
+    def test_missing_details_are_tolerated(self):
+        assert notice_text("p2p_quic", None) == ""

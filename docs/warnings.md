@@ -11,13 +11,18 @@ not there.
 | Where | What it is | Stays until |
 | ----- | ---------- | ----------- |
 | **Toast** (bottom-right) | A transient message: searching for devices, connection result, "nothing to sync", a Send/Receive while a sync is running, and a warning or an error as it happens. | It auto-hides. |
-| **Problems badge** (status bar) | The conditions that still hold: a transfer that gave up (named by file), a degraded watcher, a share with no primary device, deletions paused by the deletion protection. | The condition heals — or you dismiss it. |
+| **Problems badge** (status bar) | The conditions that still hold: a transfer that gave up (named by file), a degraded watcher, a share with no primary device, no network on this device, a search server whose identity changed, deletions paused by the deletion protection. | The condition heals — or you dismiss it. |
 | **Desktop notification** | The same warning or error, shown by the operating system **only while the window is in the background**. | It follows your system notification settings. |
 | **Log panel** | Every message, including the ones shown as toasts. | Until you clear it (a new sync appends, it does not erase). |
 
 Errors and warnings always appear **in the app window**, whatever your
 notification preference; the preference only controls the operating-system
 notifications.
+
+A third, quieter kind exists: a **notice**. It reports a fact about how the
+session is running — for example that the devices are reached through the data
+relay instead of a direct path — so it appears as a toast and never becomes a
+problem: there is nothing to fix and nothing to dismiss.
 
 ### The problems badge
 
@@ -101,6 +106,21 @@ mapping periodically, so a router reboot that dropped the mapping is repaired
 automatically; if the router never accepts one, the warning stays until the port
 is forwarded manually or UPnP is enabled on the router. See
 [Troubleshooting → Devices stay on "Connecting…"](troubleshooting.md#devices-stay-on-connecting-or-flip-to-disconnected-though-the-search-server-is-fine).
+
+### A device is reached through the relay (a notice, not a warning)
+
+When two devices behind strict NAT can be introduced by the search server but no
+direct path opens between them, the sync runs through the node's data relay and
+the app shows a brief **notice**: the devices are reached through the data relay.
+There is nothing to fix — the run works — so it never appears in the problems
+badge and never raises a desktop notification, even if it happens on every start.
+
+### This device has no network
+
+If the computer loses every network route (cable unplugged, Wi-Fi off, no
+hotspot), the app says so in the badge — **No network connection** — instead of
+searching for devices that cannot be found. It reconnects on its own as soon as a
+network comes back, so the only thing to check is the connection itself.
 
 A warning that heals itself — real-time changes queued faster than they could be
 sent, a file that kept changing while it was being sent, files that could not be

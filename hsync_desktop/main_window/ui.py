@@ -56,7 +56,7 @@ from hsync_desktop.themes import (
     THEME_LIGHT,
 )
 from hsync_desktop.ui.loader import load_ui_widget
-from hsync_desktop.warnings import remedy_text
+from hsync_desktop.warnings import notice_text, remedy_text
 from hsync_desktop.widgets.links import help_link, set_help_link_url
 
 
@@ -1417,18 +1417,25 @@ class UiBuildMixin:
     def _connection_problem_key(self, p2p: bool) -> str:
         """The top connectivity warning (p2p), as a localized reason key, or "".
 
-        Mutually ordered by how actionable the cause is: no master, then the
+        Mutually ordered by how actionable the cause is: the host having no
+        network at all (nothing else can work), then no master, then the
         discovery server, then the relay, then the one-shot no-peer abort.
         """
         if not p2p:
             return ""
         warnings = {w.key: w for w in self._problems.warnings if w.kind == WARNING}
+        if "network" in warnings:
+            return "conn.p2p.offline"
         if "master" in warnings:
             return "conn.p2p.no_master"
         rendezvous = warnings.get("rendezvous")
         if rendezvous is not None:
             if rendezvous.reason == "token_required":
                 return "conn.p2p.rendezvous_token"
+            if rendezvous.reason == "untrusted":
+                # An identity refusal is not a connectivity failure: naming it
+                # "unreachable" sent the user to the wrong place entirely.
+                return "conn.p2p.rendezvous_untrusted"
             return "conn.p2p.rendezvous_unreachable"
         if "relay" in warnings:
             return "conn.p2p.relay_unavailable"
@@ -1478,10 +1485,39 @@ class UiBuildMixin:
             return "lost", "conn.state.lost"
         return "stopped", "conn.state.stopped"
 
+    @Slot(str, str)
+    def _on_rendezvous_changed(self, plan: str, servers: str) -> None:
+        """Remember the discovery plan the client started with.
+
+        How a device is being found is the first thing to look at when it is not
+        found: the badge tooltip names the channel instead of leaving the user to
+        guess between the local network and the search server.
+        """
+        self._discovery_plan = plan
+        self._discovery_servers = servers
+
+    def _discovery_tip(self) -> str:
+        """The localized discovery line of the badge tooltip ("" when unknown)."""
+        plan = getattr(self, "_discovery_plan", "")
+        if not plan:
+            return ""
+        key = f"conn.discovery.{plan.replace('+', '_')}"
+        channel = tr(key)
+        if channel.startswith("conn.discovery."):
+            # An unknown plan value must not leak a key into the UI.
+            return ""
+        servers = getattr(self, "_discovery_servers", "")
+        if servers and plan != "mdns":
+            channel = f"{channel}: {servers}"
+        return tr("conn.tip.discovery").format(plan=channel)
+
     def _connection_tooltip(self, state: str, p2p: bool) -> str:
         lines = [self._conn_reason] if self._conn_reason else []
         if state in ("problem", "lost") and not p2p:
             lines.append(tr("conn.tip.retry"))
+        discovery = self._discovery_tip() if p2p else ""
+        if discovery:
+            lines.append(discovery)
         lines.append(tr("conn.tip.details"))
         return "\n".join(line for line in lines if line)
 
@@ -1826,7 +1862,9 @@ class UiBuildMixin:
         ``transient`` marks a condition that heals itself (dropped real-time
         events, a file that kept changing, unreadable files recovered by the next
         scan): it shows an auto-hiding toast and never a system notification,
-        because the user cannot act on it.
+        because the user cannot act on it. A quiet notice
+        (:func:`hsync_desktop.warnings.notice_text`) is rendered the same way: it
+        describes the path the session took, not a condition to clear.
 
         A persistent warning (a degraded watcher, an unreachable rendezvous, a
         stalled safety net, a missing shared folder, low disk space) is a *state*:
@@ -1852,8 +1890,12 @@ class UiBuildMixin:
             return
         remedy = remedy_text(source, details)
         text = f"{message}\n{remedy}" if remedy else message
-        if transient:
-            self._show_info_banner(text, kind="notice", title=tr("notif.warning"))
+        notice = notice_text(source, details)
+        if transient or notice:
+            # A self-healing condition or a fact about the path in use: show it
+            # and let it fade. Neither is a problem the user can clear, so
+            # neither may park in the badge or raise a system notification.
+            self._show_info_banner(notice or text, kind="notice", title=tr("notif.warning"))
             return
         # The host-remedy guide is only useful for the watcher causes that carry
         # the commands; every other persistent warning (including the rendezvous

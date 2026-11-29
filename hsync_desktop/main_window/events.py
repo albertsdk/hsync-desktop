@@ -385,7 +385,7 @@ class EventsMixin:
                 # A device joined: wait for its inventory before claiming one.
                 self._set_sync_state("checking")
         if self._notifier:
-            self._notifier.peer_joined(connected, total)
+            self._notify_peer_joined(connected, total)
         # Scoped op in progress: surface how many other devices are in reach.
         if self._selection_sync_active and total > 1:
             self._show_info_banner(
@@ -393,6 +393,22 @@ class EventsMixin:
                 auto_hide_ms=0,
                 kind="progress",
             )
+
+    def _notify_peer_joined(self, connected: int, total: int) -> None:
+        """Announce a device appearing in the group, at most once per join.
+
+        ``peers_changed`` also moves when an existing device connects or
+        disconnects, and this device alone reads 1/1: notifying those turns
+        routine churn into news. Only a larger group is worth a notification, and
+        the watermark follows it back down so a device that returns is announced
+        again.
+        """
+        if self._notifier is None:
+            return
+        previous = getattr(self, "_notified_peers_total", 1)
+        self._notified_peers_total = max(1, total)
+        if total > previous and total > 1:
+            self._notifier.peer_joined(connected, total)
 
     @Slot(bool)
     def _on_master(self, is_master: bool) -> None:
@@ -824,15 +840,20 @@ class EventsMixin:
         detail = f" ({op}: {message})" if message else f" ({op})"
         self._append_desktop_log("WARNING", f"{msg}{detail}")
 
-    @Slot(str)
-    def _on_no_master_warning(self, _detail: str) -> None:
+    @Slot(str, str)
+    def _on_no_master_warning(self, _detail: str, reason: str = "") -> None:
         """Handle the [NO MASTER] warning (no node will serve files).
 
         The share has no device to serve it: a state that repeats while it holds,
         so it is recorded as a problem and the client retracts it (with
         ``warning_cleared``) as soon as an election gives the group a primary.
+
+        ``reason`` separates "nobody else is running" from "everyone refuses the
+        role": the first needs the other device started, the second needs
+        ``--never-master`` lifted on one of them.
         """
-        msg = tr("notif.no_master_msg")
+        key = "notif.no_master_msg_no_peers" if reason == "no_peers" else "notif.no_master_msg"
+        msg = tr(key)
         self._problems.record_warning("master", tr("notif.no_master_title"), msg)
         self._notify_warning(tr("notif.no_master_title"), msg)
         self._append_desktop_log("WARNING", msg)

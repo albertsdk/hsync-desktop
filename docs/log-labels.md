@@ -60,6 +60,7 @@ desktop notification (the latter only while the window is in the background):
 | `[INSECURE MASTER]` | Insecure master refused — notification |
 | `[MASTER CONFLICT]` | Two devices both prefer the primary role — warning notification |
 | `[MASTER TAKEOVER]` | A peer that prefers the primary role took over — expected handover, logged only (no notification) |
+| `[MASTER UNREACHABLE]` | The primary device answered no transport any more — logged only: the election runs at once |
 
 ## Desktop-only markers
 

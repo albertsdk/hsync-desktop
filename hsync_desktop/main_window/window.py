@@ -104,6 +104,14 @@ class MainWindow(
         # own tooltip, restored when the badge is healthy.
         self._link_status = ""
         self._remote_base_tip = ""
+        # Discovery plan the client reported (``rendezvous_changed``): the badge
+        # tooltip names the active channel, which is the first thing to check when
+        # a device is not found.
+        self._discovery_plan = ""
+        self._discovery_servers = ""
+        # Group size at the last "a device joined" notification: routine
+        # connect/disconnect churn must not re-announce the same device.
+        self._notified_peers_total = 1
         # True from the user clicking Stop until the engine reports it finished:
         # the window shows "Stopping…" and keeps Start/Stop disabled while set.
         self._stop_requested = False
@@ -352,6 +360,9 @@ class MainWindow(
         e.master_conflict.connect(self._on_master_conflict)
         e.no_master_warning.connect(self._on_no_master_warning)
         e.no_peers_warning.connect(self._on_no_peers)
+        # The discovery plan the run is using (local network, search server, or
+        # both): shown in the connection tooltip.
+        e.rendezvous_changed.connect(self._on_rendezvous_changed)
         e.sync_pending.connect(self._on_sync_pending)
         e.duplicate_identity.connect(self._on_duplicate_identity)
         e.conflict_resolved.connect(self._on_conflict_resolved)

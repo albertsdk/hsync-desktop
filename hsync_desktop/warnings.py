@@ -48,6 +48,23 @@ _TOFU_REMEDY_KEY = "notif.remedy_tofu"
 # device to be reachable from another network.
 _UPNP_UNAVAILABLE_REMEDY_KEY = "notif.remedy_upnp_unavailable"
 
+# This host has no network at all: no route exists, so discovery and sync are
+# paused. The device itself is the only thing the user can check.
+_NETWORK_OFFLINE_REMEDY_KEY = "notif.remedy_network_offline"
+
+# The discovery server presented a different identity than the one trusted
+# before (a reinstall, or an impostor). The user must verify the fingerprint
+# before it may be trusted again — never silently continue.
+_RENDEZVOUS_UNTRUSTED_REMEDY_KEY = "notif.remedy_rendezvous_untrusted"
+
+# Conditions the client reports as facts about the path a session took. They are
+# case classes, not problems: a front-end shows them as an auto-hiding toast,
+# never in the problems badge, because the session works and for a group behind
+# carrier-grade NAT the condition is permanent.
+_QUIET_NOTICE_KEYS: dict[tuple[str, str], str] = {
+    ("p2p_quic", "direct_unavailable"): "notif.direct_unavailable_msg",
+}
+
 
 def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
     """Return the localized remedy for a warning, or ``""`` when there is none.
@@ -58,6 +75,10 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
     """
     if source == "rendezvous" and str((details or {}).get("reason")) == "token_required":
         return tr(_RENDEZVOUS_TOKEN_REMEDY_KEY)
+    if source == "rendezvous" and str((details or {}).get("reason")) == "untrusted":
+        return tr(_RENDEZVOUS_UNTRUSTED_REMEDY_KEY)
+    if source == "network" and str((details or {}).get("reason")) == "offline":
+        return tr(_NETWORK_OFFLINE_REMEDY_KEY)
     if source == "relay" and str((details or {}).get("reason")) == "relay_unavailable":
         return tr(_RELAY_UNAVAILABLE_REMEDY_KEY)
     if source == "upnp" and str((details or {}).get("reason")) == "unavailable":
@@ -76,3 +97,16 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
     if isinstance(needed, int) and isinstance(limit, int):
         remedy = f"{remedy} {tr('notif.remedy_numbers').format(needed=needed, limit=limit)}"
     return remedy
+
+
+def notice_text(source: str, details: Mapping[str, Any] | None) -> str:
+    """Return the localized text of a quiet notice, or ``""`` when there is none.
+
+    A quiet notice describes how the session is running, not a condition that
+    keeps it from running: the window shows it as an auto-hiding toast and never
+    as a problem, so a permanent network characteristic (two peers behind
+    carrier-grade NAT, every session relayed) cannot park a warning on screen
+    that the user has no way to clear.
+    """
+    key = _QUIET_NOTICE_KEYS.get((source, str((details or {}).get("reason") or "")))
+    return tr(key) if key else ""
