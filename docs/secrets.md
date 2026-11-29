@@ -11,6 +11,7 @@ never on a command line, and they never appear in logs or process listings.
 - Entered in a **dedicated dialog** (see
   [The Connection settings](settings-connection.md)).
 - Stored **encrypted on disk**, with a key derived from your machine.
+  If a saved secret is unreadable, its field opens empty so you can enter it again.
 - Handed to the sync engine over a **private channel**, so they are not visible as
   command-line arguments or in the log.
 - Masked by default, with a **show/hide (eye) toggle** on the right of every

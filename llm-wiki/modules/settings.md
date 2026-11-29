@@ -712,7 +712,8 @@ stored values carry the `_ENC_PREFIX` (`hsync_desktop/crypto.py::_ENC_PREFIX`) m
 (`connection/api_key`) and the p2p key (`p2p/key`) go through encrypt/decrypt
 on save/load (`settings/dialog.py`). `decrypt_value` accepts a plaintext
 value (no prefix), so an unencrypted stored p2p key stays readable until the
-next save. Plaintext secrets only ever leave via the engine's pipe FDs.
+next save. An unreadable encrypted token yields an empty field for re-entry.
+Plaintext secrets only ever leave via the engine's pipe FDs.
 
 The stored p2p secret is either a shared password (the client derives the group
 key) or a raw group key, recorded in `p2p/key_mode`. The dialog persists the

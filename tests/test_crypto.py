@@ -69,6 +69,9 @@ class TestDecryptValue:
         result = crypto.decrypt_value("enc::invalid-token")
         assert result == ""
 
+    def test_non_ascii_encrypted_token_returns_empty(self):
+        assert crypto.decrypt_value("enc::damagéd") == ""
+
     def test_decrypt_wrong_prefix_but_encoded(self):
         """Token with wrong prefix but valid base64 should be treated as plain."""
         result = crypto.decrypt_value("wrong::somebase64data")

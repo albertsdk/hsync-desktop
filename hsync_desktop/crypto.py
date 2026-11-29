@@ -125,8 +125,8 @@ def decrypt_value(stored: str) -> str:
     if not stored.startswith(_ENC_PREFIX):
         # Plain-text value from a previous version – return unchanged.
         return stored
-    token = stored[len(_ENC_PREFIX) :].encode("ascii")
     try:
+        token = stored[len(_ENC_PREFIX) :].encode("ascii")
         return _get_fernet().decrypt(token).decode("utf-8")
     except InvalidToken:
         # Token is corrupted or key changed – return empty to force re-entry.
