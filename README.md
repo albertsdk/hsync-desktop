@@ -47,7 +47,7 @@ It offers the same core capabilities as [HSYNC Client](https://github.com/albert
 - ▶️ Start/Stop/Sync controls with a local directory selector
 - 📂 File transfer panel with per-file progress, status and ETA
 - 👀 Sync preview/summary dialog before applying changes
-- 📊 Status panel: connection state, primary/secondary role, bucket, group, peers and transfer statistics
+- 📊 Status panel: connection state, primary/secondary role, group, peers and transfer statistics (the active share/bucket is shown in the toolbar)
 - 🖥️ Real-time log viewer
 - 🚦 Bandwidth-limit dialog (transfer throttling)
 - 🔔 Desktop notifications for key events (configurable)
@@ -55,6 +55,12 @@ It offers the same core capabilities as [HSYNC Client](https://github.com/albert
 - 📌 System tray integration with context menu
 - 🌍 Multi-language UI (11 languages)
 - 🌙 Light and dark themes
+- 🗑️ Trash browser to restore files this device deleted
+- ⚖️ Conflict handling — keep local, keep remote, or keep both
+- 🧪 Simulation mode (dry-run preview before any change)
+- 🔐 Shared-password / group-key dialogs and a trusted-keys manager
+- 🗂️ Multiple shares (buckets) with a connection selector and a guided setup wizard
+- 🔎 Log search and level filter
 
 ## Privacy & security
 
@@ -71,7 +77,7 @@ For building:
 
 For running:
 - The compiled `hsync` binary from [hsync-client](https://github.com/albertsdk/hsync-client),
-  bundled in every package (standalone binary, AppImage, `.deb`, `.rpm`, Snap)
+  bundled in every package (standalone binary, AppImage, `.deb`, `.rpm`, Snap, macOS `.dmg`, Windows installer)
 
 ## Getting started
 
