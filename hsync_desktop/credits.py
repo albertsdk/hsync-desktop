@@ -43,6 +43,7 @@ CREDIT_SECTIONS: tuple[CreditSection, ...] = (
             Person(name="Stefan Hirshi", handle="stefanhirshi"),
             Person(name="Nicola Cotellessa"),
             Person(name="Lorenzo Beltrami", handle="nonnemilia"),
+            Person(name="Massimiliano Fantuzzi", handle="fantuz"),
         ),
     ),
 )
