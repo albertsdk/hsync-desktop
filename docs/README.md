@@ -50,7 +50,7 @@ prompts, badges and notifications. When something does not work at all, go to
 | [concepts.md](concepts.md) | The words the app uses (share, group, primary, search servers, conflict copy). |
 | [choose-connection.md](choose-connection.md) | Server mode vs Direct mode, and which to pick. |
 | [choose-sync-direction.md](choose-sync-direction.md) | Send-only, receive-only, or both. |
-| [choose-deletion-policy.md](choose-deletion-policy.md) | Deletions reach every device (mirror) vs never deleting files here. |
+| [choose-deletion-policy.md](choose-deletion-policy.md) | Apply deletions (mirror) vs never deleting files here. |
 | [choose-trust.md](choose-trust.md) | Trust, fingerprints and identity checks. |
 | [configuration.md](configuration.md) | The Settings dialog: the four tabs, how a change is applied, where the values are stored. |
 | [settings-sync.md](settings-sync.md) | The **Sync** tab, group by group. |

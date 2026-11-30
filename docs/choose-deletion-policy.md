@@ -12,7 +12,7 @@ Open it from **Settings → Sync → Deletions**.
 
 | Choice | What happens | Choose it when |
 | ------ | ------------ | -------------- |
-| **Deletions reach every device** | Deleting a file on one device deletes it on the others, so every device stays identical. | You trust your devices and want a true mirror. |
+| **Apply deletions** | Deleting a file on one device deletes it on the others, so every device stays identical. | You trust your devices and want a true mirror. |
 | **Never delete files on this device** | Nothing is ever deleted here: local deletions are not sent, and deletions coming from elsewhere are not applied. The folder only grows. | You want safety above all — an accidental delete never spreads. |
 
 While **Never delete files on this device** is active, the main window shows a **Deletions

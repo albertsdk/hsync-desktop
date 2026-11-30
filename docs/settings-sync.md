@@ -36,7 +36,7 @@ in **General**.
 - **Sync direction** — `Keep aligned (Send & Receive)`, `Send only (to other
   devices)` or `Receive only (from other devices)`. Pick `Keep aligned` when both
   sides change files. See [Choose your sync direction](choose-sync-direction.md).
-- **Deletions** — `Deletions reach every device` keeps this device aligned: a
+- **Deletions** — `Apply deletions` keeps this device aligned: a
   file deleted on one device is deleted on the others. `Never delete files on
   this device` never deletes here and never applies a deletion from elsewhere, so
   the folder only grows. While it is active the window shows a **Deletions kept**
