@@ -18,6 +18,10 @@ never on a command line, and they never appear in logs or process listings.
 - An existing encrypted value moves into the credential store automatically on
   the first start after the update, and stays where it was if the store turns
   out to be unusable.
+- A saved value that cannot be read back — a damaged entry, a store that is
+  unavailable on this machine, or a hand-edited settings file — opens as an
+  empty field, so you can simply enter the secret again instead of being unable
+  to load the settings.
 - Handed to the sync engine over a **private channel**, so they are not visible as
   command-line arguments or in the log.
 - Masked by default, with a **show/hide (eye) toggle** on the right of every
