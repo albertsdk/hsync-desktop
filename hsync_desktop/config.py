@@ -53,7 +53,7 @@ DEFAULT_DELETION_POLICY = defaults.DELETION_POLICY_DEFAULT
 DEFAULT_SYNC_DIRECTION = defaults.SYNC_DIRECTION_DEFAULT
 DEFAULT_RESYNC_INTERVAL = 0
 # The client rejects a periodic check below this interval (0 = disabled).
-MIN_RESYNC_INTERVAL = 20
+MIN_RESYNC_INTERVAL = defaults.RESYNC_MIN
 DEFAULT_RETRY_DELAY = defaults.RECONNECT_DELAY_DEFAULT
 DEFAULT_STABILITY_DELAY = defaults.STABILITY_DELAY_DEFAULT
 # Upper bound on one upload's stability wait; the same value the client uses
