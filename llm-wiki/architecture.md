@@ -64,6 +64,9 @@ See [modules/engine.md](modules/engine.md) for the subprocess + event bridge,
 
 ## Build & packaging
 
+Workflow credentials and release permissions are documented in the
+[contributor guide](../CONTRIBUTING.md#github-actions-credentials).
+
 `compile.sh` exposes the uniform target interface shared with `hsync-client` and
 `hsync-rendezvous`:
 

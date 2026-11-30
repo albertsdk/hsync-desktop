@@ -10,6 +10,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -29,15 +32,13 @@ jobs:
           path: hsync-desktop
 
       # Path dependency: ../hsync-common must sit next to this repo.
-      # hsync-common is a private repo, so the default GITHUB_TOKEN cannot read
-      # it; authenticate with a PAT stored in the HSYNC_COMMON_PAT secret.
       - name: Checkout hsync-common
         uses: actions/checkout@v7.0.1
         with:
           repository: albertsdk/hsync-common
           ref: main
           path: hsync-common
-          token: ${{ secrets.HSYNC_COMMON_PAT }}
+          persist-credentials: false
 
       - name: Install Qt runtime libraries
         # The checkout lives under hsync-desktop/ and the hosted mirror can stop
@@ -99,15 +100,14 @@ jobs:
         with:
           path: hsync-desktop
 
-      # Path dependency: ../hsync-common must sit next to this repo (see the
-      # `python` job for the PAT requirement).
+      # Path dependency: ../hsync-common must sit next to this repo.
       - name: Checkout hsync-common
         uses: actions/checkout@v7.0.1
         with:
           repository: albertsdk/hsync-common
           ref: main
           path: hsync-common
-          token: ${{ secrets.HSYNC_COMMON_PAT }}
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v7.1.0
