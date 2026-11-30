@@ -31,7 +31,7 @@ env:
   SIBLING_REF: ${{ github.event_name == 'push' && github.ref_name || 'main' }}
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -499,6 +499,8 @@ jobs:
           snapcraft upload snaps/*.snap --release edge
 
   release:
+    permissions:
+      contents: write
     # The snap is best-effort (store/LXD availability): waiting for it lets its
     # assets ship when it builds, but its failure must never gate the release.
     needs: [build-binaries, build-packages, build-appimage, build-snap]
