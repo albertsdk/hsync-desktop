@@ -111,10 +111,11 @@ When **Show advanced options** is on, these rows appear here too:
   UDP.
 - **Open the port on my router automatically** — ask the router (UPnP) to open
   the listening port so other networks can reach this device. It only takes
-  effect with a search server set. When the router does not support UPnP or
-  refuses the mapping, the app shows a warning naming the port to forward by
-  hand; the mapping is re-checked periodically, so a router reboot is repaired
-  automatically.
+  effect with a search server set. On a network with no gateway at all (a
+  hotspot, a guest network) the app says so in a brief notice, since there is no
+  router to open the port on; when the router refuses the mapping it shows a
+  warning naming the port to forward by hand. The mapping is re-checked
+  periodically, so a router reboot is repaired automatically.
 - **Exclude the local network** — find devices only through the search servers,
   ignoring the local network (mDNS). Useful on a shared network or when the local
   interface is a VPN; it requires a search server.

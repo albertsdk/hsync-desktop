@@ -487,6 +487,7 @@ translations: dict[str, str] = {
     "notif.remedy_network_offline": "このデバイスにはネットワーク接続がありません。ケーブルまたは Wi-Fi を確認してください。アプリは自動的に再接続します。",
     "notif.remedy_rendezvous_untrusted": "検索サーバーが以前と異なる識別情報を提示しました。再び信頼する前に、信頼済みキーでフィンガープリントを確認してください。",
     "notif.direct_unavailable_msg": "デバイスはデータリレー経由で接続されています。これらのネットワーク間に直接パスを確立できませんでした。",
+    "notif.upnp_no_gateway_msg": "このネットワークには UPnP ゲートウェイが見つからなかったため、ポートを自動で開けませんでした。他のネットワークのデバイスがこのデバイスに接続できない場合は、ルーターで p2p ポートを手動で転送してください。",
     "notif.remedy_numbers": "このフォルダーには {needed} 個の監視が必要です。現在の上限は {limit} です。",
     "notif.success": "完了",
     "notif.transfers_failed": "{count} 件の転送に失敗しました",

@@ -399,6 +399,7 @@ translations: dict[str, str] = {
     "notif.remedy_network_offline": "Este dispositivo no tiene conexión de red. Comprueba el cable o el Wi-Fi: la aplicación se reconecta sola.",
     "notif.remedy_rendezvous_untrusted": "El servidor de búsqueda presentó una identidad distinta a la anterior. Verifica su huella en Claves de confianza antes de volver a confiar en él.",
     "notif.direct_unavailable_msg": "Se llega a los dispositivos a través del relé de datos: no se pudo establecer una ruta directa entre estas redes.",
+    "notif.upnp_no_gateway_msg": "En esta red no se ha encontrado ninguna puerta de enlace UPnP, así que el puerto no se ha podido abrir automáticamente. Si los dispositivos de otras redes no alcanzan este, redirige el puerto p2p manualmente en el router.",
     "notif.remedy_numbers": "Esta carpeta necesita {needed} vigilancias; el límite actual es {limit}.",
     "notif.success": "Hecho",
     "notif.transfers_failed": "{count} transferencia(s) fallida(s)",

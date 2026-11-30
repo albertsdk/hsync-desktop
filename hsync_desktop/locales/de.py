@@ -399,6 +399,7 @@ translations: dict[str, str] = {
     "notif.remedy_network_offline": "Dieses Gerät hat keine Netzwerkverbindung. Prüfe Kabel oder WLAN: die App verbindet sich selbst wieder.",
     "notif.remedy_rendezvous_untrusted": "Der Suchserver hat eine andere Identität als zuvor vorgelegt. Prüfe den Fingerabdruck unter Vertrauenswürdige Schlüssel, bevor du ihm wieder vertraust.",
     "notif.direct_unavailable_msg": "Die Geräte werden über das Daten-Relay erreicht: Zwischen diesen Netzwerken konnte kein direkter Pfad aufgebaut werden.",
+    "notif.upnp_no_gateway_msg": "In diesem Netzwerk wurde kein UPnP-Gateway gefunden, daher konnte der Port nicht automatisch geöffnet werden. Wenn Geräte in anderen Netzwerken dieses nicht erreichen, leiten Sie den p2p-Port am Router manuell weiter.",
     "notif.remedy_numbers": "Dieser Ordner braucht {needed} Watches; das aktuelle Limit ist {limit}.",
     "notif.success": "Fertig",
     "notif.transfers_failed": "{count} Übertragung(en) fehlgeschlagen",

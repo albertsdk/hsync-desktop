@@ -68,8 +68,11 @@ events, an unreadable file recovered by the next scan) is not actionable. The
 same `notice` rendering applies to a **quiet notice**: `hsync_desktop/warnings.py::notice_text`
 maps a `(source, reason)` pair whose condition is a *fact about the path in use*
 rather than a problem — `p2p_quic`/`direct_unavailable` (the devices are reached
-through the data relay) — to a localized sentence, so a permanent network
-characteristic (two peers behind carrier-grade NAT) can never park in the badge.
+through the data relay) and `upnp`/`no_gateway` (no gateway to open a port on: a
+hotspot, a guest network) — to a localized sentence, so a permanent network
+characteristic (two peers behind carrier-grade NAT, a hotspot without IGD) can
+never park in the badge. A router that *refused* the mapping (`upnp`/`refused`)
+stays a persistent warning whose remedy is a manual port forward.
 The client already deduplicates that stream per `(source, message)` window, and a
 warning arriving after an operator stop is logged but not notified. A
 *persistent* warning is a state: it is recorded in the problems registry (see
@@ -176,9 +179,12 @@ problem carrying a `help_url` also puts `problems.open_guide` in the menu
 Every toast auto-hides (`UiBuildMixin._show_info_banner`: 20 s for
 `error`/`warning`, 15 s otherwise), because a toast is a notification and the
 state lives in the badge; `_clear_run_toast` keeps the finished run's outcome on
-screen until its own timer and clears it when a new run starts. The per-file
-failure notification to the OS is sent once per burst (`_on_transfer_failed`
-checks the registry was empty), not once per file.
+screen until its own timer and clears it when a new run starts. The banner caps
+its width and re-fits its label to the height the wrapped text needs at that
+width (`UiBuildMixin._position_info_banner`), so a warning plus its remedy is
+shown in full instead of clipped at the label's natural-width hint. The
+per-file failure notification to the OS is sent once per burst
+(`_on_transfer_failed` checks the registry was empty), not once per file.
 File-action menu slots: open/open-with/copy-to/rename/trash/
 properties (`hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar`).
 

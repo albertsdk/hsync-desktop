@@ -487,6 +487,7 @@ translations: dict[str, str] = {
     "notif.remedy_network_offline": "Dit apparaat heeft geen netwerkverbinding. Controleer de kabel of wifi: de app maakt zelf opnieuw verbinding.",
     "notif.remedy_rendezvous_untrusted": "De zoekserver toonde een andere identiteit dan voorheen. Controleer de vingerafdruk bij Vertrouwde sleutels voordat je hem weer vertrouwt.",
     "notif.direct_unavailable_msg": "Apparaten worden bereikt via de gegevensrelay: er kon geen direct pad tussen deze netwerken worden opgezet.",
+    "notif.upnp_no_gateway_msg": "In dit netwerk is geen UPnP-gateway gevonden, dus de poort kon niet automatisch worden geopend. Als apparaten in andere netwerken dit apparaat niet bereiken, leid de p2p-poort dan handmatig door op de router.",
     "notif.remedy_numbers": "Deze map heeft {needed} bewakingen nodig; de huidige limiet is {limit}.",
     "notif.success": "Klaar",
     "notif.transfers_failed": "{count} overdracht(en) mislukt",

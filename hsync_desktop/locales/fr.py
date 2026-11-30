@@ -399,6 +399,7 @@ translations: dict[str, str] = {
     "notif.remedy_network_offline": "Cet appareil n'a aucune connexion réseau. Vérifiez le câble ou le Wi-Fi : l'application se reconnecte d'elle-même.",
     "notif.remedy_rendezvous_untrusted": "Le serveur de recherche a présenté une identité différente de la précédente. Vérifiez son empreinte dans Clés de confiance avant de lui refaire confiance.",
     "notif.direct_unavailable_msg": "Les appareils sont joints via le relais de données : aucun chemin direct entre ces réseaux n'a pu être établi.",
+    "notif.upnp_no_gateway_msg": "Aucune passerelle UPnP n'a été trouvée sur ce réseau, le port n'a donc pas pu être ouvert automatiquement. Si les appareils d'autres réseaux n'atteignent pas celui-ci, redirigez le port p2p manuellement sur le routeur.",
     "notif.remedy_numbers": "Ce dossier a besoin de {needed} surveillances ; la limite actuelle est {limit}.",
     "notif.success": "Terminé",
     "notif.transfers_failed": "{count} transfert(s) échoué(s)",

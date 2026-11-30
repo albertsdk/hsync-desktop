@@ -487,6 +487,7 @@ translations: dict[str, str] = {
     "notif.remedy_network_offline": "此设备没有网络连接。请检查网线或 Wi-Fi：应用会自动重新连接。",
     "notif.remedy_rendezvous_untrusted": "搜索服务器出示的身份与之前不同。请在受信任的密钥中核对其指纹，然后再信任它。",
     "notif.direct_unavailable_msg": "设备通过数据中继连接：无法在这些网络之间建立直接路径。",
+    "notif.upnp_no_gateway_msg": "此网络中没有找到 UPnP 网关，因此无法自动打开端口。如果其他网络中的设备无法访问本设备，请在路由器上手动转发 p2p 端口。",
     "notif.remedy_numbers": "此文件夹需要 {needed} 个监控；当前上限为 {limit}。",
     "notif.success": "完成",
     "notif.transfers_failed": "{count} 个传输失败",

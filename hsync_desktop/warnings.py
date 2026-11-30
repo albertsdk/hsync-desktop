@@ -43,10 +43,10 @@ _RELAY_UNAVAILABLE_REMEDY_KEY = "notif.remedy_relay_unavailable"
 # the user can verify the fingerprint out of band (a later change is refused).
 _TOFU_REMEDY_KEY = "notif.remedy_tofu"
 
-# The router did not accept the UPnP port mapping (no UPnP/IGD, CGNAT, or a
-# reboot that dropped it). The port must be forwarded by hand for the primary
-# device to be reachable from another network.
-_UPNP_UNAVAILABLE_REMEDY_KEY = "notif.remedy_upnp_unavailable"
+# An IGD was found and refused the mapping (or a reboot dropped it and it would
+# not take it back). The port must be forwarded by hand for the primary device
+# to be reachable from another network.
+_UPNP_REFUSED_REMEDY_KEY = "notif.remedy_upnp_unavailable"
 
 # This host has no network at all: no route exists, so discovery and sync are
 # paused. The device itself is the only thing the user can check.
@@ -63,6 +63,10 @@ _RENDEZVOUS_UNTRUSTED_REMEDY_KEY = "notif.remedy_rendezvous_untrusted"
 # carrier-grade NAT the condition is permanent.
 _QUIET_NOTICE_KEYS: dict[tuple[str, str], str] = {
     ("p2p_quic", "direct_unavailable"): "notif.direct_unavailable_msg",
+    # No IGD on the network at all (a phone hotspot, a guest network, UPnP
+    # switched off): there is no router the user could forward the port on, so
+    # the missing mapping is a property of the network, not a setting to fix.
+    ("upnp", "no_gateway"): "notif.upnp_no_gateway_msg",
 }
 
 
@@ -81,8 +85,8 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
         return tr(_NETWORK_OFFLINE_REMEDY_KEY)
     if source == "relay" and str((details or {}).get("reason")) == "relay_unavailable":
         return tr(_RELAY_UNAVAILABLE_REMEDY_KEY)
-    if source == "upnp" and str((details or {}).get("reason")) == "unavailable":
-        return tr(_UPNP_UNAVAILABLE_REMEDY_KEY)
+    if source == "upnp" and str((details or {}).get("reason")) == "refused":
+        return tr(_UPNP_REFUSED_REMEDY_KEY)
     if str((details or {}).get("reason")) == "tofu_first_use":
         return tr(_TOFU_REMEDY_KEY)
     if source != "watcher":

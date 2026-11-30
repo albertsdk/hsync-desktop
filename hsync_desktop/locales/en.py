@@ -487,6 +487,7 @@ translations: dict[str, str] = {
     "notif.remedy_network_offline": "This device has no network connection. Check the cable or Wi-Fi: the app reconnects on its own.",
     "notif.remedy_rendezvous_untrusted": "The search server presented a different identity than before. Verify its fingerprint in Trusted keys before trusting it again.",
     "notif.direct_unavailable_msg": "Devices are reached through the data relay: no direct path between these networks could be established.",
+    "notif.upnp_no_gateway_msg": "No UPnP gateway was found on this network, so the port could not be opened automatically. If devices on other networks cannot reach this one, forward the p2p port on the router by hand.",
     "notif.remedy_numbers": "This folder needs {needed} watches; the current limit is {limit}.",
     "notif.success": "Done",
     "notif.transfers_failed": "{count} transfer(s) failed",

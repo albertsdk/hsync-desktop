@@ -115,6 +115,9 @@ _TOAST_LINK_COLOR = "#FFFFFF"
 # screen until its own auto-hide runs out. Nothing survives a *new* run — the
 # state it described lives in the problems badge, which is reset with the run.
 _SURVIVES_FINISH = {"success", "error", "warning"}
+# Qt's ``QWIDGETSIZE_MAX``, which PySide6 does not export: the "no maximum"
+# height that releases a toast label pinned by a previous, longer message.
+_UNBOUNDED_HEIGHT = 16777215
 
 #: The log panel keeps at most this many lines: ``QPlainTextEdit`` evicts the
 #: oldest block once the cap is reached, so a long-running session cannot grow
@@ -1758,7 +1761,24 @@ class UiBuildMixin:
         # least 220px and never wider than the window. Re-applied on resize.
         width = min(640, max(220, central.width() - 32))
         self._info_banner.setFixedWidth(width)
+        # A word-wrapped label reports the height it needs for its natural
+        # width, so at the banner's narrower width a long message (a warning
+        # plus its remedy) wraps into more lines than that hint accounts for,
+        # and the layout kept the label at the shorter height — clipping the
+        # trailing lines. Pin the label to the height it needs at the width it
+        # actually got, then let the banner size itself around it again.
+        self._info_banner_label.setMinimumHeight(0)
+        self._info_banner_label.setMaximumHeight(_UNBOUNDED_HEIGHT)
         self._info_banner.adjustSize()
+        needed = self._info_banner_label.heightForWidth(self._info_banner_label.width())
+        if needed > self._info_banner_label.height():
+            self._info_banner_label.setFixedHeight(needed)
+            # activate() refreshes the layout's cached size hint; without it the
+            # following adjustSize() still sizes the banner for the clipped label.
+            layout = self._info_banner.layout()
+            if layout is not None:
+                layout.activate()
+            self._info_banner.adjustSize()
         margin = 16
         status_top = self._status_label.mapTo(central, QPoint(0, 0)).y()
         y = status_top - self._info_banner.height() - 8

@@ -1821,6 +1821,41 @@ class TestInfoToast:
         assert window._info_banner.width() > 420  # clearly larger than the old cap
         assert window._info_banner.pos().x() + window._info_banner.width() <= central.width()
 
+    def test_a_long_message_with_its_remedy_is_fully_visible(self, window):
+        """A wrapped label reports the height it needs for its natural width.
+
+        The banner is narrower than that, so a warning plus its remedy wraps
+        into more lines than the hint accounts for: the toast must grow to show
+        them instead of clipping the trailing ones.
+        """
+        window.resize(900, 600)
+        window.show()
+        message = (
+            "UPnP port mapping unavailable: the router did not accept the "
+            "mapping; the p2p endpoint is not reachable from outside (open the "
+            "port manually)\n" + tr("notif.remedy_upnp_unavailable")
+        )
+
+        window._show_info_banner(message, kind="warning", title=tr("notif.warning"))
+
+        label = window._info_banner_label
+        assert label.height() >= label.heightForWidth(label.width())
+        assert label.geometry().bottom() < window._info_banner.height()
+
+    def test_a_shorter_message_shrinks_the_toast_again(self, window):
+        """The height pinned for a long message must not outlive it."""
+        window.resize(900, 600)
+        window.show()
+        window._show_info_banner(
+            "UPnP port mapping unavailable\n" + tr("notif.remedy_upnp_unavailable"),
+            kind="warning",
+        )
+        tall = window._info_banner.height()
+
+        window._show_info_banner("done", kind="success")
+
+        assert window._info_banner.height() < tall
+
     def test_progress_bar_is_only_for_progress(self, window):
         window._show_info_banner("searching", kind="progress")
         assert not window._info_progress.isHidden()
@@ -2021,7 +2056,7 @@ class TestInfoToast:
         assert tr("notif.remedy_relay_unavailable") in message
         assert calls[0][1]["help_url"] == TROUBLESHOOTING
 
-    def test_a_upnp_unavailable_warning_carries_the_remedy(self, window, monkeypatch):
+    def test_a_refused_upnp_mapping_carries_the_remedy(self, window, monkeypatch):
         """A refused UPnP mapping tells the user to forward the port by hand."""
         calls: list[tuple] = []
         monkeypatch.setattr(
@@ -2030,15 +2065,39 @@ class TestInfoToast:
         window._user_stopped = False
 
         window._on_engine_warning(
-            "UPnP port mapping unavailable: the router did not accept the mapping",
+            "UPnP port mapping unavailable: the router did not accept the mapping of TCP 8443",
             "upnp",
             False,
-            {"reason": "unavailable"},
+            {"reason": "refused"},
         )
 
         message = calls[0][0][1]
         assert tr("notif.remedy_upnp_unavailable") in message
         assert calls[0][1]["help_url"] == TROUBLESHOOTING
+
+    def test_a_network_without_a_upnp_gateway_is_a_quiet_notice(self, window, monkeypatch):
+        """A hotspot offers no router to forward on: the toast must not park.
+
+        The devices still sync (through the relay), so the condition is a fact
+        about the network instead of a problem with a remedy.
+        """
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            window, "_notify_warning", lambda *a, **k: calls.append((a, k)), raising=False
+        )
+        window._user_stopped = False
+
+        window._on_engine_warning(
+            "UPnP: no internet gateway device found on this network",
+            "upnp",
+            False,
+            {"reason": "no_gateway"},
+        )
+
+        assert calls == []
+        assert window._problems.warning_count == 0
+        assert window._info_banner_kind == "notice"
+        assert tr("notif.upnp_no_gateway_msg") in window._info_banner_label.text()
 
     def test_an_offline_host_warning_carries_the_remedy(self, window, monkeypatch):
         """The one cause the user checks on the device itself."""

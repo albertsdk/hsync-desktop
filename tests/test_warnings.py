@@ -66,9 +66,9 @@ class TestRemedyText:
             "notif.remedy_relay_unavailable"
         )
 
-    def test_the_upnp_unavailable_warning_has_a_remedy(self):
+    def test_the_refused_upnp_mapping_has_a_remedy(self):
         """A router that refused the port mapping needs a manual-forward fix."""
-        assert remedy_text("upnp", {"reason": "unavailable"}) == tr("notif.remedy_upnp_unavailable")
+        assert remedy_text("upnp", {"reason": "refused"}) == tr("notif.remedy_upnp_unavailable")
 
     def test_the_offline_host_has_a_remedy(self):
         """No network at all is the one cause the user checks on the device."""
@@ -110,9 +110,15 @@ class TestNoticeText:
             "notif.direct_unavailable_msg"
         )
 
+    def test_a_network_without_a_upnp_gateway_is_a_quiet_notice(self):
+        """A hotspot has no router to forward on: not a problem to clear."""
+        assert notice_text("upnp", {"reason": "no_gateway"}) == tr("notif.upnp_no_gateway_msg")
+
     def test_an_unknown_condition_has_no_notice(self):
         assert notice_text("p2p_quic", {"reason": "something_else"}) == ""
         assert notice_text("relay", {"reason": "direct_unavailable"}) == ""
+        # A refused mapping is actionable, so it stays a warning with its remedy.
+        assert notice_text("upnp", {"reason": "refused"}) == ""
 
     def test_missing_details_are_tolerated(self):
         assert notice_text("p2p_quic", None) == ""

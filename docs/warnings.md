@@ -95,17 +95,27 @@ default** — check that the operator did not start it with `--no-relay` or
 `HSYNC_RENDEZVOUS_RELAY=0`). See
 [Troubleshooting → Devices stay on "Connecting…"](troubleshooting.md#devices-stay-on-connecting-or-flip-to-disconnected-though-the-search-server-is-fine).
 
-### The router did not accept the automatic port mapping (`upnp`)
+### The router refused the automatic port mapping (`upnp`)
 
-With **Open the port on my router automatically** (UPnP) on, the router may not
-support UPnP/IGD, may sit behind carrier-grade NAT, or may have refused the
-mapping. The client keeps the run going — the device stays reachable on the
-local network — and shows a warning whose remedy asks you to forward the port by
-hand on the router. While the device serves as primary the client re-checks the
-mapping periodically, so a router reboot that dropped the mapping is repaired
-automatically; if the router never accepts one, the warning stays until the port
-is forwarded manually or UPnP is enabled on the router. See
+With **Open the port on my router automatically** (UPnP) on, a router that does
+answer UPnP may still refuse the mapping — or refuse to restore it after a
+reboot. The client keeps the run going, the device stays reachable on the local
+network, and the warning names the port whose manual forward fixes it. While the
+device serves as primary the client re-checks the mapping periodically, so a
+router reboot that dropped it is repaired automatically; if the router never
+accepts one, the warning stays until you forward the port or enable UPnP/IGD on
+the router. See
 [Troubleshooting → Devices stay on "Connecting…"](troubleshooting.md#devices-stay-on-connecting-or-flip-to-disconnected-though-the-search-server-is-fine).
+
+### The network has no UPnP gateway (a notice, not a warning)
+
+A phone hotspot, a guest network or a router with UPnP switched off offers no
+gateway the app could open the port on, so nothing you do on this device would
+change it. The devices still sync through the search server's data relay, so the
+app shows a brief **notice** instead: no UPnP gateway was found, and the port has
+to be forwarded by hand on the router if devices on other networks cannot reach
+this one. It never appears in the problems badge and never raises a desktop
+notification, even if it happens on every start.
 
 ### A device is reached through the relay (a notice, not a warning)
 

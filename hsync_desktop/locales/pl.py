@@ -487,6 +487,7 @@ translations: dict[str, str] = {
     "notif.remedy_network_offline": "To urządzenie nie ma połączenia sieciowego. Sprawdź kabel lub Wi-Fi: aplikacja połączy się ponownie sama.",
     "notif.remedy_rendezvous_untrusted": "Serwer wyszukiwania przedstawił inną tożsamość niż wcześniej. Sprawdź jego odcisk w sekcji Zaufane klucze, zanim ponownie mu zaufasz.",
     "notif.direct_unavailable_msg": "Urządzenia są osiągane przez przekaźnik danych: nie udało się ustanowić bezpośredniej ścieżki między tymi sieciami.",
+    "notif.upnp_no_gateway_msg": "W tej sieci nie znaleziono bramy UPnP, więc nie można było automatycznie otworzyć portu. Jeśli urządzenia w innych sieciach nie mogą dotrzeć do tego, przekieruj port p2p ręcznie na routerze.",
     "notif.remedy_numbers": "Ten folder wymaga {needed} obserwacji; obecny limit to {limit}.",
     "notif.success": "Gotowe",
     "notif.transfers_failed": "Niepowodzenie {count} transferów",

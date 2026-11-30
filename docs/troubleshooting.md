@@ -124,8 +124,9 @@ Common causes, in order:
 1. **Better to enable the link through a public endpoint.** On the device that
    acts as **primary**, open *Settings → Direct mode → Open the port on my router
    automatically* (UPnP). Without a port the router can forward, devices on
-   other networks cannot dial in. If the router does not support UPnP or refuses
-   the mapping, the app shows a warning naming the port to forward by hand.
+   other networks cannot dial in. If the network offers no UPnP gateway at all
+   (a hotspot, a guest network) the app says so in a brief notice; if the router
+   refuses the mapping, the warning names the port to forward by hand.
 2. **The data relay needs to be active on the search server.** If neither
    device has a publicly reachable port (both behind strict NAT — mobile
    data, hotspots, CGNAT), the sync can run *through* the search server.
