@@ -21,6 +21,7 @@ from hsync_desktop.config import (
 )
 from hsync_desktop.file_panel import TransferStatus
 from hsync_desktop.file_panel.models import IN_FLIGHT_STATUSES
+from hsync_desktop.file_panel.utils import format_mtime
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings import (
     SETTINGS_APP,
@@ -904,6 +905,12 @@ class EventsMixin:
         The engine is the single source of truth for what the cycle did: use its
         per-action counters instead of inferring the result from the event stream.
         """
+        # A completed cycle is the last synchronization: record its time and
+        # outcome (clean when nothing failed and no conflict was left).
+        self._record_last_sync(
+            int((counters or {}).get("failed", 0) or 0),
+            int((counters or {}).get("conflicts", 0) or 0),
+        )
         # A cycle that reports nothing failed leaves no failing transfer behind:
         # the engine's counters are the authoritative end-of-cycle verdict.
         if int((counters or {}).get("failed", 0) or 0) == 0:
@@ -1063,6 +1070,9 @@ class EventsMixin:
         self._file_panel.mark_verified()
         self._set_sync_state(*self._serving_sync_state())
         self._stamp_last_check()
+        # The serving master's reconciliation; without it a pure sender would
+        # never show a last-sync time (it does not run apply cycles).
+        self._record_last_sync(0, 0)
         self._end_comparison()
         # A serving device answers with a pass instead of the plan: the wait for
         # a plan ends here (this window never opens a summary for a pass).
@@ -1141,6 +1151,53 @@ class EventsMixin:
         """Record when a comparison answered (never for a failed one)."""
         if not self._comparison_errored:
             self._last_check_at = QTime.currentTime()
+
+    def _load_last_sync(self) -> None:
+        """Restore the last synchronization shown at startup (across restarts)."""
+        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        try:
+            self._last_sync_at = float(s.value("sync/last_sync_at", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            self._last_sync_at = 0.0
+        try:
+            self._last_sync_failed = int(s.value("sync/last_sync_failed", 0) or 0)
+            self._last_sync_conflicts = int(s.value("sync/last_sync_conflicts", 0) or 0)
+        except (TypeError, ValueError):
+            self._last_sync_failed = 0
+            self._last_sync_conflicts = 0
+        self._render_last_sync()
+
+    def _record_last_sync(self, failed: int, conflicts: int) -> None:
+        """Remember a completed reconciliation (cycle or serving pass) and show it."""
+        self._last_sync_at = time.time()
+        self._last_sync_failed = max(failed, 0)
+        self._last_sync_conflicts = max(conflicts, 0)
+        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s.setValue("sync/last_sync_at", self._last_sync_at)
+        s.setValue("sync/last_sync_failed", self._last_sync_failed)
+        s.setValue("sync/last_sync_conflicts", self._last_sync_conflicts)
+        self._render_last_sync()
+
+    def _render_last_sync(self) -> None:
+        """Show when the last synchronization ran and whether it was clean."""
+        label = getattr(self, "_last_sync_label", None)
+        if label is None:
+            return
+        if self._last_sync_at <= 0:
+            label.setVisible(False)
+            return
+        text = tr("sync.last_sync").format(time=format_mtime(self._last_sync_at))
+        if self._last_sync_failed or self._last_sync_conflicts:
+            text = f"{text} ⚠"
+            tooltip = tr("tip.last_sync_warn").format(
+                failed=self._last_sync_failed, conflicts=self._last_sync_conflicts
+            )
+        else:
+            text = f"{text} ✓"
+            tooltip = tr("tip.last_sync_ok")
+        label.setText(text)
+        label.setToolTip(tooltip)
+        label.setVisible(True)
 
     def _end_comparison(self) -> None:
         """Close the comparison a start marker opened and re-enable the action.

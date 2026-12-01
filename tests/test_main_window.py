@@ -2800,6 +2800,7 @@ class TestPostSyncStatusRefresh:
             _file_panel=MagicMock(),
             _problems=ProblemRegistry(),
             _guard_paused_this_cycle=False,
+            _record_last_sync=lambda *_a, **_k: None,
         )
 
         EventsMixin._on_sync_completed(stub, {})
@@ -3587,6 +3588,7 @@ class TestPreviewChanges:
             _problems=ProblemRegistry(),
             _guard_paused_this_cycle=False,
             _stop_preview_run=lambda: stops.append("stop"),
+            _record_last_sync=lambda *_a, **_k: None,
             _append_desktop_log=lambda *_a, **_k: None,
             _report_result=lambda *_a, **_k: None,
         )
@@ -3623,6 +3625,7 @@ class TestPreviewChanges:
             _problems=ProblemRegistry(),
             _guard_paused_this_cycle=False,
             _stop_preview_run=lambda: stops.append("stop"),
+            _record_last_sync=lambda *_a, **_k: None,
         )
         EventsMixin._on_sync_completed(stub, {"uploaded": 1})
 

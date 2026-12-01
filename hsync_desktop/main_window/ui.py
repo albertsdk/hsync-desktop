@@ -550,6 +550,11 @@ class UiBuildMixin:
         # second question (set by the preview/file-status flow in events.py).
         self._sync_state_label = QLabel(self.centralWidget())
         self._sync_state = ("idle", 0, 0, 0)
+        # When the last synchronization ran and whether it was clean; filled by
+        # events.py (``_load_last_sync``/``_record_last_sync``), hidden until then.
+        self._last_sync_label = QLabel(self.centralWidget())
+        self._last_sync_label.setForegroundRole(self.palette().ColorRole.PlaceholderText)
+        self._last_sync_label.setVisible(False)
         # Data-movement phase reported by the engine (``syncing``/``idle``): it
         # animates this label without changing the text, so the bar keeps
         # answering "do the file sets match?" while a cycle runs.
@@ -566,8 +571,10 @@ class UiBuildMixin:
             if status_idx >= 0:
                 bottom_layout.insertWidget(status_idx + 1, self._sync_state_label)
                 bottom_layout.insertSpacing(status_idx + 2, 14)
+                bottom_layout.insertWidget(status_idx + 3, self._last_sync_label)
             else:
                 bottom_layout.addWidget(self._sync_state_label)
+                bottom_layout.addWidget(self._last_sync_label)
             badge_idx = bottom_layout.indexOf(self._simulation_badge)
             if badge_idx >= 0:
                 bottom_layout.insertStretch(badge_idx, 1)
@@ -690,6 +697,7 @@ class UiBuildMixin:
         self._share_size_label.setToolTip(tr("tip.share_size"))
         self._render_share_size()
         self._render_sync_state()
+        self._render_last_sync()
         self._lbl_sent.setText(tr("label.sent"))
         self._lbl_recv.setText(tr("label.received"))
         # The file table owns its column headers, so re-localize them here.

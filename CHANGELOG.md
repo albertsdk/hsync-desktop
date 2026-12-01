@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The status bar shows the last synchronization's time and outcome (✓ clean, ⚠
+  with error counts on hover), kept across restarts.
 - **What is excluded…** in the file list's header menu reports every entry the
   ignore rules skip, grouped by the rule that skipped it (`hsyncignore` with its
   line, an extra pattern, a built-in default, an engine file).

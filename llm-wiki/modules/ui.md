@@ -1669,6 +1669,21 @@ dropped instead of re-rendered. `connected`/`disconnected` stay the only link
 values the label renders, and a `disconnected` engine clears the phase, because
 work reported by a process that exited cannot stay on screen.
 
+**Last synchronization.** `EventsMixin._last_sync_label` (built in `UiBuildMixin`
+next to `_sync_state_label`) shows when the last reconciliation ran and its outcome:
+`sync.last_sync` + ✓ when clean, ⚠ otherwise (`tip.last_sync_ok` /
+`tip.last_sync_warn`), hidden until the first one (`_last_sync_at <= 0`).
+`EventsMixin._record_last_sync` stamps it and persists `sync/last_sync_at` /
+`sync/last_sync_failed` / `sync/last_sync_conflicts`; `EventsMixin._load_last_sync`
+restores them at startup, so it survives a restart. It updates on a completed apply
+cycle (`EventsMixin._on_sync_completed`, i.e. the `sync_complete` that
+`hsync-client/hsync_client/sync.py::_finalize_cycle` emits) and on a serving
+master's `EventsMixin._on_status_pass_ended`; a preview/simulation reaches neither,
+so it cannot claim a sync that did not happen. Time formatting is
+`hsync_desktop/file_panel/utils.py::format_mtime` (today / yesterday / date). It is
+distinct from the per-file `detail.last_synced` (details panel) and from
+`EventsMixin._last_check_at` (a `QTime` for the stale-synced tooltip).
+
 `EventsMixin._begin_comparison` resets both, so repeated comparisons never
 inflate the counts nor keep a device that has left. The label is **live during a
 transfer**: `EventsMixin._note_transfer_progress` (called from

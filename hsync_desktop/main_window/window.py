@@ -185,6 +185,11 @@ class MainWindow(
         # Wall-clock time of the last comparison that actually answered, shown in
         # the action tooltip (the app also checks on its own on every connect).
         self._last_check_at: QTime | None = None
+        # Last completed synchronization: epoch (0 = none), plus the outcome the
+        # status bar shows (0/0 = clean). Persisted so it survives a restart.
+        self._last_sync_at: float = 0.0
+        self._last_sync_failed: int = 0
+        self._last_sync_conflicts: int = 0
         # Devices in the group, self included (0 until the client reports it): a
         # lone device has nothing to compare, and the summary says so.
         self._peers_total = 0
@@ -253,6 +258,7 @@ class MainWindow(
         self._share_store.migrate_if_needed()
 
         self._load_ui()
+        self._load_last_sync()
         self._connect_signals()
         self._file_panel.table.model().rowsInserted.connect(self._schedule_table_fit)
 
