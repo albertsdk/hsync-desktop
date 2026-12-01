@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "接続済み",
     "status.disconnected": "切断済み",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "最終同期：{when}",
+    "status.last_sync_failed": "最終同期：{when} · 最後の試行は失敗",
+    "status.sync_never": "同期の記録はまだありません",
+    "time.just_now": "たった今",
+    "time.minutes_ago": "{count} 分前",
+    "time.hours_ago": "{count} 時間前",
+    "time.days_ago": "{count} 日前",
+    "tip.last_sync_absolute": "最後に成功した同期：{time}",
+    "details.last_success": "最後に成功した同期",
+    "details.last_attempt": "最後の試行",
+    "details.attempt_failed": "失敗",
     "status.connecting": "接続中…",
     "status.waiting": "待機中…",
     "status.stopping": "停止中…",
@@ -621,6 +633,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "開く",
     "ctx.open_containing": "格納先フォルダーを開く",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "ファイルマネージャーでフォルダーを開く",
+    "file.empty_folder": "このフォルダーは空です",
+    "tip.breadcrumb": "セグメントをクリックするとそのフォルダーを開きます。右クリックでフォルダーをファイルマネージャーで開くか、パスをコピーできます。",
     "ctx.open_with": "プログラムから開く…",
     "ctx.copy_to": "コピー先…",
     "ctx.copy_path": "パスをコピー",
@@ -718,7 +734,6 @@ translations: dict[str, str] = {
     "sync.state.in_sync": "すべてのファイルが同期済み",
     "sync.state.pending": "{download} ダウンロード待ち · {upload} 送信待ち",
     "sync.state.pending_other": "{count} 件の変更が保留中",
-    "sync.last_sync": "最終同期：{time}",
     "tip.last_sync_ok": "最後の同期は報告されたエラーなしで完了しました。",
     "tip.last_sync_warn": "最後の同期は {failed} 件の失敗した転送と {conflicts} 件の競合で終了しました。",
     "sync.sel_search": "デバイスを検索中…",

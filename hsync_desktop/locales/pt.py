@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "Conectado",
     "status.disconnected": "Desconectado",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "Última sincronização {when}",
+    "status.last_sync_failed": "Última sincronização {when} · última tentativa falhou",
+    "status.sync_never": "Ainda sem sincronizações registadas",
+    "time.just_now": "agora mesmo",
+    "time.minutes_ago": "há {count} min",
+    "time.hours_ago": "há {count} h",
+    "time.days_ago": "há {count} dias",
+    "tip.last_sync_absolute": "Última sincronização bem-sucedida: {time}",
+    "details.last_success": "Última sincronização bem-sucedida",
+    "details.last_attempt": "Última tentativa",
+    "details.attempt_failed": "falhou",
     "status.connecting": "Conectando…",
     "status.waiting": "Aguardando…",
     "status.stopping": "Parando…",
@@ -621,6 +633,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "Abrir",
     "ctx.open_containing": "Abrir pasta contêiner",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "Abrir pasta no gestor de ficheiros",
+    "file.empty_folder": "Esta pasta está vazia",
+    "tip.breadcrumb": "Clique num segmento para o abrir ou use o botão direito para abrir a pasta no gestor de ficheiros ou copiar o seu caminho.",
     "ctx.open_with": "Abrir com…",
     "ctx.copy_to": "Copiar para…",
     "ctx.copy_path": "Copiar caminho",
@@ -718,7 +734,6 @@ translations: dict[str, str] = {
     "sync.state.in_sync": "Tudo sincronizado",
     "sync.state.pending": "{download} a transferir · {upload} a enviar",
     "sync.state.pending_other": "{count} alteração(ões) pendente(s)",
-    "sync.last_sync": "Última sincronização: {time}",
     "tip.last_sync_ok": "A última sincronização terminou sem erros reportados.",
     "tip.last_sync_warn": "A última sincronização terminou com {failed} transferências falhadas e {conflicts} conflitos.",
     "sync.sel_search": "Procurando dispositivos…",

@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSettings, QTime, Slot
+from PySide6.QtCore import QSettings, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
     QMessageBox,
@@ -44,6 +44,7 @@ from hsync_desktop.settings import (
     mark_plan_confirmation_seen,
     trash_retention_days,
 )
+from hsync_desktop.sync_stamp import SyncStamp
 from hsync_desktop.trash_dialog import TrashDialog
 from hsync_desktop.widgets.dialogs import dialog_parent
 
@@ -77,7 +78,7 @@ class ActionsMixin:
     _comparison_errored: bool
     # The engine reported a connection failure (see EventsMixin._link_down).
     _link_down: bool
-    _last_check_at: QTime | None
+    _sync_stamp: SyncStamp
     _peers_total: int
 
     @Slot(object)
@@ -96,6 +97,9 @@ class ActionsMixin:
     def _refresh_file_actions(self) -> None:
         """Enable each File action for the current yes/no/partial selection."""
         table = self._file_panel._table
+        # Not selection-driven: the folder being browsed is what it opens, which
+        # is the only reachable target in a folder with no rows.
+        self._act_file_open_folder.setEnabled(bool(table.base_directory))
         transfers = table.selected_transfers()
         if not transfers:
             self._set_file_menu_enabled(False)
@@ -161,6 +165,10 @@ class ActionsMixin:
         t = self._get_selected_transfer()
         if t:
             self._file_panel._table._ctx_open_containing(t)
+
+    def _menu_file_open_folder(self) -> None:
+        """Open the folder being browsed in the OS file manager."""
+        self._file_panel.open_current_folder()
 
     def _menu_file_copy_path(self) -> None:
         """Copy the selected paths (host-native form), one per line."""
@@ -272,7 +280,7 @@ class ActionsMixin:
         # A fresh process starts with no comparison behind it and no presence yet.
         self._comparison_in_flight = False
         self._comparison_errored = False
-        self._pending_verdicts: dict[str, tuple[str, int, int, int]] = {}
+        self._pending_verdicts: dict[str, tuple[str, int, int, int, int]] = {}
         # Paths a terminal event settled while the current comparison ran: its
         # stale plan must not downgrade them (see ``_flush_verdicts``).
         self._settled_during_comparison: set[str] = set()
@@ -284,7 +292,7 @@ class ActionsMixin:
         self._preparing_plan = False
         # A new dry-run decides again whether anyone is watching it.
         self._dry_run_unattended = False
-        self._last_check_at = None
+        self._sync_stamp = SyncStamp()
         self._peers_total = 0
         # A fresh process runs a fresh p2p election: back to the neutral role.
         self._role_known = False

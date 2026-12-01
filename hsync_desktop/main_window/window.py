@@ -15,7 +15,7 @@ UI is loaded from ui/main_window.ui (Qt Designer).
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSettings, QTime, QTimer, Slot
+from PySide6.QtCore import QSettings, QTimer, Slot
 from PySide6.QtGui import (
     QGuiApplication,
     QShowEvent,
@@ -50,6 +50,7 @@ from hsync_desktop.settings import (
     is_auto_sync_enabled,
 )
 from hsync_desktop.shares import ShareStore
+from hsync_desktop.sync_stamp import SyncStamp
 from hsync_desktop.system_tray import SystemTray
 from hsync_desktop.themes import (
     THEME_SYSTEM,
@@ -169,7 +170,7 @@ class MainWindow(
         # The engine reported an error while that comparison ran: a failed preview
         # still emits its end marker, so only a clean one may claim a last check.
         self._comparison_errored = False
-        self._pending_verdicts: dict[str, tuple[str, int, int, int]] = {}
+        self._pending_verdicts: dict[str, tuple[str, int, int, int, int]] = {}
         # Paths a terminal event settled while the current comparison ran: its
         # stale plan must not downgrade them (see EventsMixin._flush_verdicts).
         self._settled_during_comparison: set[str] = set()
@@ -182,14 +183,10 @@ class MainWindow(
         self._link_loss_timer = QTimer(self)
         self._link_loss_timer.setSingleShot(True)
         self._link_loss_timer.timeout.connect(self._on_link_loss_confirmed)
-        # Wall-clock time of the last comparison that actually answered, shown in
-        # the action tooltip (the app also checks on its own on every connect).
-        self._last_check_at: QTime | None = None
-        # Last completed synchronization: epoch (0 = none), plus the outcome the
-        # status bar shows (0/0 = clean). Persisted so it survives a restart.
-        self._last_sync_at: float = 0.0
-        self._last_sync_failed: int = 0
-        self._last_sync_conflicts: int = 0
+        # When the last sync ran and whether it worked, plus the last comparison
+        # that answered (see ``hsync_desktop/sync_stamp.py``): one value for the
+        # status bar, the details card and the tray tooltip.
+        self._sync_stamp = SyncStamp()
         # Devices in the group, self included (0 until the client reports it): a
         # lone device has nothing to compare, and the summary says so.
         self._peers_total = 0
@@ -258,7 +255,6 @@ class MainWindow(
         self._share_store.migrate_if_needed()
 
         self._load_ui()
-        self._load_last_sync()
         self._connect_signals()
         self._file_panel.table.model().rowsInserted.connect(self._schedule_table_fit)
 

@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "Verbonden",
     "status.disconnected": "Verbroken",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "Laatste synchronisatie {when}",
+    "status.last_sync_failed": "Laatste synchronisatie {when} · laatste poging mislukt",
+    "status.sync_never": "Nog geen synchronisatie vastgelegd",
+    "time.just_now": "zojuist",
+    "time.minutes_ago": "{count} min geleden",
+    "time.hours_ago": "{count} u geleden",
+    "time.days_ago": "{count} d geleden",
+    "tip.last_sync_absolute": "Laatste geslaagde synchronisatie: {time}",
+    "details.last_success": "Laatste geslaagde synchronisatie",
+    "details.last_attempt": "Laatste poging",
+    "details.attempt_failed": "mislukt",
     "status.connecting": "Verbinden…",
     "status.waiting": "Wachten…",
     "status.stopping": "Stoppen…",
@@ -621,6 +633,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "Openen",
     "ctx.open_containing": "Bevattende map openen",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "Map openen in bestandsbeheer",
+    "file.empty_folder": "Deze map is leeg",
+    "tip.breadcrumb": "Klik op een segment om het te openen, of gebruik de rechtermuisknop om de map in het bestandsbeheer te openen of het pad te kopiëren.",
     "ctx.open_with": "Openen met…",
     "ctx.copy_to": "Kopiëren naar…",
     "ctx.copy_path": "Pad kopiëren",
@@ -718,7 +734,6 @@ translations: dict[str, str] = {
     "sync.state.in_sync": "Alle bestanden gesynchroniseerd",
     "sync.state.pending": "{download} te downloaden · {upload} te verzenden",
     "sync.state.pending_other": "{count} wijziging(en) in behandeling",
-    "sync.last_sync": "Laatste synchronisatie: {time}",
     "tip.last_sync_ok": "De laatste synchronisatie is voltooid zonder gemelde fouten.",
     "tip.last_sync_warn": "De laatste synchronisatie eindigde met {failed} mislukte overdrachten en {conflicts} conflicten.",
     "sync.sel_search": "Zoeken naar apparaten…",

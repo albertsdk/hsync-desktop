@@ -11,7 +11,7 @@ from collections import deque
 
 from hsync_common.format import format_bytes
 from hsync_common.logger import LOG_LEVELS, LOG_LINE_RE, format_log_line
-from PySide6.QtCore import QLocale, QPoint, QSettings, Qt, QTimer, Slot
+from PySide6.QtCore import QPoint, QSettings, Qt, QTimer, Slot
 from PySide6.QtGui import (
     QAction,
     QKeySequence,
@@ -38,6 +38,7 @@ from hsync_desktop.ansi import strip_sgr
 from hsync_desktop.busy import BusyText
 from hsync_desktop.config import (
     DEFAULT_P2P_ENABLED,
+    SYNC_STAMP_REFRESH_MS,
 )
 from hsync_desktop.docs_links import TROUBLESHOOTING, WATCHER_LIMITS, open_docs_link
 from hsync_desktop.file_panel import FilePanel
@@ -52,6 +53,7 @@ from hsync_desktop.settings import (
     is_log_panel_visible,
     is_simulation_mode,
 )
+from hsync_desktop.sync_stamp import format_absolute, to_display
 from hsync_desktop.themes import (
     THEME_LIGHT,
 )
@@ -550,16 +552,22 @@ class UiBuildMixin:
         # second question (set by the preview/file-status flow in events.py).
         self._sync_state_label = QLabel(self.centralWidget())
         self._sync_state = ("idle", 0, 0, 0)
-        # When the last synchronization ran and whether it was clean; filled by
-        # events.py (``_load_last_sync``/``_record_last_sync``), hidden until then.
-        self._last_sync_label = QLabel(self.centralWidget())
-        self._last_sync_label.setForegroundRole(self.palette().ColorRole.PlaceholderText)
-        self._last_sync_label.setVisible(False)
         # Data-movement phase reported by the engine (``syncing``/``idle``): it
         # animates this label without changing the text, so the bar keeps
         # answering "do the file sets match?" while a cycle runs.
         self._activity: str | None = None
         self._sync_state_label.setForegroundRole(self.palette().ColorRole.PlaceholderText)
+        # When the last sync ran and whether it worked: the state label above says
+        # whether the file sets match, this one says how old that claim is. Muted
+        # and hidden until there is something to report.
+        self._last_sync_label = QLabel(self.centralWidget())
+        self._last_sync_label.setForegroundRole(self.palette().ColorRole.PlaceholderText)
+        self._last_sync_label.hide()
+        # The wording is relative ("3 min ago"), so it is re-rendered while the
+        # window lives instead of freezing at the moment of the cycle.
+        self._sync_stamp_timer = QTimer(self)
+        self._sync_stamp_timer.setInterval(SYNC_STAMP_REFRESH_MS)
+        self._sync_stamp_timer.timeout.connect(self._render_sync_stamp)
         # Busy feedback for this label, created here so the first
         # ``_render_sync_state`` (from ``_apply_translations``) already finds it.
         self._sync_busy = BusyText(self._sync_state_label)
@@ -571,7 +579,10 @@ class UiBuildMixin:
             if status_idx >= 0:
                 bottom_layout.insertWidget(status_idx + 1, self._sync_state_label)
                 bottom_layout.insertSpacing(status_idx + 2, 14)
+                # Right after the state: "aligned" and "since when" are one
+                # sentence, and the bar must not make the user look twice.
                 bottom_layout.insertWidget(status_idx + 3, self._last_sync_label)
+                bottom_layout.insertSpacing(status_idx + 4, 14)
             else:
                 bottom_layout.addWidget(self._sync_state_label)
                 bottom_layout.addWidget(self._last_sync_label)
@@ -628,6 +639,14 @@ class UiBuildMixin:
         self._details_form.addRow(self._lbl_peers, self._peers_label)  # 3
         self._details_form.addRow(self._lbl_sent, self._sent_label)  # 4
         self._details_form.addRow(self._lbl_recv, self._recv_label)  # 5
+        # The absolute moments live here, where a user compares against a clock;
+        # the bar keeps the short relative form.
+        self._lbl_last_success = QLabel(tr("details.last_success"), self._details_widget)
+        self._last_success_value = QLabel("—", self._details_widget)
+        self._details_form.addRow(self._lbl_last_success, self._last_success_value)  # 6
+        self._lbl_last_attempt = QLabel(tr("details.last_attempt"), self._details_widget)
+        self._last_attempt_value = QLabel("—", self._details_widget)
+        self._details_form.addRow(self._lbl_last_attempt, self._last_attempt_value)  # 7
 
         holder = QWidgetAction(self._details_menu)
         holder.setDefaultWidget(self._details_widget)
@@ -653,6 +672,36 @@ class UiBuildMixin:
         """Mirror the app's own visibility instead of inventing a second one."""
         self._details_form.setRowVisible(0, not self._role_label.isHidden())
         self._details_form.setRowVisible(1, not self._group_label.isHidden())
+        self._render_sync_stamp()
+
+    def _render_sync_stamp(self) -> None:
+        """Show when the last sync was: bar (relative), card (absolute), tray.
+
+        One value for the three surfaces (see ``hsync_desktop/sync_stamp.py``), so
+        the bar, the details card and the tray tooltip can never disagree. The
+        card keeps the absolute moments because that is where a user compares
+        against a clock; the bar keeps the short relative form.
+        """
+        bar, tooltip = to_display(self._sync_stamp)
+        label = getattr(self, "_last_sync_label", None)
+        if label is not None:
+            label.setText(bar)
+            label.setVisible(bool(bar))
+            label.setToolTip(tooltip)
+            if bar:
+                self._sync_stamp_timer.start()
+            else:
+                self._sync_stamp_timer.stop()
+        success_value = getattr(self, "_last_success_value", None)
+        if success_value is not None:
+            success_value.setText(format_absolute(self._sync_stamp.last_success_at) or "—")
+            attempt = format_absolute(self._sync_stamp.last_attempt_at)
+            if attempt and self._sync_stamp.last_attempt_failed:
+                attempt = f"{attempt} · {tr('details.attempt_failed')}"
+            self._last_attempt_value.setText(attempt or "—")
+        tray = getattr(self, "_tray", None)
+        if tray is not None:
+            tray.set_last_sync(bar, tooltip)
 
     def _install_file_panel(self) -> None:
         """Replace the .ui placeholder with the real FilePanel."""
@@ -697,7 +746,9 @@ class UiBuildMixin:
         self._share_size_label.setToolTip(tr("tip.share_size"))
         self._render_share_size()
         self._render_sync_state()
-        self._render_last_sync()
+        self._render_sync_stamp()
+        self._lbl_last_success.setText(tr("details.last_success"))
+        self._lbl_last_attempt.setText(tr("details.last_attempt"))
         self._lbl_sent.setText(tr("label.sent"))
         self._lbl_recv.setText(tr("label.received"))
         # The file table owns its column headers, so re-localize them here.
@@ -729,6 +780,7 @@ class UiBuildMixin:
             self._act_file_new_share.setText(tr("shares.menu.new"))
             self._act_file_open.setText(tr("menu.file.open"))
             self._act_file_open_containing.setText(tr("menu.file.open_containing"))
+            self._act_file_open_folder.setText(tr("ctx.open_folder"))
             self._act_file_open_with.setText(tr("menu.file.open_with"))
             self._act_file_copy_to.setText(tr("menu.file.copy_to"))
             self._act_file_copy_path.setText(tr("menu.file.copy_path"))
@@ -995,6 +1047,16 @@ class UiBuildMixin:
         self._act_file_open_containing.triggered.connect(self._menu_file_open_containing)
         self._menu_file.addAction(self._act_file_open_containing)
 
+        # Not selection-driven: it opens the folder the list shows, so it is the
+        # only way to open a folder that has no row (an empty one) from the
+        # keyboard.
+        self._act_file_open_folder = QAction(tr("ctx.open_folder"), self)
+        self._act_file_open_folder.triggered.connect(self._menu_file_open_folder)
+        # Enabled by ``_refresh_file_actions`` from the loaded share, so it starts
+        # off exactly like the rest of the menu.
+        self._act_file_open_folder.setEnabled(False)
+        self._menu_file.addAction(self._act_file_open_folder)
+
         self._act_file_open_with = QAction(tr("menu.file.open_with"), self)
         self._act_file_open_with.triggered.connect(self._menu_file_open_with)
         self._menu_file.addAction(self._act_file_open_with)
@@ -1047,6 +1109,10 @@ class UiBuildMixin:
 
         # Disable all File menu actions initially (no selection)
         self._set_file_menu_enabled(False)
+        # The enable state of the folder action depends on the loaded share, not
+        # on the selection: recompute the whole menu when it opens, as the shares
+        # and details menus already do.
+        self._menu_file.aboutToShow.connect(self._refresh_file_actions)
 
         # ── Settings (direct menu item) ───────────────────────────────
         self._act_settings = QAction(tr("menu.settings"), self)
@@ -1176,10 +1242,10 @@ class UiBuildMixin:
             tooltip = tr("tip.compare_waiting")
         else:
             tooltip = tr("tip.preview_changes")
-            if self._last_check_at is not None:
+            if self._sync_stamp.last_check_at > 0:
                 # A comparison is a moment, not a run: the stamp outlives the
                 # engine and saves a click that would answer the same.
-                stamp = QLocale().toString(self._last_check_at, QLocale.FormatType.ShortFormat)
+                stamp = format_absolute(self._sync_stamp.last_check_at)
                 tooltip = f"{tooltip} · {tr('tip.compare_last').replace('{time}', stamp)}"
         button.setToolTip(tooltip)
         # The menu is built after this helper's first run (see ``_load_ui``).

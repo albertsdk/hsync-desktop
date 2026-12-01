@@ -1618,6 +1618,16 @@ class FileTransferTable(QTableView):
         self._nav_history = [""]
         self._nav_index = 0
 
+    @property
+    def pending_scope_active(self) -> bool:
+        """True while the table lists the share-wide pending items."""
+        return self._pending_scope
+
+    @property
+    def base_directory(self) -> str:
+        """The share root the table resolves paths against (``""`` when idle)."""
+        return self._base_directory
+
     # ── Drag & drop import ────────────────────────────────────────────────
 
     def set_drop_enabled(self, enabled: bool) -> None:
@@ -2297,9 +2307,17 @@ class FileTransferTable(QTableView):
             filepath=folder_path, direction="—", size=0, status=TransferStatus.LOCAL
         )
 
+    def absolute_dir(self, rel_path: str) -> str:
+        """Absolute path of a folder shown by the table (``""`` = the share root).
+
+        The single place that joins the share root with a table-relative folder,
+        so the breadcrumb actions and every row action resolve the same path.
+        """
+        return os.path.normpath(os.path.join(self._base_directory, rel_path))
+
     def _absolute_path(self, transfer: FileTransfer) -> str:
         """Build the absolute path of a transfer's file."""
-        return os.path.join(self._base_directory, transfer.filepath)
+        return self.absolute_dir(transfer.filepath)
 
     def copy_path(self, transfer: FileTransfer, *, relative: bool = False) -> str:
         """Copy the entry's path to the clipboard and return the copied text.
@@ -2950,12 +2968,17 @@ class FileTransferTable(QTableView):
         *,
         holders: int = -1,
         devices: int = -1,
+        synced_at: int = 0,
         preview: bool = False,
     ) -> None:
         """Update or add a file with the given status.
 
         ``holders``/``devices`` carry the device coverage a serving pass reports
-        (-1 when the pass has no per-device view). A status that must not
+        (-1 when the pass has no per-device view). ``synced_at`` is the engine's
+        record of when this device agreed on the path (epoch seconds, 0 = none):
+        the row's "last synced" is that value, never a clock read here, so it
+        survives a restart and cannot claim a sync the engine does not hold. A
+        status that must not
         downgrade an in-flight row is ignored: ``preview`` names a dry-run status
         (it must never hide the live progress of a transfer a reconnect-triggered
         preview would otherwise override), and any *planned* status
@@ -3034,7 +3057,9 @@ class FileTransferTable(QTableView):
                 )
                 self._transfers[filepath] = t
             if transfer_status is TransferStatus.SYNCED:
-                t.last_synced_at = time()
+                # The engine's record of this path's last agreement; 0 means it
+                # holds none, which the detail pane renders as "—".
+                t.last_synced_at = float(synced_at)
         self._cached_items = None  # Invalidate cache
         # Preview/status events arrive one per file; together with the O(rows)
         # rebuild this was quadratic (one full refresh per file). Coalesce them

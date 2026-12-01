@@ -5,12 +5,18 @@
 
 from __future__ import annotations
 
-from hsync_desktop.file_panel.utils import format_mtime
+import time
+
 from hsync_desktop.i18n import tr
+from hsync_desktop.sync_stamp import format_relative
 
 
 def _label(window):
     return window._last_sync_label
+
+
+def _relative_to_now(epoch: float) -> str:
+    return format_relative(epoch, time.time())
 
 
 class TestLastSyncIndicator:
@@ -18,21 +24,50 @@ class TestLastSyncIndicator:
         # No completed synchronization: no misleading "-".
         assert _label(window).isHidden()
 
-    def test_a_clean_cycle_stamps_and_shows_a_check(self, window, settings):
+    def test_a_clean_cycle_says_when_it_ran(self, window, settings):
         window._on_sync_completed({"failed": 0, "conflicts": 0})
 
         label = _label(window)
         assert not label.isHidden()
-        assert "✓" in label.text()
-        assert label.toolTip() == tr("tip.last_sync_ok")
-        assert float(settings.value("sync/last_sync_at")) > 0
+        assert label.text() == tr("status.last_sync").replace(
+            "{when}", _relative_to_now(window._sync_stamp.last_success_at)
+        )
+        assert label.toolTip().endswith(tr("tip.last_sync_ok"))
+        assert float(settings.value("sync/last_sync")) > 0
 
-    def test_a_cycle_with_errors_shows_a_warning(self, window):
+    def test_a_failed_first_attempt_still_warns(self, window):
+        """Nothing synced yet, so the bar cannot date a success — but it warns."""
         window._on_sync_completed({"failed": 2, "conflicts": 1})
 
         label = _label(window)
+        assert label.text() == tr("status.sync_never")
+        assert tr("tip.last_sync_warn").format(failed=2, conflicts=1) in label.toolTip()
+
+    def test_a_failed_attempt_after_a_success_names_the_failure(self, window):
+        window._on_sync_completed({"failed": 0, "conflicts": 0})
+
+        window._on_sync_completed({"failed": 2, "conflicts": 0})
+
+        label = _label(window)
+        assert label.text().startswith(tr("status.last_sync_failed").split("{when}")[0])
+        assert tr("tip.last_sync_warn").format(failed=2, conflicts=0) in label.toolTip()
+
+    def test_conflicts_alone_warn_without_failing(self, window):
+        """Nothing gave up, so the sync stands, but the leftovers stay visible."""
+        window._on_sync_completed({"failed": 0, "conflicts": 1})
+
+        label = _label(window)
         assert "⚠" in label.text()
-        assert label.toolTip() == tr("tip.last_sync_warn").format(failed=2, conflicts=1)
+        assert tr("tip.last_sync_warn").format(failed=0, conflicts=1) in label.toolTip()
+
+    def test_a_failed_cycle_keeps_the_last_success(self, window):
+        window._on_sync_completed({"failed": 0, "conflicts": 0})
+        succeeded_at = window._sync_stamp.last_success_at
+
+        window._on_sync_completed({"failed": 3, "conflicts": 0})
+
+        assert window._sync_stamp.last_success_at == succeeded_at
+        assert window._sync_stamp.last_attempt_failed is True
 
     def test_a_serving_pass_stamps_the_master_too(self, window):
         # A serving master never runs apply cycles: the pass must stamp it.
@@ -41,23 +76,39 @@ class TestLastSyncIndicator:
 
         assert not _label(window).isHidden()
 
-    def test_restart_restores_the_previous_sync(self, window, settings, qtbot):
-        window._record_last_sync(0, 0)
-        saved = window._last_sync_at
-
+    def test_restart_restores_the_previous_sync(self, window, qtbot, monkeypatch):
         from hsync_desktop.engine import HsyncEngine
         from hsync_desktop.main_window import MainWindow
 
+        window._set_path("/share/folder")
+        window._on_sync_completed({"failed": 0, "conflicts": 0})
+        saved = window._sync_stamp.last_success_at
+
         again = MainWindow(HsyncEngine(binary_path="/fake/hsync"))
         qtbot.addWidget(again)
+        monkeypatch.setattr(again._file_panel, "load_local_files", lambda _path: None)
+        again._load_local_files("/share/folder")
 
-        assert again._last_sync_at == saved
-        assert _label(again).text() == (
-            tr("sync.last_sync").format(time=format_mtime(saved)) + " ✓"
-        )
+        assert again._sync_stamp.last_success_at == saved
+        assert not _label(again).isHidden()
+        assert again._sync_stamp.last_attempt_failed is False
+
+    def test_another_share_does_not_inherit_the_claim(self, window, qtbot, monkeypatch):
+        from hsync_desktop.engine import HsyncEngine
+        from hsync_desktop.main_window import MainWindow
+
+        window._set_path("/share/folder")
+        window._on_sync_completed({"failed": 0, "conflicts": 0})
+
+        again = MainWindow(HsyncEngine(binary_path="/fake/hsync"))
+        qtbot.addWidget(again)
+        monkeypatch.setattr(again._file_panel, "load_local_files", lambda _path: None)
+        again._load_local_files("/share/other")
+
+        assert _label(again).isHidden()
 
     def test_a_preview_event_does_not_stamp(self, window, settings):
-        assert settings.value("sync/last_sync_at") is None
+        assert settings.value("sync/last_sync") is None
         window._on_file_status("to_download", "/base/x.bin", 4)
         # A preview/status event is not a completed synchronization.
-        assert settings.value("sync/last_sync_at") is None
+        assert settings.value("sync/last_sync") is None

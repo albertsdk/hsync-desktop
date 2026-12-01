@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "Połączono",
     "status.disconnected": "Rozłączono",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "Ostatnia synchronizacja {when}",
+    "status.last_sync_failed": "Ostatnia synchronizacja {when} · ostatnia próba nie powiodła się",
+    "status.sync_never": "Brak zapisanej synchronizacji",
+    "time.just_now": "przed chwilą",
+    "time.minutes_ago": "{count} min temu",
+    "time.hours_ago": "{count} godz. temu",
+    "time.days_ago": "{count} dni temu",
+    "tip.last_sync_absolute": "Ostatnia udana synchronizacja: {time}",
+    "details.last_success": "Ostatnia udana synchronizacja",
+    "details.last_attempt": "Ostatnia próba",
+    "details.attempt_failed": "niepowodzenie",
     "status.connecting": "Łączenie…",
     "status.waiting": "Oczekiwanie…",
     "status.stopping": "Zatrzymywanie…",
@@ -621,6 +633,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "Otwórz",
     "ctx.open_containing": "Otwórz zawierający folder",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "Otwórz folder w menedżerze plików",
+    "file.empty_folder": "Ten folder jest pusty",
+    "tip.breadcrumb": "Kliknij segment, aby go otworzyć, lub kliknij prawym przyciskiem myszy, aby otworzyć folder w menedżerze plików albo skopiować jego ścieżkę.",
     "ctx.open_with": "Otwórz za pomocą…",
     "ctx.copy_to": "Kopiuj do…",
     "ctx.copy_path": "Kopiuj ścieżkę",
@@ -718,7 +734,6 @@ translations: dict[str, str] = {
     "sync.state.in_sync": "Wszystkie pliki zsynchronizowane",
     "sync.state.pending": "{download} do pobrania · {upload} do wysłania",
     "sync.state.pending_other": "Oczekujące zmiany: {count}",
-    "sync.last_sync": "Ostatnia synchronizacja: {time}",
     "tip.last_sync_ok": "Ostatnia synchronizacja zakończyła się bez zgłoszonych błędów.",
     "tip.last_sync_warn": "Ostatnia synchronizacja zakończyła się z {failed} nieudanymi transferami i {conflicts} konfliktami.",
     "sync.sel_search": "Wyszukiwanie urządzeń…",

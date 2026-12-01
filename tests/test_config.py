@@ -49,7 +49,10 @@ class TestSyncDefaults:
         assert config.DEFAULT_SYNC_DIRECTION == "bidirectional"
 
     def test_default_resync_interval(self):
-        assert config.DEFAULT_RESYNC_INTERVAL == 0
+        """The periodic check starts enabled, at the engine's own default."""
+        from hsync_common import defaults
+
+        assert config.DEFAULT_RESYNC_INTERVAL == defaults.RESYNC_DEFAULT
 
     def test_default_retry_delay(self):
         assert config.DEFAULT_RETRY_DELAY == 5

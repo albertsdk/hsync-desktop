@@ -51,7 +51,10 @@ DEFAULT_CONTINUOUS = True
 DELETION_POLICIES = defaults.DELETION_POLICIES
 DEFAULT_DELETION_POLICY = defaults.DELETION_POLICY_DEFAULT
 DEFAULT_SYNC_DIRECTION = defaults.SYNC_DIRECTION_DEFAULT
-DEFAULT_RESYNC_INTERVAL = 0
+# The periodic full check is the engine's safety net against watcher events that
+# were silently missed, so the GUI starts from the same value the CLI uses
+# (``hsync_common.defaults.RESYNC_DEFAULT``); 0 in the spin box truly disables it.
+DEFAULT_RESYNC_INTERVAL = defaults.RESYNC_DEFAULT
 # The client rejects a periodic check below this interval (0 = disabled).
 MIN_RESYNC_INTERVAL = defaults.RESYNC_MIN
 DEFAULT_RETRY_DELAY = defaults.RECONNECT_DELAY_DEFAULT
@@ -215,3 +218,8 @@ DEFAULT_START_AT_LOGIN = False
 # File panel
 FILE_BATCH_SIZE = 50
 CONSISTENCY_CHECK_INTERVAL_MS = 5000
+
+# How often the status bar re-renders "last sync 3 min ago". Relative wording
+# goes stale on its own, and a bar that says "just now" an hour later is wrong;
+# the tide only needs to follow the minute hand.
+SYNC_STAMP_REFRESH_MS = 30_000

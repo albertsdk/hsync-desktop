@@ -69,6 +69,29 @@ list shows `Synced · 2/3` for a file that only some devices have.
 While it reports pending work the text is clickable: the click opens
 [Compare](sync-basics.md#compare), the plan behind those counts.
 
+### When was the last sync?
+
+Right after that state the bar names the moment of the **last successful** sync,
+in relative form: `Last sync 3 min ago`. Pointing at it shows the date and time,
+and the details card (the button at the right of the bar) keeps both moments in
+absolute form:
+
+- **Last successful sync** — the last cycle that finished with no failed
+  transfer. A run that only checked the file sets does not move it: checking is
+  not transferring.
+- **Last attempt** — the last cycle or run, marked `failed` when it did not
+  complete cleanly. When it is newer than the last success the bar says so
+  (`Last sync 3 min ago · last attempt failed`) instead of showing a fresh time
+  for a run that did not work; the reasons stay in the problems badge above.
+  Conflicts that failed nothing keep the time and add a `⚠` to the bar, because a
+  tooltip cannot carry that warning on its own.
+
+Both survive closing the app: they are kept for each share, so reopening it
+answers with the moment the sync really happened rather than the moment the
+window opened. A share that has never synced says `No sync recorded yet`, and a
+file that the engine has no record for shows `—` in
+[its details](file-list.md#moving-around).
+
 ## Warnings during a sync
 
 A **warning** is something the sync keeps running through, for example:

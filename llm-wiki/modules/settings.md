@@ -275,11 +275,14 @@ or `compact` — labelled `Standard` / `Slightly reduced` in the UI
 log/table fonts live (`FileTransferTable.refresh_fonts`).
 
 **Timing floors**: the Sync tab enforces the client contract. The periodic full
-check is `0` (disabled) or `>= 20 s`;
-`SettingsDialog._normalize_resync` snaps 1..19 to 20, and
-`hsync_desktop/engine/process.py::apply_settings_env` inserts `HSYNC_RESYNC=0` when disabled
-(the client's CLI > env > default precedence makes that authoritative; an
-enabled value still travels as `-i`). The retry delay is `>= 5 s`, the maximum
+check starts from the shared default
+(`hsync-common/hsync_common/defaults.py::RESYNC_DEFAULT`, aliased by
+`hsync_desktop/config.py::DEFAULT_RESYNC_INTERVAL`) and is `0` (disabled) or
+`>= 20 s`; `SettingsDialog._normalize_resync` snaps 1..19 to 20, and
+`hsync_desktop/settings/cli_args.py::_append_timing_args` always emits `-i`
+(`0` included) because an absent flag would fall back to the client default —
+one channel, the flag, carries the intent in both directions. The retry delay is
+`>= 5 s`, the maximum
 wait uses the shared default
 (`hsync-common/hsync_common/defaults.py::MAX_WAIT_TIMEOUT_DEFAULT`) and its spin box spans
 `GUI_MAX_WAIT_MIN`..`MAX_WAIT_MAX` (`hsync_desktop/config.py`), and the

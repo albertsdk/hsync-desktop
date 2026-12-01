@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "Подключено",
     "status.disconnected": "Отключено",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "Последняя синхронизация {when}",
+    "status.last_sync_failed": "Последняя синхронизация {when} · последняя попытка не удалась",
+    "status.sync_never": "Синхронизации ещё не записано",
+    "time.just_now": "только что",
+    "time.minutes_ago": "{count} мин назад",
+    "time.hours_ago": "{count} ч назад",
+    "time.days_ago": "{count} дн. назад",
+    "tip.last_sync_absolute": "Последняя успешная синхронизация: {time}",
+    "details.last_success": "Последняя успешная синхронизация",
+    "details.last_attempt": "Последняя попытка",
+    "details.attempt_failed": "не удалась",
     "status.connecting": "Подключение…",
     "status.waiting": "Ожидание…",
     "status.stopping": "Остановка…",
@@ -621,6 +633,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "Открыть",
     "ctx.open_containing": "Открыть содержащую папку",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "Открыть папку в файловом менеджере",
+    "file.empty_folder": "Эта папка пуста",
+    "tip.breadcrumb": "Нажмите на сегмент, чтобы открыть его, или щёлкните правой кнопкой, чтобы открыть папку в файловом менеджере или скопировать её путь.",
     "ctx.open_with": "Открыть с помощью…",
     "ctx.copy_to": "Копировать в…",
     "ctx.copy_path": "Копировать путь",
@@ -718,7 +734,6 @@ translations: dict[str, str] = {
     "sync.state.in_sync": "Все файлы синхронизированы",
     "sync.state.pending": "{download} к загрузке · {upload} к отправке",
     "sync.state.pending_other": "Ожидают изменения: {count}",
-    "sync.last_sync": "Последняя синхронизация: {time}",
     "tip.last_sync_ok": "Последняя синхронизация завершилась без сообщённых ошибок.",
     "tip.last_sync_warn": "Последняя синхронизация завершилась с {failed} неудачными передачами и {conflicts} конфликтами.",
     "sync.sel_search": "Поиск устройств…",

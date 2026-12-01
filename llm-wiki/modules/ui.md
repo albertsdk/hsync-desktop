@@ -272,6 +272,18 @@ button in step when a navigation leaves the list. Empty state: query →
 `view-filter`) beside its label, so it reads as a filter. Guarded by
 `tests/test_file_panel.py::TestPendingScope`.
 
+**Empty state label**: `hsync_desktop/file_panel/panel.py::FilePanel._sync_filter_state`
+owns the single centred message over the rows (`_empty_state_label`, muted
+`PlaceholderText` colour, transparent to the mouse) and picks the reason in this
+order: a query that matches nothing (`file.filter_no_match`) → a running
+comparison (`file.filter_comparing`) → nothing classified yet
+(`file.filter_not_compared`) → an empty pending scope (`file.pending_empty`) →
+`file.empty_folder` when the folder simply holds nothing. It is shown only with a
+share loaded and no row-emitting scan in flight
+(`hsync_desktop/file_panel/panel.py::FilePanel._overlay_scan_active`), so a
+loading panel never claims to be empty. Guarded by
+`tests/test_file_panel.py::TestEmptyFolderState`.
+
 `_on_auto_start` hands the origin over as `MainWindow._pending_start_automatic`
 instead of setting `_start_is_automatic` for the duration of the call, because
 `_on_start` defers the run by half a second: the flag has to be live when the
@@ -1391,6 +1403,33 @@ performing a dead navigation (`hsync_desktop/file_panel/panel.py::FilePanel._on_
 so a click never navigates to the folder already displayed; the root icon stays
 inert when the list already shows the root.
 
+**Path-bar menu**: the breadcrumb label and the root icon carry a context menu
+(`Qt.ContextMenuPolicy.CustomContextMenu`) whose entries act on the segment under
+the pointer: *open in file manager* (`ctx.open_folder`), *open containing folder*
+(`ctx.open_containing`, disabled at the share root) and *copy path*
+(`ctx.copy_path`). The target is the share root from the root icon and while the
+share-wide pending list replaces the path bar
+(`hsync_desktop/file_panel/transfer_table.py::FileTransferTable.pending_scope_active`),
+because "Whole share" is what that label says. This is the only folder-level
+action left in an empty folder,
+where the row menu (`hsync_desktop/file_panel/transfer_table.py::FileTransferTable._build_file_context_menu`)
+has no row to anchor on; `hsync_desktop/main_window/ui.py` mirrors the first entry
+in the File menu (`_act_file_open_folder`, enabled by
+`hsync_desktop/main_window/actions.py::ActionsMixin._refresh_file_actions` from
+the loaded share, not from the selection) for keyboard access.
+`hsync_desktop/file_panel/panel.py::FilePanel._breadcrumb_segments` is the single
+source of the segment list: `_update_breadcrumb` renders its HTML and
+`hsync_desktop/file_panel/panel.py::FilePanel._breadcrumb_index_at` measures the
+same labels to find which one was clicked (``QLabel`` exposes no hit test of its
+own, so the label must stay left-aligned and frameless for the measurement to
+match the pixels). `hsync_desktop/file_panel/panel.py::FilePanel._hand_over_to_file_manager`
+is the one place that calls `QDesktopServices.openUrl` for a *folder*, and it
+reports a refusal: `openUrl` signals a missing handler by returning `False`
+instead of raising. Absolute paths come from
+`hsync_desktop/file_panel/transfer_table.py::FileTransferTable.absolute_dir`, the
+join every row action already uses. Guarded by
+`tests/test_main_window.py::TestBreadcrumbMenu`.
+
 **Breadcrumb notation**: segments are joined by
 `hsync_desktop/file_panel/panel.py::_breadcrumb_separator` — `" / "` (GNOME Files, and every
 textual path on macOS) or `" > "` on Windows (Explorer) — and the breadcrumb
@@ -1669,21 +1708,6 @@ dropped instead of re-rendered. `connected`/`disconnected` stay the only link
 values the label renders, and a `disconnected` engine clears the phase, because
 work reported by a process that exited cannot stay on screen.
 
-**Last synchronization.** `EventsMixin._last_sync_label` (built in `UiBuildMixin`
-next to `_sync_state_label`) shows when the last reconciliation ran and its outcome:
-`sync.last_sync` + ✓ when clean, ⚠ otherwise (`tip.last_sync_ok` /
-`tip.last_sync_warn`), hidden until the first one (`_last_sync_at <= 0`).
-`EventsMixin._record_last_sync` stamps it and persists `sync/last_sync_at` /
-`sync/last_sync_failed` / `sync/last_sync_conflicts`; `EventsMixin._load_last_sync`
-restores them at startup, so it survives a restart. It updates on a completed apply
-cycle (`EventsMixin._on_sync_completed`, i.e. the `sync_complete` that
-`hsync-client/hsync_client/sync.py::_finalize_cycle` emits) and on a serving
-master's `EventsMixin._on_status_pass_ended`; a preview/simulation reaches neither,
-so it cannot claim a sync that did not happen. Time formatting is
-`hsync_desktop/file_panel/utils.py::format_mtime` (today / yesterday / date). It is
-distinct from the per-file `detail.last_synced` (details panel) and from
-`EventsMixin._last_check_at` (a `QTime` for the stale-synced tooltip).
-
 `EventsMixin._begin_comparison` resets both, so repeated comparisons never
 inflate the counts nor keep a device that has left. The label is **live during a
 transfer**: `EventsMixin._note_transfer_progress` (called from
@@ -1703,6 +1727,30 @@ inventory counts while the waiting state lasts. Per-file rows carry the same
 coverage: `file_status` carries `holders`/`devices`, and
 `hsync_desktop/file_panel/transfer_table.py::FileTransferModel._row_status` renders
 `Synced · 2/3` when some device still lacks the content.
+
+**When the last sync was**: `hsync_desktop/sync_stamp.py` owns the value every
+surface reports — `SyncStamp` (last **successful** cycle, last **attempt** with the
+engine's `failed`/`conflicts` counters, last answered comparison), `to_display`
+(short relative phrase + absolute tooltip carrying `tip.last_sync_ok` /
+`tip.last_sync_warn`), `format_relative`/`format_absolute`, and
+`save_stamp`/`load_stamp` (`QSettings`, per share path). `EventsMixin._record_cycle_outcome`
+stamps a cycle from `sync_complete`'s counters (`EventsMixin._on_sync_completed`,
+i.e. the `sync_complete` that `hsync-client/hsync_client/sync.py::_finalize_cycle`
+emits) and from a serving master's `EventsMixin._on_status_pass_ended`: any `failed`
+transfer makes it a failed attempt and leaves the success moment alone, while
+conflicts alone keep the success and add the `⚠` to the bar. A preview/simulation
+reaches neither, so it cannot claim a sync that did not happen.
+`EventsMixin._stamp_last_check` keeps the comparison moment apart because checking
+is not transferring.
+`UiBuildMixin._render_sync_stamp` writes the three consumers in one pass: the
+`_last_sync_label` beside `_sync_state_label` (hidden until there is something to
+say, re-rendered by `_sync_stamp_timer` every
+`hsync_desktop/config.py::SYNC_STAMP_REFRESH_MS`), the details-card rows for the
+two absolute moments, and `hsync_desktop/system_tray.py::SystemTray.set_last_sync`.
+The per-file "last synced" is the engine's `synced_at`, buffered with the verdict
+(`EventsMixin._buffer_verdict`) and written by
+`FileTransferTable.update_file_status`; the front-end never dates a row itself
+(ADR-0060).
 
 Per-file statuses are a **last known value**, not a live-only signal: dropping
 the link sets the summary to `offline` but never rewrites rows to "Local". Only a
@@ -1771,7 +1819,8 @@ The running-side guards keep the click honest:
   `preview_end`, which would read as "everything in sync";
 * Simulation Mode toasts `simulation.tip`: the whole run is already a preview.
 
-`EventsMixin._stamp_last_check` records `_last_check_at` only when no engine error
+`EventsMixin._stamp_last_check` records the comparison moment in
+`SyncStamp.last_check_at` only when no engine error
 hit the comparison (`UiBuildMixin._on_engine_error` sets `_comparison_errored`), and
 `UiBuildMixin._update_preview_changes_tooltip` renders it through
 `tip.compare_last`; the same helper explains the waiting and "Checking…"

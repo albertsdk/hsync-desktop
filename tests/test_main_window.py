@@ -13,7 +13,7 @@ from contextlib import contextmanager
 import pytest
 from hsync_common.protocol.events import UiEventName, build_event
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QFont, QMouseEvent
+from PySide6.QtGui import QFont, QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -28,6 +28,7 @@ from hsync_desktop.docs_links import TROUBLESHOOTING, WATCHER_LIMITS
 from hsync_desktop.fonts import ui_font
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings import InvalidSubdirFilter, SettingsDialog
+from hsync_desktop.sync_stamp import SyncStamp
 from tests._helpers import _patch_all, _settings
 
 
@@ -1510,6 +1511,252 @@ class TestLogViewerFont:
         assert win._log_view.font().family() == "Probe Log Mono"
 
 
+class TestBreadcrumbMenu:
+    """The path bar opens the folder it shows, an empty one included.
+
+    The row menu needs a row, so without this menu a folder that holds nothing
+    has no way out to the OS file manager.
+    """
+
+    @staticmethod
+    def _share(panel, root, sub: str = "") -> None:
+        panel._table.set_base_directory(str(root))
+        if sub:
+            panel._table._current_path = sub
+        panel._update_breadcrumb()
+
+    @staticmethod
+    def _file_manager(monkeypatch, *, accepts: bool = True):
+        """Stub ``QDesktopServices`` and record the folders handed over."""
+        from hsync_desktop.file_panel import panel as panel_mod
+
+        handed_over: list[str] = []
+
+        class _FileManager:
+            def openUrl(self, url) -> bool:
+                handed_over.append(url.toLocalFile())
+                return accepts
+
+        monkeypatch.setattr(panel_mod, "QDesktopServices", _FileManager())
+        return handed_over
+
+    def test_the_menu_offers_the_folder_the_list_shows(self, window, tmp_path):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        menu = panel._build_breadcrumb_menu("docs/sub")
+        entries = [action.text() for action in menu.actions() if not action.isSeparator()]
+
+        assert entries == [tr("ctx.open_folder"), tr("ctx.open_containing"), tr("ctx.copy_path")]
+        assert all(action.isEnabled() for action in menu.actions() if not action.isSeparator())
+
+    def test_the_share_root_has_no_containing_folder(self, window, tmp_path):
+        panel = window._file_panel
+        self._share(panel, tmp_path)
+
+        menu = panel._build_breadcrumb_menu("")
+        entries = {action.text(): action for action in menu.actions()}
+
+        assert entries[tr("ctx.open_folder")].isEnabled()
+        assert not entries[tr("ctx.open_containing")].isEnabled()
+
+    def test_opening_a_segment_hands_that_folder_to_the_file_manager(
+        self, window, tmp_path, monkeypatch
+    ):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+        handed_over = self._file_manager(monkeypatch)
+
+        menu = panel._build_breadcrumb_menu("docs/sub")
+        menu.actions()[0].trigger()
+
+        assert handed_over == [str(tmp_path / "docs" / "sub")]
+
+    def test_the_containing_folder_entry_opens_the_parent(self, window, tmp_path, monkeypatch):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+        handed_over = self._file_manager(monkeypatch)
+
+        menu = panel._build_breadcrumb_menu("docs/sub")
+        menu.actions()[1].trigger()
+
+        assert handed_over == [str(tmp_path / "docs")]
+
+    def test_copy_path_copies_the_folder(self, window, tmp_path):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        menu = panel._build_breadcrumb_menu("docs/sub")
+        menu.actions()[3].trigger()  # open, containing, separator, copy
+
+        assert QGuiApplication.clipboard().text() == str(tmp_path / "docs" / "sub")
+
+    def test_an_empty_folder_still_offers_the_menu(self, window, tmp_path, monkeypatch):
+        """Regression: with no rows the row menu cannot exist, this one can."""
+        panel = window._file_panel
+        self._share(panel, tmp_path, "empty")
+        handed_over = self._file_manager(monkeypatch)
+
+        assert panel._table.model().rowCount() == 0
+        panel.open_current_folder()
+
+        assert handed_over == [str(tmp_path / "empty")]
+
+    def test_a_click_on_a_middle_segment_targets_that_segment(self, window, tmp_path):
+        from PySide6.QtCore import QPoint
+
+        from hsync_desktop.file_panel import panel as panel_mod
+
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+        metrics = panel._breadcrumb_label.fontMetrics()
+        first = metrics.horizontalAdvance("docs")
+        second = first + metrics.horizontalAdvance(panel_mod._breadcrumb_separator())
+
+        assert panel._breadcrumb_target(QPoint(first // 2, 2), root=False) == "docs"
+        assert panel._breadcrumb_target(QPoint(second + 2, 2), root=False) == "docs/sub"
+
+    def test_a_click_off_the_segments_targets_the_folder_shown(self, window, tmp_path):
+        from PySide6.QtCore import QPoint
+
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        assert panel._breadcrumb_target(QPoint(-4, 2), root=False) == "docs/sub"
+        assert panel._breadcrumb_target(QPoint(5000, 2), root=False) == "docs/sub"
+
+    def test_the_root_icon_targets_the_share_root(self, window, tmp_path):
+        from PySide6.QtCore import QPoint
+
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        assert panel._breadcrumb_target(QPoint(2, 2), root=True) == ""
+
+    def test_the_pending_list_targets_the_share_root(self, window, tmp_path):
+        """The bar reads "Whole share" there: the root is the only folder it means."""
+        from PySide6.QtCore import QPoint
+
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        panel._table.set_pending_scope(True)
+
+        assert panel._breadcrumb_target(QPoint(2, 2), root=False) == ""
+
+    def test_leaving_the_pending_list_restores_the_path_tooltip(self, window, tmp_path):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        panel._table.set_pending_scope(True)
+        panel._table.set_pending_scope(False)
+
+        assert panel._breadcrumb_label.toolTip() == tr("tip.breadcrumb")
+
+    def test_without_a_share_the_menu_is_inert(self, window, tmp_path, monkeypatch):
+        panel = window._file_panel
+        self._share(panel, tmp_path)
+        panel._table.set_base_directory("")
+        handed_over = self._file_manager(monkeypatch)
+
+        menu = panel._build_breadcrumb_menu("")
+        menu.actions()[0].trigger()
+
+        assert not menu.actions()[0].isEnabled()
+        assert handed_over == []
+
+    def test_a_refused_hand_over_is_reported(self, window, tmp_path, monkeypatch):
+        from hsync_desktop.file_panel import panel as panel_mod
+
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs")
+        self._file_manager(monkeypatch, accepts=False)
+        reported: list[str] = []
+
+        class _Warning:
+            @staticmethod
+            def warning(_parent, _title, message) -> None:
+                reported.append(message)
+
+        monkeypatch.setattr(panel_mod, "QMessageBox", _Warning)
+        panel.open_current_folder()
+
+        assert reported == [tr("ctx.error_open").format(error=str(tmp_path / "docs"))]
+
+    def test_the_file_menu_opens_the_browsed_folder(self, window, tmp_path, monkeypatch):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs")
+        handed_over = self._file_manager(monkeypatch)
+
+        window._refresh_file_actions()
+        assert window._act_file_open_folder.isEnabled()
+        window._act_file_open_folder.trigger()
+
+        assert handed_over == [str(tmp_path / "docs")]
+
+    def test_the_file_menu_entry_is_disabled_without_a_share(self, window):
+        window._refresh_file_actions()
+
+        assert not window._act_file_open_folder.isEnabled()
+
+
+class TestLastSyncStamp:
+    """The bar, the card and the tray report when the last sync ran and if it worked."""
+
+    def test_a_clean_cycle_names_the_last_sync(self, window):
+        window._on_sync_completed({"downloaded": 1, "failed": 0})
+
+        assert window._sync_stamp.last_success_at > 0
+        assert not window._last_sync_label.isHidden()
+        assert window._last_sync_label.text().startswith("Last sync")
+        assert window._last_attempt_value.text() != "—"
+        assert window._last_success_value.text() != "—"
+
+    def test_a_cycle_with_a_failed_transfer_keeps_the_last_success(self, window):
+        """A run that moved nothing must never read "synced just now"."""
+        window._sync_stamp.last_success_at = 1_000.0
+
+        window._on_sync_completed({"uploaded": 1, "failed": 2})
+
+        assert window._sync_stamp.last_success_at == 1_000.0
+        assert window._sync_stamp.last_attempt_failed is True
+        assert "last attempt failed" in window._last_sync_label.text()
+
+    def test_the_tray_carries_the_same_wording(self, window, monkeypatch):
+        calls: list[tuple[str, str]] = []
+
+        class _Tray:
+            def set_last_sync(self, text: str, tooltip: str = "") -> None:
+                calls.append((text, tooltip))
+
+            def isVisible(self) -> bool:  # closeEvent asks before minimizing
+                return False
+
+            def hide(self) -> None:  # closeEvent hides the tray on quit
+                return None
+
+        monkeypatch.setattr(window, "_tray", _Tray(), raising=False)
+
+        window._on_sync_completed({"failed": 0})
+
+        assert calls and calls[-1][0].startswith("Last sync")
+        assert "Last successful sync" in calls[-1][1]
+
+    def test_an_unknown_stamp_shows_nothing(self, window):
+        window._render_sync_stamp()
+
+        assert window._last_sync_label.isHidden()
+        assert window._last_success_value.text() == "—"
+
+    def test_the_stamp_is_persisted_for_the_share(self, window, settings):
+        window._local_path = "/share"
+
+        window._on_sync_completed({"failed": 0})
+
+        assert settings.value("sync/last_sync_share", "", str) == "/share"
+        assert float(settings.value("sync/last_sync", 0.0, float)) > 0
+
+
 class TestLinkStyling:
     """Clickable share/path labels use the default colour and are underlined."""
 
@@ -1594,12 +1841,16 @@ class TestLinkStyling:
         """The Properties pane must grow past its old 300 px ceiling."""
         assert window._file_panel._detail._frame.maximumWidth() >= 420
 
-    def test_synced_verdict_stamps_last_synced(self, window):
+    def test_synced_verdict_takes_the_engines_stamp(self, window):
+        """The moment comes from the engine's state, never from this clock."""
         table = window._file_panel._table
-        table.update_file_status("a.txt", "synced", size=1)
-        assert table._transfers["a.txt"].last_synced_at > 0
-        table.update_file_status("b.txt", "to_upload", size=1)
-        assert table._transfers["b.txt"].last_synced_at == 0
+        table.update_file_status("a.txt", "synced", size=1, synced_at=1_700_000_000)
+        assert table._transfers["a.txt"].last_synced_at == 1_700_000_000
+        # No recorded agreement: the row claims no moment (the pane shows "—").
+        table.update_file_status("b.txt", "synced", size=1)
+        assert table._transfers["b.txt"].last_synced_at == 0.0
+        table.update_file_status("c.txt", "to_upload", size=1)
+        assert table._transfers["c.txt"].last_synced_at == 0.0
 
     def test_breadcrumb_escapes_folder_names(self, window):
         window._file_panel._table._current_path = 'a<b>&"c'
@@ -2645,7 +2896,8 @@ class TestInitialReconcile:
             _preview_run_to_stop=False,
             _preparing_plan=False,
             _exit_preparing_plan_ui=lambda: None,
-            _last_check_at=None,
+            _sync_stamp=SyncStamp(),
+            _record_cycle_outcome=lambda **_kwargs: None,
             _peers_total=0,
             _update_menu_state=lambda: None,
         )
@@ -2660,6 +2912,10 @@ class TestInitialReconcile:
         # stub has no label/tooltip machinery, and the assertions here are about
         # the catch-up credit, so the render is a no-op.
         stub._render_sync_state = lambda: None
+        stub._render_sync_stamp = lambda: None
+        # The cycle stamp has its own surface (see ``TestLastSyncStamp``); the
+        # comparison flow under test only needs it to not touch QSettings.
+        stub._record_cycle_outcome = lambda **_kwargs: None
         return stub
 
     def test_first_connect_runs_preview_then_sync(self):
@@ -2800,7 +3056,7 @@ class TestPostSyncStatusRefresh:
             _file_panel=MagicMock(),
             _problems=ProblemRegistry(),
             _guard_paused_this_cycle=False,
-            _record_last_sync=lambda *_a, **_k: None,
+            _record_cycle_outcome=lambda **_kwargs: None,
         )
 
         EventsMixin._on_sync_completed(stub, {})
@@ -3587,8 +3843,8 @@ class TestPreviewChanges:
             _file_panel=MagicMock(),
             _problems=ProblemRegistry(),
             _guard_paused_this_cycle=False,
+            _record_cycle_outcome=lambda **_kwargs: None,
             _stop_preview_run=lambda: stops.append("stop"),
-            _record_last_sync=lambda *_a, **_k: None,
             _append_desktop_log=lambda *_a, **_k: None,
             _report_result=lambda *_a, **_k: None,
         )
@@ -3624,8 +3880,8 @@ class TestPreviewChanges:
             _file_panel=MagicMock(),
             _problems=ProblemRegistry(),
             _guard_paused_this_cycle=False,
+            _record_cycle_outcome=lambda **_kwargs: None,
             _stop_preview_run=lambda: stops.append("stop"),
-            _record_last_sync=lambda *_a, **_k: None,
         )
         EventsMixin._on_sync_completed(stub, {"uploaded": 1})
 
@@ -5278,6 +5534,11 @@ class TestFileMenuCopyPath:
         )
         # "Open containing folder" follows Open; Quit closes the menu last.
         assert texts.index(tr("menu.file.open")) + 1 == texts.index(tr("menu.file.open_containing"))
+        # The folder action that needs no selection reuses the path-bar wording,
+        # so the same entry reads the same wherever it appears.
+        assert texts.index(tr("menu.file.open_containing")) + 1 == texts.index(
+            tr("ctx.open_folder")
+        )
         assert texts.index(tr("menu.file.properties")) + 1 == texts.index(tr("menu.sync.quit"))
         assert texts[-1] == tr("menu.sync.quit")
 
@@ -5425,7 +5686,7 @@ class TestDeferredVerdicts:
         window._on_file_status("to_upload", "/share/dir/a.bin", 4)
         window._on_file_status("synced", "/share/dir/a.bin", 4)
 
-        assert window._pending_verdicts == {"dir/a.bin": ("synced", 4, -1, -1)}
+        assert window._pending_verdicts == {"dir/a.bin": ("synced", 4, -1, -1, 0)}
 
         window._on_status_pass_ended()
         from hsync_desktop.file_panel.models import TransferStatus
@@ -5797,7 +6058,7 @@ class TestPreviewActionWhileRunning:
         window._on_preview_started()
         window._on_preview_ended()
 
-        assert window._last_check_at is not None
+        assert window._sync_stamp.last_check_at > 0
         last = tr("tip.compare_last").split("{time}")[0]
         assert last in window._btn_preview_changes.toolTip()
 
@@ -5808,7 +6069,7 @@ class TestPreviewActionWhileRunning:
 
         window._on_preview_ended()
 
-        assert window._last_check_at is None
+        assert window._sync_stamp.last_check_at == 0
 
     def test_a_lone_device_is_not_reported_as_in_sync(self, window):
         """Nothing was compared, so the result must not claim "everything in sync"."""
@@ -5836,7 +6097,7 @@ class TestPreviewActionWhileRunning:
         assert window._awaiting_preview_for_sync is False
         # A failed preview is not an answer: the catch-up is not burned.
         assert window._pending_initial_reconcile is True
-        assert window._last_check_at is None
+        assert window._sync_stamp.last_check_at == 0
 
     def test_the_button_shows_its_label_and_an_explanatory_tooltip(self, window):
         """The action bar is readable without hovering; the tooltip still explains."""

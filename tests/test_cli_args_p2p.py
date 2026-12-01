@@ -265,6 +265,30 @@ class TestRendezvousTransportFlag:
         assert "--rendezvous-transport" not in args
 
 
+class TestPeriodicFullCheckFlag:
+    """``-i`` is always explicit: "Disabled" must really disable the check."""
+
+    def test_the_default_is_the_engine_default(self):
+        from hsync_common import defaults
+
+        args = _build_args({})
+
+        assert args[args.index("-i") + 1] == str(defaults.RESYNC_DEFAULT)
+
+    def test_zero_is_forwarded_as_an_explicit_disable(self):
+        """Omitting the flag would let the client fall back to its 300 s default."""
+        args = _build_args({"sync/resync": 0})
+
+        assert args[args.index("-i") + 1] == "0"
+
+    def test_a_short_interval_snaps_to_the_floor(self):
+        from hsync_common import defaults
+
+        args = _build_args({"sync/resync": 5})
+
+        assert args[args.index("-i") + 1] == str(defaults.RESYNC_MIN)
+
+
 class TestIgnorePatterns:
     """Coverage for --ignore-pattern emission."""
 

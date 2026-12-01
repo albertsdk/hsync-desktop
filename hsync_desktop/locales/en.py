@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "Connected",
     "status.disconnected": "Disconnected",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "Last sync {when}",
+    "status.last_sync_failed": "Last sync {when} · last attempt failed",
+    "status.sync_never": "No sync recorded yet",
+    "time.just_now": "just now",
+    "time.minutes_ago": "{count} min ago",
+    "time.hours_ago": "{count} h ago",
+    "time.days_ago": "{count} d ago",
+    "tip.last_sync_absolute": "Last successful sync: {time}",
+    "details.last_success": "Last successful sync",
+    "details.last_attempt": "Last attempt",
+    "details.attempt_failed": "failed",
     "status.connecting": "Connecting…",
     "status.waiting": "Waiting…",
     "status.stopping": "Stopping…",
@@ -622,6 +634,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "Open",
     "ctx.open_containing": "Open containing folder",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "Open folder in file manager",
+    "file.empty_folder": "This folder is empty",
+    "tip.breadcrumb": "Click a segment to open it, or right-click to open the folder in the file manager or copy its path.",
     "ctx.open_with": "Open With…",
     "ctx.copy_to": "Copy To…",
     "ctx.copy_path": "Copy Path",
@@ -719,7 +735,6 @@ translations: dict[str, str] = {
     "sync.state.in_sync": "All files in sync",
     "sync.state.pending": "{download} to download · {upload} to send",
     "sync.state.pending_other": "{count} change(s) pending",
-    "sync.last_sync": "Last sync: {time}",
     "tip.last_sync_ok": "The last synchronization completed with no reported errors.",
     "tip.last_sync_warn": "The last synchronization finished with {failed} failed transfer(s) and {conflicts} conflict(s).",
     "sync.sel_search": "Searching for devices…",

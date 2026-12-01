@@ -179,7 +179,7 @@ detail and the startup tail:
 | `status_pass_start` / `status_pass_end` | `status_pass_started` / `status_pass_ended` — the classification pass of a serving device |
 | `device_status` | `device_status(cid, pending_here, pending_there, held)` — one row per live device inside a serving pass |
 | `preview_skipped` / `preview_warning` | `preview_skipped(reason, count, size)` — deletions the policy dropped — / `preview_warning(reason, deletes, local)` — a plan the mass-deletion guard will pause |
-| `file_status` / `rename_status` | `file_status(status, filepath, size, holders, devices)` / `file_rename_status(old, new, size)` |
+| `file_status` / `rename_status` | `file_status(status, filepath, size, holders, devices, synced_at)` / `file_rename_status(old, new, size)` — `synced_at` is the engine's record of when this device last agreed on the path (epoch s, 0 = none); the row is dated with it, never with this process's clock (ADR-0060) |
 
 Mappings live in `_handle_event` (`hsync_desktop/engine/process.py::HsyncEngine._handle_event`). Full signal list: `HsyncEngine`
 Signal declarations (`hsync_desktop/engine/process.py::HsyncEngine`). Event names + payload shape are SSOT in

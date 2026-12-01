@@ -170,9 +170,8 @@ The status bar also answers **are the files in sync?** — the states are descri
 in [Warnings and notifications](warnings.md#is-everything-in-sync).
 
 Next to it, the status bar shows **when the last synchronization ran and whether it
-succeeded**: a check (✓) means it completed with no reported errors, a warning (⚠)
-means some transfers failed or conflicts were left; hover it for the counts. It
-stays visible after a restart, so you can see how long ago the last sync was.
+worked**: see
+[When was the last sync?](warnings.md#when-was-the-last-sync).
 
 The file list itself is described in [The file list](file-list.md), including how
 to import files by dragging them into it.

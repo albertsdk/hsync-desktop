@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "已连接",
     "status.disconnected": "未连接",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "上次同步：{when}",
+    "status.last_sync_failed": "上次同步：{when} · 最后一次尝试失败",
+    "status.sync_never": "尚未记录同步",
+    "time.just_now": "刚刚",
+    "time.minutes_ago": "{count} 分钟前",
+    "time.hours_ago": "{count} 小时前",
+    "time.days_ago": "{count} 天前",
+    "tip.last_sync_absolute": "上次成功同步：{time}",
+    "details.last_success": "上次成功同步",
+    "details.last_attempt": "最后一次尝试",
+    "details.attempt_failed": "失败",
     "status.connecting": "正在连接…",
     "status.waiting": "正在等待…",
     "status.stopping": "正在停止…",
@@ -621,6 +633,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "打开",
     "ctx.open_containing": "打开所在文件夹",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "在文件管理器中打开文件夹",
+    "file.empty_folder": "此文件夹为空",
+    "tip.breadcrumb": "点击路径段即可打开它；右键可在文件管理器中打开该文件夹或复制其路径。",
     "ctx.open_with": "打开方式…",
     "ctx.copy_to": "复制到…",
     "ctx.copy_path": "复制路径",
@@ -718,7 +734,6 @@ translations: dict[str, str] = {
     "sync.state.in_sync": "所有文件已同步",
     "sync.state.pending": "{download} 待下载 · {upload} 待发送",
     "sync.state.pending_other": "{count} 项更改待处理",
-    "sync.last_sync": "上次同步：{time}",
     "tip.last_sync_ok": "上次同步已完成，未报告错误。",
     "tip.last_sync_warn": "上次同步完成，有 {failed} 个传输失败和 {conflicts} 个冲突。",
     "sync.sel_search": "正在搜索设备…",

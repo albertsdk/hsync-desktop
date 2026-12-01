@@ -14,14 +14,15 @@ from pathlib import Path
 from time import time
 
 from hsync_common.ignore import IgnoreMatcher, literal_pattern
-from PySide6.QtCore import QObject, QSize, Qt, QThread, QTimer, Signal, Slot
-from PySide6.QtGui import QKeySequence, QPalette, QShortcut
+from PySide6.QtCore import QObject, QSize, Qt, QThread, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QSplitter,
     QTableWidget,
@@ -195,6 +196,13 @@ class FilePanel(QWidget):
         self._breadcrumb_icon.setCursor(Qt.CursorShape.ArrowCursor)
         self._breadcrumb_icon.setToolTip(tr("nav.root"))
         self._breadcrumb_icon.mousePressEvent = lambda _: self._navigate_to_root()  # type: ignore[method-assign]
+        # The path bar is the only surface left when the folder holds nothing:
+        # its menu opens the folder in the OS file manager, which the row menu
+        # cannot offer without a row.
+        self._breadcrumb_icon.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._breadcrumb_icon.customContextMenuRequested.connect(
+            lambda pos: self._show_breadcrumb_menu(pos, root=True)
+        )
         nav_layout.addWidget(self._breadcrumb_icon)
 
         self._breadcrumb_label = QLabel()
@@ -203,6 +211,10 @@ class FilePanel(QWidget):
         )
         self._breadcrumb_label.setOpenExternalLinks(False)
         self._breadcrumb_label.linkActivated.connect(self._on_breadcrumb_clicked)
+        self._breadcrumb_label.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._breadcrumb_label.customContextMenuRequested.connect(
+            lambda pos: self._show_breadcrumb_menu(pos, root=False)
+        )
         nav_layout.addWidget(self._breadcrumb_label, 1)
 
         # The share-wide pending list: same table, same actions, one row per
@@ -250,18 +262,19 @@ class FilePanel(QWidget):
         self._splitter.insertWidget(table_idx, self._table_container)
 
         self._loading_overlay = LoadingOverlay(self._table_container)
-        # Shown when the filter hides everything: an empty table without a reason
-        # reads as a broken view.
-        self._filter_empty_label = QLabel(tr("file.pending_empty"), self._table_container)
-        self._filter_empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._filter_empty_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        muted = self._filter_empty_label.palette()
+        # Shown when the list has no row to offer: an empty table without a
+        # reason reads as a broken view. It answers "why" for an empty folder, a
+        # filter that hides everything and a pending scope with nothing in it.
+        self._empty_state_label = QLabel(tr("file.empty_folder"), self._table_container)
+        self._empty_state_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._empty_state_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        muted = self._empty_state_label.palette()
         muted.setColor(
             QPalette.ColorRole.WindowText,
             self.palette().color(QPalette.ColorRole.PlaceholderText),
         )
-        self._filter_empty_label.setPalette(muted)
-        self._filter_empty_label.hide()
+        self._empty_state_label.setPalette(muted)
+        self._empty_state_label.hide()
         self._table_container.installEventFilter(self)
 
         detail_frame: QFrame = self.findChild(QFrame, "detailPanel")  # type: ignore[assignment]
@@ -345,6 +358,9 @@ class FilePanel(QWidget):
 
     def _update_breadcrumb(self) -> None:
         self._refresh_breadcrumb_icon()
+        # Owned here, not at build time: leaving the share-wide pending list
+        # (which swaps the tooltip) must restore the path bar's own hint.
+        self._breadcrumb_label.setToolTip(tr("tip.breadcrumb"))
         current_folder = self._table.current_path
         if not current_folder:
             self._breadcrumb_label.setText("")
@@ -359,12 +375,9 @@ class FilePanel(QWidget):
             .name()
         )
         parts = []
-        segments = current_folder.split("/")
-        path_so_far = ""
-        for seg in segments:
-            path_so_far = f"{path_so_far}/{seg}" if path_so_far else seg
-            safe_seg = html.escape(seg, quote=True)
-            safe_path = html.escape(path_so_far, quote=True)
+        for rel_path, segment in self._breadcrumb_segments():
+            safe_seg = html.escape(segment, quote=True)
+            safe_path = html.escape(rel_path, quote=True)
             # Every folder is a link, the current one included: a parent
             # navigates up, the current folder refreshes its listing instead
             # of performing a dead navigation (see ``_on_breadcrumb_clicked``).
@@ -387,6 +400,132 @@ class FilePanel(QWidget):
             self._check_directory_consistency()
             return
         self._table.navigate_to(folder_path)
+
+    # ── Path bar ──────────────────────────────────────────────────────────
+
+    def _breadcrumb_segments(self) -> list[tuple[str, str]]:
+        """``(relative path, label)`` for every segment of the folder shown.
+
+        One source for both the rendered HTML and the hit test: a second
+        interpretation of the path would let a right-click open a folder the
+        user is not pointing at.
+        """
+        segments: list[tuple[str, str]] = []
+        path_so_far = ""
+        for segment in self._table.current_path.split("/"):
+            if not segment:
+                continue
+            path_so_far = f"{path_so_far}/{segment}" if path_so_far else segment
+            segments.append((path_so_far, segment))
+        return segments
+
+    def _breadcrumb_index_at(self, x: int) -> int | None:
+        """Index of the segment covering ``x`` (label coordinates), if any.
+
+        ``QLabel`` renders its links internally and exposes no hit test, so the
+        segment is found by measuring the same plain text it renders. The label is
+        left-aligned, frameless and unelided: all three are required for the
+        measurement to match the pixels.
+        """
+        metrics = self._breadcrumb_label.fontMetrics()
+        separator = _breadcrumb_separator()
+        offset = 0
+        for index, (_rel, label) in enumerate(self._breadcrumb_segments()):
+            if index:
+                offset += metrics.horizontalAdvance(separator)
+            width = metrics.horizontalAdvance(label)
+            if offset <= x < offset + width:
+                return index
+            offset += width
+        return None
+
+    def _breadcrumb_target(self, pos, *, root: bool) -> str:
+        """Folder the path-bar menu acts on: the segment under the cursor.
+
+        A right-click on a segment must mean *that* folder (Explorer, Nautilus
+        and Finder all behave this way); the space between segments and after the
+        last one falls back to the folder being browsed. The share root is the
+        target from the root icon and while the share-wide pending list replaces
+        the path bar, which is exactly what that label says.
+        """
+        if root or self._table.pending_scope_active:
+            return ""
+        index = self._breadcrumb_index_at(pos.x())
+        segments = self._breadcrumb_segments()
+        if index is None:
+            return self._table.current_path
+        return segments[index][0]
+
+    def _build_breadcrumb_menu(self, target_rel: str) -> QMenu:
+        """Build the path-bar menu for ``target_rel`` (``""`` = the share root).
+
+        Split from the ``exec`` so the entries and their enabled state can be
+        asserted in tests, exactly like the row menu.
+        """
+        menu = QMenu(self)
+        opened = menu.addAction(
+            tr("ctx.open_folder"), lambda: self._open_folder_in_file_manager(target_rel)
+        )
+        opened.setEnabled(bool(self._table.base_directory))
+        containing = menu.addAction(
+            tr("ctx.open_containing"), lambda: self._open_parent_folder(target_rel)
+        )
+        # The share root has no folder above it inside the sync.
+        containing.setEnabled(bool(target_rel))
+        menu.addSeparator()
+        copied = menu.addAction(tr("ctx.copy_path"), lambda: self._copy_folder_path(target_rel))
+        copied.setEnabled(bool(self._table.base_directory))
+        return menu
+
+    def _show_breadcrumb_menu(self, pos, *, root: bool) -> None:
+        """Open the path-bar menu at ``pos``, acting on the segment clicked."""
+        target = self._breadcrumb_target(pos, root=root)
+        menu = self._build_breadcrumb_menu(target)
+        widget = self._breadcrumb_icon if root else self._breadcrumb_label
+        menu.exec(widget.mapToGlobal(pos))
+
+    def open_current_folder(self) -> None:
+        """Open the folder the list shows in the OS file manager.
+
+        Public entry point for the File menu: with no rows to select (an empty
+        folder) the selection-driven actions have nothing to act on, and this is
+        the folder the user is looking at.
+        """
+        self._open_folder_in_file_manager(self._table.current_path)
+
+    def _open_folder_in_file_manager(self, rel_path: str) -> None:
+        """Hand a folder of the share over to the OS file manager."""
+        self._hand_over_to_file_manager(self._table.absolute_dir(rel_path))
+
+    def _open_parent_folder(self, rel_path: str) -> None:
+        """Hand the parent of ``rel_path`` over to the OS file manager."""
+        self._hand_over_to_file_manager(self._table.absolute_dir(os.path.dirname(rel_path)))
+
+    def _hand_over_to_file_manager(self, path: str) -> None:
+        if not self._table.base_directory:
+            return
+        try:
+            opened = QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+        except Exception as exc:
+            opened = False
+            message = str(exc)
+        else:
+            message = ""
+        if not opened:
+            # ``openUrl`` reports a missing handler by returning False instead of
+            # raising, so both paths must surface the failure: a click that does
+            # nothing reads as a broken menu entry.
+            QMessageBox.warning(
+                self,
+                tr("ctx.error_title"),
+                tr("ctx.error_open").format(error=message or path),
+            )
+
+    def _copy_folder_path(self, rel_path: str) -> None:
+        """Copy the absolute path of a folder of the share to the clipboard."""
+        if not self._table.base_directory:
+            return
+        QGuiApplication.clipboard().setText(self._table.absolute_dir(rel_path))
 
     # ── Public API ────────────────────────────────────────────────────────
 
@@ -811,9 +950,9 @@ class FilePanel(QWidget):
         if watched == self._table_container and event.type() == QEvent.Type.Resize:
             if self._loading_overlay.isVisible():
                 self._loading_overlay.setGeometry(self._table_container.rect())
-            if self._filter_empty_label.isVisible():
+            if self._empty_state_label.isVisible():
                 # Centre the message over the rows, not over the navigation bar.
-                self._filter_empty_label.setGeometry(self._table.geometry())
+                self._empty_state_label.setGeometry(self._table.geometry())
         return super().eventFilter(watched, event)
 
     def _refresh_matcher(self) -> IgnoreMatcher:
@@ -1125,6 +1264,7 @@ class FilePanel(QWidget):
         *,
         holders: int = -1,
         devices: int = -1,
+        synced_at: int = 0,
         preview: bool = False,
     ) -> None:
         self._table.update_file_status(
@@ -1134,6 +1274,7 @@ class FilePanel(QWidget):
             mtime,
             holders=holders,
             devices=devices,
+            synced_at=synced_at,
             preview=preview,
         )
 
@@ -1274,25 +1415,34 @@ class FilePanel(QWidget):
         scope = self._btn_pending.isChecked()
         self._btn_pending.setText(self._pending_button_text(self._table.pending_count()))
         query = self._search.text().strip()
-        empty = self._table.model().rowCount() == 0 and (bool(query) or scope)
+        # A running scan owns the answer: its result is what fills the list, and
+        # the busy overlay sits on top anyway.
+        empty = (
+            self._table.model().rowCount() == 0
+            and bool(self._table.base_directory)
+            and not self._overlay_scan_active
+        )
         if empty:
             # A query that matches nothing is the most specific answer; then a
             # running check outranks everything (its result may change the
             # answer), and "nothing pending" is only true once the engine
-            # classified what it is showing.
+            # classified what it is showing. Without a query or a scope the plain
+            # answer is that the folder holds nothing.
             if query:
                 text = tr("file.filter_no_match").replace("{query}", query)
-            elif self._comparing:
+            elif scope and self._comparing:
                 text = tr("file.filter_comparing")
-            elif not self._table.share_has_classified_rows():
+            elif scope and not self._table.share_has_classified_rows():
                 text = tr("file.filter_not_compared")
-            else:
+            elif scope:
                 text = tr("file.pending_empty")
-            self._filter_empty_label.setText(text)
-        self._filter_empty_label.setVisible(empty)
+            else:
+                text = tr("file.empty_folder")
+            self._empty_state_label.setText(text)
+        self._empty_state_label.setVisible(empty)
         if empty:
-            self._filter_empty_label.setGeometry(self._table.geometry())
-            self._filter_empty_label.raise_()
+            self._empty_state_label.setGeometry(self._table.geometry())
+            self._empty_state_label.raise_()
 
     def retranslate_view_filter(self) -> None:
         """Re-apply the pending/search wording after a language change."""

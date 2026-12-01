@@ -31,6 +31,9 @@ class TestSharedDefaultsAreAliases:
         assert config.DEFAULT_RETRY_DELAY is defaults.RECONNECT_DELAY_DEFAULT
         assert config.DEFAULT_STABILITY_DELAY is defaults.STABILITY_DELAY_DEFAULT
         assert config.DEFAULT_MAX_WAIT is defaults.MAX_WAIT_TIMEOUT_DEFAULT
+        # The periodic full check is a safety net, enabled on both sides: a
+        # literal here once said "0" while the engine kept running every 300 s.
+        assert config.DEFAULT_RESYNC_INTERVAL is defaults.RESYNC_DEFAULT
 
     def test_limits_and_guard_defaults(self):
         assert config.DEFAULT_MIN_FREE_DISK_SPACE == (
