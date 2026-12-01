@@ -2,7 +2,8 @@
 
 The file list is the table in the middle of the main window. It shows exactly what
 the sync works on, one row per file or folder, and it doubles as the way to open,
-move and act on your files.
+move and act on your files. What the rules keep out is not part of that list, but
+you can make it visible — see [Excluded items](#excluded-items).
 
 <img src="assets/screens/19-file-context-menu.png" alt="The right-click menu on a file row, grouped by action" width="200">
 
@@ -94,3 +95,45 @@ list, not what is synchronised.
 **Pending** and the search always include them: they answer "what work is left"
 and "where is this file", so hiding an entry there would hide work that is really
 going to happen.
+
+## Excluded items
+
+An entry an ignore rule skips is not part of the sync, so it has no row here by
+default. **Show excluded items** in the header menu lists them anyway, greyed
+out and marked **Excluded**, with the rule that removed them on hover:
+
+```text
+debug.log       1.2 KB   Excluded   ← Ignore rules, line 4: *.log
+```
+
+Those rows are information only: they cannot be selected, so no action can be
+run on them, and they never change a folder's size, item count or status — a
+folder that syncs one file and ignores three still says "1 item".
+
+To see *everything* the rules keep out — including entries in folders you have
+not opened, grouped by rule — pick **What is excluded…** in the same menu. See
+[Ignore files you do not want to sync](ignore-rules.md).
+
+**Pending** and the search never list excluded entries: they answer what the sync
+will do, and an excluded entry is not part of that.
+
+### Excluding a row, and taking it back
+
+Right-click a file or folder and pick **Exclude from sync…** to stop transferring
+it: HSYNC adds one anchored rule for it to the folder's `.hsyncignore` (the file
+**Ignore rules…** edits), so nothing else with the same name is affected. Select
+several rows to exclude them in one go — one rule per row.
+
+An excluded row offers **Include in sync again…**, which removes that rule and
+adds its `!` re-include: the entry goes back to being synchronised. The
+confirmation always shows the exact lines first, and when the file matched a
+built-in rule (`*.tmp`, `.DS_Store`) it says so — you are turning a policy off,
+not just this file.
+
+Two things are deliberately not possible from the menu:
+
+- while a sync is **running** the entry is disabled — stop it first, so the plan
+  on screen never disagrees with the rules on disk;
+- an entry excluded by an **Extra ignore pattern** (Settings → Sync) or belonging
+  to the sync engine (`.hsyncignore` itself, an in-progress `.part`) cannot be
+  included from here, and the tooltip says where it *can* be changed.

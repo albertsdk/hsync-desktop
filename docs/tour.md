@@ -59,7 +59,8 @@ the folder button returns to the shared folder's root.
 
 The file list shows every file the sync is working on, one row each, with the
 folder tree above it. Columns are resizable and reorderable; the header menu
-toggles the optional columns and can reset the layout. **Pending** lists every
+toggles the optional columns and the visibility options (hidden and excluded
+entries) and can reset the layout. **Pending** lists every
 file with work left anywhere in the share; the magnifier (or `Ctrl+F`) searches
 the current folder and its subfolders by name or path.
 Right-clicking a row opens the actions for that file or folder. The full description is in

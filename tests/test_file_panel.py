@@ -2402,6 +2402,475 @@ class TestEntryFiltering:
         assert not has_dot_segment("a.b/c.txt")
 
 
+class TestPanelExtraIgnorePatterns:
+    """The panel excludes what the launched command line excludes.
+
+    *Extra ignore patterns* reach the client as ``--ignore-pattern``; the panel
+    builds its own matcher, so it must read the very same field — otherwise it
+    lists a file as synchronisable that the engine drops.
+    """
+
+    @staticmethod
+    def _panel_with(monkeypatch, settings, qtbot, folder):
+        from hsync_desktop.file_panel import FilePanel
+        from hsync_desktop.file_panel import transfer_table as tt
+        from hsync_desktop.settings import ignore_rules
+
+        # Both stores: the panel reads the extra patterns, the table reads the
+        # view options. Without this the test would read (and write) the
+        # developer's own configuration.
+        monkeypatch.setattr(ignore_rules, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: settings)
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        panel.load_local_files(str(folder))
+        qtbot.waitUntil(lambda: panel._scan_worker is None, timeout=5000)
+        return panel
+
+    def test_extras_from_settings_are_not_listed(self, qtbot, tmp_path, monkeypatch, settings):
+        # The share is a subfolder: the ``settings`` fixture keeps its own INI
+        # inside tmp_path, and scanning it would list that file as a share entry.
+        share = tmp_path / "share"
+        share.mkdir()
+        # ``*.private`` is deliberately not a built-in default pattern, so only
+        # the settings field can exclude it.
+        settings.setValue("sync/ignore_patterns", "*.private")
+        (share / "keep.txt").write_text("keep")
+        (share / "notes.private").write_text("private")
+
+        panel = self._panel_with(monkeypatch, settings, qtbot, share)
+
+        assert "keep.txt" in panel._table._transfers
+        assert "notes.private" not in panel._table._transfers
+
+    def test_a_changed_setting_reaches_the_matcher(self, qtbot, tmp_path, monkeypatch, settings):
+        share = tmp_path / "share"
+        share.mkdir()
+        (share / "notes.private").write_text("private")
+
+        panel = self._panel_with(monkeypatch, settings, qtbot, share)
+        assert "notes.private" in panel._table._transfers
+
+        settings.setValue("sync/ignore_patterns", " *.private , ,/build/ ")
+
+        matcher = panel._refresh_matcher()
+        assert matcher.matches(str(share / "notes.private")) is True
+        assert matcher.matches(str(share / "build"), is_dir=True) is True
+
+
+class TestPanelExcludedView:
+    """The "show excluded items" view is filled by the panel's own walk."""
+
+    def test_enabling_the_view_lists_what_the_rules_exclude(
+        self, qtbot, tmp_path, monkeypatch, settings
+    ):
+        from hsync_desktop.file_panel import FilePanel
+        from hsync_desktop.file_panel import transfer_table as tt
+        from hsync_desktop.settings import ignore_rules
+
+        # Isolate both stores: the extra patterns and the view options come from
+        # QSettings, and an inherited value would decide the assertions.
+        monkeypatch.setattr(ignore_rules, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: settings)
+        share = tmp_path / "share"
+        share.mkdir()
+        (share / ".hsyncignore").write_text("*.log\n", encoding="utf-8")
+        (share / "keep.txt").write_text("keep")
+        (share / "debug.log").write_text("log")
+
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        panel.load_local_files(str(share))
+        qtbot.waitUntil(lambda: panel._scan_worker is None, timeout=5000)
+        assert "debug.log" not in panel._table._row_index
+
+        panel._table.set_show_excluded(True)
+
+        assert "debug.log" in panel._table._row_index
+        # The row carries the rule that excluded it, not a generic label.
+        row = panel._table._row_index["debug.log"]
+        transfer = panel._table._transfer_for_row(row)
+        assert transfer is not None
+        assert transfer.exclusion is not None
+        assert transfer.exclusion.pattern == "*.log"
+
+
+class TestExcludedRows:
+    """Excluded entries are a view: grey rows, never part of the sync."""
+
+    @staticmethod
+    def _settings(tmp_path, monkeypatch):
+        from PySide6.QtCore import QSettings
+
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        return store
+
+    @staticmethod
+    def _table(qtbot, files):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = tt.FileTransferTable()
+        qtbot.addWidget(table)
+        table.set_base_directory("/base")
+        table.add_transfers_batch(
+            [
+                FileTransfer(filepath=path, direction="—", size=10, status=TransferStatus.LOCAL)
+                for path in files
+            ]
+        )
+        table.refresh_view()
+        return table
+
+    @staticmethod
+    def _excluded(*paths, kind="hsyncignore", pattern="*.log") -> list[FileTransfer]:
+        from hsync_common.ignore import ExclusionReason
+
+        reason = ExclusionReason(kind, pattern, 4)
+        return [
+            FileTransfer(
+                filepath=path,
+                direction="—",
+                size=1,
+                status=TransferStatus.EXCLUDED,
+                exclusion=reason,
+            )
+            for path in paths
+        ]
+
+    def test_rows_appear_only_when_enabled(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        table.set_excluded_entries(self._excluded("debug.log"))
+
+        assert "debug.log" not in table._row_index
+        table.set_show_excluded(True)
+        assert "debug.log" in table._row_index
+
+    def test_the_rule_is_the_row_tooltip(self, qtbot, tmp_path, monkeypatch):
+        from hsync_desktop.file_panel import COL_STATUS
+
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        table.set_excluded_entries(self._excluded("debug.log"))
+        table.set_show_excluded(True)
+
+        row = table._row_index["debug.log"]
+        tooltip = _cell(table, row, COL_STATUS, Qt.ItemDataRole.ToolTipRole)
+        # The reason names the rule, not just "excluded".
+        assert "*.log" in tooltip
+
+    def test_an_excluded_row_is_never_selectable(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        table.set_excluded_entries(self._excluded("debug.log"))
+        table.set_show_excluded(True)
+
+        model = table.model()
+        row = table._row_index["debug.log"]
+        flags = model.flags(model.index(row, 0))
+        assert not (flags & Qt.ItemFlag.ItemIsSelectable)
+        # A real row keeps its normal selection behaviour.
+        keep_flags = model.flags(model.index(table._row_index["keep.txt"], 0))
+        assert keep_flags & Qt.ItemFlag.ItemIsSelectable
+
+    def test_excluded_children_do_not_move_the_folder_aggregate(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["sub/a.txt"])
+        table.set_excluded_entries(self._excluded("sub/debug.log"))
+        table.set_show_excluded(True)
+
+        data = next(fd for name, _transfer, fd in table._cached_items if name == "sub")
+        # Only the synchronised child counts: the excluded one is not work.
+        assert data["count"] == 1
+        assert data["size_bytes"] == 10
+
+    def test_dot_excluded_rows_follow_the_hidden_toggle(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        # The excluded entry is the hidden folder itself, not a child of a
+        # visible folder: only then does the hidden-name rule decide its row.
+        table.set_excluded_entries(self._excluded(".cache/", pattern=".cache/"))
+        table.set_show_excluded(True)
+
+        assert ".cache" not in table._row_index
+        table.set_show_hidden(True)
+        assert ".cache" in table._row_index
+
+    def test_the_choice_is_persisted(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        table.set_show_excluded(True)
+
+        fresh = self._table(qtbot, ["keep.txt"])
+
+        assert fresh.show_excluded is True
+
+    def test_disabling_drops_the_rows(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        table.set_excluded_entries(self._excluded("debug.log"))
+        table.set_show_excluded(True)
+        table.set_show_excluded(False)
+
+        assert table._excluded == {}
+        assert "debug.log" not in table._row_index
+
+
+class TestIgnoreRuleRowAction:
+    """The row menu can exclude an entry, or include an excluded one again."""
+
+    @staticmethod
+    def _settings(tmp_path, monkeypatch):
+        from PySide6.QtCore import QSettings
+
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        return store
+
+    @staticmethod
+    def _table(qtbot, *paths, status=TransferStatus.LOCAL):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = tt.FileTransferTable()
+        qtbot.addWidget(table)
+        table.set_base_directory("/share")
+        table.add_transfers_batch(
+            [FileTransfer(filepath=path, direction="—", size=1, status=status) for path in paths]
+        )
+        table.refresh_view()
+        table.resize(400, 200)
+        table.show()
+        qtbot.wait(1)
+        return table
+
+    @staticmethod
+    def _action(menu, key):
+        return next(
+            action
+            for action in menu.actions()
+            if not action.isSeparator() and action.text() == tr(key)
+        )
+
+    @staticmethod
+    def _select(table, *rows):
+        from PySide6.QtCore import QItemSelectionModel
+
+        flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+        for row in rows:
+            table.selectionModel().select(table.model().index(row, 0), flags)
+
+    def _menu(self, table, row=0):
+        menu = table._build_file_context_menu(
+            table.visualRect(table.model().index(row, 0)).center()
+        )
+        assert menu is not None
+        return menu
+
+    def _excluded_row(self, table, path, reason):
+        """Put one excluded row in the table (it is never selectable)."""
+        table.set_excluded_entries(
+            [
+                FileTransfer(
+                    filepath=path,
+                    direction="—",
+                    size=1,
+                    status=TransferStatus.EXCLUDED,
+                    exclusion=reason,
+                )
+            ]
+        )
+        table.set_show_excluded(True)
+        return table._row_index[path]
+
+    def test_a_synced_row_offers_exclusion(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, "a.bin")
+
+        entry = self._action(self._menu(table), "ctx.exclude")
+
+        assert entry.isEnabled()
+        assert entry.toolTip() == tr("tip.ctx_exclude")
+
+    def test_an_excluded_row_offers_inclusion(self, qtbot, tmp_path, monkeypatch):
+        from hsync_common.ignore import ExclusionReason
+
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, "keep.bin")
+        row = self._excluded_row(
+            table, "debug.log", ExclusionReason("hsyncignore", "/debug.log", 2)
+        )
+
+        entry = self._action(self._menu(table, row), "ctx.include")
+
+        assert entry.isEnabled()
+        assert entry.toolTip() == tr("tip.ctx_include")
+
+    def test_a_running_sync_refuses_both_directions(self, qtbot, tmp_path, monkeypatch):
+        from hsync_common.ignore import ExclusionReason
+
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, "a.bin")
+        row = self._excluded_row(
+            table, "debug.log", ExclusionReason("hsyncignore", "/debug.log", 2)
+        )
+        table.set_sync_active(True)
+
+        # A rule changed mid-run would leave the plan already computed
+        # describing rules that no longer exist.
+        for entry in (
+            self._action(self._menu(table, table._row_index["a.bin"]), "ctx.exclude"),
+            self._action(self._menu(table, row), "ctx.include"),
+        ):
+            assert not entry.isEnabled()
+            assert entry.toolTip() == tr("tip.ctx_ignore_sync_active")
+
+    def test_an_extra_pattern_is_not_undone_here(self, qtbot, tmp_path, monkeypatch):
+        from hsync_common.ignore import ExclusionReason
+
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, "keep.bin")
+        row = self._excluded_row(table, "notes.private", ExclusionReason("extra", "*.private", 0))
+
+        entry = self._action(self._menu(table, row), "ctx.include")
+
+        assert not entry.isEnabled()
+        # The extra layer sits after the ignore file: the negation would lose.
+        assert entry.toolTip() == tr("tip.ctx_ignore_extra")
+
+    def test_an_engine_file_cannot_be_included(self, qtbot, tmp_path, monkeypatch):
+        from hsync_common.ignore import ExclusionReason
+
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, "keep.bin")
+        table.set_show_hidden(True)
+        row = self._excluded_row(table, ".hsyncignore", ExclusionReason("internal", ".hsyncignore"))
+
+        entry = self._action(self._menu(table, row), "ctx.include")
+
+        assert not entry.isEnabled()
+        assert entry.toolTip() == tr("tip.ctx_ignore_internal")
+
+    def test_a_busy_row_cannot_be_excluded(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, "a.bin", status=TransferStatus.DOWNLOADING)
+
+        entry = self._action(self._menu(table), "ctx.exclude")
+
+        assert not entry.isEnabled()
+        assert entry.toolTip() == tr("tip.ctx_ignore_busy")
+
+    def test_a_name_that_cannot_be_a_rule_disables_the_entry(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, "two\nlines.bin")
+
+        entry = self._action(self._menu(table), "ctx.exclude")
+
+        assert not entry.isEnabled()
+        assert entry.toolTip() == tr("tip.ctx_ignore_name")
+
+    def test_the_entry_carries_the_whole_selection(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, "a.bin", "b.bin")
+        self._select(table, 0, 1)
+        seen: list[list[str]] = []
+        table.ignore_rule_toggle_requested.connect(
+            lambda targets: seen.append([transfer.filepath for transfer in targets])
+        )
+
+        self._action(self._menu(table), "ctx.exclude").trigger()
+
+        assert seen == [["a.bin", "b.bin"]]
+
+
+class TestPanelIgnoreRuleWrite:
+    """The row action edits the real rule file and re-syncs the tree."""
+
+    @staticmethod
+    def _panel(
+        qtbot, tmp_path, monkeypatch, settings, *, confirm=True, files=("a.txt", "keep.txt")
+    ):
+        from hsync_desktop.file_panel import FilePanel
+        from hsync_desktop.file_panel import panel as panel_mod
+        from hsync_desktop.file_panel import transfer_table as tt
+        from hsync_desktop.settings import ignore_rules
+
+        monkeypatch.setattr(ignore_rules, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(panel_mod, "_confirm_dialog", lambda *a, **k: confirm)
+        share = tmp_path / "share"
+        share.mkdir()
+        for name in files:
+            (share / name).write_text("x", encoding="utf-8")
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        panel.load_local_files(str(share))
+        qtbot.waitUntil(lambda: panel._scan_worker is None, timeout=5000)
+        return panel, share
+
+    def test_exclude_writes_the_rule_and_drops_the_row(
+        self, qtbot, tmp_path, monkeypatch, settings
+    ):
+        panel, share = self._panel(qtbot, tmp_path, monkeypatch, settings)
+
+        panel._on_ignore_rule_toggle([panel._table._transfers["a.txt"]])
+        qtbot.waitUntil(lambda: panel._scan_worker is None, timeout=5000)
+
+        assert (share / ".hsyncignore").read_text(encoding="utf-8") == "/a.txt\n"
+        assert "a.txt" not in panel._table._transfers
+        assert "keep.txt" in panel._table._transfers
+
+    def test_include_writes_the_negation_and_brings_the_row_back(
+        self, qtbot, tmp_path, monkeypatch, settings
+    ):
+        panel, share = self._panel(qtbot, tmp_path, monkeypatch, settings)
+        (share / ".hsyncignore").write_text("/a.txt\n", encoding="utf-8")
+        panel.load_local_files(str(share))
+        qtbot.waitUntil(lambda: panel._scan_worker is None, timeout=5000)
+        assert "a.txt" not in panel._table._transfers
+
+        panel._table.set_show_excluded(True)
+        row = panel._table._row_index["a.txt"]
+        excluded = panel._table._transfer_for_row(row)
+        panel._on_ignore_rule_toggle([excluded])
+        qtbot.waitUntil(lambda: panel._scan_worker is None, timeout=5000)
+
+        assert (share / ".hsyncignore").read_text(encoding="utf-8") == "!/a.txt\n"
+        assert "a.txt" in panel._table._transfers
+
+    def test_the_selection_writes_one_rule_per_row(self, qtbot, tmp_path, monkeypatch, settings):
+        panel, share = self._panel(
+            qtbot, tmp_path, monkeypatch, settings, files=("a.txt", "b.txt", "keep.txt")
+        )
+
+        panel._on_ignore_rule_toggle(
+            [panel._table._transfers["a.txt"], panel._table._transfers["b.txt"]]
+        )
+        qtbot.waitUntil(lambda: panel._scan_worker is None, timeout=5000)
+
+        assert (share / ".hsyncignore").read_text(encoding="utf-8") == "/a.txt\n/b.txt\n"
+
+    def test_a_declined_confirmation_writes_nothing(self, qtbot, tmp_path, monkeypatch, settings):
+        panel, share = self._panel(qtbot, tmp_path, monkeypatch, settings, confirm=False)
+
+        panel._on_ignore_rule_toggle([panel._table._transfers["a.txt"]])
+
+        assert not (share / ".hsyncignore").exists()
+        assert "a.txt" in panel._table._transfers
+
+    def test_a_running_sync_refuses_the_write(self, qtbot, tmp_path, monkeypatch, settings):
+        panel, share = self._panel(qtbot, tmp_path, monkeypatch, settings)
+        panel._table.set_sync_active(True)
+
+        panel._on_ignore_rule_toggle([panel._table._transfers["a.txt"]])
+
+        assert not (share / ".hsyncignore").exists()
+
+
 class TestScanFiltering:
     """DirectoryScanWorker lists and counts exactly what the engine syncs."""
 
@@ -2720,18 +3189,18 @@ class TestConsistencyPathPrefix:
     """
 
     def test_posix_prefix_appends_only_without_a_trailing_separator(self):
-        from hsync_desktop.file_panel.panel import _scandir_child_prefix
+        from hsync_desktop.file_panel.utils import scandir_child_prefix
 
-        assert _scandir_child_prefix("/share", "/", None) == "/share/"
-        assert _scandir_child_prefix("/share/", "/", None) == "/share/"
+        assert scandir_child_prefix("/share", "/", None) == "/share/"
+        assert scandir_child_prefix("/share/", "/", None) == "/share/"
 
     def test_windows_alt_separator_is_not_doubled(self):
-        from hsync_desktop.file_panel.panel import _scandir_child_prefix
+        from hsync_desktop.file_panel.utils import scandir_child_prefix
 
         # os.scandir("C:/share/") yields "C:/share/name", so no extra "\".
-        assert _scandir_child_prefix("C:/share/", "\\", "/") == "C:/share/"
-        assert _scandir_child_prefix("C:\\share", "\\", "/") == "C:\\share\\"
-        assert _scandir_child_prefix("C:\\share\\", "\\", "/") == "C:\\share\\"
+        assert scandir_child_prefix("C:/share/", "\\", "/") == "C:/share/"
+        assert scandir_child_prefix("C:\\share", "\\", "/") == "C:\\share\\"
+        assert scandir_child_prefix("C:\\share\\", "\\", "/") == "C:\\share\\"
 
     def test_a_trailing_separator_does_not_shift_the_relative_keys(self, qtbot, tmp_path):
         from hsync_desktop.file_panel import FilePanel

@@ -9,10 +9,11 @@ import html
 import os
 import shutil
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from time import time
 
-from hsync_common.ignore import IgnoreMatcher
+from hsync_common.ignore import IgnoreMatcher, literal_pattern
 from PySide6.QtCore import QObject, QSize, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
@@ -32,6 +33,8 @@ from PySide6.QtWidgets import (
 from hsync_desktop.config import CONSISTENCY_CHECK_INTERVAL_MS
 from hsync_desktop.file_panel.detail_panel import FileDetailPanel
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
+from hsync_desktop.file_panel.exclusions import rule_label, scan_exclusions
+from hsync_desktop.file_panel.exclusions_dialog import ExclusionsDialog
 from hsync_desktop.file_panel.filter import ignore_file_stamp, is_synced_entry
 from hsync_desktop.file_panel.import_ops import (
     CopyProgress,
@@ -48,10 +51,11 @@ from hsync_desktop.file_panel.models import (
 )
 from hsync_desktop.file_panel.overlay import LoadingOverlay
 from hsync_desktop.file_panel.transfer_table import _BUSY_STATUSES, FileTransferTable
-from hsync_desktop.file_panel.utils import to_posix_separators
+from hsync_desktop.file_panel.utils import scandir_child_prefix, to_posix_separators
 from hsync_desktop.file_panel.workers import DirectoryScanWorker, ImportWorker
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon as get_icon
+from hsync_desktop.settings.ignore_rules import RuleEdit, extra_ignore_patterns, update_rules
 from hsync_desktop.ui.loader import load_ui_widget
 
 # Explorer's breadcrumb separates segments with ">", while GNOME Files and
@@ -66,6 +70,10 @@ _SEARCH_FIELD_MAX_PX = 300
 _SEARCH_DEBOUNCE_MS = 120
 # Click target around the glyph, at the WCAG 2.2 target-size minimum.
 _NAV_ICON_BOX_PX = 24
+
+# How many rule lines a confirmation lists before collapsing the rest into a
+# count: a selection of fifty files must not turn the dialog into a wall.
+_IGNORE_CONFIRM_MAX_LINES = 10
 
 # A stalled row is re-checked this often until it resolves: the first refresh can
 # itself fail (the link is down), and a row must never stay in flight forever.
@@ -85,26 +93,6 @@ def _platform() -> str:
 def _breadcrumb_separator() -> str:
     """The breadcrumb separator matching the host file manager."""
     return _BREADCRUMB_SEPARATORS.get(_platform(), _BREADCRUMB_SEPARATORS["default"])
-
-
-def _scandir_child_prefix(
-    base: str,
-    sep: str = os.sep,
-    altsep: str | None = os.altsep,
-) -> str:
-    """The prefix ``os.scandir(base)`` puts in front of every child name.
-
-    ``DirEntry.path`` equals ``os.path.join(base, name)``, which appends a
-    separator only when ``base`` does not already end with one — including the
-    Windows alt separator. On Windows a share path ending in ``/`` (or a drive
-    root ending in ``:``) therefore yields ``"C:/share/name"``, not
-    ``"C:/share\\name"``; slicing the raw ``entry.path`` after a prefix that
-    wrongly appended ``os.sep`` shifts every relative key by one character.
-    """
-    separators = (sep,) if altsep is None else (sep, altsep, ":")
-    if base.endswith(separators):
-        return base
-    return base + sep
 
 
 class FilePanel(QWidget):
@@ -151,6 +139,9 @@ class FilePanel(QWidget):
         self._current_directory: str = ""
         self._matcher: IgnoreMatcher | None = None
         self._ignore_stamp: tuple[int, int] | None = None
+        # Extra ignore patterns the matcher was built with: the Settings field
+        # can change while the panel is open (see ``_refresh_matcher``).
+        self._extras_stamp: tuple[str, ...] = ()
         self._consistency_timer = QTimer(self)
         self._consistency_timer.timeout.connect(self._check_directory_consistency)
         self._build_ui()
@@ -295,6 +286,9 @@ class FilePanel(QWidget):
         self._btn_pending.toggled.connect(self._table.set_pending_scope)
         self._table.pending_scope_changed.connect(self._on_pending_scope_changed)
         self._table.reveal_requested.connect(self._on_reveal_requested)
+        self._table.exclusions_requested.connect(self._show_exclusions_dialog)
+        self._table.ignore_rule_toggle_requested.connect(self._on_ignore_rule_toggle)
+        self._table.excluded_view_toggled.connect(self._refresh_excluded_rows)
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
         self._search_timer.setInterval(_SEARCH_DEBOUNCE_MS)
@@ -423,7 +417,7 @@ class FilePanel(QWidget):
         self,
         directory: str,
         *,
-        restore_view: tuple[str, str | None] | None = None,
+        restore_view: tuple[str, str | Sequence[str] | None] | None = None,
     ) -> None:
         # Keep the classifications the engine already reported: the scan below
         # rebuilds the tree with plain LOCAL placeholders. They belong to the
@@ -440,9 +434,15 @@ class FilePanel(QWidget):
             self._current_directory = ""
             self._matcher = None
             self._ignore_stamp = None
+            self._extras_stamp = ()
             return
         self._current_directory = directory
-        self._matcher = IgnoreMatcher(directory)
+        # The extras come from the same field the launched command line turns
+        # into ``--ignore-pattern``: the panel must exclude exactly what the
+        # engine does, or it lists files that will never be transferred.
+        pattern_set = tuple(extra_ignore_patterns())
+        self._matcher = IgnoreMatcher(directory, pattern_set)
+        self._extras_stamp = pattern_set
         self._ignore_stamp = ignore_file_stamp(directory)
         self._table.set_base_directory(directory)
         self._detail.set_base_directory(directory)
@@ -579,6 +579,10 @@ class FilePanel(QWidget):
         self._table.refresh_view()
         if self._current_directory:
             self._consistency_timer.start(CONSISTENCY_CHECK_INTERVAL_MS)
+            # The excluded rows were cleared by the reload: the view fills them
+            # again in the same pass that produced the new tree.
+            if self._table.show_excluded:
+                self._refresh_excluded_rows()
 
     @Slot(int, int)
     def _on_scan_progress(self, current: int, total: int) -> None:
@@ -813,17 +817,141 @@ class FilePanel(QWidget):
         return super().eventFilter(watched, event)
 
     def _refresh_matcher(self) -> IgnoreMatcher:
-        """Return the bucket matcher, reloading it when .hsyncignore changed."""
+        """Return the bucket matcher, reloading it when its inputs changed."""
         directory = self._current_directory
         if self._matcher is None:
-            self._matcher = IgnoreMatcher(directory)
+            pattern_set = tuple(extra_ignore_patterns())
+            self._matcher = IgnoreMatcher(directory, pattern_set)
+            self._extras_stamp = pattern_set
             self._ignore_stamp = ignore_file_stamp(directory)
             return self._matcher
         stamp = ignore_file_stamp(directory)
-        if stamp != self._ignore_stamp:
+        pattern_set = tuple(extra_ignore_patterns())
+        if stamp != self._ignore_stamp or pattern_set != self._extras_stamp:
             self._ignore_stamp = stamp
-            self._matcher.reload()
+            self._extras_stamp = pattern_set
+            # One rebuild covers both inputs: set_extra_patterns re-reads the
+            # ignore file too.
+            self._matcher.set_extra_patterns(pattern_set)
         return self._matcher
+
+    @Slot(bool)
+    def _refresh_excluded_rows(self, _show: bool = True) -> None:
+        """Fill the table's "excluded items" view from the current rules.
+
+        The walk runs on the UI thread, like the periodic consistency pass: it
+        is the same metadata-only pass, entered only when the view asks for it
+        or when a reload happens with the option on. The verdicts come from the
+        engine's matcher, so a row here is exactly one the client will not
+        transfer.
+        """
+        if not self._current_directory or self._matcher is None or not self._table.show_excluded:
+            self._table.set_excluded_entries([])
+            return
+        report = scan_exclusions(self._current_directory, self._refresh_matcher())
+        transfers = [
+            FileTransfer(
+                filepath=entry.path,
+                direction="—",
+                size=entry.size,
+                status=TransferStatus.EXCLUDED,
+                exclusion=entry.reason,
+                mtime=entry.mtime,
+            )
+            for group in report.groups
+            for entry in group.entries
+        ]
+        self._table.set_excluded_entries(transfers)
+
+    @Slot(list)
+    def _on_ignore_rule_toggle(self, targets: list[FileTransfer]) -> None:
+        """Exclude the selection from the sync, or include a row again.
+
+        The write goes to the folder's ``.hsyncignore`` — the same file the
+        *Ignore rules…* editor edits, which the running client watches — so the
+        confirmation shows the exact lines first, and the tree is reloaded
+        afterwards: the row moves between the synchronised set and the excluded
+        one instead of waiting for the periodic consistency pass.
+        """
+        if not targets or not self._current_directory:
+            return
+        # The menu already refuses while the engine runs; this is the defence in
+        # depth for any other caller.
+        if self._table.sync_active:
+            return
+        include = all(transfer.status is TransferStatus.EXCLUDED for transfer in targets)
+        try:
+            edits = [
+                RuleEdit(
+                    literal_pattern(transfer.filepath, is_dir=transfer.filepath.endswith("/")),
+                    negate=include,
+                )
+                for transfer in targets
+            ]
+        except ValueError as exc:
+            # A name that cannot be written as one rule (a line break, a
+            # backslash): explain rather than write something that would match
+            # another entry.
+            QMessageBox.warning(self, tr("ctx.ignore_title"), str(exc))
+            return
+        if not self._confirm_ignore_edit(edits, include=include, targets=targets):
+            return
+        try:
+            written = update_rules(self._current_directory, edits)
+        except (OSError, UnicodeDecodeError) as exc:
+            QMessageBox.warning(
+                self, tr("ctx.ignore_title"), tr("ctx.ignore_error").format(error=exc)
+            )
+            return
+        self._refresh_matcher()
+        if not written:
+            return
+        view = (self._table.current_path, [transfer.filepath for transfer in targets])
+        self.load_local_files(self._current_directory, restore_view=view)
+
+    def _confirm_ignore_edit(
+        self, edits: list[RuleEdit], *, include: bool, targets: list[FileTransfer]
+    ) -> bool:
+        """Ask before editing the user's rule file, showing every line to add."""
+        shown = [edit.line for edit in edits[:_IGNORE_CONFIRM_MAX_LINES]]
+        message = [tr("ctx.confirm_include" if include else "ctx.confirm_exclude"), ""]
+        message += shown
+        if len(edits) > len(shown):
+            message.append(tr("ctx.confirm_more").format(count=len(edits) - len(shown)))
+        if include:
+            # Re-including a built-in default means the file starts being
+            # synchronised: a policy change must not happen unannounced.
+            reason = next((t.exclusion for t in targets if t.exclusion), None)
+            if reason is not None and reason.kind == "default":
+                message += ["", tr("ctx.confirm_include_builtin").format(rule=rule_label(reason))]
+        return _confirm_dialog(
+            self,
+            tr("ctx.confirm_include_title" if include else "ctx.confirm_exclude_title"),
+            "\n".join(message),
+        )
+
+    @Slot()
+    def _show_exclusions_dialog(self) -> None:
+        """Report what the ignore rules keep out of the share (read-only).
+
+        The rules are the engine's: the dialog walks with the panel's matcher,
+        which is built from the same ``.hsyncignore`` and extra patterns the
+        client is launched with.
+        """
+        if not self._current_directory:
+            return
+        dialog = ExclusionsDialog(
+            self._current_directory,
+            self._refresh_matcher(),
+            self,
+            # A rule edited mid-run would leave the computed plan describing
+            # rules that no longer exist, so the same lock the row action gets
+            # applies here: the report stays readable, its editor does not open.
+            edit_blocked_tip=tr("tip.disabled_during_sync") if self._table.sync_active else None,
+        )
+        # An edit from the report changes the rules for the list behind it too.
+        dialog.rules_changed.connect(self._refresh_excluded_rows)
+        dialog.exec()
 
     @Slot()
     def _check_directory_consistency(self) -> None:
@@ -860,7 +988,7 @@ class FilePanel(QWidget):
         Returns ``None`` when the share root itself is unreadable (a nested
         unreadable directory only skips its subtree, like ``os.walk``).
         """
-        prefix = _scandir_child_prefix(base)
+        prefix = scandir_child_prefix(base)
         matcher = self._refresh_matcher()
         current_files: set[str] = set()
         # Iterative scandir: no Path object per entry and no Path.relative_to

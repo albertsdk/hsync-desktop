@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from time import time
 
+from hsync_common.ignore import ExclusionReason
 from PySide6.QtGui import QColor
 
 
@@ -34,6 +35,11 @@ class TransferStatus(Enum):
     TRANSFERRING = "transferring"  # File is being transferred
     COMPLETED = "completed"  # File transfer completed
     ERROR = "error"
+    # The ignore rules keep this entry out of the sync. It is not a transfer
+    # state: these rows only appear when the "show excluded items" view option
+    # is on, and they are never selectable (an exclusion is a diagnostic, not an
+    # actionable row).
+    EXCLUDED = "excluded"
 
 
 # A transfer that is under way (or queued to start): the row's direction is the
@@ -78,6 +84,8 @@ STATUS_COLORS = {
     TransferStatus.TRANSFERRING: QColor(21, 101, 192),  # Blue 800
     TransferStatus.COMPLETED: QColor(46, 125, 50),  # Green 800
     TransferStatus.ERROR: QColor(198, 40, 40),  # Red 800
+    # Information, not an outcome: an excluded row reads as muted.
+    TransferStatus.EXCLUDED: QColor(130, 130, 130),  # Gray 500
 }
 
 # Brighter variants for the dark theme (material 400 shades).
@@ -95,6 +103,7 @@ STATUS_COLORS_DARK = {
     TransferStatus.TRANSFERRING: QColor(66, 165, 245),  # Blue 400
     TransferStatus.COMPLETED: QColor(102, 187, 106),  # Green 400
     TransferStatus.ERROR: QColor(239, 83, 80),  # Red 400
+    TransferStatus.EXCLUDED: QColor(158, 158, 158),  # Gray 400
 }
 
 
@@ -106,6 +115,7 @@ _NO_PROGRESS_STATUSES = {
     TransferStatus.TO_RENAME,
     TransferStatus.DELETED,
     TransferStatus.ERROR,
+    TransferStatus.EXCLUDED,
 }
 
 # An upload's progress counts the bytes handed to the transport, not the bytes
@@ -173,6 +183,9 @@ class FileTransfer:
     last_progress_at: float = 0.0
     status: TransferStatus = TransferStatus.QUEUED
     mtime: float = 0.0  # Last modification time (epoch seconds)
+    # Why the ignore rules skip this entry. Set only on ``EXCLUDED`` rows, which
+    # the panel fills when the "show excluded items" view option is on.
+    exclusion: ExclusionReason | None = None
     # Device coverage of a serving classification: how many live devices hold
     # this identity out of how many were compared (-1 = unknown).
     holders: int = -1

@@ -4,7 +4,9 @@
 """
 Background workers for file panel.
 
-Contains DirectoryScanWorker for scanning directories in background threads.
+Contains DirectoryScanWorker for scanning directories in background threads,
+ExclusionScanWorker for the exclusion report walk, and ImportWorker for the
+drag & drop copy/move.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from hsync_common.ignore import IgnoreMatcher
 from PySide6.QtCore import QObject, Signal, Slot
 
 from hsync_desktop.config import FILE_BATCH_SIZE
+from hsync_desktop.file_panel.exclusions import scan_exclusions
 from hsync_desktop.file_panel.filter import is_synced_entry
 from hsync_desktop.file_panel.import_ops import (
     CopyProgress,
@@ -243,6 +246,39 @@ class DirectoryScanWorker(QObject):
             traceback.print_exc()
         finally:
             self.finished.emit()
+
+
+class ExclusionScanWorker(QObject):
+    """Walk a share off the UI thread, reporting what the rules exclude.
+
+    Same lifecycle contract as :class:`DirectoryScanWorker`: ``scanned`` is
+    emitted exactly once per run, whatever happens, because the caller joins the
+    thread on it. ``None`` means the walk failed and no report is available.
+    """
+
+    scanned = Signal(object)
+
+    def __init__(self, base: str, matcher: IgnoreMatcher) -> None:
+        super().__init__()
+        self._base = base
+        self._matcher = matcher
+        self._cancelled = False
+
+    def cancel(self) -> None:
+        """Stop at the next directory boundary."""
+        self._cancelled = True
+
+    @Slot()
+    def run(self) -> None:
+        report = None
+        try:
+            report = scan_exclusions(
+                self._base, self._matcher, should_cancel=lambda: self._cancelled
+            )
+        except Exception:
+            traceback.print_exc()
+        finally:
+            self.scanned.emit(report)
 
 
 class ImportWorker(QObject):

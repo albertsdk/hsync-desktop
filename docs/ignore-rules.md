@@ -52,6 +52,56 @@ A minimal file looks like this:
 - It does not stop a file from being **restored** where the other devices already
   have it — an exclusion is not a deletion.
 
+## Check what the rules exclude
+
+A pattern that matches too much (or nothing) looks exactly like one that works:
+the file is either stale on this computer or missing on the others, and the rule
+itself says nothing. Two places answer the question.
+
+- **Before you save**, **Check what these rules exclude…** in the rules editor
+  reports what the text you are editing would leave out — unsaved lines
+  included, so you can try a pattern before committing to it.
+- **At any time**, **What is excluded…** in the file list's header menu reports
+  the same thing for the rules in force, including entries in folders you have
+  not opened.
+
+Both the editor and the report's **Edit ignore rules…** button are disabled while
+a sync runs (*Settings → Sync → Ignore rules…* shows the banner that explains
+it): the plan already computed describes the rules as they were, so changing
+them mid-run would leave the window disagreeing with the disk. The report itself
+stays readable.
+
+If the folder's `.hsyncignore` cannot be read (permissions, or a file that is not
+UTF-8), the editor opens read-only with **Save** disabled: it will not overwrite
+rules it was unable to show you.
+
+The report groups every skipped entry under the rule that skipped it, naming the
+file and line for a `.hsyncignore` rule, and separates your rules from the
+built-in ones and from the engine's own files:
+
+```text
+Ignore rules, line 4: *.log                 12 entries
+  logs/app.log
+  logs/debug.log
+Built-in rule: *.tmp                         3 entries
+  cache/render.tmp
+Sync engine file: .hsyncignore               1 entry
+```
+
+Two things it is careful about: it never walks *into* an excluded folder (the
+whole subtree is excluded with it, so the folder is one row), and the size it
+adds up is that of the excluded files — a folder's content is not measured.
+
+To see the excluded entries in place, with the rule on hover, turn on
+**Show excluded items** in the file list's header menu (see
+[The file list](file-list.md#excluded-items)).
+
+The same two directions are one right-click away in the list itself: **Exclude
+from sync…** on a row writes that anchored rule for you, and **Include in sync
+again…** on an excluded row writes its `!` re-include (disabled while a sync
+runs). See [The file list](file-list.md#excluding-a-row-and-taking-it-back) for
+what the menu refuses and why.
+
 ## When to re-check it
 
 A pattern takes effect at the next sync start. If a file you expected to stay

@@ -28,6 +28,29 @@ def to_posix_separators(path: str) -> str:
     return path.replace(os.sep, "/")
 
 
+def scandir_child_prefix(
+    base: str,
+    sep: str = os.sep,
+    altsep: str | None = os.altsep,
+) -> str:
+    """The prefix ``os.scandir(base)`` puts in front of every child name.
+
+    ``DirEntry.path`` equals ``os.path.join(base, name)``, which appends a
+    separator only when ``base`` does not already end with one — including the
+    Windows alt separator. On Windows a share path ending in ``/`` (or a drive
+    root ending in ``:``) therefore yields ``"C:/share/name"``, not
+    ``"C:/share\\name"``; slicing the raw ``entry.path`` after a prefix that
+    wrongly appended ``os.sep`` shifts every relative key by one character.
+
+    Consumers: the panel's consistency scan and the exclusion report
+    (``hsync_desktop/file_panel/exclusions.py``).
+    """
+    separators = (sep,) if altsep is None else (sep, altsep, ":")
+    if base.endswith(separators):
+        return base
+    return base + sep
+
+
 # Column indices, in the default visual order. The row icon (type plus the
 # operation glyph) is drawn inside the Name cell, so the identifying column leads.
 COL_NAME = 0

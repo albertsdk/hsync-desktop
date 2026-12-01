@@ -64,6 +64,7 @@ from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
 from hsync_desktop.engine import find_hsync_binary, trash_add
 from hsync_desktop.file_panel.delegates import ProgressBarDelegate
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
+from hsync_desktop.file_panel.exclusions import rule_label
 from hsync_desktop.file_panel.filter import has_dot_segment
 from hsync_desktop.file_panel.import_ops import validate_sources
 from hsync_desktop.file_panel.models import (
@@ -169,6 +170,7 @@ _STATUS_TEXT_KEYS = {
     TransferStatus.TRANSFERRING: "detail.transferring",
     TransferStatus.COMPLETED: "detail.completed",
     TransferStatus.ERROR: "status.error",
+    TransferStatus.EXCLUDED: "detail.excluded",
 }
 
 # Statuses in which the engine still owns the path: a user rename, move or
@@ -431,6 +433,21 @@ class FileTransferModel(QAbstractTableModel):
             return self._tooltip(transfer, folder_data, is_folder, col)
         return None
 
+    def flags(self, index: QModelIndex | QPersistentModelIndex) -> Qt.ItemFlag:
+        """Rows the ignore rules exclude are display-only.
+
+        Every action (send, receive, rename, trash, copy) is built from the
+        selected rows, and an excluded entry is none of those: it describes what
+        the sync skips. Keeping it out of the selection is what guarantees no
+        surface can act on it.
+        """
+        flags = super().flags(index)
+        if index.isValid():
+            transfer = self._rows[index.row()][1]
+            if transfer is not None and transfer.status is TransferStatus.EXCLUDED:
+                flags &= ~Qt.ItemFlag.ItemIsSelectable
+        return flags
+
     def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
         self._sort_column = column
         self._sort_order = order
@@ -622,6 +639,9 @@ class FileTransferModel(QAbstractTableModel):
         is_folder: bool,
         col: int,
     ) -> str | None:
+        if transfer is not None and transfer.status is TransferStatus.EXCLUDED:
+            # The rule is the whole point of the row: name it, on every cell.
+            return rule_label(transfer.exclusion) if transfer.exclusion else None
         if col == COL_STATUS and self._synced_is_stale(
             self._row_status(transfer, folder_data, is_folder)[1]
         ):
@@ -701,6 +721,9 @@ class FileTransferModel(QAbstractTableModel):
         statement, since "Local" means the remote side was never compared.
         """
         if is_folder:
+            if transfer is not None and transfer.status is TransferStatus.EXCLUDED:
+                # Not a folder verdict: the row exists only to show the rule.
+                return tr("detail.excluded"), TransferStatus.EXCLUDED
             if folder_data:
                 status_priority = folder_data.get("status_priority", 6)
                 status_key = folder_data.get("status_key", "folder.status.local")
@@ -765,6 +788,15 @@ class FileTransferTable(QTableView):
     pending_scope_changed = Signal(bool)
     # A pending row was activated: the panel reveals it in its folder.
     reveal_requested = Signal(str)
+    # The header menu asked for the exclusion report: the panel owns the folder
+    # and the matcher, so it opens the dialog.
+    exclusions_requested = Signal()
+    # The row menu asked to exclude/include the selection: the panel owns the
+    # folder's ignore file, the confirmation and the reload.
+    ignore_rule_toggle_requested = Signal(list)
+    # The "show excluded items" view option changed: the panel owns the matcher,
+    # so it fills the rows this view needs (and drops them when it is off).
+    excluded_view_toggled = Signal(bool)
     # Emitted when files are dropped from the OS file manager: the accepted
     # absolute source paths, the destination folder relative to the share root,
     # and the requested action ("copy" or "move").
@@ -778,6 +810,9 @@ class FileTransferTable(QTableView):
     _HEADER_STATE_SETTINGS_KEY = "ui/file_table_header_state_v4"
     # Persisted "show hidden files" view option (display only).
     _SHOW_HIDDEN_SETTINGS_KEY = "ui/show_hidden_files"
+    # Persisted "show excluded items" view option (display only): lists what the
+    # ignore rules keep out, greyed, next to the rows that will be transferred.
+    _SHOW_EXCLUDED_SETTINGS_KEY = "ui/show_excluded_items"
     # Optional columns that start hidden: the row icon already conveys the type,
     # and the live rate matters only while a transfer runs.
     # Type is conveyed by the row icon (which carries the operation glyph too),
@@ -811,6 +846,16 @@ class FileTransferTable(QTableView):
         self._last_verified_at: float | None = None
         self._show_hidden: bool = bool(
             QSettings(SETTINGS_ORG, SETTINGS_APP).value(self._SHOW_HIDDEN_SETTINGS_KEY, False, bool)
+        )
+        # Rows the ignore rules keep out, keyed like ``_transfers``. They live in
+        # their own map so no engine path can ever see them: the aggregation,
+        # the pending list, the status snapshot and every transfer action are
+        # built from ``_transfers`` alone.
+        self._excluded: dict[str, FileTransfer] = {}
+        self._show_excluded: bool = bool(
+            QSettings(SETTINGS_ORG, SETTINGS_APP).value(
+                self._SHOW_EXCLUDED_SETTINGS_KEY, False, bool
+            )
         )
         # Column-layout state: the first populated refresh seeds sensible widths
         # from the content until the user saves a layout; `_restoring_columns`
@@ -907,6 +952,16 @@ class FileTransferTable(QTableView):
     def set_sync_active(self, active: bool) -> None:
         """Enable/disable the Send/Receive context entries (sync running)."""
         self._sync_active = active
+
+    @property
+    def sync_active(self) -> bool:
+        """True while the engine runs: the run-sensitive actions are disabled.
+
+        Read by the panel too, which re-checks it before editing the ignore
+        rules: a rule changed mid-run would leave the plan already computed
+        describing rules that no longer exist.
+        """
+        return self._sync_active
 
     def set_connected(self, connected: bool) -> None:
         """Grey "Local" rows only while a connection is active.
@@ -1257,6 +1312,22 @@ class FileTransferTable(QTableView):
         hidden_action.toggled.connect(self.set_show_hidden)
         menu.addAction(hidden_action)
 
+        excluded_action = QAction(tr("file.show_excluded"), menu)
+        excluded_action.setCheckable(True)
+        excluded_action.setChecked(self._show_excluded)
+        excluded_action.setToolTip(tr("tip.show_excluded"))
+        excluded_action.toggled.connect(self.set_show_excluded)
+        menu.addAction(excluded_action)
+
+        # The file list only shows what the sync works on, so an excluded entry
+        # is invisible here: this is the one place to see what the rules keep
+        # out, next to the columns it would fill.
+        menu.addSeparator()
+        exclusions_action = QAction(tr("file.show_exclusions"), menu)
+        exclusions_action.setToolTip(tr("tip.show_exclusions"))
+        exclusions_action.triggered.connect(self.exclusions_requested.emit)
+        menu.addAction(exclusions_action)
+
         return menu
 
     def _show_header_context_menu(self, pos) -> None:
@@ -1304,6 +1375,36 @@ class FileTransferTable(QTableView):
             return
         self._show_hidden = show
         QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(self._SHOW_HIDDEN_SETTINGS_KEY, show)
+        self._cached_items = None
+        self.refresh_view()
+
+    @property
+    def show_excluded(self) -> bool:
+        """True when the view also lists what the ignore rules keep out."""
+        return self._show_excluded
+
+    def set_show_excluded(self, show: bool) -> None:
+        """Show or hide excluded entries (view only, never sync state)."""
+        if show == self._show_excluded:
+            return
+        self._show_excluded = show
+        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(self._SHOW_EXCLUDED_SETTINGS_KEY, show)
+        if not show:
+            # Only this view needs the rows: dropping them keeps a stale walk
+            # from resurfacing when the option comes back on.
+            self._excluded.clear()
+        self._cached_items = None
+        self.refresh_view()
+        self.excluded_view_toggled.emit(show)
+
+    def set_excluded_entries(self, transfers: list[FileTransfer]) -> None:
+        """Replace the excluded rows this view lists.
+
+        The panel walks the share and hands the result over: the table never
+        reads the disk for these rows, so both surfaces always describe the
+        same rules.
+        """
+        self._excluded = {transfer.filepath: transfer for transfer in transfers}
         self._cached_items = None
         self.refresh_view()
 
@@ -1806,6 +1907,11 @@ class FileTransferTable(QTableView):
             else:
                 items[folder_name] = (None, folder_data)
 
+        # Excluded rows come last and never touch ``folder_files``: they are not
+        # part of what a folder will transfer, so its size, status and counts
+        # stay those of the synchronised children.
+        self._merge_excluded_items(items, prefix)
+
         def sort_key(item: tuple[str, tuple[FileTransfer | None, dict]]) -> tuple[int, str]:
             name, (transfer, _folder_data) = item
             is_folder = transfer is None or transfer.filepath.endswith("/")
@@ -1813,6 +1919,29 @@ class FileTransferTable(QTableView):
 
         sorted_items = sorted(items.items(), key=sort_key)
         return [(name, t, fd) for name, (t, fd) in sorted_items]
+
+    def _merge_excluded_items(
+        self, items: dict[str, tuple[FileTransfer | None, dict]], prefix: str
+    ) -> None:
+        """Add this level's excluded rows, once the real ones are in.
+
+        Kept out of ``_aggregate_folder`` on purpose: an excluded child is not
+        part of what its parent will transfer, so it must not move the parent's
+        size, count or status.
+        """
+        if not self._show_excluded:
+            return
+        for path, transfer in self._excluded.items():
+            if prefix and not path.startswith(prefix):
+                continue
+            remainder = path[len(prefix) :].rstrip("/")
+            if not remainder or "/" in remainder:
+                continue
+            if not self._show_hidden and remainder.startswith("."):
+                continue
+            # A path is either synchronised or excluded, never both, so this
+            # cannot overwrite a real row.
+            items.setdefault(remainder, (transfer, {}))
 
     def _aggregate_folder(
         self, files: list[FileTransfer], *, nested_dirs: Collection[str] = frozenset()
@@ -2038,6 +2167,14 @@ class FileTransferTable(QTableView):
         full_path = f"{self._current_path}/{display_name}" if self._current_path else display_name
         return self._transfers.get(full_path) or self._transfers.get(full_path + "/")
 
+    def _get_excluded_at_row(self, row: int) -> FileTransfer | None:
+        """The excluded row's ``FileTransfer`` (it is never in ``_transfers``)."""
+        display_name = self._model.display_name(row)
+        if display_name is None:
+            return None
+        full_path = f"{self._current_path}/{display_name}" if self._current_path else display_name
+        return self._excluded.get(full_path) or self._excluded.get(full_path + "/")
+
     def _transfer_for_row(self, row: int, *, synthesize: bool = False) -> FileTransfer | None:
         """Return the row's FileTransfer, synthesizing a virtual entry on demand.
 
@@ -2049,9 +2186,14 @@ class FileTransferTable(QTableView):
         row context menu) can act on the row exactly like on a catalogued one.
         """
         transfer = self._get_transfer_at_row(row)
-        # The flat list holds files only: nothing to synthesize there.
-        if self._pending_scope or not synthesize or transfer is not None:
+        if transfer is not None:
             return transfer
+        excluded = self._get_excluded_at_row(row)
+        if excluded is not None:
+            return excluded
+        # The flat list holds files only: nothing to synthesize there.
+        if self._pending_scope or not synthesize:
+            return None
         display_name = self._model.display_name(row)
         if display_name is None:
             return None
@@ -2161,6 +2303,44 @@ class FileTransferTable(QTableView):
         if menu is not None:
             menu.exec(self.viewport().mapToGlobal(pos))
 
+    def _ignore_action_state(self, targets: Sequence[FileTransfer]) -> tuple[str, bool, str]:
+        """Label, enabled state and refusal tooltip of the ignore-rule entry.
+
+        One entry serves both directions — "exclude" for a synchronised row,
+        "include again" for an excluded one — because a row is one or the other.
+        The refusal reasons are spelled out rather than left to a mute grey item:
+        the rules a user cannot change from here (a Settings extra pattern, an
+        engine-owned file) must say where they *can* be changed.
+        """
+        if any(transfer.status is TransferStatus.EXCLUDED for transfer in targets):
+            label = "ctx.include"
+            reason = targets[0].exclusion
+            if reason is not None and reason.kind == "internal":
+                return label, False, "tip.ctx_ignore_internal"
+            if reason is not None and reason.kind == "extra":
+                return label, False, "tip.ctx_ignore_extra"
+            if self._sync_active:
+                return label, False, "tip.ctx_ignore_sync_active"
+            if self._name_unwritable(targets):
+                return label, False, "tip.ctx_ignore_name"
+            return label, True, "tip.ctx_include"
+        label = "ctx.exclude"
+        if self._sync_active:
+            return label, False, "tip.ctx_ignore_sync_active"
+        if any(self._entry_is_busy(transfer) for transfer in targets):
+            return label, False, "tip.ctx_ignore_busy"
+        if self._name_unwritable(targets):
+            return label, False, "tip.ctx_ignore_name"
+        return label, True, "tip.ctx_exclude"
+
+    @staticmethod
+    def _name_unwritable(targets: Sequence[FileTransfer]) -> bool:
+        """True when a selected name cannot be written as one ignore rule."""
+        return any(
+            "\n" in transfer.filepath or "\r" in transfer.filepath or "\\" in transfer.filepath
+            for transfer in targets
+        )
+
     def _build_file_context_menu(self, pos) -> QMenu | None:
         """Build the row context menu (``None`` when the click misses a row).
 
@@ -2184,6 +2364,9 @@ class FileTransferTable(QTableView):
         single = len(targets) == 1
         is_dir = primary.filepath.endswith("/")
         any_busy = any(self._entry_is_busy(transfer) for transfer in targets)
+        # An excluded row is not part of the sync: asking the engine to send,
+        # receive, rename or trash it would be an action the rules refuse.
+        any_excluded = any(transfer.status is TransferStatus.EXCLUDED for transfer in targets)
         # A scoped run covers one folder: a selection of files in the current
         # folder qualifies, two different subfolders do not.
         same_scope = len({selection_subdir(transfer.filepath) for transfer in targets}) == 1
@@ -2207,28 +2390,45 @@ class FileTransferTable(QTableView):
             tr("action.receive_now"),
             lambda: self.receive_selection_requested.emit(primary.filepath),
         )
-        send_enabled = not self._sync_active and same_scope
+        send_enabled = not self._sync_active and same_scope and not any_excluded
         send_action.setEnabled(send_enabled)
         receive_action.setEnabled(send_enabled)
-        if not same_scope:
+        if any_excluded:
+            # Explain the refusal instead of leaving a mute grey row.
+            send_action.setToolTip(tr("tip.excluded_action"))
+            receive_action.setToolTip(tr("tip.excluded_action"))
+        elif not same_scope:
             # Explain the refusal instead of leaving a mute grey row.
             send_action.setToolTip(tr("tip.send_receive_same_folder"))
             receive_action.setToolTip(tr("tip.send_receive_same_folder"))
+        menu.addSeparator()
+        # A policy change, not a file operation: it edits the folder's ignore
+        # rules, which is why it sits with the run controls rather than among the
+        # actions that move bytes.
+        label_key, ignore_enabled, ignore_tip = self._ignore_action_state(targets)
+        ignore_action = menu.addAction(
+            tr(label_key), lambda: self.ignore_rule_toggle_requested.emit(list(targets))
+        )
+        ignore_action.setEnabled(ignore_enabled)
+        if ignore_tip:
+            ignore_action.setToolTip(tr(ignore_tip))
         menu.addSeparator()
         copy_to_action = menu.addAction(tr("ctx.copy_to"), lambda: self._copy_to_many(targets))
         # ``_copy_enabled`` already refuses only the cases a snapshot cannot be
         # taken from (missing entry, folder with busy children); a busy single
         # file stays copyable, so this must not add an "any busy" veto.
-        copy_to_action.setEnabled(all(self._copy_enabled(transfer) for transfer in targets))
+        copy_to_action.setEnabled(
+            not any_excluded and all(self._copy_enabled(transfer) for transfer in targets)
+        )
         menu.addAction(tr("ctx.copy_path"), lambda: self.copy_paths(targets))
         menu.addAction(
             tr("ctx.copy_path_relative"), lambda: self.copy_paths(targets, relative=True)
         )
         rename_action = menu.addAction(tr("ctx.rename"), lambda: self._ctx_rename(primary))
-        rename_action.setEnabled(single and not any_busy)
+        rename_action.setEnabled(single and not any_busy and not any_excluded)
         menu.addSeparator()
         trash_action = menu.addAction(tr("ctx.trash"), lambda: self._trash_many(targets))
-        trash_action.setEnabled(not any_busy)
+        trash_action.setEnabled(not any_busy and not any_excluded)
         menu.addSeparator()
         properties_action = menu.addAction(
             tr("ctx.properties"), lambda: self._ctx_properties(primary)
@@ -2569,6 +2769,9 @@ class FileTransferTable(QTableView):
         self._cancel_all_pending_deletes()
         with QMutexLocker(self._transfers_mutex):
             self._transfers.clear()
+        # A reload walks the folder again for the excluded rows (the rules or
+        # the content may have changed), so the previous walk must not linger.
+        self._excluded.clear()
         self._cached_items = None  # Invalidate cache
         self._row_index.clear()
         self._clear_sticky_selection()
