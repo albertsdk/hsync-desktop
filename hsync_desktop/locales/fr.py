@@ -491,6 +491,8 @@ translations: dict[str, str] = {
     "tip.dry_run": "Afficher les modifications sans les appliquer réellement",
     "tip.auto_sync": "Démarrer automatiquement la synchronisation au lancement de l'application",
     "tip.auto_apply": "Appliquer le plan automatiquement quand il ne supprime rien. Un plan avec des suppressions demande toujours confirmation, et le premier plan est toujours affiché.",
+    "tip.inert_simulation": "Le mode simulation n'applique jamais le plan : rien n'est supprimé ni mis à la corbeille. Ces options ne changent aucun résultat.",
+    "tip.inert_keep_deletions": "Les suppressions sont désactivées sur cet appareil : la corbeille et la protection contre les suppressions massives ne s'appliquent pas.",
     "tip.p2p_mode": "Synchronisez directement entre vos appareils — sur le réseau local ou entre réseaux via un serveur de recherche — sans serveur central.",
     "tip.p2p_group": "Nom du groupe pour filtrer les appareils en mode direct",
     "tip.p2p_rendezvous": "Un ou plusieurs serveurs de recherche aident les appareils de réseaux différents à se trouver. Séparez-en plusieurs par des virgules : chaque serveur joignable est utilisé et les appareils sont fusionnés. Ils ne transportent ni ne stockent jamais vos fichiers. Laissez vide pour ne trouver que les appareils du réseau local.",

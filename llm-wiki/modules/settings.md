@@ -325,6 +325,27 @@ capability gates; `_set_tab_labels_enabled`
 field labels, skipping the banner, the tab description and the connection page's
 explanatory lines.
 
+**Controls an option makes inert**: `SettingsDialog._refresh_dependent_controls`
+(`hsync_desktop/settings/dialog.py::SettingsDialog._refresh_dependent_controls`)
+greys the controls a choice makes meaningless, with the reason in a tooltip, and
+keeps each saved value. Two states are inert:
+- **Simulation Mode** (`tip.inert_simulation`) — `auto_apply`, the trash and the
+  mass-deletion guard (`SettingsDialog._simulation_inert_widgets`): a simulated run
+  applies no plan, so they change no outcome.
+- **never-delete policy** (`deletion_policy = keep`, `tip.inert_keep_deletions`) —
+  the trash and the mass-deletion guard only (`SettingsDialog._trash_and_guard_widgets`):
+  every deletion path refuses under `keep` (the watcher, the reconcile, the
+  remote-mode apply in `hsync_client/event_dispatch.py::_apply_delete`, and a
+  peer's `DELETE`, refused with `409` by
+  `hsync_client/p2p_server.py::P2PEndpointMixin.do_DELETE`), so nothing is deleted
+  or trashed and the guard never fires. `auto_apply` stays live: it still decides
+  whether a no-deletion plan skips the confirmation dialog.
+
+It composes after the sync lock and the capability gates and only tightens — it
+never re-enables a control those disabled, and it returns early while a sync runs
+(that lock owns the enable state and its own tooltip). The sync directions do
+**not** make these inert.
+
 **Prefer-master live gate**: `--prefer-master` is incompatible with a
 non-bidirectional direction (it only applies to bidirectional syncs, and is
 emitted solely in direct mode). `SettingsDialog._prefer_master_conflict`

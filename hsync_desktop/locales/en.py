@@ -403,6 +403,8 @@ translations: dict[str, str] = {
     "tip.dry_run": "Show what would be done without making any changes",
     "tip.auto_sync": "Automatically start synchronization when the application launches",
     "tip.auto_apply": "Apply the plan automatically when it deletes nothing. A plan with deletions still asks for confirmation, and the first plan is always shown.",
+    "tip.inert_simulation": "Simulation Mode never applies the plan, so nothing is deleted or trashed. These options change no outcome.",
+    "tip.inert_keep_deletions": "Deletions are off on this device, so the trash and the mass-deletion guard do not apply.",
     "tip.filter_path": "Only sync files within this subdirectory path",
     "tip.ignore_patterns": "Extra patterns for files to skip (same syntax as .gitignore), added to .hsyncignore.",
     "tip.edit_hsyncignore": "Edit the .hsyncignore file at the root of the shared folder",

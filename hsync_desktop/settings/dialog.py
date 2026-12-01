@@ -675,6 +675,7 @@ class SettingsDialog(QDialog):
         self.never_master.toggled.connect(self._on_never_master_toggled)
         self.verbose.toggled.connect(self._on_verbose_toggled)
         self.show_advanced.toggled.connect(self._on_show_advanced_toggled)
+        self.dry_run.toggled.connect(self._on_simulation_toggled)
         self.sync_direction_combo.currentIndexChanged.connect(self._on_sync_direction_changed)
         self.btn_test_connection.clicked.connect(self._on_test_connection)
         self.btn_edit_hsyncignore.clicked.connect(self._on_edit_hsyncignore)
@@ -817,6 +818,7 @@ class SettingsDialog(QDialog):
                 self.deletion_policy.setCurrentIndex(max(index, 0))
                 return
         self._deletion_policy_loaded = str(policy)
+        self._refresh_dependent_controls()
 
     def _on_browse_shared(self) -> None:
         """Open a folder browser to select the shared path."""
@@ -991,6 +993,71 @@ class SettingsDialog(QDialog):
         """
         self.trash_retention.setEnabled(enabled)
         self.trash_max_size.setEnabled(enabled)
+
+    def _trash_and_guard_widgets(self) -> list[QWidget]:
+        """Controls that only matter when this device applies a deletion."""
+        return [
+            self.trash_enabled,
+            self.trash_retention,
+            self.trash_max_size,
+            self.mass_delete_guard,
+            self.mass_delete_threshold,
+            self.mass_delete_percent,
+        ]
+
+    def _simulation_inert_widgets(self) -> list[QWidget]:
+        """Controls a Simulation Mode run makes meaningless.
+
+        A simulated run never applies a plan, so the auto-apply toggle, the trash
+        and the mass-deletion guard all change no outcome.
+        """
+        return [self.auto_apply, *self._trash_and_guard_widgets()]
+
+    def _refresh_dependent_controls(self) -> None:
+        """Disable the controls the current state makes inert, and say why.
+
+        Two states are inert for these controls: **Simulation Mode** (no plan is
+        applied, so the auto-apply toggle, the trash and the guard do nothing) and
+        the **never-delete policy** (`keep`, so every deletion path refuses —
+        watcher, reconcile, remote events and a peer's DELETE — leaving the trash
+        and the guard with nothing to do; the auto-apply toggle still governs the
+        no-deletion confirmation, so it stays live).
+
+        The connection lock and the capability gates still win: this pass only
+        tightens a control they left enabled, and never re-enables one they
+        disabled. It restores the base tooltips before stamping the inert reason.
+        """
+        if not hasattr(self, "dry_run"):
+            return
+        if self._connection_active:
+            # The running-sync lock already owns the enable state and its tip.
+            return
+        simulation = self.dry_run.isChecked()
+        keep = self.deletion_policy.currentData() == "keep"
+        if simulation:
+            inert = set(self._simulation_inert_widgets())
+            reason = tr("tip.inert_simulation")
+        elif keep:
+            inert = set(self._trash_and_guard_widgets())
+            reason = tr("tip.inert_keep_deletions")
+        else:
+            inert = set()
+            reason = ""
+
+        for widget in self._simulation_inert_widgets():
+            if widget not in self._unsupported_widgets:
+                widget.setEnabled(True)
+        if not inert:
+            self._set_trash_controls_enabled(self.trash_enabled.isChecked())
+        self._apply_tooltips()
+        for widget in inert:
+            if widget in self._unsupported_widgets:
+                continue
+            widget.setEnabled(False)
+            _set_field_tooltip(widget, reason)
+
+    def _on_simulation_toggled(self, _checked: bool) -> None:
+        self._refresh_dependent_controls()
 
     def _on_verbose_toggled(self, checked: bool) -> None:
         """Offer to show the log panel when detailed logging would be invisible.
@@ -2078,6 +2145,9 @@ class SettingsDialog(QDialog):
         upload_bps, download_bps = get_bandwidth_limits()
         self.bandwidth_upload.setValue((upload_bps or 0) / (1024 * 1024))
         self.bandwidth_download.setValue((download_bps or 0) / (1024 * 1024))
+        # A dialog opened with Simulation Mode already on starts with the inert
+        # controls greyed out.
+        self._refresh_dependent_controls()
 
     def _load_p2p(self, s: QSettings) -> None:
         """Restore the connection mode and the direct-mode fields."""
@@ -2301,3 +2371,6 @@ class SettingsDialog(QDialog):
         # gates and this lock: `_restore_test_buttons` owns that state and is
         # re-derived here, so a dialog opened during a sync starts consistent.
         self._restore_test_buttons()
+        # Simulation Mode makes some controls meaningless; compose this after the
+        # lock so it can only tighten, never re-enable a locked control.
+        self._refresh_dependent_controls()

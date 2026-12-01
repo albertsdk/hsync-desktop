@@ -58,7 +58,11 @@ When **Show advanced options** is on, two more rows appear here:
   always shown; **Compare** always shows the plan too.
 - **Simulation Mode** — every run only shows the preview: nothing is transferred
   or deleted, and the window shows a **Simulation — no changes** badge. Useful to
-  see what a change would do before trusting it.
+  see what a change would do before trusting it. While it is on, the options that
+  only matter when a plan is applied — **Apply changes that delete nothing**, the
+  **Trash** section below and the mass-deletion guard on the Advanced tab — are
+  greyed out with a note saying why; their saved values are kept and apply again
+  as soon as Simulation Mode is off.
 
 ## What to sync
 
@@ -79,7 +83,10 @@ This group decides *which files* the folder syncs.
 <img src="assets/screens/05f-sync-trash.png" alt="Settings, Sync tab: Trash" width="632" style="background: #f0f0f0;">
 
 Whether a deletion this device applies keeps its bytes, so **Sync → Trash…** can
-put them back.
+put them back. With **Deletions** set to *Never delete files on this device*,
+nothing is ever deleted here, so this whole section — and the mass-deletion guard
+on the Advanced tab — is greyed out with a note saying why; the saved values are
+kept for when deletions are allowed again.
 
 - **Keep deleted files in the local trash** — on by default. With it off, an
   applied deletion unlinks the file and the plan warns that it cannot be undone;

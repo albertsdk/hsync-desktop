@@ -403,6 +403,8 @@ translations: dict[str, str] = {
     "tip.dry_run": "Tonen wat er zou gebeuren zonder wijzigingen aan te brengen",
     "tip.auto_sync": "Automatisch synchronisatie starten wanneer de toepassing wordt gestart",
     "tip.auto_apply": "Het plan automatisch toepassen als het niets verwijdert. Een plan met verwijderingen vraagt nog steeds om bevestiging, en het eerste plan wordt altijd getoond.",
+    "tip.inert_simulation": "De simulatiemodus past het plan nooit toe, dus er wordt niets verwijderd of naar de prullenbak verplaatst. Deze opties veranderen geen uitkomst.",
+    "tip.inert_keep_deletions": "Verwijderen staat uit op dit apparaat, dus de prullenbak en de beveiliging tegen massa-verwijdering zijn niet van toepassing.",
     "tip.filter_path": "Alleen bestanden binnen dit submappad synchroniseren",
     "tip.ignore_patterns": "Extra patronen voor over te slaan bestanden (zelfde syntaxis als .gitignore), toegevoegd aan .hsyncignore.",
     "tip.edit_hsyncignore": "Het .hsyncignore-bestand in de hoofdmap van de gedeelde map bewerken",

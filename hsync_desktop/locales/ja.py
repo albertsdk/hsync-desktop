@@ -403,6 +403,8 @@ translations: dict[str, str] = {
     "tip.dry_run": "変更を加えずに実行内容を表示",
     "tip.auto_sync": "アプリ起動時に自動的に同期を開始",
     "tip.auto_apply": "削除を含まない場合は計画を自動的に適用します。削除を含む計画は引き続き確認を求め、最初の計画は常に表示されます。",
+    "tip.inert_simulation": "シミュレーションモードではプランが適用されないため、削除もゴミ箱への移動も行われません。これらのオプションは結果に影響しません。",
+    "tip.inert_keep_deletions": "このデバイスでは削除が無効のため、ゴミ箱と大量削除の保護は適用されません。",
     "tip.filter_path": "このサブディレクトリパス内のファイルのみを同期",
     "tip.ignore_patterns": "スキップするファイルの追加パターン（.gitignore と同じ構文）。.hsyncignore に追加されます。",
     "tip.edit_hsyncignore": "共有フォルダーのルートにある .hsyncignore ファイルを編集",

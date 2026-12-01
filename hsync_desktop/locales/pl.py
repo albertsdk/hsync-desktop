@@ -403,6 +403,8 @@ translations: dict[str, str] = {
     "tip.dry_run": "Pokaż, co zostałoby zrobione, bez wprowadzania zmian",
     "tip.auto_sync": "Automatycznie uruchamiaj synchronizację przy starcie aplikacji",
     "tip.auto_apply": "Zastosuj plan automatycznie, gdy nic nie usuwa. Plan z usunięciami nadal prosi o potwierdzenie, a pierwszy plan jest zawsze wyświetlany.",
+    "tip.inert_simulation": "Tryb symulacji nigdy nie stosuje planu, więc nic nie jest usuwane ani przenoszone do kosza. Te opcje nie zmieniają wyniku.",
+    "tip.inert_keep_deletions": "Usuwanie jest wyłączone na tym urządzeniu, więc kosz i ochrona przed masowym usuwaniem nie mają zastosowania.",
     "tip.filter_path": "Synchronizuj tylko pliki w obrębie tej ścieżki podfolderu",
     "tip.ignore_patterns": "Dodatkowe wzorce plików do pominięcia (ta sama składnia co .gitignore), dodawane do .hsyncignore.",
     "tip.edit_hsyncignore": "Edytuj plik .hsyncignore w katalogu głównym folderu udostępnionego",

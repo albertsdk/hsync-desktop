@@ -491,6 +491,8 @@ translations: dict[str, str] = {
     "tip.dry_run": "Mostra le modifiche senza effettuarle realmente",
     "tip.auto_sync": "Avvia automaticamente la sincronizzazione all'avvio dell'applicazione",
     "tip.auto_apply": "Applica il piano automaticamente quando non cancella nulla. Un piano con cancellazioni chiede comunque conferma e il primo piano viene sempre mostrato.",
+    "tip.inert_simulation": "La modalità simulazione non applica mai il piano: niente viene eliminato o spostato nel cestino. Queste opzioni non cambiano alcun esito.",
+    "tip.inert_keep_deletions": "Le eliminazioni sono disattivate su questo dispositivo: cestino e protezione dalle cancellazioni di massa non si applicano.",
     "tip.p2p_mode": "Sincronizza direttamente tra i tuoi dispositivi — sulla rete locale o tra reti tramite un server di ricerca — senza un server centrale.",
     "tip.p2p_group": "Nome del gruppo per filtrare i dispositivi in Modalità Diretta",
     "tip.p2p_rendezvous": "Uno o più server di ricerca aiutano i dispositivi su reti diverse a trovarsi. Separa più indirizzi con virgole: viene usato ogni server raggiungibile e i dispositivi vengono uniti. Non trasportano né conservano mai i tuoi file. Lascia vuoto per trovare solo i dispositivi sulla rete locale.",

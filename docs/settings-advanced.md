@@ -55,7 +55,10 @@ retries the deletions.
 - **Max deletions percent** — the share of local files whose deletion trips it;
   `0` disables this rule.
 
-Set both rules to `0` to disable the guard entirely.
+Set both rules to `0` to disable the guard entirely. The guard and its two rules
+are greyed out when they can have no effect: while **Simulation Mode** is on (Sync
+tab, no plan is applied) and while **Deletions** is *Never delete files on this
+device* (nothing is deleted here). Their saved values are kept.
 
 ## Network
 

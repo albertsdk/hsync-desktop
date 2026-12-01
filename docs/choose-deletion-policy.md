@@ -18,6 +18,8 @@ Open it from **Settings → Sync → Deletions**.
 While **Never delete files on this device** is active, the main window shows a **Deletions
 kept** badge next to the status, so a device that never removes files says so.
 Clicking the badge (or opening Settings) switches back; the app confirms first.
+A device that serves the folder to others refuses their delete requests too, so a
+peer cannot remove a file here while this policy is on.
 
 ## Deletion protection (a separate safety net)
 

@@ -403,6 +403,8 @@ translations: dict[str, str] = {
     "tip.dry_run": "显示将要执行的操作而不做任何更改",
     "tip.auto_sync": "应用启动时自动开始同步",
     "tip.auto_apply": "当计划不删除任何内容时自动应用。包含删除的计划仍会请求确认，且首个计划始终会显示。",
+    "tip.inert_simulation": "模拟模式从不应用计划，因此不会删除任何内容，也不会移入回收站。这些选项不会改变结果。",
+    "tip.inert_keep_deletions": "此设备上的删除已关闭，因此回收站和批量删除保护不适用。",
     "tip.filter_path": "仅同步此子目录路径内的文件",
     "tip.ignore_patterns": "要跳过的文件的额外模式（语法同 .gitignore），会添加到 .hsyncignore。",
     "tip.edit_hsyncignore": "编辑共享文件夹根目录下的 .hsyncignore 文件",

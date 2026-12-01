@@ -403,6 +403,8 @@ translations: dict[str, str] = {
     "tip.dry_run": "Mostrar o que seria feito sem efetuar alterações",
     "tip.auto_sync": "Iniciar a sincronização automaticamente quando o aplicativo for aberto",
     "tip.auto_apply": "Aplicar o plano automaticamente quando não elimina nada. Um plano com eliminações continua a pedir confirmação e o primeiro plano é sempre mostrado.",
+    "tip.inert_simulation": "O modo de simulação nunca aplica o plano, por isso nada é eliminado nem enviado para o lixo. Estas opções não alteram o resultado.",
+    "tip.inert_keep_deletions": "As eliminações estão desativadas neste dispositivo, por isso a reciclagem e a proteção contra eliminações em massa não se aplicam.",
     "tip.filter_path": "Sincronizar apenas arquivos dentro deste caminho de subpasta",
     "tip.ignore_patterns": "Padrões extras para arquivos a ignorar (mesma sintaxe do .gitignore), adicionados ao .hsyncignore.",
     "tip.edit_hsyncignore": "Editar o arquivo .hsyncignore na raiz da pasta compartilhada",

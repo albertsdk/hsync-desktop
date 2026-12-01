@@ -491,6 +491,8 @@ translations: dict[str, str] = {
     "tip.dry_run": "Änderungen anzeigen, ohne sie tatsächlich durchzuführen",
     "tip.auto_sync": "Synchronisation automatisch beim Programmstart starten",
     "tip.auto_apply": "Den Plan automatisch anwenden, wenn er nichts löscht. Ein Plan mit Löschungen fragt weiterhin nach, und der erste Plan wird immer angezeigt.",
+    "tip.inert_simulation": "Der Simulationsmodus wendet den Plan nie an, daher wird nichts gelöscht oder in den Papierkorb verschoben. Diese Optionen ändern kein Ergebnis.",
+    "tip.inert_keep_deletions": "Löschungen sind auf diesem Gerät deaktiviert, daher gelten Papierkorb und Massenlöschungsschutz nicht.",
     "tip.p2p_mode": "Synchronisieren Sie direkt zwischen Ihren Geräten — im lokalen Netzwerk oder netzwerkübergreifend über einen Suchserver — ohne zentralen Server.",
     "tip.p2p_group": "Gruppenname zum Filtern der Geräte im Direktmodus",
     "tip.p2p_rendezvous": "Ein oder mehrere Suchserver helfen Geräten in verschiedenen Netzwerken, sich zu finden. Trennen Sie mehrere durch Kommas: jeder erreichbare Server wird genutzt und die Geräte werden zusammengeführt. Sie übertragen oder speichern Ihre Dateien nie. Leer lassen, um Geräte nur im lokalen Netzwerk zu finden.",
