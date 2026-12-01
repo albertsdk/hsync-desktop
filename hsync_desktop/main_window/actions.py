@@ -96,6 +96,9 @@ class ActionsMixin:
     def _refresh_file_actions(self) -> None:
         """Enable each File action for the current yes/no/partial selection."""
         table = self._file_panel._table
+        # Not selection-driven: the folder being browsed is what it opens, which
+        # is the only reachable target in a folder with no rows.
+        self._act_file_open_folder.setEnabled(bool(table.base_directory))
         transfers = table.selected_transfers()
         if not transfers:
             self._set_file_menu_enabled(False)
@@ -161,6 +164,10 @@ class ActionsMixin:
         t = self._get_selected_transfer()
         if t:
             self._file_panel._table._ctx_open_containing(t)
+
+    def _menu_file_open_folder(self) -> None:
+        """Open the folder being browsed in the OS file manager."""
+        self._file_panel.open_current_folder()
 
     def _menu_file_copy_path(self) -> None:
         """Copy the selected paths (host-native form), one per line."""

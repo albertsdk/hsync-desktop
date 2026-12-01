@@ -4884,8 +4884,8 @@ class TestSearchFilter:
         qtbot.wait(200)
 
         assert panel._table.model().rowCount() == 0
-        assert not panel._filter_empty_label.isHidden()
-        assert panel._filter_empty_label.text() == tr("file.filter_no_match").replace(
+        assert not panel._empty_state_label.isHidden()
+        assert panel._empty_state_label.text() == tr("file.filter_no_match").replace(
             "{query}", "zzz"
         )
 
@@ -5092,7 +5092,7 @@ class TestPendingScope:
         panel._btn_pending.setChecked(True)
 
         assert panel._table.model().rowCount() == 0
-        assert panel._filter_empty_label.text() == tr("file.pending_empty")
+        assert panel._empty_state_label.text() == tr("file.pending_empty")
 
     def test_a_language_change_relabels_the_scope(self, qtbot, monkeypatch, tmp_path):
         panel = self._panel(qtbot, monkeypatch, tmp_path)
@@ -5138,6 +5138,59 @@ class TestPendingScope:
 
         assert panel._btn_pending.isChecked() is False
         assert self._names(panel) == ["docs", "img", "notes.md"]
+
+
+class TestEmptyFolderState:
+    """A folder with no entries says so: a blank table reads as a broken view."""
+
+    @staticmethod
+    def _panel(qtbot, folder: str):
+        """A panel whose share holds no row for ``folder`` (an empty folder)."""
+        import hsync_desktop.file_panel.panel as panel_mod
+
+        panel = panel_mod.FilePanel()
+        qtbot.addWidget(panel)
+        panel._table.set_base_directory("/base")
+        panel._table.add_transfer(
+            FileTransfer(filepath="a.txt", direction="—", size=1, status=TransferStatus.SYNCED)
+        )
+        panel._table.refresh_view()
+        if folder:
+            panel._table.navigate_to(folder)
+        return panel
+
+    def test_an_empty_folder_says_it_is_empty(self, qtbot, monkeypatch, tmp_path):
+        panel = self._panel(qtbot, "empty")
+
+        assert panel._table.model().rowCount() == 0
+        assert not panel._empty_state_label.isHidden()
+        assert panel._empty_state_label.text() == tr("file.empty_folder")
+
+    def test_a_folder_with_rows_says_nothing(self, qtbot, monkeypatch, tmp_path):
+        panel = self._panel(qtbot, "")
+
+        assert panel._table.model().rowCount() == 1
+        assert panel._empty_state_label.isHidden()
+
+    def test_leaving_the_empty_folder_clears_the_message(self, qtbot, monkeypatch, tmp_path):
+        panel = self._panel(qtbot, "empty")
+
+        panel._table.navigate_to("")
+
+        assert panel._table.model().rowCount() == 1
+        assert panel._empty_state_label.isHidden()
+
+    def test_no_share_means_no_message(self, qtbot, monkeypatch, tmp_path):
+        """Without a share there is nothing to be empty: the panel is idle."""
+        import hsync_desktop.file_panel.panel as panel_mod
+
+        panel = panel_mod.FilePanel()
+        qtbot.addWidget(panel)
+        panel._table.set_base_directory("")
+        panel._table.refresh_view()
+
+        assert panel._table.model().rowCount() == 0
+        assert panel._empty_state_label.isHidden()
 
 
 class TestNameFidelity:

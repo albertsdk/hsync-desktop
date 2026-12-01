@@ -615,6 +615,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "打开",
     "ctx.open_containing": "打开所在文件夹",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "在文件管理器中打开文件夹",
+    "file.empty_folder": "此文件夹为空",
+    "tip.breadcrumb": "点击路径段即可打开它；右键可在文件管理器中打开该文件夹或复制其路径。",
     "ctx.open_with": "打开方式…",
     "ctx.copy_to": "复制到…",
     "ctx.copy_path": "复制路径",

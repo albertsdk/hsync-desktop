@@ -592,6 +592,10 @@ translations: dict[str, str] = {
     # Menu contestuale file
     "ctx.open": "Apri",
     "ctx.open_containing": "Apri cartella contenitrice",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "Apri cartella nel file manager",
+    "file.empty_folder": "Questa cartella è vuota",
+    "tip.breadcrumb": "Fai clic su un segmento per aprirlo, oppure usa il tasto destro per aprire la cartella nel file manager o copiarne il percorso.",
     "ctx.open_with": "Apri con…",
     "ctx.copy_to": "Copia in…",
     "ctx.copy_path": "Copia percorso",

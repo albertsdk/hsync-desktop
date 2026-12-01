@@ -1546,6 +1546,16 @@ class FileTransferTable(QTableView):
         self._nav_history = [""]
         self._nav_index = 0
 
+    @property
+    def pending_scope_active(self) -> bool:
+        """True while the table lists the share-wide pending items."""
+        return self._pending_scope
+
+    @property
+    def base_directory(self) -> str:
+        """The share root the table resolves paths against (``""`` when idle)."""
+        return self._base_directory
+
     # ── Drag & drop import ────────────────────────────────────────────────
 
     def set_drop_enabled(self, enabled: bool) -> None:
@@ -2204,9 +2214,17 @@ class FileTransferTable(QTableView):
             filepath=folder_path, direction="—", size=0, status=TransferStatus.LOCAL
         )
 
+    def absolute_dir(self, rel_path: str) -> str:
+        """Absolute path of a folder shown by the table (``""`` = the share root).
+
+        The single place that joins the share root with a table-relative folder,
+        so the breadcrumb actions and every row action resolve the same path.
+        """
+        return os.path.normpath(os.path.join(self._base_directory, rel_path))
+
     def _absolute_path(self, transfer: FileTransfer) -> str:
         """Build the absolute path of a transfer's file."""
-        return os.path.join(self._base_directory, transfer.filepath)
+        return self.absolute_dir(transfer.filepath)
 
     def copy_path(self, transfer: FileTransfer, *, relative: bool = False) -> str:
         """Copy the entry's path to the clipboard and return the copied text.

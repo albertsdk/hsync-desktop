@@ -616,6 +616,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "Open",
     "ctx.open_containing": "Open containing folder",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "Open folder in file manager",
+    "file.empty_folder": "This folder is empty",
+    "tip.breadcrumb": "Click a segment to open it, or right-click to open the folder in the file manager or copy its path.",
     "ctx.open_with": "Open With…",
     "ctx.copy_to": "Copy To…",
     "ctx.copy_path": "Copy Path",

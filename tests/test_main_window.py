@@ -13,7 +13,7 @@ from contextlib import contextmanager
 import pytest
 from hsync_common.protocol.events import UiEventName, build_event
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QFont, QMouseEvent
+from PySide6.QtGui import QFont, QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -1508,6 +1508,195 @@ class TestLogViewerFont:
         qtbot.addWidget(win)
 
         assert win._log_view.font().family() == "Probe Log Mono"
+
+
+class TestBreadcrumbMenu:
+    """The path bar opens the folder it shows, an empty one included.
+
+    The row menu needs a row, so without this menu a folder that holds nothing
+    has no way out to the OS file manager.
+    """
+
+    @staticmethod
+    def _share(panel, root, sub: str = "") -> None:
+        panel._table.set_base_directory(str(root))
+        if sub:
+            panel._table._current_path = sub
+        panel._update_breadcrumb()
+
+    @staticmethod
+    def _file_manager(monkeypatch, *, accepts: bool = True):
+        """Stub ``QDesktopServices`` and record the folders handed over."""
+        from hsync_desktop.file_panel import panel as panel_mod
+
+        handed_over: list[str] = []
+
+        class _FileManager:
+            def openUrl(self, url) -> bool:
+                handed_over.append(url.toLocalFile())
+                return accepts
+
+        monkeypatch.setattr(panel_mod, "QDesktopServices", _FileManager())
+        return handed_over
+
+    def test_the_menu_offers_the_folder_the_list_shows(self, window, tmp_path):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        menu = panel._build_breadcrumb_menu("docs/sub")
+        entries = [action.text() for action in menu.actions() if not action.isSeparator()]
+
+        assert entries == [tr("ctx.open_folder"), tr("ctx.open_containing"), tr("ctx.copy_path")]
+        assert all(action.isEnabled() for action in menu.actions() if not action.isSeparator())
+
+    def test_the_share_root_has_no_containing_folder(self, window, tmp_path):
+        panel = window._file_panel
+        self._share(panel, tmp_path)
+
+        menu = panel._build_breadcrumb_menu("")
+        entries = {action.text(): action for action in menu.actions()}
+
+        assert entries[tr("ctx.open_folder")].isEnabled()
+        assert not entries[tr("ctx.open_containing")].isEnabled()
+
+    def test_opening_a_segment_hands_that_folder_to_the_file_manager(
+        self, window, tmp_path, monkeypatch
+    ):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+        handed_over = self._file_manager(monkeypatch)
+
+        menu = panel._build_breadcrumb_menu("docs/sub")
+        menu.actions()[0].trigger()
+
+        assert handed_over == [str(tmp_path / "docs" / "sub")]
+
+    def test_the_containing_folder_entry_opens_the_parent(self, window, tmp_path, monkeypatch):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+        handed_over = self._file_manager(monkeypatch)
+
+        menu = panel._build_breadcrumb_menu("docs/sub")
+        menu.actions()[1].trigger()
+
+        assert handed_over == [str(tmp_path / "docs")]
+
+    def test_copy_path_copies_the_folder(self, window, tmp_path):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        menu = panel._build_breadcrumb_menu("docs/sub")
+        menu.actions()[3].trigger()  # open, containing, separator, copy
+
+        assert QGuiApplication.clipboard().text() == str(tmp_path / "docs" / "sub")
+
+    def test_an_empty_folder_still_offers_the_menu(self, window, tmp_path, monkeypatch):
+        """Regression: with no rows the row menu cannot exist, this one can."""
+        panel = window._file_panel
+        self._share(panel, tmp_path, "empty")
+        handed_over = self._file_manager(monkeypatch)
+
+        assert panel._table.model().rowCount() == 0
+        panel.open_current_folder()
+
+        assert handed_over == [str(tmp_path / "empty")]
+
+    def test_a_click_on_a_middle_segment_targets_that_segment(self, window, tmp_path):
+        from PySide6.QtCore import QPoint
+
+        from hsync_desktop.file_panel import panel as panel_mod
+
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+        metrics = panel._breadcrumb_label.fontMetrics()
+        first = metrics.horizontalAdvance("docs")
+        second = first + metrics.horizontalAdvance(panel_mod._breadcrumb_separator())
+
+        assert panel._breadcrumb_target(QPoint(first // 2, 2), root=False) == "docs"
+        assert panel._breadcrumb_target(QPoint(second + 2, 2), root=False) == "docs/sub"
+
+    def test_a_click_off_the_segments_targets_the_folder_shown(self, window, tmp_path):
+        from PySide6.QtCore import QPoint
+
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        assert panel._breadcrumb_target(QPoint(-4, 2), root=False) == "docs/sub"
+        assert panel._breadcrumb_target(QPoint(5000, 2), root=False) == "docs/sub"
+
+    def test_the_root_icon_targets_the_share_root(self, window, tmp_path):
+        from PySide6.QtCore import QPoint
+
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        assert panel._breadcrumb_target(QPoint(2, 2), root=True) == ""
+
+    def test_the_pending_list_targets_the_share_root(self, window, tmp_path):
+        """The bar reads "Whole share" there: the root is the only folder it means."""
+        from PySide6.QtCore import QPoint
+
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        panel._table.set_pending_scope(True)
+
+        assert panel._breadcrumb_target(QPoint(2, 2), root=False) == ""
+
+    def test_leaving_the_pending_list_restores_the_path_tooltip(self, window, tmp_path):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs/sub")
+
+        panel._table.set_pending_scope(True)
+        panel._table.set_pending_scope(False)
+
+        assert panel._breadcrumb_label.toolTip() == tr("tip.breadcrumb")
+
+    def test_without_a_share_the_menu_is_inert(self, window, tmp_path, monkeypatch):
+        panel = window._file_panel
+        self._share(panel, tmp_path)
+        panel._table.set_base_directory("")
+        handed_over = self._file_manager(monkeypatch)
+
+        menu = panel._build_breadcrumb_menu("")
+        menu.actions()[0].trigger()
+
+        assert not menu.actions()[0].isEnabled()
+        assert handed_over == []
+
+    def test_a_refused_hand_over_is_reported(self, window, tmp_path, monkeypatch):
+        from hsync_desktop.file_panel import panel as panel_mod
+
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs")
+        self._file_manager(monkeypatch, accepts=False)
+        reported: list[str] = []
+
+        class _Warning:
+            @staticmethod
+            def warning(_parent, _title, message) -> None:
+                reported.append(message)
+
+        monkeypatch.setattr(panel_mod, "QMessageBox", _Warning)
+        panel.open_current_folder()
+
+        assert reported == [tr("ctx.error_open").format(error=str(tmp_path / "docs"))]
+
+    def test_the_file_menu_opens_the_browsed_folder(self, window, tmp_path, monkeypatch):
+        panel = window._file_panel
+        self._share(panel, tmp_path, "docs")
+        handed_over = self._file_manager(monkeypatch)
+
+        window._refresh_file_actions()
+        assert window._act_file_open_folder.isEnabled()
+        window._act_file_open_folder.trigger()
+
+        assert handed_over == [str(tmp_path / "docs")]
+
+    def test_the_file_menu_entry_is_disabled_without_a_share(self, window):
+        window._refresh_file_actions()
+
+        assert not window._act_file_open_folder.isEnabled()
 
 
 class TestLinkStyling:
@@ -5275,6 +5464,11 @@ class TestFileMenuCopyPath:
         )
         # "Open containing folder" follows Open; Quit closes the menu last.
         assert texts.index(tr("menu.file.open")) + 1 == texts.index(tr("menu.file.open_containing"))
+        # The folder action that needs no selection reuses the path-bar wording,
+        # so the same entry reads the same wherever it appears.
+        assert texts.index(tr("menu.file.open_containing")) + 1 == texts.index(
+            tr("ctx.open_folder")
+        )
         assert texts.index(tr("menu.file.properties")) + 1 == texts.index(tr("menu.sync.quit"))
         assert texts[-1] == tr("menu.sync.quit")
 

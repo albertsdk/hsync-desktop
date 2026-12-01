@@ -615,6 +615,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "Openen",
     "ctx.open_containing": "Bevattende map openen",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "Map openen in bestandsbeheer",
+    "file.empty_folder": "Deze map is leeg",
+    "tip.breadcrumb": "Klik op een segment om het te openen, of gebruik de rechtermuisknop om de map in het bestandsbeheer te openen of het pad te kopiëren.",
     "ctx.open_with": "Openen met…",
     "ctx.copy_to": "Kopiëren naar…",
     "ctx.copy_path": "Pad kopiëren",

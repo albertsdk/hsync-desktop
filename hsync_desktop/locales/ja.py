@@ -615,6 +615,10 @@ translations: dict[str, str] = {
     # File context menu
     "ctx.open": "開く",
     "ctx.open_containing": "格納先フォルダーを開く",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "ファイルマネージャーでフォルダーを開く",
+    "file.empty_folder": "このフォルダーは空です",
+    "tip.breadcrumb": "セグメントをクリックするとそのフォルダーを開きます。右クリックでフォルダーをファイルマネージャーで開くか、パスをコピーできます。",
     "ctx.open_with": "プログラムから開く…",
     "ctx.copy_to": "コピー先…",
     "ctx.copy_path": "パスをコピー",

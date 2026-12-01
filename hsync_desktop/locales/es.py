@@ -592,6 +592,10 @@ translations: dict[str, str] = {
     # Menú contextual de archivo
     "ctx.open": "Abrir",
     "ctx.open_containing": "Abrir carpeta contenedora",
+    # Path bar (breadcrumb): open the folder shown, including an empty one
+    "ctx.open_folder": "Abrir carpeta en el gestor de archivos",
+    "file.empty_folder": "Esta carpeta está vacía",
+    "tip.breadcrumb": "Haz clic en un segmento para abrirlo o usa el botón derecho para abrir la carpeta en el gestor de archivos o copiar su ruta.",
     "ctx.open_with": "Abrir con…",
     "ctx.copy_to": "Copiar en…",
     "ctx.copy_path": "Copiar ruta",

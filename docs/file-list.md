@@ -14,6 +14,28 @@ and appears in the problems badge so you can rename it. The one exception is a
 rename that changes only the capitalisation, which follows the destination's
 spelling on a case-insensitive filesystem.
 
+## Moving around
+
+Above the table a path bar shows the folder you are in, one segment per level.
+Click a segment to open that folder in the list, and use the arrows on its left
+to go back, forward or one level up. The folder icon at the start of the bar
+returns to the share root.
+
+Right-click a segment for the folder actions, which apply to the segment under
+the pointer:
+
+| Entry | What it does |
+| ----- | ------------ |
+| **Open folder in file manager** | Opens that folder in your operating system's file manager |
+| **Open containing folder** | Opens the folder one level above (not available at the share root) |
+| **Copy Path** | Copies the absolute path, ready to paste into a terminal |
+
+The same **Open folder in file manager** entry is in the **File** menu for the
+folder you are browsing. This matters in an **empty folder**: with no rows to
+select, the row menu and the row actions have nothing to act on, the list says
+*This folder is empty*, and the path bar is the way to open it — for example to
+drop files into it.
+
 ## Deleting a file
 
 **Move to trash** in the right-click menu removes the entry through the app's own

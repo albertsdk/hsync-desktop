@@ -272,6 +272,18 @@ button in step when a navigation leaves the list. Empty state: query →
 `view-filter`) beside its label, so it reads as a filter. Guarded by
 `tests/test_file_panel.py::TestPendingScope`.
 
+**Empty state label**: `hsync_desktop/file_panel/panel.py::FilePanel._sync_filter_state`
+owns the single centred message over the rows (`_empty_state_label`, muted
+`PlaceholderText` colour, transparent to the mouse) and picks the reason in this
+order: a query that matches nothing (`file.filter_no_match`) → a running
+comparison (`file.filter_comparing`) → nothing classified yet
+(`file.filter_not_compared`) → an empty pending scope (`file.pending_empty`) →
+`file.empty_folder` when the folder simply holds nothing. It is shown only with a
+share loaded and no row-emitting scan in flight
+(`hsync_desktop/file_panel/panel.py::FilePanel._overlay_scan_active`), so a
+loading panel never claims to be empty. Guarded by
+`tests/test_file_panel.py::TestEmptyFolderState`.
+
 `_on_auto_start` hands the origin over as `MainWindow._pending_start_automatic`
 instead of setting `_start_is_automatic` for the duration of the call, because
 `_on_start` defers the run by half a second: the flag has to be live when the
@@ -1367,6 +1379,33 @@ current segment — the folder the list already shows — re-scans it instead of
 performing a dead navigation (`hsync_desktop/file_panel/panel.py::FilePanel._on_breadcrumb_clicked`),
 so a click never navigates to the folder already displayed; the root icon stays
 inert when the list already shows the root.
+
+**Path-bar menu**: the breadcrumb label and the root icon carry a context menu
+(`Qt.ContextMenuPolicy.CustomContextMenu`) whose entries act on the segment under
+the pointer: *open in file manager* (`ctx.open_folder`), *open containing folder*
+(`ctx.open_containing`, disabled at the share root) and *copy path*
+(`ctx.copy_path`). The target is the share root from the root icon and while the
+share-wide pending list replaces the path bar
+(`hsync_desktop/file_panel/transfer_table.py::FileTransferTable.pending_scope_active`),
+because "Whole share" is what that label says. This is the only folder-level
+action left in an empty folder,
+where the row menu (`hsync_desktop/file_panel/transfer_table.py::FileTransferTable._build_file_context_menu`)
+has no row to anchor on; `hsync_desktop/main_window/ui.py` mirrors the first entry
+in the File menu (`_act_file_open_folder`, enabled by
+`hsync_desktop/main_window/actions.py::ActionsMixin._refresh_file_actions` from
+the loaded share, not from the selection) for keyboard access.
+`hsync_desktop/file_panel/panel.py::FilePanel._breadcrumb_segments` is the single
+source of the segment list: `_update_breadcrumb` renders its HTML and
+`hsync_desktop/file_panel/panel.py::FilePanel._breadcrumb_index_at` measures the
+same labels to find which one was clicked (``QLabel`` exposes no hit test of its
+own, so the label must stay left-aligned and frameless for the measurement to
+match the pixels). `hsync_desktop/file_panel/panel.py::FilePanel._hand_over_to_file_manager`
+is the one place that calls `QDesktopServices.openUrl` for a *folder*, and it
+reports a refusal: `openUrl` signals a missing handler by returning `False`
+instead of raising. Absolute paths come from
+`hsync_desktop/file_panel/transfer_table.py::FileTransferTable.absolute_dir`, the
+join every row action already uses. Guarded by
+`tests/test_main_window.py::TestBreadcrumbMenu`.
 
 **Breadcrumb notation**: segments are joined by
 `hsync_desktop/file_panel/panel.py::_breadcrumb_separator` — `" / "` (GNOME Files, and every

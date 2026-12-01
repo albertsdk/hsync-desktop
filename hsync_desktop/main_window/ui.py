@@ -721,6 +721,7 @@ class UiBuildMixin:
             self._act_file_new_share.setText(tr("shares.menu.new"))
             self._act_file_open.setText(tr("menu.file.open"))
             self._act_file_open_containing.setText(tr("menu.file.open_containing"))
+            self._act_file_open_folder.setText(tr("ctx.open_folder"))
             self._act_file_open_with.setText(tr("menu.file.open_with"))
             self._act_file_copy_to.setText(tr("menu.file.copy_to"))
             self._act_file_copy_path.setText(tr("menu.file.copy_path"))
@@ -987,6 +988,16 @@ class UiBuildMixin:
         self._act_file_open_containing.triggered.connect(self._menu_file_open_containing)
         self._menu_file.addAction(self._act_file_open_containing)
 
+        # Not selection-driven: it opens the folder the list shows, so it is the
+        # only way to open a folder that has no row (an empty one) from the
+        # keyboard.
+        self._act_file_open_folder = QAction(tr("ctx.open_folder"), self)
+        self._act_file_open_folder.triggered.connect(self._menu_file_open_folder)
+        # Enabled by ``_refresh_file_actions`` from the loaded share, so it starts
+        # off exactly like the rest of the menu.
+        self._act_file_open_folder.setEnabled(False)
+        self._menu_file.addAction(self._act_file_open_folder)
+
         self._act_file_open_with = QAction(tr("menu.file.open_with"), self)
         self._act_file_open_with.triggered.connect(self._menu_file_open_with)
         self._menu_file.addAction(self._act_file_open_with)
@@ -1039,6 +1050,10 @@ class UiBuildMixin:
 
         # Disable all File menu actions initially (no selection)
         self._set_file_menu_enabled(False)
+        # The enable state of the folder action depends on the loaded share, not
+        # on the selection: recompute the whole menu when it opens, as the shares
+        # and details menus already do.
+        self._menu_file.aboutToShow.connect(self._refresh_file_actions)
 
         # ── Settings (direct menu item) ───────────────────────────────
         self._act_settings = QAction(tr("menu.settings"), self)
