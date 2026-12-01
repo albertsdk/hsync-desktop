@@ -223,8 +223,10 @@ def _append_timing_args(args: list[str], s: QSettings) -> None:
     resync = max(0, min(resync, RESYNC_MAX))
     if 0 < resync < MIN_RESYNC_INTERVAL:
         resync = MIN_RESYNC_INTERVAL
-    if resync > 0:
-        args += ["-i", str(resync)]
+    # Always explicit, 0 included: omitting the flag would let the client fall
+    # back to its own default, so "Disabled" would silently keep running a check
+    # every RESYNC_DEFAULT seconds.
+    args += ["-i", str(resync)]
 
     retry_delay = cast(int, s.value("sync/retry_delay", DEFAULT_RETRY_DELAY, int))
     retry_delay = max(GUI_RETRY_DELAY_MIN, min(retry_delay, RETRY_DELAY_MAX))

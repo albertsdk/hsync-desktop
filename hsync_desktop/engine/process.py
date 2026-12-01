@@ -26,7 +26,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import ClassVar, cast
+from typing import ClassVar
 from urllib.parse import urlparse
 
 from hsync_common.logger import LOG_LINE_RE
@@ -48,7 +48,6 @@ from hsync_desktop.config import (
     DEFAULT_P2P_PEER_READ_CAP,
     DEFAULT_P2P_PEER_SOURCES_MAX,
     DEFAULT_P2P_RENDEZVOUS_TRUST,
-    DEFAULT_RESYNC_INTERVAL,
     DEFAULT_SERVER_TRUST,
     normalize_trust_value,
 )
@@ -390,11 +389,6 @@ def apply_settings_env(env: QProcessEnvironment, s: QSettings) -> None:
                 str(s.value("p2p/rendezvous_server_trust", DEFAULT_P2P_RENDEZVOUS_TRUST, str))
             ),
         )
-    # Periodic full check: 0 disables it. The client has no CLI "off" for
-    # -i (absence means its 300 s default), so the off state travels through
-    # the environment and overrides an ambient HSYNC_RESYNC.
-    if cast(int, s.value("sync/resync", DEFAULT_RESYNC_INTERVAL, int)) <= 0:
-        env.insert("HSYNC_RESYNC", "0")
     # The p2p serving caps are env-only (no CLI flag); the three role switches
     # travel as --no-serve-peer-blocks/--no-fetch-from-peers/
     # --no-publish-inventory. Only meaningful in p2p mode.

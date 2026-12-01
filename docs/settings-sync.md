@@ -104,9 +104,12 @@ This group appears only when **Show advanced options** is on in **General**.
 The defaults suit a normal desktop; change these only when a specific problem
 tells you to.
 
-- **Periodic full check** — run a complete check every N seconds (`Disabled`
-  turns it off; the minimum is 20 s). A full check catches what a file watcher
-  cannot see, at the cost of one scan.
+- **Periodic full check** — run a complete check every N seconds. Enabled by
+  default at 5 minutes, the same default the CLI uses, so the field never claims
+  a state the engine does not honour; `Disabled` really stops the check (any
+  other value must be at least 20 s). A full check catches what a file watcher
+  cannot see, at the cost of one scan, and it never runs on top of a transfer
+  already in progress.
 - **Wait before retry** — how long to wait before retrying a failed transfer
   (minimum 5 s).
 - **Wait for file to settle** — ignore a file for this long while it is still
