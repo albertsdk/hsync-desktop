@@ -2667,6 +2667,34 @@ class TestConsistencyFiltering:
 
         assert panel._table._transfers["incoming.bin"].status is TransferStatus.DOWNLOADING
 
+    def test_a_pending_download_is_not_marked_deleted(self, qtbot, tmp_path):
+        """A planned row absent from disk is a plan, not a vanished file.
+
+        The consistency pass compares every tracked row with the disk, so a
+        ``to_download`` row (planned, not downloaded yet) used to be reconciled as
+        a deletion: with a large plan that marked thousands of rows at once.
+        """
+        from hsync_desktop.file_panel import FilePanel
+
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        panel._current_directory = str(tmp_path)
+        panel._matcher = IgnoreMatcher(str(tmp_path))
+        panel._table.set_base_directory(str(tmp_path))
+        panel._table.add_transfer(
+            FileTransfer(
+                filepath="pending.bin",
+                direction="↓",
+                size=10,
+                status=TransferStatus.TO_DOWNLOAD,
+            )
+        )
+
+        panel._check_directory_consistency()
+
+        assert panel._table._transfers["pending.bin"].status is TransferStatus.TO_DOWNLOAD
+        assert "pending.bin" not in panel._table._pending_deletes
+
     def test_new_on_disk_paths_ask_for_a_status_refresh(self, qtbot, tmp_path):
         """A missed event leaves a stale Local; the scan asks for a preview."""
         from hsync_desktop.file_panel import FilePanel
@@ -3892,6 +3920,37 @@ class TestRenameDeleteDebounce:
         table.clear_transfers()
 
         assert table._pending_deletes == {}
+
+    def test_a_mass_delete_coalesces_into_one_rebuild(self, qtbot, monkeypatch):
+        """A burst of deletions must not rebuild the whole table once per row.
+
+        The deleted-marker path used to call ``refresh_view`` directly for every
+        file (twice: commit then remove), which is quadratic over a large plan and
+        froze the window while the plan summary dialog was open.
+        """
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = self._table(qtbot)
+        for i in range(100):
+            self._add(table, f"f{i}.bin")
+
+        calls: list[int] = []
+        real = table.refresh_view
+
+        def counting() -> None:
+            calls.append(1)
+            real()
+
+        monkeypatch.setattr(table, "refresh_view", counting)
+
+        for i in range(100):
+            table.mark_deleted(f"f{i}.bin")
+
+        assert calls == []  # nothing rebuilt synchronously
+        qtbot.wait(tt._DELETE_DISPLAY_GRACE_MS + tt._DELETED_MARKER_MS + 400)
+        # The 100 commits and 100 expirations coalesce through the debounce into a
+        # couple of rebuilds instead of one per row.
+        assert len(calls) <= 6
 
 
 class TestFolderProperties:

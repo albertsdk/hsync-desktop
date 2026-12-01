@@ -2765,7 +2765,11 @@ class FileTransferTable(QTableView):
                 return
             transfer.status = TransferStatus.DELETED
             transfer.direction = "✕"
-        self.refresh_view()
+        # A mass deletion marks thousands of rows in one burst; a full rebuild
+        # per row would be quadratic, so coalesce through the same debounce the
+        # per-file status path uses.
+        self._cached_items = None
+        self._schedule_refresh()
         # Show the marker for a moment, then remove the row. The timer is
         # parented to the table so it is destroyed with the widget instead of
         # firing into a deleted C++ object (window closed or test teardown
@@ -2776,14 +2780,16 @@ class FileTransferTable(QTableView):
         timer.start(_DELETED_MARKER_MS)
 
     def _remove_file(self, filepath: str) -> None:
-        """Remove one file from the table."""
-        self._remove_files([filepath])
+        """Remove one file whose deleted marker expired (deferred rebuild)."""
+        self._remove_files([filepath], deferred=True)
 
-    def _remove_files(self, filepaths: Sequence[str]) -> None:
-        """Remove several files from the table with a single refresh.
+    def _remove_files(self, filepaths: Sequence[str], *, deferred: bool = False) -> None:
+        """Remove several files from the table with a single rebuild.
 
-        A multi-selection trash/copy removes N rows at once: refreshing per row
-        would rebuild the whole tree N times and drop the selection between them.
+        A multi-selection trash/copy removes N rows at once and drops them
+        immediately; with *deferred* the rebuild goes through the debounce
+        instead. The deleted-marker path removes one row per expiring marker, so a
+        mass deletion would otherwise rebuild the whole table once per row.
         """
         for filepath in filepaths:
             self._cancel_pending_delete(filepath)
@@ -2795,7 +2801,10 @@ class FileTransferTable(QTableView):
         if not removed:
             return
         self._cached_items = None  # Invalidate cache
-        self.refresh_view()
+        if deferred:
+            self._schedule_refresh()
+        else:
+            self.refresh_view()
 
     def rename_file(
         self,

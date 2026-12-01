@@ -47,7 +47,7 @@ from hsync_desktop.file_panel.models import (
     TransferStatus,
 )
 from hsync_desktop.file_panel.overlay import LoadingOverlay
-from hsync_desktop.file_panel.transfer_table import FileTransferTable
+from hsync_desktop.file_panel.transfer_table import _BUSY_STATUSES, FileTransferTable
 from hsync_desktop.file_panel.utils import to_posix_separators
 from hsync_desktop.file_panel.workers import DirectoryScanWorker, ImportWorker
 from hsync_desktop.i18n import tr
@@ -936,9 +936,11 @@ class FilePanel(QWidget):
         A resting LOCAL row is a stale scan entry and is removed at once; a
         SYNCED/ERROR row was a real file deleted locally after a previous sync,
         so it mirrors the remote-deletion UX (red "Deleted" for 3 s) even when
-        the structured delete event was missed. In-flight rows (the final file
-        is not on disk yet) and rows already showing the deletion marker are
-        left alone.
+        the structured delete event was missed. Rows the engine still owns
+        (``_BUSY_STATUSES``: planned transfers are not on disk yet, in-flight rows
+        are mid-write, a marker row is already gone) are left alone: a plan is not
+        a disk fact, and marking thousands of pending downloads deleted both
+        misreports the plan and floods the table with rebuilds.
         """
         removed: list[str] = []
         remove_now: list[str] = []
@@ -946,11 +948,7 @@ class FilePanel(QWidget):
             existing = self._table._transfers.get(rel_path)
             if existing is None:
                 continue
-            if existing.status in (
-                TransferStatus.DOWNLOADING,
-                TransferStatus.UPLOADING,
-                TransferStatus.DELETED,
-            ):
+            if existing.status in _BUSY_STATUSES:
                 continue
             removed.append(rel_path)
             if existing.status == TransferStatus.LOCAL:

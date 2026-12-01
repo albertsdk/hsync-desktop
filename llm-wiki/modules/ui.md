@@ -996,7 +996,8 @@ rows that moved leave the table.
 `_copy_to_many` picks one destination, asks one confirmation and one overwrite
 question for the whole batch, then copies every entry. A partial failure never
 stops the rest: the summary reports how many succeeded. `_remove_files` drops
-several rows with one refresh, so the tree is not rebuilt once per entry.
+several rows at once (immediately for a user batch), so the tree is not rebuilt
+once per entry.
 
 A deletion is shown with a short **grace period** (`_DELETE_DISPLAY_GRACE_MS`):
 `mark_deleted` schedules the DELETED marker instead of applying it at once, so a
@@ -1006,7 +1007,11 @@ move as a `deleted` followed by the correlated `rename` — and
 renamed row never flashes "deleted" before reappearing under its new name. A
 returning file (`add_transfer`/`add_transfers_batch`) and `clear_transfers` cancel
 it too; a genuine delete commits the marker after the grace and removes the row
-after `_DELETED_MARKER_MS` (total time to removal unchanged at ~3 s).
+after `_DELETED_MARKER_MS` (total time to removal unchanged at ~3 s). Both the
+marker commit (`FileTransferTable._commit_deleted`) and the row removal
+(`FileTransferTable._remove_files(..., deferred=True)`) rebuild through the
+debounce, so a mass deletion coalesces instead of rebuilding the whole table once
+per row.
 
 Destructive acts (`Rename` / `Trash`) add a **per-row** gate on top:
 `FileTransferTable._entry_is_busy` returns True while the engine owns the path —
@@ -1266,13 +1271,14 @@ asked again instead of staying in flight forever. A fresh sample (or a resolved
 row) clears the record, so the next stall asks again.
 
 Row changes that arrive in bursts are **coalesced**: the preview/status
-(`FileTransferTable.update_file_status`), live-progress and scan-batch paths
-schedule a single debounced rebuild (`FileTransferTable._schedule_refresh`,
-100 ms) instead of rebuilding the whole table per event, and the periodic
-consistency pass batches its additions and removals
-(`FileTransferTable.add_transfers_batch` / `FileTransferTable.remove_transfers`).
-Tests that assert rendered cells right after such a call must flush the debounce
-with `FileTransferTable.refresh_view()`.
+(`FileTransferTable.update_file_status`), live-progress, scan-batch and
+deleted-marker (`FileTransferTable._commit_deleted`,
+`FileTransferTable._remove_files(deferred=True)`) paths schedule a single
+debounced rebuild (`FileTransferTable._schedule_refresh`, 100 ms) instead of
+rebuilding the whole table per event, and the periodic consistency pass batches
+its additions and removals (`FileTransferTable.add_transfers_batch` /
+`FileTransferTable.remove_transfers`). Tests that assert rendered cells right
+after such a call must flush the debounce with `FileTransferTable.refresh_view()`.
 
 The consistency pass walks with an iterative `os.scandir` and derives each
 relative key by slicing the prefix `hsync_desktop/file_panel/panel.py::_scandir_child_prefix`
@@ -1286,7 +1292,11 @@ and `FileTransfer.filename` are POSIX too: keys never depend on the host
 separator, so a Windows scan and the engine/protocol paths compare equal.
 It recurses only into real directories and, like `os.walk(onerror=None)`, skips a
 nested unreadable or vanished directory instead of aborting the whole pass; an
-unreadable share root aborts the pass rather than diffing an empty set.
+unreadable share root aborts the pass rather than diffing an empty set. Rows the
+engine still owns (`hsync_desktop/file_panel/transfer_table.py::_BUSY_STATUSES`)
+are left alone: a planned or in-flight transfer is not on disk yet, so reconciling
+it as vanished would misreport the plan — and, on a large plan, mark thousands of
+pending rows deleted at once.
 
 **Clickable links**: the share name, every breadcrumb segment and the
 detail-panel file path use the default text colour with

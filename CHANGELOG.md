@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The file panel no longer freezes on a plan with thousands of deletions: the
+  deleted-marker rows rebuild through the debounced refresh instead of rebuilding
+  the whole table once per file, and the folder-consistency pass no longer marks
+  planned (pending) rows as deleted.
+
 ## [1.2.0]
 
 ### Added
