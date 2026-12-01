@@ -24,9 +24,8 @@ class TestRelativeWording:
     def test_nothing_to_report_is_empty(self):
         assert format_relative(0, NOW) == ""
 
-    def test_a_fresh_sync_reads_just_now(self, monkeypatch):
-        monkeypatch.setattr("hsync_desktop.sync_stamp.tr", lambda key: "just now")
-
+    def test_a_fresh_sync_reads_just_now(self):
+        """Under a minute is "now", whichever language is active."""
         assert format_relative(NOW - 10, NOW) == tr("time.just_now")
 
     def test_minutes_hours_and_days(self):
