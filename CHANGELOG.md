@@ -7,8 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **What is excluded…** in the file list's header menu reports every entry the
+  ignore rules skip, grouped by the rule that skipped it (`hsyncignore` with its
+  line, an extra pattern, a built-in default, an engine file).
+- **Show excluded items** lists those entries greyed in the table, with the rule
+  on hover; they are not selectable and never change a folder's size, count or
+  status.
+- The row menu can **exclude the selection** or **include an excluded row again**,
+  writing one anchored rule (and its `!` re-include) to `.hsyncignore` after a
+  confirmation; disabled while a sync runs, for a busy row, for an extra-pattern
+  exclusion and for an engine-owned name.
+- **Ignore rules…** previews what the patterns as typed exclude, unsaved lines
+  included (*Check what these rules exclude…*).
+
+### Changed
+
+- The ignore-rule editor and the row action write through one atomic serializer
+  (`settings/ignore_rules.py::read_rules` / `::write_rules`), so the running
+  client never reads a half-written file and its mode is preserved; the file list
+  also applies the *Extra ignore patterns* field, so it no longer lists a file the
+  engine drops.
+- The editor and the report's **Edit ignore rules…** are disabled while a sync
+  runs, like every other Sync-tab control.
+
 ### Fixed
 
+- An `.hsyncignore` that cannot be read (permissions, or a file that is not
+  UTF-8) opens the editor read-only with **Save** disabled instead of raising.
 - The file panel no longer freezes on a plan with thousands of deletions: the
   deleted-marker rows rebuild through the debounced refresh instead of rebuilding
   the whole table once per file, and the folder-consistency pass no longer marks

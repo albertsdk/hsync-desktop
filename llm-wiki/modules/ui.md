@@ -787,6 +787,8 @@ The devices tab shows
 | `ProgressBarDelegate` | `hsync_desktop/file_panel/delegates.py::ProgressBarDelegate` | progress-bar cell rendering |
 | `LoadingOverlay` | `hsync_desktop/file_panel/overlay.py::LoadingOverlay` | busy overlay shared by the folder scan and the drag & drop import (the import mode is cancellable) |
 | `_confirm_dialog` | `hsync_desktop/file_panel/dialogs.py::_confirm_dialog` | reusable confirm prompt |
+| `scan_exclusions` | `hsync_desktop/file_panel/exclusions.py::scan_exclusions` | walk that reports what the ignore rules skip, grouped by rule (skips excluded subtrees) |
+| `ExclusionsDialog` | `hsync_desktop/file_panel/exclusions_dialog.py::ExclusionsDialog` | the "What is excluded" report (rule groups, path filter, edit-rules button) |
 | `DirectoryScanWorker` | `hsync_desktop/file_panel/workers.py::DirectoryScanWorker` | off-thread local tree scan |
 | `ImportWorker` | `hsync_desktop/file_panel/workers.py::ImportWorker` | off-thread copy/move of the dropped sources, reporting per-item and per-file progress |
 | `count_tree` / `copy_tree` | `hsync_desktop/file_panel/import_ops.py::count_tree` / `hsync_desktop/file_panel/import_ops.py::copy_tree` | bounded metadata count and per-file copy behind the import progress |
@@ -837,6 +839,13 @@ patterns, internal names and `*.part` artifacts are excluded) plus an explicit
 `.hsynckeep` exclusion — the sentinel is synced by the engine but stays internal
 to the UI, and the client's folder-size totals exclude it too. `.hsyncignore` is
 re-read when its `(mtime_ns, size)` changes (`hsync_desktop/file_panel/filter.py::ignore_file_stamp`).
+The **extra patterns** of *Settings → Sync* are part of that matcher, read through
+`hsync_desktop/settings/ignore_rules.py::extra_ignore_patterns` — the same reader
+`hsync_desktop/settings/cli_args.py::build_hsync_args` turns into
+`--ignore-pattern` — and `FilePanel._refresh_matcher` rebuilds the matcher when
+either input changes (`IgnoreMatcher.set_extra_patterns`). Reading them in one
+place is what keeps the list from showing a file as synchronisable that the
+engine drops.
 
 Dot-prefixed names are only a **view** option: `ui/show_hidden_files`
 (`FileTransferTable._SHOW_HIDDEN_SETTINGS_KEY`) hides an item when its own name
@@ -845,6 +854,57 @@ to the column toggles (`FileTransferTable.set_show_hidden`). It changes neither
 `_transfers` nor the scanned size; a non-dot folder whose children are all
 view-hidden stays listed, with counts from its visible children only. The
 default is off (hidden).
+
+**Excluded entries are a second view option, and they never join the sync.**
+`ui/show_excluded_items` (`FileTransferTable._SHOW_EXCLUDED_SETTINGS_KEY`,
+`::FileTransferTable.set_show_excluded`) lists the entries the ignore rules skip,
+greyed and marked `detail.excluded`, with the rule on hover
+(`FileTransferModel._tooltip` → `hsync_desktop/file_panel/exclusions.py::rule_label`).
+They are built by the panel (`FilePanel._refresh_excluded_rows` →
+`hsync_desktop/file_panel/exclusions.py::scan_exclusions`, the engine's matcher)
+and handed to `::FileTransferTable.set_excluded_entries`; they live in
+`FileTransferTable._excluded`, **never in `_transfers`**, so aggregation, the
+pending list, the status snapshot and every transfer action keep describing the
+synchronised set only. `FileTransferModel.flags` drops `ItemIsSelectable` on them
+(nothing can act on an excluded row), `::FileTransferTable._merge_excluded_items`
+adds them after the real rows so a folder's size/count/status is untouched, and a
+dot-prefixed excluded row still follows the hidden-names toggle. Each row carries
+its `ExclusionReason` (`FileTransfer.exclusion`), so the tooltip names the rule
+and its `.hsyncignore` line.
+
+**The report is the same walk, grouped.** **What is excluded…** in the header menu
+opens `hsync_desktop/file_panel/exclusions_dialog.py::ExclusionsDialog` for the
+current folder: one top-level item per rule (`rule_label`), one child per entry,
+a path filter, and a bounded-thread walk (`hsync_desktop/file_panel/workers.py::ExclusionScanWorker`,
+cancelled and joined on close). Its **Edit ignore rules…** button re-walks after
+the editor saves, and the panel passes `edit_blocked_tip` (`tip.disabled_during_sync`)
+while a sync runs, so the report stays readable but cannot become a second way to
+edit rules mid-run. The `.hsyncignore` editor opens the same dialog over the
+editor's *unsaved* text (`IgnoreMatcher(..., ignore_text=…)`, `editable=False`
+there), which is what makes a pattern testable before it is saved.
+
+**The row action writes the rule.** `FileTransferTable.ignore_rule_toggle_requested`
+(carried by `FileTransferTable._build_file_context_menu`, one entry whose label
+flips to `ctx.include` on an excluded row) is handled by
+`hsync_desktop/file_panel/panel.py::FilePanel._on_ignore_rule_toggle`: it builds
+`literal_pattern` / `negated_pattern` per selected row
+(`hsync_common/ignore.py::literal_pattern`), confirms the exact lines
+(`FilePanel._confirm_ignore_edit`), writes them in **one** atomic batch
+(`hsync_desktop/settings/ignore_rules.py::update_rules`, which toggles instead of
+appending and keeps the file mode), then `FilePanel._refresh_matcher` plus
+`load_local_files(restore_view=…)` so the row moves between the synchronised and
+excluded sets at once. Gating lives in
+`hsync_desktop/file_panel/transfer_table.py::FileTransferTable._ignore_action_state`:
+disabled while `_sync_active` (the flag behind Send/Receive — a rule changed
+mid-run would leave the computed plan describing rules that no longer exist),
+for a busy row, for an `extra` reason (that layer outranks the ignore file) and
+for an `internal` one (never synced); the panel re-checks `sync_active` before
+writing. A name that cannot be written as one line disables the entry with
+`tip.ctx_ignore_name`. The action exists **only** in the row menu, not in the
+File menu: the File menu holds operations *on the file* (open, rename, trash,
+copy), while this edits the folder's policy, which the app otherwise keeps in
+*Sync*/*Settings* — and every extra surface would be another gating path to keep
+aligned, for an action with no conventional shortcut.
 
 Renaming a row (`hsync_desktop/file_panel/transfer_table.py::FileTransferTable.rename_file`)
 keeps its modification date: the new row inherits the previous row's mtime when

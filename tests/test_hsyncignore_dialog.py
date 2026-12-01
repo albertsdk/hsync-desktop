@@ -5,9 +5,13 @@
 
 from __future__ import annotations
 
+import os
+import stat
+
 from hsync_common.constants import HSYNCIGNORE_FILENAME
 from PySide6.QtWidgets import QDialogButtonBox
 
+import hsync_desktop.settings.hsyncignore_dialog as dialog_mod
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings.hsyncignore_dialog import HsyncIgnoreEditorDialog
 
@@ -41,3 +45,45 @@ class TestSave:
         dlg._on_save()
         written = (tmp_path / HSYNCIGNORE_FILENAME).read_text(encoding="utf-8")
         assert written == "*.log\n/build/\n"
+
+    def test_save_keeps_the_file_mode(self, qtbot, tmp_path):
+        """The file is synchronised: its permissions travel to the peers."""
+        target = tmp_path / HSYNCIGNORE_FILENAME
+        target.write_text("*.log\n", encoding="utf-8")
+        os.chmod(target, 0o640)
+        dlg = _dialog(qtbot, tmp_path)
+
+        dlg._editor.setPlainText("*.log\n/build/\n")
+        dlg._on_save()
+
+        assert stat.S_IMODE(target.stat().st_mode) == 0o640
+
+
+class TestUnreadableFile:
+    """Save must never overwrite rules the editor could not read."""
+
+    @staticmethod
+    def _dialog_quietly(qtbot, tmp_path, monkeypatch, warnings):
+        """Build the dialog with the warning recorded instead of shown."""
+        monkeypatch.setattr(
+            dialog_mod.QMessageBox,
+            "warning",
+            staticmethod(lambda _parent, _title, message, *a, **k: warnings.append(message)),
+        )
+        return _dialog(qtbot, tmp_path)
+
+    def test_a_non_utf8_file_disables_save(self, qtbot, tmp_path, monkeypatch):
+        target = tmp_path / HSYNCIGNORE_FILENAME
+        raw = b"*.log\n\xff\xfe broken\n"
+        target.write_bytes(raw)
+        warnings: list[str] = []
+
+        dlg = self._dialog_quietly(qtbot, tmp_path, monkeypatch, warnings)
+
+        # The editor is empty, so saving would destroy the rules it never showed.
+        assert dlg._editor.isReadOnly()
+        assert not dlg._btn_save.isEnabled()
+        assert warnings and str(target) not in warnings[0]
+        # Even a programmatic accept must not wipe the file.
+        dlg._on_save()
+        assert target.read_bytes() == raw

@@ -71,6 +71,7 @@ from hsync_desktop.config import (
     SETTINGS_ORG,
     STABILITY_DELAY_MAX,
 )
+from hsync_desktop.settings.ignore_rules import extra_ignore_patterns
 
 
 def secure_config_file() -> None:
@@ -287,15 +288,9 @@ def _append_filter_args(args: list[str], s: QSettings) -> None:
     if subdir:
         args += ["--subdir", subdir]
 
-    # Sync hidden files (default False: hidden/system files are excluded)
-
     # Extra ignore patterns (comma-separated, layered on .hsyncignore)
-    ignore_patterns_raw = str(s.value("sync/ignore_patterns", "", str)).strip()
-    if ignore_patterns_raw:
-        for raw_pattern in ignore_patterns_raw.split(","):
-            pattern = raw_pattern.strip()
-            if pattern:
-                args += ["--ignore-pattern", pattern]
+    for pattern in extra_ignore_patterns(s):
+        args += ["--ignore-pattern", pattern]
 
 
 def _append_compression_args(

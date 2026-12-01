@@ -400,6 +400,20 @@ class TestP2pPanelGating:
 class TestSyncPanelLockedDuringSync:
     """Every Sync-tab setting is locked while a sync runs (labels and widgets)."""
 
+    def test_the_ignore_rules_editor_is_locked_too(self, dialog):
+        """A rule edited mid-run would leave the computed plan out of date.
+
+        The button sits in the Sync tab's ``sync_widgets``, so it inherits the
+        banner and the shared tooltip; without this test a refactor could
+        silently re-enable it.
+        """
+        dialog.set_connection_active(True)
+        assert not dialog.btn_edit_hsyncignore.isEnabled()
+        assert dialog.btn_edit_hsyncignore.toolTip() == tr("tip.disabled_during_sync")
+
+        dialog.set_connection_active(False)
+        assert dialog.btn_edit_hsyncignore.isEnabled()
+
     def test_behaviour_and_trash_controls_lock_together(self, dialog):
         dialog.set_connection_active(True)
 

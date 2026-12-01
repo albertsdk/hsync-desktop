@@ -24,6 +24,7 @@ disable unsupported controls) is realized in
 `engine.get_binary_capabilities` (`hsync_desktop/engine/cli.py::get_binary_capabilities`) + `SettingsDialog`
 ([settings.md](modules/settings.md)).
 | [0048 desktop-update-check](../../hsync-common/docs/internal/adr/0048-desktop-update-check.md) | `updates.py` resolves the newest tag from the pinned `releases/latest` redirect (never a download or an install); opt-in via `updates/check_enabled`, driven by `ActionsMixin.maybe_check_updates_on_startup`/`_check_for_updates` on `AsyncProbe` ([ui.md](modules/ui.md)) |
+| [0058 exclusion-reporting](../../hsync-common/docs/internal/adr/0058-exclusion-reporting.md) | rule provenance in the matcher (`hsync_common/ignore.py::IgnoreMatcher.explain`) → the report walk (`hsync_desktop/file_panel/exclusions.py::scan_exclusions`), the greyed `EXCLUDED` rows (`FileTransferTable.set_show_excluded`/`::set_excluded_entries`, `ui/show_excluded_items`) and the editor preview (`IgnoreMatcher(..., ignore_text=…)`); the row action writes one anchored rule through `settings/ignore_rules.py::update_rules`, gated by `FileTransferTable._ignore_action_state` ([ui.md](modules/ui.md)) |
 
 ## Desktop-only rules
 

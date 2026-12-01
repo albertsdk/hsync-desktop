@@ -75,6 +75,26 @@ Enum of row states: `LOCAL`, `SYNCED`, `TO_DOWNLOAD`/`TO_UPLOAD`/`TO_DELETE`/
 `QUEUED`/`TRANSFERRING`. Render maps: `STATUS_COLORS` (`hsync_desktop/file_panel/models.py::STATUS_COLORS`),
 `_NO_PROGRESS_STATUSES` (`hsync_desktop/file_panel/models.py::_NO_PROGRESS_STATUSES`).
 
+`EXCLUDED` (`hsync_desktop/file_panel/models.py::TransferStatus.EXCLUDED`) is **not
+a transfer state**: it marks a row the ignore rules skip, which exists only while
+`ui/show_excluded_items` is on. Those rows live in
+`hsync_desktop/file_panel/transfer_table.py::FileTransferTable._excluded` (never in
+`_transfers`), are non-selectable (`FileTransferModel.flags`), carry their
+`ExclusionReason` in `FileTransfer.exclusion`
+(`hsync_desktop/file_panel/models.py::FileTransfer.exclusion`) and are kept out of
+every aggregate, so they cannot influence a size, count, verdict or action.
+
+### ExcludedEntry / ExclusionGroup / ExclusionsReport (`hsync_desktop/file_panel/exclusions.py`)
+
+The exclusion report, as one walk produces it. `ExcludedEntry` is one skipped
+path (`path` bucket-relative POSIX, a directory ending with `/`, `is_dir`,
+`size`/`mtime` — 0 for a directory, whose subtree is never walked — and the
+`hsync_common.ignore.ExclusionReason`). `ExclusionGroup` collects the entries one
+rule removed (`count` derived from its entries, plus `file_bytes`), and
+`ExclusionsReport` holds the groups in report order (user rules first, then
+built-in patterns, then engine-owned names), with `entry_count`/`file_bytes`
+totals, `is_empty` and the `cancelled` flag of a walk stopped early.
+
 ### TransferStats (`hsync_desktop/engine/process.py::TransferStats`)
 
 Per-session counters accumulated by the engine; `reset` (`hsync_desktop/engine/process.py::TransferStats.reset`)
