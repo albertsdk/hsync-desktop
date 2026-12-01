@@ -3,12 +3,24 @@
 
 """Tests for the exclusion report dialog."""
 
+import pytest
 from hsync_common.format import format_bytes
 from hsync_common.ignore import ExclusionReason, IgnoreMatcher
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QHeaderView
 
+import hsync_desktop.file_panel.exclusions_dialog as exclusions_dialog_mod
 from hsync_desktop.file_panel.exclusions import rule_label
 from hsync_desktop.file_panel.exclusions_dialog import ExclusionsDialog
 from hsync_desktop.i18n import tr
+
+
+@pytest.fixture(autouse=True)
+def _isolated_settings(tmp_path, monkeypatch):
+    """Keep the Size-column width in a per-test store (no host QSettings leak)."""
+    store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(exclusions_dialog_mod, "QSettings", lambda *a, **k: store)
+    return store
 
 
 def _dialog(qtbot, folder, *, editable: bool = True) -> ExclusionsDialog:
@@ -129,3 +141,110 @@ class TestExclusionsDialog:
         assert not dialog._btn_edit.isHidden()
         assert not dialog._btn_edit.isEnabled()
         assert dialog._btn_edit.toolTip() == tr("tip.disabled_during_sync")
+
+
+class TestReportLayout:
+    """Rule rows: total size, collapsed groups, compact persisted Size column."""
+
+    def _logs(self, tmp_path):
+        (tmp_path / ".hsyncignore").write_text("*.log\n")
+        (tmp_path / "debug.log").write_text("abc")
+
+    def test_a_rule_row_shows_its_total_size_and_the_count(self, qtbot, tmp_path):
+        self._logs(tmp_path)
+
+        dialog = _dialog(qtbot, tmp_path)
+
+        group_item = dialog._tree.topLevelItem(0)
+        assert group_item.text(1) == format_bytes(3)  # the 3-byte debug.log
+        assert "1" in group_item.text(0)  # "1 entries" moved into the label
+
+    def test_a_group_of_only_directories_shows_a_dash(self, qtbot, tmp_path):
+        build = tmp_path / "build"
+        build.mkdir()
+        (build / "artifact.bin").write_text("x" * 5)
+        (tmp_path / ".hsyncignore").write_text("build/\n")
+
+        dialog = _dialog(qtbot, tmp_path)
+
+        group_item = next(
+            dialog._tree.topLevelItem(index)
+            for index in range(dialog._tree.topLevelItemCount())
+            if dialog._tree.topLevelItem(index).childCount() == 1
+            and dialog._tree.topLevelItem(index).child(0).text(0) == "build/"
+        )
+        assert group_item.text(1) == "—"
+
+    def test_groups_start_collapsed(self, qtbot, tmp_path):
+        self._logs(tmp_path)
+
+        dialog = _dialog(qtbot, tmp_path)
+
+        group_item = dialog._tree.topLevelItem(0)
+        assert group_item.childCount() == 1
+        assert group_item.isExpanded() is False
+        assert group_item.child(0).isHidden() is False
+
+    def test_the_filter_expands_matching_groups(self, qtbot, tmp_path):
+        self._logs(tmp_path)
+        dialog = _dialog(qtbot, tmp_path)
+
+        dialog._filter.setText("debug")
+        assert dialog._tree.topLevelItem(0).isExpanded() is True
+
+        dialog._filter.setText("")
+        assert dialog._tree.topLevelItem(0).isExpanded() is False
+
+    def test_the_rule_label_uses_the_bold_delegate_but_plain_display_role(self, qtbot, tmp_path):
+        self._logs(tmp_path)
+
+        dialog = _dialog(qtbot, tmp_path)
+
+        assert dialog._tree.itemDelegateForColumn(0) is dialog._label_delegate
+        group_item = dialog._tree.topLevelItem(0)
+        parts = group_item.data(0, exclusions_dialog_mod._RULE_PARTS_ROLE)
+        assert parts[1] == "*.log"  # the bolded token
+        assert "".join(parts) == group_item.text(0)
+
+    def test_size_column_is_compact_resizable_and_persisted(
+        self, qtbot, tmp_path, _isolated_settings
+    ):
+        self._logs(tmp_path)
+
+        first = _dialog(qtbot, tmp_path)
+        header = first._tree.header()
+        assert header.stretchLastSection() is False
+        assert header.sectionResizeMode(1) == QHeaderView.ResizeMode.Interactive
+        assert header.sectionSize(1) == exclusions_dialog_mod._DEFAULT_SIZE_COL_WIDTH
+
+        header.resizeSection(1, 140)
+        first.done(0)
+        assert int(_isolated_settings.value(exclusions_dialog_mod._SIZE_COL_WIDTH_KEY)) == 140
+
+        second = _dialog(qtbot, tmp_path)
+        assert second._tree.header().sectionSize(1) == 140
+
+    def test_the_bold_delegate_paints_without_error(self, qtbot, tmp_path):
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QPainter, QPixmap
+        from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+
+        self._logs(tmp_path)
+        dialog = _dialog(qtbot, tmp_path)
+        tree = dialog._tree
+        index = tree.indexFromItem(tree.topLevelItem(0), 0)
+
+        option = QStyleOptionViewItem()
+        option.rect = QRect(0, 0, 240, 20)
+        option.font = tree.font()
+        option.palette = tree.palette()
+        option.widget = tree
+        option.state = QStyle.StateFlag.State_Enabled
+
+        pixmap = QPixmap(240, 20)
+        painter = QPainter(pixmap)
+        try:
+            dialog._label_delegate.paint(painter, option, index)
+        finally:
+            painter.end()
+        assert not pixmap.isNull()

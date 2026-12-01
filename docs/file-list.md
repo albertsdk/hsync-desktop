@@ -111,8 +111,9 @@ run on them, and they never change a folder's size, item count or status — a
 folder that syncs one file and ignores three still says "1 item".
 
 To see *everything* the rules keep out — including entries in folders you have
-not opened, grouped by rule — pick **What is excluded…** in the same menu. See
-[Ignore files you do not want to sync](ignore-rules.md).
+not opened, grouped by rule and each rule's total size — pick **What is
+excluded…** in the same menu. See [Ignore files you do not want to sync](ignore-rules.md)
+for how the report is laid out.
 
 **Pending** and the search never list excluded entries: they answer what the sync
 will do, and an excluded entry is not part of that.

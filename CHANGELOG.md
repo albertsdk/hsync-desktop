@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The ignore-rule editor shows non-editable line numbers, matching the line a
+  report names.
+- **What is excluded…** shows each rule's total size in a compact Size column that
+  is resizable and remembered between sessions, starts with the rules collapsed,
+  and bolds only the rule pattern.
 - The ignore-rule editor and the row action write through one atomic serializer
   (`settings/ignore_rules.py::read_rules` / `::write_rules`), so the running
   client never reads a half-written file and its mode is preserved; the file list

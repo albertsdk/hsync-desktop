@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QLabel,
     QMessageBox,
-    QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -27,6 +26,7 @@ from hsync_desktop.settings.ignore_rules import (
     read_rules,
     write_rules,
 )
+from hsync_desktop.widgets.code_editor import LineNumberedPlainTextEdit
 from hsync_desktop.widgets.links import insert_help_link_above
 
 
@@ -45,7 +45,7 @@ class HsyncIgnoreEditorDialog(QDialog):
         self._lbl_desc.setWordWrap(True)
         layout.addWidget(self._lbl_desc)
 
-        self._editor = QPlainTextEdit(self)
+        self._editor = LineNumberedPlainTextEdit(self)
         self._editor.setPlaceholderText("# Example:\n# /build/\n# *.log\n# !important.log\n")
         layout.addWidget(self._editor, 1)
 

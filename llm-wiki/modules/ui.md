@@ -788,7 +788,7 @@ The devices tab shows
 | `LoadingOverlay` | `hsync_desktop/file_panel/overlay.py::LoadingOverlay` | busy overlay shared by the folder scan and the drag & drop import (the import mode is cancellable) |
 | `_confirm_dialog` | `hsync_desktop/file_panel/dialogs.py::_confirm_dialog` | reusable confirm prompt |
 | `scan_exclusions` | `hsync_desktop/file_panel/exclusions.py::scan_exclusions` | walk that reports what the ignore rules skip, grouped by rule (skips excluded subtrees) |
-| `ExclusionsDialog` | `hsync_desktop/file_panel/exclusions_dialog.py::ExclusionsDialog` | the "What is excluded" report (rule groups, path filter, edit-rules button) |
+| `ExclusionsDialog` | `hsync_desktop/file_panel/exclusions_dialog.py::ExclusionsDialog` | the "What is excluded" report: rule groups with their **total file bytes** in the compact, user-resizable and persisted **Size** column, only the rule pattern bold (`_RuleLabelDelegate` over `rule_label_parts`), groups collapsed on open and expanded by a live filter, path filter, edit-rules button |
 | `DirectoryScanWorker` | `hsync_desktop/file_panel/workers.py::DirectoryScanWorker` | off-thread local tree scan |
 | `ImportWorker` | `hsync_desktop/file_panel/workers.py::ImportWorker` | off-thread copy/move of the dropped sources, reporting per-item and per-file progress |
 | `count_tree` / `copy_tree` | `hsync_desktop/file_panel/import_ops.py::count_tree` / `hsync_desktop/file_panel/import_ops.py::copy_tree` | bounded metadata count and per-file copy behind the import progress |
@@ -874,9 +874,17 @@ and its `.hsyncignore` line.
 
 **The report is the same walk, grouped.** **What is excluded…** in the header menu
 opens `hsync_desktop/file_panel/exclusions_dialog.py::ExclusionsDialog` for the
-current folder: one top-level item per rule (`rule_label`), one child per entry,
-a path filter, and a bounded-thread walk (`hsync_desktop/file_panel/workers.py::ExclusionScanWorker`,
-cancelled and joined on close). Its **Edit ignore rules…** button re-walks after
+current folder: one top-level item per rule (`rule_label`, split by
+`hsync_desktop/file_panel/exclusions.py::rule_label_parts` so
+`_RuleLabelDelegate` bolds only the pattern), one child per entry, a path filter,
+and a bounded-thread walk (`hsync_desktop/file_panel/workers.py::ExclusionScanWorker`,
+cancelled and joined on close). The group's **Size** cell is the rule's total file
+bytes (`ExclusionGroup.file_bytes`; a directory is reported, not measured, so a
+directories-only group shows `—`) and the entry count stays in the label. Groups
+start **collapsed**; a live filter expands the groups with hits. The Size column is
+compact and user-resizable, and its width is remembered between sessions
+(`_SIZE_COL_WIDTH_KEY` in `QSettings`; `stretchLastSection` is off so it never fills
+the view). Its **Edit ignore rules…** button re-walks after
 the editor saves, and the panel passes `edit_blocked_tip` (`tip.disabled_during_sync`)
 while a sync runs, so the report stays readable but cannot become a second way to
 edit rules mid-run. The `.hsyncignore` editor opens the same dialog over the

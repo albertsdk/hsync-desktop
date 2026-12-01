@@ -36,6 +36,7 @@ __all__ = [
     "ExclusionGroup",
     "ExclusionsReport",
     "rule_label",
+    "rule_label_parts",
     "scan_exclusions",
 ]
 
@@ -94,6 +95,30 @@ class ExclusionsReport:
         return not self.groups
 
 
+_LABEL_TEMPLATES = {
+    "hsyncignore": "exclusions.rule.hsyncignore",
+    "extra": "exclusions.rule.extra",
+    "default": "exclusions.rule.default",
+}
+# Cannot occur in a rule text or a translated template, so splitting on it is
+# unambiguous. The template is formatted with it in place of the pattern/name.
+_LABEL_SENTINEL = "\x00"
+
+
+def rule_label_parts(reason: ExclusionReason) -> tuple[str, str, str]:
+    """Split the rule label into ``(prefix, token, suffix)``.
+
+    The token (the pattern, or the engine name for the ``internal`` kind) is what
+    the exclusion report bolds; the prefix/suffix are the localized description
+    around it. Composing them back yields exactly :func:`rule_label`, so tooltips
+    and plain text stay identical.
+    """
+    template = tr(_LABEL_TEMPLATES.get(reason.kind, "exclusions.rule.internal"))
+    rendered = template.format(line=reason.line, pattern=_LABEL_SENTINEL, name=_LABEL_SENTINEL)
+    prefix, _, suffix = rendered.partition(_LABEL_SENTINEL)
+    return prefix, reason.pattern, suffix
+
+
 def rule_label(reason: ExclusionReason) -> str:
     """Name the rule a verdict came from, as a report or a tooltip lists it.
 
@@ -101,13 +126,8 @@ def rule_label(reason: ExclusionReason) -> str:
     the Settings field, and among the built-in defaults are three different
     rules that must not read the same.
     """
-    if reason.kind == "hsyncignore":
-        return tr("exclusions.rule.hsyncignore").format(line=reason.line, pattern=reason.pattern)
-    if reason.kind == "extra":
-        return tr("exclusions.rule.extra").format(pattern=reason.pattern)
-    if reason.kind == "default":
-        return tr("exclusions.rule.default").format(pattern=reason.pattern)
-    return tr("exclusions.rule.internal").format(name=reason.pattern)
+    prefix, token, suffix = rule_label_parts(reason)
+    return f"{prefix}{token}{suffix}"
 
 
 def _rule_key(reason: ExclusionReason) -> tuple[int, int, str]:

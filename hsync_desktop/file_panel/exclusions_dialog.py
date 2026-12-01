@@ -17,24 +17,31 @@ Consumers: the file panel's header menu
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 from hsync_common.format import format_bytes
 from hsync_common.ignore import IgnoreMatcher
-from PySide6.QtCore import Qt, QThread, Signal, Slot
+from PySide6.QtCore import QSettings, Qt, QThread, Signal, Slot
+from PySide6.QtGui import QFont, QPalette
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QDialogButtonBox,
     QHeaderView,
     QLabel,
     QLineEdit,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
+from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
 from hsync_desktop.docs_links import IGNORE_RULES
-from hsync_desktop.file_panel.exclusions import ExclusionsReport, rule_label
+from hsync_desktop.file_panel.exclusions import ExclusionsReport, rule_label_parts
 from hsync_desktop.file_panel.workers import ExclusionScanWorker
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings.hsyncignore_dialog import HsyncIgnoreEditorDialog
@@ -45,6 +52,55 @@ __all__ = ["ExclusionsDialog"]
 # Same bounded join as the panel: a walk still running when the dialog closes is
 # cancelled, and this is how long the close waits for it to leave its loop.
 _THREAD_STOP_WAIT_MS = 5000
+
+# The Size column is a compact, user-resizable column whose width is remembered
+# between sessions (the QTreeView last-section stretch would otherwise fill it).
+_SIZE_COL_WIDTH_KEY = "exclusions/size_column_width"
+_DEFAULT_SIZE_COL_WIDTH = 90
+_MIN_SIZE_COL_WIDTH = 60
+
+# Item role holding (prefix, token, suffix) so the delegate can bold only the
+# rule pattern; DisplayRole keeps the plain text for tooltips/accessibility.
+_RULE_PARTS_ROLE = int(Qt.ItemDataRole.UserRole) + 1
+
+
+class _RuleLabelDelegate(QStyledItemDelegate):
+    """Paint a rule row with only its pattern (or engine name) bold."""
+
+    def paint(self, painter, option, index):
+        parts = index.data(_RULE_PARTS_ROLE)
+        if not isinstance(parts, tuple) or len(parts) != 3:
+            super().paint(painter, option, index)
+            return
+        prefix, token, suffix = parts
+
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        style = opt.widget.style() if opt.widget is not None else QApplication.style()
+        opt.text = ""
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        role = QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.Text
+        normal = QFont(opt.font)
+        bold = QFont(opt.font)
+        bold.setBold(True)
+
+        painter.save()
+        text_rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
+        painter.setClipRect(text_rect)
+        painter.setFont(normal)
+        metrics = painter.fontMetrics()
+        baseline = (
+            text_rect.top() + (text_rect.height() + metrics.ascent() - metrics.descent()) // 2
+        )
+        painter.setPen(opt.palette.color(role))
+        x = text_rect.left()
+        for text, font in ((prefix, normal), (token, bold), (suffix, normal)):
+            painter.setFont(font)
+            painter.drawText(x, baseline, text)
+            x += painter.fontMetrics().horizontalAdvance(text)
+        painter.restore()
 
 
 class ExclusionsDialog(QDialog):
@@ -74,6 +130,8 @@ class ExclusionsDialog(QDialog):
         self._edit_blocked_tip = edit_blocked_tip
         self._thread: QThread | None = None
         self._worker: ExclusionScanWorker | None = None
+        # Guards the QSettings write while the saved width is being applied.
+        self._restoring_columns = False
         # (group item, [(entry item, lowercase path)]) for the filter.
         self._rows: list[tuple[QTreeWidgetItem, list[tuple[QTreeWidgetItem, str]]]] = []
         self._build_ui()
@@ -106,8 +164,16 @@ class ExclusionsDialog(QDialog):
         self._tree.setHeaderLabels([tr("exclusions.col_item"), tr("exclusions.col_size")])
         self._tree.setUniformRowHeights(True)
         header = self._tree.header()
+        # A QTreeView stretches the last section by default, which would let the
+        # Size column fill the view; disable it so the compact width below holds.
+        header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        header.setMinimumSectionSize(_MIN_SIZE_COL_WIDTH)
+        self._restore_size_column_width()
+        header.sectionResized.connect(self._on_section_resized)
+        self._label_delegate = _RuleLabelDelegate(self._tree)
+        self._tree.setItemDelegateForColumn(0, self._label_delegate)
         layout.addWidget(self._tree, 1)
 
         self._lbl_empty = QLabel(tr("exclusions.empty"), self)
@@ -127,6 +193,31 @@ class ExclusionsDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         insert_help_link_above(buttons, "help.open_guide", IGNORE_RULES)
+
+    def _restore_size_column_width(self) -> None:
+        """Apply the remembered Size width (clamped) without re-saving it."""
+        raw = QSettings(SETTINGS_ORG, SETTINGS_APP).value(
+            _SIZE_COL_WIDTH_KEY, _DEFAULT_SIZE_COL_WIDTH
+        )
+        try:
+            width = int(cast("int | str", raw))
+        except (TypeError, ValueError):
+            width = _DEFAULT_SIZE_COL_WIDTH
+        width = max(width, _MIN_SIZE_COL_WIDTH)
+        self._restoring_columns = True
+        try:
+            self._tree.header().resizeSection(1, width)
+        finally:
+            self._restoring_columns = False
+
+    def _on_section_resized(self, index: int, _old: int, new: int) -> None:
+        if index == 1 and not self._restoring_columns:
+            self._save_size_width(new)
+
+    def _save_size_width(self, width: int | None = None) -> None:
+        if width is None:
+            width = self._tree.header().sectionSize(1)
+        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(_SIZE_COL_WIDTH_KEY, int(width))
 
     # ── Scan lifecycle ────────────────────────────────────────────────────
 
@@ -164,6 +255,7 @@ class ExclusionsDialog(QDialog):
 
     def done(self, result: int) -> None:
         self._stop_scan()
+        self._save_size_width()
         super().done(result)
 
     # ── Rendering ─────────────────────────────────────────────────────────
@@ -184,8 +276,14 @@ class ExclusionsDialog(QDialog):
         self._tree.show()
         for group in report.groups:
             group_item = QTreeWidgetItem(self._tree)
-            group_item.setText(0, rule_label(group.reason))
-            group_item.setText(1, tr("exclusions.group_count").format(count=group.count))
+            prefix, token, suffix = rule_label_parts(group.reason)
+            # The Size column now carries bytes, so the entry count moves into the
+            # normal-weight description; the painted text then matches DisplayRole.
+            suffix = f"{suffix} · {tr('exclusions.group_count').format(count=group.count)}"
+            group_item.setText(0, f"{prefix}{token}{suffix}")
+            group_item.setData(0, _RULE_PARTS_ROLE, (prefix, token, suffix))
+            has_file = any(not entry.is_dir for entry in group.entries)
+            group_item.setText(1, format_bytes(group.file_bytes) if has_file else "—")
             rows: list[tuple[QTreeWidgetItem, str]] = []
             for entry in group.entries:
                 child = QTreeWidgetItem(group_item)
@@ -194,7 +292,6 @@ class ExclusionsDialog(QDialog):
                 # excluded with it and was never walked.
                 child.setText(1, "—" if entry.is_dir else format_bytes(entry.size))
                 rows.append((child, entry.path.casefold()))
-            group_item.setExpanded(True)
             self._rows.append((group_item, rows))
         summary = tr("exclusions.summary").format(
             count=report.entry_count,
@@ -217,6 +314,12 @@ class ExclusionsDialog(QDialog):
                 child.setHidden(not matches)
                 visible += 1 if matches else 0
             group_item.setHidden(visible == 0)
+            # Groups start collapsed; a live filter expands the ones with hits so
+            # the results are reachable, and clears back to collapsed.
+            if query and visible:
+                group_item.setExpanded(True)
+            elif not query:
+                group_item.setExpanded(False)
 
     # ── Rules editor ──────────────────────────────────────────────────────
 

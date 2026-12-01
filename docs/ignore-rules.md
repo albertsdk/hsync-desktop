@@ -34,6 +34,9 @@ Rules of thumb:
 - `#` starts a comment and a blank line is ignored;
 - once a file is excluded, `!` can bring it back — the last matching pattern wins.
 
+In the editor every line is numbered (the gutter is display-only, so the number
+cannot be edited), which is exactly what a report entry such as "line 4" points at.
+
 A minimal file looks like this:
 
 ```text
@@ -80,17 +83,23 @@ file and line for a `.hsyncignore` rule, and separates your rules from the
 built-in ones and from the engine's own files:
 
 ```text
-Ignore rules, line 4: *.log                 12 entries
+Ignore rules, line 4: *.log · 12 entries        48.2KB
   logs/app.log
   logs/debug.log
-Built-in rule: *.tmp                         3 entries
+Built-in rule: *.tmp · 3 entries                  6.1MB
   cache/render.tmp
-Sync engine file: .hsyncignore               1 entry
+Sync engine file: .hsyncignore · 1 entry          119B
 ```
 
+The **Size** column on each rule row is the total bytes that rule excludes; a
+folder's content is not measured, so a rule that only excludes folders shows `—`.
+Groups open **collapsed**: click a rule to unfold its entries, or type in the
+filter, which unfolds the rules that have a match. The Size column is narrow by
+default; drag its edge to size it, and that width is remembered next time.
+
 Two things it is careful about: it never walks *into* an excluded folder (the
-whole subtree is excluded with it, so the folder is one row), and the size it
-adds up is that of the excluded files — a folder's content is not measured.
+whole subtree is excluded with it, so the folder is one row), and excluded folders
+are reported without measuring their contents.
 
 To see the excluded entries in place, with the rule on hover, turn on
 **Show excluded items** in the file list's header menu (see

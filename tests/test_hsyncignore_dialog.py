@@ -27,6 +27,25 @@ class TestUi:
         dlg = _dialog(qtbot, tmp_path)
         assert dlg.windowTitle() == tr("hsyncignore.title")
 
+    def test_the_editor_has_a_line_number_gutter(self, qtbot, tmp_path):
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QPaintEvent
+
+        from hsync_desktop.widgets.code_editor import LineNumberedPlainTextEdit
+
+        dlg = _dialog(qtbot, tmp_path)
+        assert isinstance(dlg._editor, LineNumberedPlainTextEdit)
+
+        one_digit = dlg._editor.line_number_area_width()
+        text = "\n".join(str(index) for index in range(120))
+        dlg._editor.setPlainText(text)
+
+        # The gutter widens for three-digit numbers and never becomes text.
+        assert dlg._editor.line_number_area_width() > one_digit
+        assert dlg._editor.toPlainText() == text
+        # Exercise the paint path so a drawing error fails the test.
+        dlg._editor.paint_line_numbers(QPaintEvent(QRect(0, 0, 40, 60)))
+
     def test_buttons_use_app_theme_icons(self, qtbot, tmp_path):
         dlg = _dialog(qtbot, tmp_path)
         box: QDialogButtonBox = dlg.findChild(QDialogButtonBox)

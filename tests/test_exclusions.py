@@ -7,9 +7,13 @@ The report must agree with the engine: same matcher, same verdicts, and the rule
 that decided each one named.
 """
 
-from hsync_common.ignore import IgnoreMatcher
+from hsync_common.ignore import ExclusionReason, IgnoreMatcher
 
-from hsync_desktop.file_panel.exclusions import scan_exclusions
+from hsync_desktop.file_panel.exclusions import (
+    rule_label,
+    rule_label_parts,
+    scan_exclusions,
+)
 
 
 def _matcher(folder, rules: str = "", *, extras: list[str] | None = None) -> IgnoreMatcher:
@@ -149,3 +153,27 @@ class TestScanExclusions:
 
         assert report.is_empty
         assert not report.cancelled
+
+
+class TestRuleLabelParts:
+    """Only the pattern/name is the token the report bolds; the rest is plain."""
+
+    def test_hsyncignore_token_is_the_pattern_and_prefix_has_the_line(self):
+        reason = ExclusionReason("hsyncignore", "*.log", 4)
+
+        prefix, token, suffix = rule_label_parts(reason)
+
+        assert token == "*.log"
+        assert "4" in prefix
+        assert prefix + token + suffix == rule_label(reason)
+
+    def test_every_kind_recomposes_to_the_plain_label(self):
+        for reason in (
+            ExclusionReason("hsyncignore", "*.log", 2),
+            ExclusionReason("extra", "*.private"),
+            ExclusionReason("default", "Thumbs.db"),
+            ExclusionReason("internal", ".hsyncignore"),
+        ):
+            prefix, token, suffix = rule_label_parts(reason)
+            assert token == reason.pattern
+            assert prefix + token + suffix == rule_label(reason)
