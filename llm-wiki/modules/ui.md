@@ -1341,7 +1341,7 @@ its additions and removals (`FileTransferTable.add_transfers_batch` /
 after such a call must flush the debounce with `FileTransferTable.refresh_view()`.
 
 The consistency pass walks with an iterative `os.scandir` and derives each
-relative key by slicing the prefix `hsync_desktop/file_panel/panel.py::_scandir_child_prefix`
+relative key by slicing the prefix `hsync_desktop/file_panel/utils.py::scandir_child_prefix`
 builds, matching `os.scandir`'s own `base`/`name` join (a separator is appended
 only when the share path does not already end with one, alt separator included).
 The slice is normalized to POSIX `/`, and both it and the scan worker's keys
