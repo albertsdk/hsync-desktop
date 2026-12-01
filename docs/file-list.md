@@ -118,6 +118,16 @@ for how the report is laid out.
 **Pending** and the search never list excluded entries: they answer what the sync
 will do, and an excluded entry is not part of that.
 
+## Not applied (one-way sync)
+
+In a one-way sync, files that only the other side has (in **Send only**) or only
+this device has (in **Receive only**) will not be transferred, so they are not
+"to sync" and have no row here by default. **Show not applied items** in the
+header menu lists them anyway, greyed out and marked **Not applied**, and the
+summary counts them apart ("N not applied") instead of adding them to the plan.
+Like excluded rows they are information only — not selectable, and they never
+change a folder's size, item count or status.
+
 ### Excluding a row, and taking it back
 
 Right-click a file or folder and pick **Exclude from sync…** to stop transferring

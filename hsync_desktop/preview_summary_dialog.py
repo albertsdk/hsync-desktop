@@ -83,6 +83,12 @@ class PreviewStats:
     # file count the guard compares them with.
     guard_deletes: int = 0
     guard_local: int = 0
+    # Transfers the one-way direction refuses, reported so the summary can say
+    # they are not applied instead of counting them as pending work.
+    blocked_download: int = 0
+    blocked_upload: int = 0
+    blocked_download_size: int = 0
+    blocked_upload_size: int = 0
     deletes: list[PreviewItem] = field(default_factory=list)
     renames: list[PreviewItem] = field(default_factory=list)
     largest: list[PreviewItem] = field(default_factory=list)
@@ -101,6 +107,10 @@ class PreviewStats:
         self.skipped_delete_size = 0
         self.guard_deletes = 0
         self.guard_local = 0
+        self.blocked_download = 0
+        self.blocked_upload = 0
+        self.blocked_download_size = 0
+        self.blocked_upload_size = 0
         self.deletes.clear()
         self.renames.clear()
         self.largest.clear()
@@ -116,6 +126,10 @@ class PreviewStats:
     @property
     def transfer_size(self) -> int:
         return self.download_size + self.upload_size
+
+    @property
+    def blocked_count(self) -> int:
+        return self.blocked_download + self.blocked_upload
 
     def record_delete(self, path: str, size: int) -> None:
         """Count a planned deletion and list it while there is room."""
@@ -288,6 +302,19 @@ class PreviewSummaryDialog(QDialog):
             parts.append(
                 tr("preview_summary.skipped_deletions").format(count=self._stats.skipped_deletes)
             )
+        if self._stats.blocked_count:
+            reasons = []
+            if self._stats.blocked_download:
+                reasons.append(
+                    tr("preview_summary.blocked_download").format(
+                        count=self._stats.blocked_download
+                    )
+                )
+            if self._stats.blocked_upload:
+                reasons.append(
+                    tr("preview_summary.blocked_upload").format(count=self._stats.blocked_upload)
+                )
+            parts.append(" · ".join(reasons))
         self._lbl_context.setText(" · ".join(parts))
         self._lbl_context.setVisible(bool(parts))
 

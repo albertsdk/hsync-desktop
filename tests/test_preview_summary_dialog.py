@@ -410,3 +410,37 @@ class TestEstimate:
     def test_the_time_drops_empty_sub_units(self):
         assert "0 " not in _format_time(120)
         assert _format_time(3660).startswith("1 ")
+
+
+class TestDirectionBlocked:
+    """A one-way device reports refused transfers apart, never as pending work."""
+
+    def test_blocked_count_is_separate_from_the_plan(self):
+        stats = PreviewStats()
+        stats.to_download = 2
+        stats.blocked_download = 3
+        stats.blocked_upload = 1
+
+        assert stats.blocked_count == 4
+        # The plan's own counts and "has work" ignore the blocked items.
+        assert stats.action_count == 2
+        assert stats.to_upload == 0
+
+    def test_the_context_states_the_blocked_counts(self, qtbot):
+        stats = PreviewStats()
+        stats.blocked_download = 3
+        stats.blocked_upload = 2
+        dialog = PreviewSummaryDialog(stats)
+        qtbot.addWidget(dialog)
+
+        text = dialog._lbl_context.text()
+        assert tr("preview_summary.blocked_download").format(count=3) in text
+        assert tr("preview_summary.blocked_upload").format(count=2) in text
+
+    def test_nothing_blocked_adds_no_context(self, qtbot):
+        dialog = PreviewSummaryDialog(PreviewStats())
+        qtbot.addWidget(dialog)
+
+        # Nothing to state: the context line stays empty and hidden.
+        assert dialog._lbl_context.text() == ""
+        assert dialog._lbl_context.isHidden()

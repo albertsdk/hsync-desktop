@@ -872,6 +872,21 @@ dot-prefixed excluded row still follows the hidden-names toggle. Each row carrie
 its `ExclusionReason` (`FileTransfer.exclusion`), so the tooltip names the rule
 and its `.hsyncignore` line.
 
+**Direction-blocked transfers are a third view option, and they are not pending
+work.** A one-way sync (`upload-only`/`download-only`) never applies a transfer
+the other side holds: the client reports it as `to_download_blocked` /
+`to_upload_blocked` (`hsync-client/hsync_client/master_status.py::_blocked_state`),
+and `update_file_status` routes it to a second diagnostic map,
+`FileTransferTable._blocked` (never `_transfers`), behind the
+`ui/show_not_applied_items` view option
+(`FileTransferTable._SHOW_NOT_APPLIED_SETTINGS_KEY`,
+`::FileTransferTable.set_show_not_applied`, default off). The rows are greyed with
+`detail.blocked_download` / `detail.blocked_upload`, non-selectable, merged after
+the real rows by `::FileTransferTable._merge_blocked_items` (a folder's size/count
+/status is untouched), and counted apart: the summary reports them via
+`PreviewStats.blocked_download`/`blocked_upload` ("N not applied"), never in the
+"to sync" counts.
+
 **The report is the same walk, grouped.** **What is excluded…** in the header menu
 opens `hsync_desktop/file_panel/exclusions_dialog.py::ExclusionsDialog` for the
 current folder: one top-level item per rule (`rule_label`, split by

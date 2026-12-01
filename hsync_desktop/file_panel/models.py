@@ -40,6 +40,12 @@ class TransferStatus(Enum):
     # is on, and they are never selectable (an exclusion is a diagnostic, not an
     # actionable row).
     EXCLUDED = "excluded"
+    # A transfer the active one-way direction refuses: a peer-only item under
+    # upload-only, or a local-only item under download-only. Like EXCLUDED it is
+    # a diagnostic, never planned or counted as pending, shown only behind the
+    # "show not applied" view option and never selectable.
+    TO_DOWNLOAD_BLOCKED = "to_download_blocked"
+    TO_UPLOAD_BLOCKED = "to_upload_blocked"
 
 
 # A transfer that is under way (or queued to start): the row's direction is the
@@ -63,6 +69,8 @@ RESTING_STATUSES = frozenset(
         TransferStatus.SYNCED,
         TransferStatus.COMPLETED,
         TransferStatus.DELETED,
+        TransferStatus.TO_DOWNLOAD_BLOCKED,
+        TransferStatus.TO_UPLOAD_BLOCKED,
     }
 )
 
@@ -86,6 +94,9 @@ STATUS_COLORS = {
     TransferStatus.ERROR: QColor(198, 40, 40),  # Red 800
     # Information, not an outcome: an excluded row reads as muted.
     TransferStatus.EXCLUDED: QColor(130, 130, 130),  # Gray 500
+    # A direction-blocked row is likewise information, muted like excluded.
+    TransferStatus.TO_DOWNLOAD_BLOCKED: QColor(130, 130, 130),  # Gray 500
+    TransferStatus.TO_UPLOAD_BLOCKED: QColor(130, 130, 130),  # Gray 500
 }
 
 # Brighter variants for the dark theme (material 400 shades).
@@ -104,6 +115,8 @@ STATUS_COLORS_DARK = {
     TransferStatus.COMPLETED: QColor(102, 187, 106),  # Green 400
     TransferStatus.ERROR: QColor(239, 83, 80),  # Red 400
     TransferStatus.EXCLUDED: QColor(158, 158, 158),  # Gray 400
+    TransferStatus.TO_DOWNLOAD_BLOCKED: QColor(158, 158, 158),  # Gray 400
+    TransferStatus.TO_UPLOAD_BLOCKED: QColor(158, 158, 158),  # Gray 400
 }
 
 
@@ -116,6 +129,8 @@ _NO_PROGRESS_STATUSES = {
     TransferStatus.DELETED,
     TransferStatus.ERROR,
     TransferStatus.EXCLUDED,
+    TransferStatus.TO_DOWNLOAD_BLOCKED,
+    TransferStatus.TO_UPLOAD_BLOCKED,
 }
 
 # An upload's progress counts the bytes handed to the transport, not the bytes

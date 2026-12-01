@@ -34,6 +34,13 @@ If you have ever worried about losing files, pair a one-way direction with the
 **Never delete files on this device** policy — see
 [Choose what happens to deleted files](choose-deletion-policy.md).
 
+A one-way direction also changes how the file table reports things. In
+**Send only**, files that exist only on the other device are not "to sync" — your
+device will not pull them. In **Receive only** it is the files that exist only
+here. Those entries are hidden from the default table and counted separately
+("N not applied"); turn on **Show not applied items** in the file-list menu to
+see them, greyed out. See [The file list](file-list.md).
+
 ## Related
 
 - [Deletions](settings-sync.md#sync-mode) — the other half of "what happens to my files".

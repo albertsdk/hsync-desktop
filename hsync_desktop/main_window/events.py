@@ -1265,7 +1265,17 @@ class EventsMixin:
                 row_status=row.status.value if row else None,
             )
         # Accumulate the plan: counts, sizes and the rows the confirmation lists.
-        if status == "to_download":
+        if status in ("to_download_blocked", "to_upload_blocked"):
+            # A direction-blocked transfer is not pending work: count it apart
+            # (the summary reports it), and it rides the diagnostic row map via
+            # update_file_status, never the plan counters.
+            if status == "to_download_blocked":
+                self._preview_stats.blocked_download += 1
+                self._preview_stats.blocked_download_size += size
+            else:
+                self._preview_stats.blocked_upload += 1
+                self._preview_stats.blocked_upload_size += size
+        elif status == "to_download":
             self._preview_stats.record_transfer("download", rel_path, size)
         elif status == "to_upload":
             self._preview_stats.record_transfer("upload", rel_path, size)

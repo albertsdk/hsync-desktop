@@ -171,6 +171,8 @@ _STATUS_TEXT_KEYS = {
     TransferStatus.COMPLETED: "detail.completed",
     TransferStatus.ERROR: "status.error",
     TransferStatus.EXCLUDED: "detail.excluded",
+    TransferStatus.TO_DOWNLOAD_BLOCKED: "detail.blocked_download",
+    TransferStatus.TO_UPLOAD_BLOCKED: "detail.blocked_upload",
 }
 
 # Statuses in which the engine still owns the path: a user rename, move or
@@ -444,7 +446,11 @@ class FileTransferModel(QAbstractTableModel):
         flags = super().flags(index)
         if index.isValid():
             transfer = self._rows[index.row()][1]
-            if transfer is not None and transfer.status is TransferStatus.EXCLUDED:
+            if transfer is not None and transfer.status in (
+                TransferStatus.EXCLUDED,
+                TransferStatus.TO_DOWNLOAD_BLOCKED,
+                TransferStatus.TO_UPLOAD_BLOCKED,
+            ):
                 flags &= ~Qt.ItemFlag.ItemIsSelectable
         return flags
 
@@ -642,6 +648,12 @@ class FileTransferModel(QAbstractTableModel):
         if transfer is not None and transfer.status is TransferStatus.EXCLUDED:
             # The rule is the whole point of the row: name it, on every cell.
             return rule_label(transfer.exclusion) if transfer.exclusion else None
+        if transfer is not None and transfer.status in (
+            TransferStatus.TO_DOWNLOAD_BLOCKED,
+            TransferStatus.TO_UPLOAD_BLOCKED,
+        ):
+            # Say why this transfer is not applied on every cell.
+            return tr(_STATUS_TEXT_KEYS[transfer.status])
         if col == COL_STATUS and self._synced_is_stale(
             self._row_status(transfer, folder_data, is_folder)[1]
         ):
@@ -813,6 +825,7 @@ class FileTransferTable(QTableView):
     # Persisted "show excluded items" view option (display only): lists what the
     # ignore rules keep out, greyed, next to the rows that will be transferred.
     _SHOW_EXCLUDED_SETTINGS_KEY = "ui/show_excluded_items"
+    _SHOW_NOT_APPLIED_SETTINGS_KEY = "ui/show_not_applied_items"
     # Optional columns that start hidden: the row icon already conveys the type,
     # and the live rate matters only while a transfer runs.
     # Type is conveyed by the row icon (which carries the operation glyph too),
@@ -855,6 +868,14 @@ class FileTransferTable(QTableView):
         self._show_excluded: bool = bool(
             QSettings(SETTINGS_ORG, SETTINGS_APP).value(
                 self._SHOW_EXCLUDED_SETTINGS_KEY, False, bool
+            )
+        )
+        # Direction-blocked rows (a transfer a one-way direction refuses): a
+        # diagnostic map like ``_excluded``, never part of ``_transfers``.
+        self._blocked: dict[str, FileTransfer] = {}
+        self._show_not_applied: bool = bool(
+            QSettings(SETTINGS_ORG, SETTINGS_APP).value(
+                self._SHOW_NOT_APPLIED_SETTINGS_KEY, False, bool
             )
         )
         # Column-layout state: the first populated refresh seeds sensible widths
@@ -1319,6 +1340,13 @@ class FileTransferTable(QTableView):
         excluded_action.toggled.connect(self.set_show_excluded)
         menu.addAction(excluded_action)
 
+        not_applied_action = QAction(tr("file.show_not_applied"), menu)
+        not_applied_action.setCheckable(True)
+        not_applied_action.setChecked(self._show_not_applied)
+        not_applied_action.setToolTip(tr("tip.show_not_applied"))
+        not_applied_action.toggled.connect(self.set_show_not_applied)
+        menu.addAction(not_applied_action)
+
         # The file list only shows what the sync works on, so an excluded entry
         # is invisible here: this is the one place to see what the rules keep
         # out, next to the columns it would fill.
@@ -1407,6 +1435,50 @@ class FileTransferTable(QTableView):
         self._excluded = {transfer.filepath: transfer for transfer in transfers}
         self._cached_items = None
         self.refresh_view()
+
+    def show_not_applied(self) -> bool:
+        """Whether the direction-blocked ("not applied") rows are shown."""
+        return self._show_not_applied
+
+    def set_show_not_applied(self, show: bool) -> None:
+        """Show or hide the direction-blocked rows (view only, never sync state)."""
+        if show == self._show_not_applied:
+            return
+        self._show_not_applied = show
+        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(self._SHOW_NOT_APPLIED_SETTINGS_KEY, show)
+        if not show:
+            self._blocked.clear()
+        self._cached_items = None
+        self.refresh_view()
+
+    def _store_blocked(
+        self,
+        filepath: str,
+        status: TransferStatus,
+        size: int,
+        mtime: float,
+        holders: int,
+        devices: int,
+    ) -> None:
+        """Record a direction-blocked verdict in its own diagnostic map."""
+        glyph = "↓" if status is TransferStatus.TO_DOWNLOAD_BLOCKED else "↑"
+        with QMutexLocker(self._transfers_mutex):
+            # A path is either synchronised or blocked, never both.
+            self._transfers.pop(filepath, None)
+            existing = self._blocked.get(filepath)
+            if existing is None:
+                existing = FileTransfer(filepath=filepath, direction=glyph, size=size)
+                self._blocked[filepath] = existing
+            existing.status = status
+            existing.direction = glyph
+            if size:
+                existing.size = size
+            if mtime:
+                existing.mtime = mtime
+            existing.holders = holders
+            existing.devices = devices
+        self._cached_items = None
+        self._schedule_refresh()
 
     def _on_index_clicked(self, index: QModelIndex) -> None:
         if index.isValid():
@@ -1911,6 +1983,7 @@ class FileTransferTable(QTableView):
         # part of what a folder will transfer, so its size, status and counts
         # stay those of the synchronised children.
         self._merge_excluded_items(items, prefix)
+        self._merge_blocked_items(items, prefix)
 
         def sort_key(item: tuple[str, tuple[FileTransfer | None, dict]]) -> tuple[int, str]:
             name, (transfer, _folder_data) = item
@@ -1941,6 +2014,26 @@ class FileTransferTable(QTableView):
                 continue
             # A path is either synchronised or excluded, never both, so this
             # cannot overwrite a real row.
+            items.setdefault(remainder, (transfer, {}))
+
+    def _merge_blocked_items(
+        self, items: dict[str, tuple[FileTransfer | None, dict]], prefix: str
+    ) -> None:
+        """Add this level's direction-blocked rows, behind the view option.
+
+        Like excluded rows they are not part of what a folder will transfer, so
+        they never move its size, count or status.
+        """
+        if not self._show_not_applied:
+            return
+        for path, transfer in self._blocked.items():
+            if prefix and not path.startswith(prefix):
+                continue
+            remainder = path[len(prefix) :].rstrip("/")
+            if not remainder or "/" in remainder:
+                continue
+            if not self._show_hidden and remainder.startswith("."):
+                continue
             items.setdefault(remainder, (transfer, {}))
 
     def _aggregate_folder(
@@ -2769,6 +2862,9 @@ class FileTransferTable(QTableView):
         self._cancel_all_pending_deletes()
         with QMutexLocker(self._transfers_mutex):
             self._transfers.clear()
+            # A reload reclassifies every path: the previous run's blocked rows
+            # must not linger (a path is either synchronised or blocked).
+            self._blocked.clear()
         # A reload walks the folder again for the excluded rows (the rules or
         # the content may have changed), so the previous walk must not linger.
         self._excluded.clear()
@@ -2875,8 +2971,20 @@ class FileTransferTable(QTableView):
             "to_upload": TransferStatus.TO_UPLOAD,
             "to_delete": TransferStatus.TO_DELETE,
             "to_rename": TransferStatus.TO_RENAME,
+            "to_download_blocked": TransferStatus.TO_DOWNLOAD_BLOCKED,
+            "to_upload_blocked": TransferStatus.TO_UPLOAD_BLOCKED,
         }
         transfer_status = status_mapping.get(status, TransferStatus.LOCAL)
+
+        # A direction-blocked verdict is diagnostic (never planned): it lives in
+        # its own map, shown only behind the "show not applied" view option, and
+        # never reaches the aggregation, the plan or a transfer action.
+        if transfer_status in (
+            TransferStatus.TO_DOWNLOAD_BLOCKED,
+            TransferStatus.TO_UPLOAD_BLOCKED,
+        ):
+            self._store_blocked(filepath, transfer_status, size, mtime, holders, devices)
+            return
 
         if status == "to_download":
             direction = "↓"
@@ -2890,6 +2998,9 @@ class FileTransferTable(QTableView):
             direction = "—"
 
         with QMutexLocker(self._transfers_mutex):
+            # A path is either synchronised or blocked, never both: a real
+            # verdict supersedes a stale diagnostic row for the same path.
+            self._blocked.pop(filepath, None)
             if filepath in self._transfers:
                 t = self._transfers[filepath]
                 in_flight = t.status in (

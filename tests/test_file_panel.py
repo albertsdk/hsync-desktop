@@ -2616,6 +2616,92 @@ class TestExcludedRows:
         table.set_show_excluded(False)
 
         assert table._excluded == {}
+
+
+class TestNotAppliedRows:
+    """Direction-blocked transfers are a diagnostic view, never pending work."""
+
+    @staticmethod
+    def _settings(tmp_path, monkeypatch):
+        from PySide6.QtCore import QSettings
+
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        return store
+
+    @staticmethod
+    def _table(qtbot, files):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = tt.FileTransferTable()
+        qtbot.addWidget(table)
+        table.set_base_directory("/base")
+        table.add_transfers_batch(
+            [
+                FileTransfer(filepath=path, direction="—", size=10, status=TransferStatus.LOCAL)
+                for path in files
+            ]
+        )
+        table.refresh_view()
+        return table
+
+    def test_rows_appear_only_when_enabled(self, qtbot, tmp_path, monkeypatch):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        table.update_file_status("peer-only.bin", "to_download_blocked", 10)
+
+        # Never in the real rows, never in "pending": a diagnostic, like EXCLUDED.
+        assert "peer-only.bin" not in table._row_index
+        assert table._transfers.get("peer-only.bin") is None
+        assert tt.row_is_change(table._blocked.get("peer-only.bin")) is False
+
+        table.set_show_not_applied(True)
+        assert "peer-only.bin" in table._row_index
+
+    def test_the_reason_is_the_row_tooltip(self, qtbot, tmp_path, monkeypatch):
+        from hsync_desktop.file_panel import COL_STATUS
+
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        table.update_file_status("peer-only.bin", "to_download_blocked", 10)
+        table.set_show_not_applied(True)
+
+        row = table._row_index["peer-only.bin"]
+        tooltip = _cell(table, row, COL_STATUS, Qt.ItemDataRole.ToolTipRole)
+        assert tooltip  # names the reason
+
+    def test_a_not_applied_row_is_never_selectable(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        table.update_file_status("peer-only.bin", "to_download_blocked", 10)
+        table.set_show_not_applied(True)
+
+        model = table.model()
+        row = table._row_index["peer-only.bin"]
+        flags = model.flags(model.index(row, 0))
+        assert not (flags & Qt.ItemFlag.ItemIsSelectable)
+
+    def test_the_choice_is_persisted(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        table.set_show_not_applied(True)
+
+        fresh = self._table(qtbot, ["keep.txt"])
+
+        assert fresh.show_not_applied() is True
+
+    def test_none_becomes_blocked(self, qtbot, tmp_path, monkeypatch):
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, [])
+        table.update_file_status("local-only.bin", "to_upload_blocked", 5)
+        table.set_show_not_applied(True)
+
+        assert table._blocked["local-only.bin"].status is TransferStatus.TO_UPLOAD_BLOCKED
+        assert "local-only.bin" in table._row_index
         assert "debug.log" not in table._row_index
 
 
