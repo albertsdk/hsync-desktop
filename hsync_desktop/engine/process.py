@@ -504,8 +504,11 @@ class HsyncEngine(QObject):
     # and how many identities it published (held).
     device_status = Signal(str, int, int, int)
     # status, filepath, size, live devices holding it, live devices compared
-    # (-1/-1 when the pass has no per-device view, e.g. a requester-side preview).
-    file_status = Signal(str, str, int, int, int)
+    # (-1/-1 when the pass has no per-device view, e.g. a requester-side preview),
+    # and the moment this device last agreed on the shared version (epoch s, 0 =
+    # no agreement recorded). The engine owns that stamp: a row is never dated
+    # with the front-end's own clock.
+    file_status = Signal(str, str, int, int, int, int)
     # status can be: "synced", "to_download", "to_upload", "to_delete"
     file_rename_status = Signal(str, str, int)  # old_path, new_path, size
 
@@ -1209,6 +1212,7 @@ class HsyncEngine(QObject):
             int(event.get("size", 0)),
             int(event.get("holders", -1)),
             int(event.get("devices", -1)),
+            int(event.get("synced_at", 0)),
         )
 
     def _on_preview_skipped_event(self, event: UiEventDict) -> None:

@@ -5193,6 +5193,34 @@ class TestEmptyFolderState:
         assert panel._empty_state_label.isHidden()
 
 
+class TestEngineOwnedSyncedAt:
+    """Row dates come from the engine's state, never from this process's clock."""
+
+    @staticmethod
+    def _panel(qtbot):
+        import hsync_desktop.file_panel.panel as panel_mod
+
+        panel = panel_mod.FilePanel()
+        qtbot.addWidget(panel)
+        panel._table.set_base_directory("/base")
+        return panel
+
+    def test_the_row_takes_the_stamp_the_event_carried(self, qtbot):
+        panel = self._panel(qtbot)
+
+        panel.update_file_status("a.txt", "synced", 10, synced_at=1_700_000_000)
+
+        assert panel._table._transfers["a.txt"].last_synced_at == 1_700_000_000
+
+    def test_a_verdict_without_a_stamp_claims_none(self, qtbot):
+        """0 means "no agreement recorded": the row must not invent a moment."""
+        panel = self._panel(qtbot)
+
+        panel.update_file_status("a.txt", "synced", 10)
+
+        assert panel._table._transfers["a.txt"].last_synced_at == 0.0
+
+
 class TestNameFidelity:
     """The table renders the filesystem name verbatim, never a normalised one."""
 

@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "Verbonden",
     "status.disconnected": "Verbroken",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "Laatste synchronisatie {when}",
+    "status.last_sync_failed": "Laatste synchronisatie {when} · laatste poging mislukt",
+    "status.sync_never": "Nog geen synchronisatie vastgelegd",
+    "time.just_now": "zojuist",
+    "time.minutes_ago": "{count} min geleden",
+    "time.hours_ago": "{count} u geleden",
+    "time.days_ago": "{count} d geleden",
+    "tip.last_sync_absolute": "Laatste geslaagde synchronisatie: {time}",
+    "details.last_success": "Laatste geslaagde synchronisatie",
+    "details.last_attempt": "Laatste poging",
+    "details.attempt_failed": "mislukt",
     "status.connecting": "Verbinden…",
     "status.waiting": "Wachten…",
     "status.stopping": "Stoppen…",

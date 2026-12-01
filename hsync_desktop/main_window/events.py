@@ -10,7 +10,7 @@ import os
 import time
 
 from hsync_common.format import format_bytes
-from PySide6.QtCore import QSettings, Qt, QTime, Slot
+from PySide6.QtCore import QSettings, Qt, Slot
 from PySide6.QtWidgets import (
     QMessageBox,
 )
@@ -26,6 +26,7 @@ from hsync_desktop.settings import (
     SETTINGS_APP,
     SETTINGS_ORG,
 )
+from hsync_desktop.sync_stamp import SyncStamp, save_stamp
 from hsync_desktop.themes import (
     COLOR_CONNECTED,
     COLOR_DISCONNECTED,
@@ -79,7 +80,7 @@ class EventsMixin:
     # back) while the plan was still being computed. The last verdict per path
     # wins; a directory verdict stores the status only and re-reads the mtime at
     # flush time, so the timestamp reflects the settled tree.
-    _pending_verdicts: dict[str, tuple[str, int, int, int]]
+    _pending_verdicts: dict[str, tuple[str, int, int, int, int]]
     # Paths a terminal transfer or a live ``dir_status`` settled while the
     # comparison is in flight. Its plan is a snapshot older than that fact, so
     # ``_flush_verdicts`` must not let the plan downgrade these paths.
@@ -97,7 +98,7 @@ class EventsMixin:
     # The link went silent after being up and is waiting out
     # ``LINK_LOSS_CONFIRM_MS`` before the loss is announced.
     _link_loss_pending: bool
-    _last_check_at: QTime | None
+    _sync_stamp: SyncStamp
     _peers_total: int
     # Data-movement phase reported by the engine (``syncing``/``idle``): an
     # axis of its own, so a busy link keeps reading ``connected``.
@@ -729,7 +730,7 @@ class EventsMixin:
         if self._comparison_in_flight:
             # The mtime is read when the buffer is flushed (``_flush_verdicts``),
             # against the settled tree, not mid-classification.
-            self._buffer_verdict(dir_key + "/", (status, 0, -1, -1))
+            self._buffer_verdict(dir_key + "/", (status, 0, -1, -1, 0))
             if status == "synced":
                 self._settled_during_comparison.add(dir_key + "/")
             return
@@ -904,9 +905,14 @@ class EventsMixin:
         The engine is the single source of truth for what the cycle did: use its
         per-action counters instead of inferring the result from the event stream.
         """
+        failed = int((counters or {}).get("failed", 0) or 0)
+        # The cycle is also a moment in the app's history: stamp it so the bar,
+        # the details card and the tray can say when the last sync ran and
+        # whether it worked. A run with failed transfers is not a success.
+        self._record_cycle_outcome(failed=failed)
         # A cycle that reports nothing failed leaves no failing transfer behind:
         # the engine's counters are the authoritative end-of-cycle verdict.
-        if int((counters or {}).get("failed", 0) or 0) == 0:
+        if failed == 0:
             self._problems.clear_failures()
         # The deletion guard is a per-cycle verdict: the problem clears on the
         # first cycle that completes without pausing.
@@ -1140,7 +1146,22 @@ class EventsMixin:
     def _stamp_last_check(self) -> None:
         """Record when a comparison answered (never for a failed one)."""
         if not self._comparison_errored:
-            self._last_check_at = QTime.currentTime()
+            self._sync_stamp.last_check_at = time.time()
+            self._render_sync_stamp()
+
+    def _record_cycle_outcome(self, *, failed: int) -> None:
+        """Stamp the cycle that just ended and refresh every surface showing it.
+
+        ``failed`` counts transfers that gave up: any of them makes the attempt a
+        failure, and the success stamp keeps its previous moment instead of
+        moving — a run that moved nothing must never read "synced just now".
+        """
+        if failed:
+            self._sync_stamp.record_failure()
+        else:
+            self._sync_stamp.record_success()
+        save_stamp(self._sync_stamp, self._local_path)
+        self._render_sync_stamp()
 
     def _end_comparison(self) -> None:
         """Close the comparison a start marker opened and re-enable the action.
@@ -1162,7 +1183,7 @@ class EventsMixin:
             self._render_sync_state()
         self._update_menu_state()
 
-    def _buffer_verdict(self, rel_path: str, verdict: tuple[str, int, int, int]) -> None:
+    def _buffer_verdict(self, rel_path: str, verdict: tuple[str, int, int, int, int]) -> None:
         """Record a comparison verdict without letting a stale plan undo a fact.
 
         A ``synced`` verdict is a statement about the path (a finished transfer
@@ -1187,7 +1208,7 @@ class EventsMixin:
             return
         pending = self._pending_verdicts
         self._pending_verdicts = {}
-        kept: dict[str, tuple[str, int, int, int]] = {}
+        kept: dict[str, tuple[str, int, int, int, int]] = {}
         for rel_path, verdict in pending.items():
             if verdict[0] != "synced" and rel_path in self._settled_during_comparison:
                 # A terminal transfer or a live ``dir_status`` proved this path
@@ -1199,12 +1220,18 @@ class EventsMixin:
                 continue
             kept[rel_path] = verdict
         pending = kept
-        for rel_path, (status, size, holders, devices) in pending.items():
+        for rel_path, (status, size, holders, devices, synced_at) in pending.items():
             if not rel_path.endswith("/"):
                 self._file_panel.update_file_status(
-                    rel_path, status, size, holders=holders, devices=devices, preview=True
+                    rel_path,
+                    status,
+                    size,
+                    holders=holders,
+                    devices=devices,
+                    synced_at=synced_at,
+                    preview=True,
                 )
-        for rel_path, (status, size, holders, devices) in pending.items():
+        for rel_path, (status, size, holders, devices, synced_at) in pending.items():
             if rel_path.endswith("/"):
                 key = rel_path.rstrip("/")
                 mtime = 0.0
@@ -1220,6 +1247,7 @@ class EventsMixin:
                     mtime=mtime,
                     holders=holders,
                     devices=devices,
+                    synced_at=synced_at,
                 )
 
     def _preview_path(self, path: str) -> str:
@@ -1229,9 +1257,15 @@ class EventsMixin:
             return path[len(base) :].lstrip("/\\")
         return path
 
-    @Slot(str, str, int, int, int)
+    @Slot(str, str, int, int, int, int)
     def _on_file_status(
-        self, status: str, filepath: str, size: int, holders: int = -1, devices: int = -1
+        self,
+        status: str,
+        filepath: str,
+        size: int,
+        holders: int = -1,
+        devices: int = -1,
+        synced_at: int = 0,
     ) -> None:
         """Handle a per-file status, with its device coverage when known.
 
@@ -1239,16 +1273,26 @@ class EventsMixin:
         and are not shown on a row), while the row verdict is buffered until the
         pass ends: a per-event update made the containing folder flip between
         "synced" and "to sync" for as long as the classification ran.
+
+        ``synced_at`` is the engine's own record of when this device agreed on
+        the path: it rides with the verdict, including through the buffer, so a
+        row is never dated with this front-end's clock.
         """
         rel_path = self._preview_path(filepath)
         base_path = self._local_path
         if self._comparison_in_flight:
-            self._buffer_verdict(rel_path, (status, size, holders, devices))
+            self._buffer_verdict(rel_path, (status, size, holders, devices, synced_at))
             if status == "synced":
                 self._settled_during_comparison.add(rel_path)
         else:
             self._file_panel.update_file_status(
-                rel_path, status, size, holders=holders, devices=devices, preview=True
+                rel_path,
+                status,
+                size,
+                holders=holders,
+                devices=devices,
+                synced_at=synced_at,
+                preview=True,
             )
         if debug_events.enabled():
             row = self._file_panel.table._transfers.get(rel_path)
@@ -1279,7 +1323,7 @@ class EventsMixin:
         """Handle a planned rename: the row keeps the current path, the plan both."""
         rel_src = self._preview_path(src)
         if self._comparison_in_flight:
-            self._buffer_verdict(rel_src, ("to_rename", size, -1, -1))
+            self._buffer_verdict(rel_src, ("to_rename", size, -1, -1, 0))
         else:
             self._file_panel.update_file_status(rel_src, "to_rename", size, preview=True)
         self._preview_stats.record_rename(rel_src, self._preview_path(dst))

@@ -1705,6 +1705,24 @@ coverage: `file_status` carries `holders`/`devices`, and
 `hsync_desktop/file_panel/transfer_table.py::FileTransferModel._row_status` renders
 `Synced · 2/3` when some device still lacks the content.
 
+**When the last sync was**: `hsync_desktop/sync_stamp.py` owns the value every
+surface reports — `SyncStamp` (last **successful** cycle, last **attempt** and its
+outcome, last answered comparison), `to_display` (short relative phrase + absolute
+tooltip), `format_relative`/`format_absolute`, and `save_stamp`/`load_stamp`
+(`QSettings`, per share path). `EventsMixin._record_cycle_outcome` stamps a cycle
+from `sync_complete`'s counters (any `failed` transfer makes it a failed attempt
+and leaves the success moment alone); `EventsMixin._stamp_last_check` keeps the
+comparison moment apart because checking is not transferring.
+`UiBuildMixin._render_sync_stamp` writes the three consumers in one pass: the
+`_last_sync_label` beside `_sync_state_label` (hidden until there is something to
+say, re-rendered by `_sync_stamp_timer` every
+`hsync_desktop/config.py::SYNC_STAMP_REFRESH_MS`), the details-card rows for the
+two absolute moments, and `hsync_desktop/system_tray.py::SystemTray.set_last_sync`.
+The per-file "last synced" is the engine's `synced_at`, buffered with the verdict
+(`EventsMixin._buffer_verdict`) and written by
+`FileTransferTable.update_file_status`; the front-end never dates a row itself
+(ADR-0060).
+
 Per-file statuses are a **last known value**, not a live-only signal: dropping
 the link sets the summary to `offline` but never rewrites rows to "Local". Only a
 new preview/classification (or a fresh scan after an engine restart) changes

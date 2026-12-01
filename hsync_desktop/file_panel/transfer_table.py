@@ -2872,12 +2872,17 @@ class FileTransferTable(QTableView):
         *,
         holders: int = -1,
         devices: int = -1,
+        synced_at: int = 0,
         preview: bool = False,
     ) -> None:
         """Update or add a file with the given status.
 
         ``holders``/``devices`` carry the device coverage a serving pass reports
-        (-1 when the pass has no per-device view). A status that must not
+        (-1 when the pass has no per-device view). ``synced_at`` is the engine's
+        record of when this device agreed on the path (epoch seconds, 0 = none):
+        the row's "last synced" is that value, never a clock read here, so it
+        survives a restart and cannot claim a sync the engine does not hold. A
+        status that must not
         downgrade an in-flight row is ignored: ``preview`` names a dry-run status
         (it must never hide the live progress of a transfer a reconnect-triggered
         preview would otherwise override), and any *planned* status
@@ -2941,7 +2946,9 @@ class FileTransferTable(QTableView):
                 )
                 self._transfers[filepath] = t
             if transfer_status is TransferStatus.SYNCED:
-                t.last_synced_at = time()
+                # The engine's record of this path's last agreement; 0 means it
+                # holds none, which the detail pane renders as "—".
+                t.last_synced_at = float(synced_at)
         self._cached_items = None  # Invalidate cache
         # Preview/status events arrive one per file; together with the O(rows)
         # rebuild this was quadratic (one full refresh per file). Coalesce them

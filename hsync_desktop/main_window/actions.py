@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSettings, QTime, Slot
+from PySide6.QtCore import QSettings, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
     QMessageBox,
@@ -44,6 +44,7 @@ from hsync_desktop.settings import (
     mark_plan_confirmation_seen,
     trash_retention_days,
 )
+from hsync_desktop.sync_stamp import SyncStamp
 from hsync_desktop.trash_dialog import TrashDialog
 from hsync_desktop.widgets.dialogs import dialog_parent
 
@@ -77,7 +78,7 @@ class ActionsMixin:
     _comparison_errored: bool
     # The engine reported a connection failure (see EventsMixin._link_down).
     _link_down: bool
-    _last_check_at: QTime | None
+    _sync_stamp: SyncStamp
     _peers_total: int
 
     @Slot(object)
@@ -291,7 +292,7 @@ class ActionsMixin:
         self._preparing_plan = False
         # A new dry-run decides again whether anyone is watching it.
         self._dry_run_unattended = False
-        self._last_check_at = None
+        self._sync_stamp = SyncStamp()
         self._peers_total = 0
         # A fresh process runs a fresh p2p election: back to the neutral role.
         self._role_known = False

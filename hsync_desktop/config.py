@@ -218,3 +218,8 @@ DEFAULT_START_AT_LOGIN = False
 # File panel
 FILE_BATCH_SIZE = 50
 CONSISTENCY_CHECK_INTERVAL_MS = 5000
+
+# How often the status bar re-renders "last sync 3 min ago". Relative wording
+# goes stale on its own, and a bar that says "just now" an hour later is wrong;
+# the tide only needs to follow the minute hand.
+SYNC_STAMP_REFRESH_MS = 30_000

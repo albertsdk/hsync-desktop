@@ -15,7 +15,7 @@ UI is loaded from ui/main_window.ui (Qt Designer).
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSettings, QTime, QTimer, Slot
+from PySide6.QtCore import QSettings, QTimer, Slot
 from PySide6.QtGui import (
     QGuiApplication,
     QShowEvent,
@@ -50,6 +50,7 @@ from hsync_desktop.settings import (
     is_auto_sync_enabled,
 )
 from hsync_desktop.shares import ShareStore
+from hsync_desktop.sync_stamp import SyncStamp
 from hsync_desktop.system_tray import SystemTray
 from hsync_desktop.themes import (
     THEME_SYSTEM,
@@ -182,9 +183,10 @@ class MainWindow(
         self._link_loss_timer = QTimer(self)
         self._link_loss_timer.setSingleShot(True)
         self._link_loss_timer.timeout.connect(self._on_link_loss_confirmed)
-        # Wall-clock time of the last comparison that actually answered, shown in
-        # the action tooltip (the app also checks on its own on every connect).
-        self._last_check_at: QTime | None = None
+        # When the last sync ran and whether it worked, plus the last comparison
+        # that answered (see ``hsync_desktop/sync_stamp.py``): one value for the
+        # status bar, the details card and the tray tooltip.
+        self._sync_stamp = SyncStamp()
         # Devices in the group, self included (0 until the client reports it): a
         # lone device has nothing to compare, and the summary says so.
         self._peers_total = 0

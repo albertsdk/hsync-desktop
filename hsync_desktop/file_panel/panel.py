@@ -1264,6 +1264,7 @@ class FilePanel(QWidget):
         *,
         holders: int = -1,
         devices: int = -1,
+        synced_at: int = 0,
         preview: bool = False,
     ) -> None:
         self._table.update_file_status(
@@ -1273,6 +1274,7 @@ class FilePanel(QWidget):
             mtime,
             holders=holders,
             devices=devices,
+            synced_at=synced_at,
             preview=preview,
         )
 

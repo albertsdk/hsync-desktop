@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "Подключено",
     "status.disconnected": "Отключено",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "Последняя синхронизация {when}",
+    "status.last_sync_failed": "Последняя синхронизация {when} · последняя попытка не удалась",
+    "status.sync_never": "Синхронизации ещё не записано",
+    "time.just_now": "только что",
+    "time.minutes_ago": "{count} мин назад",
+    "time.hours_ago": "{count} ч назад",
+    "time.days_ago": "{count} дн. назад",
+    "tip.last_sync_absolute": "Последняя успешная синхронизация: {time}",
+    "details.last_success": "Последняя успешная синхронизация",
+    "details.last_attempt": "Последняя попытка",
+    "details.attempt_failed": "не удалась",
     "status.connecting": "Подключение…",
     "status.waiting": "Ожидание…",
     "status.stopping": "Остановка…",

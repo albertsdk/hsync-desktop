@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "已连接",
     "status.disconnected": "未连接",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "上次同步：{when}",
+    "status.last_sync_failed": "上次同步：{when} · 最后一次尝试失败",
+    "status.sync_never": "尚未记录同步",
+    "time.just_now": "刚刚",
+    "time.minutes_ago": "{count} 分钟前",
+    "time.hours_ago": "{count} 小时前",
+    "time.days_ago": "{count} 天前",
+    "tip.last_sync_absolute": "上次成功同步：{time}",
+    "details.last_success": "上次成功同步",
+    "details.last_attempt": "最后一次尝试",
+    "details.attempt_failed": "失败",
     "status.connecting": "正在连接…",
     "status.waiting": "正在等待…",
     "status.stopping": "正在停止…",

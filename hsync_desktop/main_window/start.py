@@ -57,6 +57,7 @@ from hsync_desktop.settings import (
     get_saved_theme,
     is_simulation_mode,
 )
+from hsync_desktop.sync_stamp import load_stamp
 from hsync_desktop.themes import (
     apply_theme,
 )
@@ -834,6 +835,10 @@ class StartMixin:
     def _load_local_files(self, path: str) -> None:
         """Load files from the selected directory into the file panel."""
         if path:
+            # The stamp belongs to the share on screen: another folder's "last
+            # sync" would be a claim about a folder the user is not looking at.
+            self._sync_stamp = load_stamp(path)
+            self._render_sync_stamp()
             self._file_panel.load_local_files(path)
 
     def _open_settings(self, initial_tab: int | None = None) -> None:

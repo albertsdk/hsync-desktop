@@ -21,6 +21,18 @@ translations: dict[str, str] = {
     # Status
     "status.connected": "Connected",
     "status.disconnected": "Disconnected",
+    # When the last sync ran, and whether it worked
+    "status.last_sync": "Last sync {when}",
+    "status.last_sync_failed": "Last sync {when} · last attempt failed",
+    "status.sync_never": "No sync recorded yet",
+    "time.just_now": "just now",
+    "time.minutes_ago": "{count} min ago",
+    "time.hours_ago": "{count} h ago",
+    "time.days_ago": "{count} d ago",
+    "tip.last_sync_absolute": "Last successful sync: {time}",
+    "details.last_success": "Last successful sync",
+    "details.last_attempt": "Last attempt",
+    "details.attempt_failed": "failed",
     "status.connecting": "Connecting…",
     "status.waiting": "Waiting…",
     "status.stopping": "Stopping…",

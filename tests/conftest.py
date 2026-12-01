@@ -64,6 +64,11 @@ def window(qtbot, monkeypatch, settings):
     # their own QSettings: isolate those too, or a host setting would leak
     # into the test expectations.
     _patch_settings_qsettings(monkeypatch, settings)
+    # The last-sync stamp persists into QSettings (``hsync_desktop/sync_stamp.py``):
+    # without this a cycle simulated by a test would write the host's own file.
+    import hsync_desktop.sync_stamp as sync_stamp_module
+
+    monkeypatch.setattr(sync_stamp_module, "QSettings", lambda *a, **k: settings)
     _patch_all(monkeypatch, "find_hsync_binary", lambda: "/fake/hsync")
     engine = HsyncEngine(binary_path="/fake/hsync")
     win = MainWindow(engine)

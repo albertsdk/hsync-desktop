@@ -150,6 +150,10 @@ class SystemTray(QSystemTrayIcon):
         self._current_status = "disconnected"
         # Simulation Mode note in the tooltip (set by the main window).
         self._simulation = False
+        # The window's "last sync" wording, mirrored so the tooltip answers the
+        # same question the status bar does while the window is closed.
+        self._last_sync = ""
+        self._last_sync_tooltip = ""
         self._act_status.setText(self._status_text())
 
         # Register for language change notifications
@@ -183,12 +187,20 @@ class SystemTray(QSystemTrayIcon):
         self._update_tooltip()
 
     def _update_tooltip(self) -> None:
-        """Tray tooltip: app, connection status and, when active, the mode."""
+        """Tray tooltip: app, connection status, last sync and, if active, the mode."""
         key = _STATUS_KEYS.get(self._current_status, self._current_status)
         text = f"HSYNC Desktop - {tr(key)}"
+        if self._last_sync:
+            text += f"\n{self._last_sync}"
         if self._simulation:
             text += f" ({tr('simulation.badge')})"
         self.setToolTip(text)
+
+    def set_last_sync(self, text: str, tooltip: str = "") -> None:
+        """Mirror the window's last-sync wording into the tray tooltip."""
+        self._last_sync = text
+        self._last_sync_tooltip = tooltip
+        self._update_tooltip()
 
     def set_running(self, running: bool) -> None:
         """Update the run actions; the comparison entry is set by the window.
