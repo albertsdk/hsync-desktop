@@ -1540,6 +1540,11 @@ class TestBreadcrumbMenu:
         monkeypatch.setattr(panel_mod, "QDesktopServices", _FileManager())
         return handed_over
 
+    @staticmethod
+    def _local(handed: list[str]) -> list[str]:
+        """Folders the way the OS spells them: Qt hands back forward slashes."""
+        return [os.path.normpath(path) for path in handed]
+
     def test_the_menu_offers_the_folder_the_list_shows(self, window, tmp_path):
         panel = window._file_panel
         self._share(panel, tmp_path, "docs/sub")
@@ -1570,7 +1575,7 @@ class TestBreadcrumbMenu:
         menu = panel._build_breadcrumb_menu("docs/sub")
         menu.actions()[0].trigger()
 
-        assert handed_over == [str(tmp_path / "docs" / "sub")]
+        assert self._local(handed_over) == [os.path.normpath(str(tmp_path / "docs" / "sub"))]
 
     def test_the_containing_folder_entry_opens_the_parent(self, window, tmp_path, monkeypatch):
         panel = window._file_panel
@@ -1580,7 +1585,7 @@ class TestBreadcrumbMenu:
         menu = panel._build_breadcrumb_menu("docs/sub")
         menu.actions()[1].trigger()
 
-        assert handed_over == [str(tmp_path / "docs")]
+        assert self._local(handed_over) == [os.path.normpath(str(tmp_path / "docs"))]
 
     def test_copy_path_copies_the_folder(self, window, tmp_path):
         panel = window._file_panel
@@ -1600,7 +1605,7 @@ class TestBreadcrumbMenu:
         assert panel._table.model().rowCount() == 0
         panel.open_current_folder()
 
-        assert handed_over == [str(tmp_path / "empty")]
+        assert self._local(handed_over) == [os.path.normpath(str(tmp_path / "empty"))]
 
     def test_a_click_on_a_middle_segment_targets_that_segment(self, window, tmp_path):
         from PySide6.QtCore import QPoint
@@ -1692,7 +1697,7 @@ class TestBreadcrumbMenu:
         assert window._act_file_open_folder.isEnabled()
         window._act_file_open_folder.trigger()
 
-        assert handed_over == [str(tmp_path / "docs")]
+        assert self._local(handed_over) == [os.path.normpath(str(tmp_path / "docs"))]
 
     def test_the_file_menu_entry_is_disabled_without_a_share(self, window):
         window._refresh_file_actions()
