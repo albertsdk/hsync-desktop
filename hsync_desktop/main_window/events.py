@@ -1259,10 +1259,7 @@ class EventsMixin:
 
     def _preview_path(self, path: str) -> str:
         """User-facing path: relative to the selected folder when it is below it."""
-        base = self._local_path
-        if base and path.startswith(base):
-            return path[len(base) :].lstrip("/\\")
-        return path
+        return self._rel_path(path)
 
     @Slot(str, str, int, int, int, int)
     def _on_file_status(

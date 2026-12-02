@@ -6918,3 +6918,29 @@ class TestStatusBarLevels:
         window._retranslate_role()
         window._refresh_details_card()
         assert window._details_form.isRowVisible(0) is True
+
+
+class TestTransferPathIdentity:
+    """A transfer event and its status must land on the same relative row."""
+
+    def test_an_absolute_transfer_lands_on_the_relative_row(self, window, tmp_path):
+        from hsync_desktop.file_panel.models import TransferStatus
+
+        base = str(tmp_path)
+        window._local_path = base
+        window._engine.local_root = base
+        # The comparison planned the row under its bucket-relative key.
+        window._on_file_status("to_download", "dir/f.txt", 1)
+
+        # The client reports the finished download with an absolute local path;
+        # on Windows its separators/case need not match ``_local_path``.
+        window._engine._handle_transfer(
+            {"file": os.path.join(base, "dir", "f.txt"), "op": "download", "size": 1}
+        )
+
+        table = window._file_panel.table
+        assert "dir/f.txt" in table._transfers
+        assert table._transfers["dir/f.txt"].status is TransferStatus.SYNCED
+        # No stray absolute-key row: that row would be reconciled as "deleted"
+        # by the consistency pass and flash the deletion marker.
+        assert os.path.join(base, "dir", "f.txt").replace("\\", "/") not in table._transfers

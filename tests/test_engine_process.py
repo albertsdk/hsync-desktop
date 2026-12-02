@@ -951,6 +951,64 @@ class TestHandleEvent:
         )
         assert engine.stats.files_received == 1
 
+    def test_transfer_emits_a_bucket_relative_path(self, engine):
+        """The UI gets the relative key, not the client's absolute path."""
+        engine.local_root = "/bucket"
+        out = _capture(engine.file_transferred)
+        engine._handle_event(
+            build_event(UiEventName.transfer, op="download", file="/bucket/dir/f.txt", size=1)
+        )
+        assert out == [("↓", "dir/f.txt", 1)]
+
+    def test_windows_absolute_path_is_relativized(self, engine):
+        """A forward-slash absolute path under a backslash root still collapses."""
+        engine.local_root = "C:\\Users\\x\\hsync"
+        out = _capture(engine.file_transferred)
+        engine._handle_event(
+            build_event(
+                UiEventName.transfer,
+                op="upload",
+                file="C:/Users/x/hsync/sub/f.txt",
+                size=1,
+            )
+        )
+        assert out == [("↑", "sub/f.txt", 1)]
+
+    def test_progress_emits_a_bucket_relative_path(self, engine):
+        engine.local_root = "/bucket"
+        out = _capture(engine.file_progress)
+        engine._handle_event(
+            build_event(
+                UiEventName.progress,
+                file="/bucket/dir/f.txt",
+                transferred=1,
+                total=2,
+                op="download",
+            )
+        )
+        assert out == [("dir/f.txt", 1, 2, "download")]
+
+    def test_rename_emits_bucket_relative_paths(self, engine):
+        engine.local_root = "/bucket"
+        out = _capture(engine.file_renamed)
+        engine._handle_event(
+            build_event(UiEventName.rename, src="/bucket/old.txt", dst="/bucket/new.txt")
+        )
+        assert out == [("old.txt", "new.txt")]
+
+    def test_transfer_failed_emits_a_bucket_relative_path(self, engine):
+        engine.local_root = "/bucket"
+        out = _capture(engine.transfer_failed)
+        engine._handle_event(
+            build_event(
+                UiEventName.transfer_failed,
+                op="download",
+                file="/bucket/dir/f.txt",
+                message="boom",
+            )
+        )
+        assert out == [("download", "dir/f.txt", "boom")]
+
     def test_dir_created_event(self, engine):
         out = _capture(engine.directory_created)
         engine._handle_event(build_event(UiEventName.dir_created, path="newdir/"))

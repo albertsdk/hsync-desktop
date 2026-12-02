@@ -163,9 +163,9 @@ detail and the startup tail:
 | `activity` | `activity_changed(state)` — the data-movement phase (`syncing`/`idle`), never the link state |
 | `bucket` / `group` / `session` / `server` | `bucket_detected` / `group_detected` / … / `server` ip |
 | `rendezvous` | `rendezvous_changed(plan, rendezvous)` — the active plan (mdns/rendezvous) at startup |
-| `transfer` / `rename` / `dir_created` | `file_transferred(direction, file, size)` / `file_renamed(old, new)` / `directory_created(path)` |
+| `transfer` / `rename` / `dir_created` | `file_transferred(direction, file, size)` / `file_renamed(old, new)` / `directory_created(path)` — every path is bucket-relative via `HsyncEngine._relative_key`, so it lands on the same key as the `dir_status`/`file_status` verdicts |
 | `dir_status` | `directory_status(path, state)` — an empty directory’s own verdict; its `.hsynckeep` sentinel never becomes a file row |
-| `progress` | `file_progress(file, transferred, total, op)` — `op` gives the direction of a file that has no local row yet |
+| `progress` | `file_progress(file, transferred, total, op)` — `op` gives the direction of a file that has no local row yet; `file` is bucket-relative (same `_relative_key`)
 | `sync_complete` / `transfer_failed` / `sync_paused` | `sync_completed(dict)` (the cycle counters) / `transfer_failed` / `sync_paused` |
 | `security_rejected` | `security_rejected(op, path, message)` — unsafe remote path refused by the inbound guards |
 | `error` / `auth_error` / `auth_required` / `path_not_found` | `error_occurred` / `auth_error_occurred` / `auth_required_occurred` / `path_not_found` |
@@ -234,7 +234,12 @@ on accept; events arriving while the prompt is open are ignored.
 counted twice — an untracked source is a no-op); `bytes_sent` / `bytes_received`
 sum every content transfer, repeats included. The identity key is bucket-relative
 via `HsyncEngine._relative_key`, using `HsyncEngine.local_root` fed from the
-selected path.
+selected path. The same normalizer runs on **every path-bearing UI signal**
+(`file_transferred`, `file_progress`, `transfer_failed`, `file_renamed`,
+`directory_created`) before it is emitted: the client may report an absolute
+path whose separator/case differs from `local_root` (the Windows form), and
+without this the panel would open a second row keyed by the absolute path — the
+consistency pass then reconciled that stray row as a deleted file.
 
 ## Trust (known-hosts / known-peers) helpers
 

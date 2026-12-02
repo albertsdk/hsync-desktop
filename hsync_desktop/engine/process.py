@@ -426,19 +426,21 @@ class HsyncEngine(QObject):
     rendezvous_changed = Signal(
         str, str
     )  # plan ("mdns"|"mdns+rendezvous"), rendezvous host ("" without one)
-    file_transferred = Signal(str, str, int)  # direction ("↓"|"↑"|"✕"), filename, size
-    file_renamed = Signal(str, str)  # old_path, new_path
-    directory_created = Signal(str)  # directory path
+    file_transferred = Signal(str, str, int)  # direction ("↓"|"↑"|"✕"), bucket-relative path, size
+    file_renamed = Signal(str, str)  # old bucket-relative path, new bucket-relative path
+    directory_created = Signal(str)  # bucket-relative directory path
     # An empty directory is synchronised as its internal ``.hsynckeep`` sentinel,
     # which never becomes a file row: this carries the directory's own verdict
     # (path, state) so the window settles the folder row it belongs to.
     directory_status = Signal(str, str)  # directory path, state
     # filepath, transferred, total, op ("download"|"upload") — a download has
     # no local row yet, so the panel needs the direction to create one.
-    file_progress = Signal(str, int, int, str)
+    file_progress = Signal(str, int, int, str)  # bucket-relative path, transferred, total, op
     sync_completed = Signal(dict)  # a full sync cycle finished, with its counters
     folder_size_changed = Signal(int, int)  # (local_bytes, total_bytes)
-    transfer_failed = Signal(str, str, str)  # op ("download"|"upload"), filepath, message
+    transfer_failed = Signal(
+        str, str, str
+    )  # op ("download"|"upload"), bucket-relative path, message
     sync_paused = Signal(str, int, int)  # reason, deletes blocked, local files
     # error message + reason + transport code: reason "" (generic), "connection"
     # (network failure in preview/sync), "process" (QProcess error), "start"
@@ -1196,7 +1198,7 @@ class HsyncEngine(QObject):
 
     def _on_progress_event(self, event: UiEventDict) -> None:
         self.file_progress.emit(
-            str(event.get("file", "")),
+            self._relative_key(str(event.get("file", ""))),
             int(event.get("transferred", 0)),
             int(event.get("total", 0)),
             str(event.get("op", "")),
@@ -1245,13 +1247,13 @@ class HsyncEngine(QObject):
         )
 
     def _on_rename_event(self, event: UiEventDict) -> None:
-        src = str(event.get("src", ""))
-        dst = str(event.get("dst", ""))
-        self.stats.follow_rename(self._relative_key(src), self._relative_key(dst))
+        src = self._relative_key(str(event.get("src", "")))
+        dst = self._relative_key(str(event.get("dst", "")))
+        self.stats.follow_rename(src, dst)
         self.file_renamed.emit(src, dst)
 
     def _on_dir_created_event(self, event: UiEventDict) -> None:
-        path = str(event.get("path", ""))
+        path = self._relative_key(str(event.get("path", "")))
         if path:
             self.directory_created.emit(path)
 
@@ -1292,7 +1294,7 @@ class HsyncEngine(QObject):
     def _on_transfer_failed_event(self, event: UiEventDict) -> None:
         self.transfer_failed.emit(
             str(event.get("op", "")),
-            str(event.get("file", "")),
+            self._relative_key(str(event.get("file", ""))),
             str(event.get("message", "")),
         )
 
@@ -1488,8 +1490,12 @@ class HsyncEngine(QObject):
 
         Separators are unified and a ``local_root`` prefix (or its ``./`` form)
         is stripped, so the absolute download path and the relative upload path
-        for the same file collapse to one key. An empty root keeps the path as
-        given, which is what unit tests rely on.
+        for the same file collapse to one key. Every path-bearing UI signal
+        (progress, completion, failure, rename, directory) is emitted through
+        this, so the file panel sees the same relative key the status events
+        carry even when the client reported an absolute local path (the Windows
+        form differs in separator/case). An empty root keeps the path as given,
+        which is what unit tests rely on.
         """
         key = path.replace("\\", "/")
         root = self.local_root.replace("\\", "/").rstrip("/")
@@ -1502,13 +1508,14 @@ class HsyncEngine(QObject):
     def _handle_transfer(self, event: UiEventDict) -> None:
         """Update transfer stats and emit ``file_transferred`` for a transfer."""
         file = str(event.get("file", ""))
+        rel = self._relative_key(file)
         op = str(event.get("op", ""))
         size = int(event.get("size", 0))
         if op == "download":
-            self.stats.record_content("download", self._relative_key(file), size)
-            self.file_transferred.emit("↓", file, size)
+            self.stats.record_content("download", rel, size)
+            self.file_transferred.emit("↓", rel, size)
         elif op == "upload":
-            self.stats.record_content("upload", self._relative_key(file), size)
-            self.file_transferred.emit("↑", file, size)
+            self.stats.record_content("upload", rel, size)
+            self.file_transferred.emit("↑", rel, size)
         elif op == "delete":
-            self.file_transferred.emit("✕", file, 0)
+            self.file_transferred.emit("✕", rel, 0)
