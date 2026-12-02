@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The first-run welcome splash no longer stays in front of the setup wizard on
+  Windows: it hides before it announces it closed.
 - An `.hsyncignore` that cannot be read (permissions, or a file that is not
   UTF-8) opens the editor read-only with **Save** disabled instead of raising.
 - The file panel no longer freezes on a plan with thousands of deletions: the

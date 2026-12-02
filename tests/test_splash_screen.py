@@ -179,6 +179,22 @@ class TestSplashLayout:
         assert not splash.isVisible()
         assert fired == [True]
 
+    def test_close_hides_the_splash_before_finished_runs(self, qtbot):
+        """The first-run wizard blocks in exec(): the splash must be gone first.
+
+        On Windows the ``WindowStaysOnTopHint`` splash otherwise stayed in front
+        of the wizard, because ``finished`` was emitted before the window hid.
+        """
+        splash = self._make(qtbot)
+        seen: list[bool] = []
+        splash.finished.connect(lambda: seen.append(splash.isVisible()))
+        splash.show()
+
+        splash.close()
+
+        assert seen == [False]
+        assert not splash.isVisible()
+
 
 class TestSplashFrame:
     """The frameless window draws a themed border around the splash surface."""

@@ -114,6 +114,15 @@ class SplashScreen(QWidget):
         super().keyPressEvent(event)
 
     def closeEvent(self, event) -> None:  # type: ignore[override]
-        """Emit finished when the splash closes."""
-        self.finished.emit()
+        """Hide before announcing the close, then emit ``finished``.
+
+        A ``finished`` slot may open a modal dialog and block in ``exec()`` (the
+        first-run setup wizard). This window is ``WindowStaysOnTopHint``, so it
+        must already be off screen before that slot runs or it would cover the
+        dialog — the Windows first-launch case where the splash stayed above the
+        wizard.
+        """
+        self.hide()
         super().closeEvent(event)
+        if event.isAccepted():
+            self.finished.emit()
