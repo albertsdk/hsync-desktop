@@ -36,6 +36,11 @@ launch.
   greyed out and inert while system notifications are off, and the choice is kept
   for when you turn them back on.
 
+The tray menu can silence them for a while without touching these switches, and
+sync activity is grouped into one notification per batch rather than one per file:
+see [Pausing notifications](warnings.md#pausing-notifications) and
+[How sync notifications are grouped](warnings.md#how-sync-notifications-are-grouped).
+
 What each event looks like in the window is described in
 [Warnings and notifications](warnings.md).
 

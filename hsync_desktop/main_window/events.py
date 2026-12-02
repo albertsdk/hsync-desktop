@@ -606,7 +606,9 @@ class EventsMixin:
         # Update file panel with actual transfer
         if direction == "↓":
             if self._notifier:
-                self._notifier.download_complete(filename)
+                # Buffered, not announced per file: a burst of downloads leaves
+                # as one notification (``NotificationManager.flush``).
+                self._notifier.file_downloaded(rel_path or filename)
             self._file_panel.update_file_status(
                 rel_path,
                 "synced",

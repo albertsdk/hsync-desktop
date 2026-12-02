@@ -170,10 +170,53 @@ class TestMenuEntries:
                 tr("tray.start"),
                 tr("tray.stop"),
                 tr("tray.preview_changes"),
+                tr("tray.notifications"),
                 tr("tray.settings"),
                 tr("tray.setup_wizard"),
                 tr("menu.help.about"),
                 tr("tray.quit"),
             ]
+        finally:
+            tray.hide()
+
+    def test_the_pause_entries_ask_for_their_duration(self, qapp):
+        """The menu names the silence it asks for; the window owns the effect."""
+        tray = SystemTray()
+        asked: list[int] = []
+        tray.pause_notifications_requested.connect(asked.append)
+        try:
+            tray._act_pause_30.trigger()
+            tray._act_pause_60.trigger()
+            assert asked == [30 * 60, 60 * 60]
+        finally:
+            tray.hide()
+
+    def test_resume_shows_only_while_a_pause_runs(self, qapp):
+        tray = SystemTray()
+        resumed: list[int] = []
+        tray.resume_notifications_requested.connect(lambda: resumed.append(1))
+        try:
+            assert tray.notifications_paused is False
+
+            tray.show_notifications_paused(60)
+            assert tray.notifications_paused is True
+            tray._act_resume.trigger()
+            assert resumed == [1]
+
+            tray.clear_notifications_paused()
+            assert tray.notifications_paused is False
+        finally:
+            tray.hide()
+
+    def test_the_pause_entry_retires_when_the_pause_expires(self, qapp, qtbot):
+        """A menu that outlived its silence would offer a no-op."""
+        tray = SystemTray()
+        try:
+            tray.show_notifications_paused(0.05)
+            assert tray.notifications_paused is True
+
+            qtbot.wait(300)
+
+            assert tray.notifications_paused is False
         finally:
             tray.hide()

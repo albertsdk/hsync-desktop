@@ -262,6 +262,28 @@ entirely, and choose which events raise one: **Errors**, **Warnings**,
 The switches are greyed out while system notifications are off. In-app toasts and
 banners are not affected.
 
+## How sync notifications are grouped
+
+A desktop notification is an interruption, so the app never raises one per file.
+Files that arrive together — a first copy of a folder, a batch of edits, a whole
+rename — leave as **one** notification carrying their number; a single file that
+arrives on its own is named, because that file is the whole news. A cycle that
+moved nothing says nothing: the periodic check keeps running in the background and
+stays silent. Two summaries are never closer than about a minute, so a slow trickle
+of files cannot turn into a toast every few seconds either.
+
+The per-file detail is not lost: every transfer is in the file list, and every
+message is in the log panel.
+
+## Pausing notifications
+
+The tray menu has a **Notifications** entry with **Pause for 30 minutes**,
+**Pause for 1 hour** and, while a pause runs, **Resume notifications**. A pause
+silences every desktop notification for that long — errors included — because it is
+you asking for quiet. Nothing is hidden: warnings and errors still appear in the
+window, stay in the problems badge while the condition holds, and are written to
+the log panel.
+
 ## Related
 
 - [Log Labels](log-labels.md) — the messages the log panel can show.

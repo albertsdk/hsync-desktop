@@ -930,6 +930,72 @@ class TestPeerJoinNotification:
         assert notifier.calls == [(2, 2), (2, 2)]
 
 
+class TestSyncNotificationBatching:
+    """A burst of downloads is one notification, and the engine feed reaches it.
+
+    The policy it replaces announced every downloaded file, so a first copy of a
+    folder raised one toast per file; the cycle feed also used to be connected
+    before any notifier existed, which left it in place for nobody.
+    """
+
+    @staticmethod
+    def _attached(window, clock):
+        from unittest.mock import MagicMock
+
+        from PySide6.QtWidgets import QSystemTrayIcon
+
+        from hsync_desktop.notifications import NotificationManager
+
+        tray = MagicMock(spec=QSystemTrayIcon)
+        tray.isVisible.return_value = True
+        notifier = NotificationManager(tray, now=lambda: clock[0])
+        window.attach_notifier(notifier)
+        return notifier, tray
+
+    def test_a_burst_of_downloads_raises_one_notification(self, window):
+        clock = [1000.0]
+        notifier, tray = self._attached(window, clock)
+
+        window._on_file_transferred("↓", "/share/a.bin", 10)
+        window._on_file_transferred("↓", "/share/b.bin", 10)
+        window._on_file_transferred("↓", "/share/c.bin", 10)
+        clock[0] += 3.0
+        notifier.flush()
+
+        assert tray.showMessage.call_count == 1
+        assert "3" in tray.showMessage.call_args[0][1]
+
+    def test_a_single_download_is_still_named(self, window):
+        clock = [1000.0]
+        notifier, tray = self._attached(window, clock)
+
+        window._on_file_transferred("↓", "/share/only.bin", 10)
+        clock[0] += 3.0
+        notifier.flush()
+
+        assert "only.bin" in tray.showMessage.call_args[0][1]
+
+    def test_an_upload_raises_no_notification(self, window):
+        clock = [1000.0]
+        notifier, tray = self._attached(window, clock)
+
+        window._on_file_transferred("↑", "/share/a.bin", 10)
+        clock[0] += 60.0
+        notifier.flush()
+
+        tray.showMessage.assert_not_called()
+
+    def test_the_engine_cycle_reaches_the_attached_notifier(self, window):
+        clock = [1000.0]
+        notifier, tray = self._attached(window, clock)
+
+        window._engine.sync_completed.emit({"downloaded": 4})
+        clock[0] += 3.0
+        notifier.flush()
+
+        assert "4" in tray.showMessage.call_args[0][1]
+
+
 class TestPeerLabelSemantics:
     """The title says what the counter counts: devices (p2p) or members (server)."""
 

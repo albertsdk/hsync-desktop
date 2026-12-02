@@ -152,19 +152,6 @@ class TestNotificationManager:
         # Should call info which calls notify
         tray_icon.showMessage.assert_called_once()
 
-    def test_sync_complete_helper(self):
-        """Test sync_complete() helper method."""
-        from hsync_desktop.notifications import NotificationManager
-
-        tray_icon = MagicMock(spec=QSystemTrayIcon)
-        tray_icon.isVisible.return_value = True
-
-        manager = NotificationManager(tray_icon)
-
-        manager.sync_complete()
-
-        tray_icon.showMessage.assert_called_once()
-
     def test_peer_joined_helper(self):
         """Test peer_joined() helper method."""
         from hsync_desktop.notifications import NotificationManager
@@ -273,5 +260,190 @@ class TestNotificationCategories:
         manager.categories = {"sync"}
 
         manager.error("Title", "Message")
+
+        tray_icon.showMessage.assert_not_called()
+
+
+class TestSyncBatching:
+    """Sync activity is announced once per burst, never once per file.
+
+    The clock is injected so the windows can be crossed without sleeping; the
+    Qt timer is only the wake-up call, and these tests drive ``flush`` directly.
+    """
+
+    @staticmethod
+    def _manager(clock, foreground: bool = False):
+        from hsync_desktop.notifications import NotificationManager
+
+        tray_icon = MagicMock(spec=QSystemTrayIcon)
+        tray_icon.isVisible.return_value = True
+        manager = NotificationManager(
+            tray_icon, is_foreground=lambda: foreground, now=lambda: clock[0]
+        )
+        return manager, tray_icon
+
+    def test_a_lone_download_is_named(self):
+        clock = [1000.0]
+        manager, tray_icon = self._manager(clock)
+
+        manager.file_downloaded("report.pdf")
+        clock[0] += 3.0
+        manager.flush()
+
+        tray_icon.showMessage.assert_called_once()
+        assert "report.pdf" in tray_icon.showMessage.call_args[0][1]
+
+    def test_a_burst_becomes_one_counted_notification(self):
+        from hsync_desktop.i18n import tr
+
+        clock = [1000.0]
+        manager, tray_icon = self._manager(clock)
+
+        for index in range(40):
+            manager.file_downloaded(f"file{index}.bin")
+            clock[0] += 0.01
+        manager.flush()
+
+        assert tray_icon.showMessage.call_count == 1
+        expected = tr("notif.sync_summary").replace("{count}", "40")
+        assert tray_icon.showMessage.call_args[0][1] == expected
+
+    def test_a_cycle_that_moved_nothing_says_nothing(self):
+        """The periodic resync runs idle too: that is not news."""
+        clock = [1000.0]
+        manager, tray_icon = self._manager(clock)
+
+        manager.cycle_finished({"downloaded": 0, "uploaded": 5, "deleted": 0, "renamed": 0})
+        clock[0] += 60.0
+        manager.flush()
+
+        tray_icon.showMessage.assert_not_called()
+
+    def test_deletions_and_renames_reach_the_summary(self):
+        """They move no bytes, so they arrive only as cycle counters."""
+        clock = [1000.0]
+        manager, tray_icon = self._manager(clock)
+
+        manager.cycle_finished({"deleted": 2, "renamed": 1})
+        clock[0] += 3.0
+        manager.flush()
+
+        assert "3" in tray_icon.showMessage.call_args[0][1]
+
+    def test_a_missed_event_is_still_counted(self):
+        """The counters are the engine's own record: a lost event must not hide it."""
+        clock = [1000.0]
+        manager, tray_icon = self._manager(clock)
+
+        manager.cycle_finished({"downloaded": 5})
+        clock[0] += 3.0
+        manager.flush()
+
+        assert "5" in tray_icon.showMessage.call_args[0][1]
+
+    def test_a_cycle_closing_after_a_summary_does_not_count_it_twice(self):
+        clock = [1000.0]
+        manager, tray_icon = self._manager(clock)
+
+        for index in range(3):
+            manager.file_downloaded(f"file{index}.bin")
+        clock[0] += 3.0
+        manager.flush()
+        assert "3" in tray_icon.showMessage.call_args[0][1]
+
+        # The cycle that produced those same three downloads closes later.
+        manager.cycle_finished({"downloaded": 3})
+        clock[0] += 61.0
+        manager.flush()
+
+        assert tray_icon.showMessage.call_count == 1
+
+    def test_a_second_burst_inside_the_interval_is_held(self):
+        clock = [1000.0]
+        manager, tray_icon = self._manager(clock)
+
+        manager.file_downloaded("a.txt")
+        clock[0] += 3.0
+        manager.flush()
+        assert tray_icon.showMessage.call_count == 1
+
+        manager.file_downloaded("b.txt")  # a few seconds later: the same news
+        clock[0] += 5.0
+        manager.flush()
+        assert tray_icon.showMessage.call_count == 1
+
+        clock[0] += 60.0
+        manager.flush()
+        assert tray_icon.showMessage.call_count == 2
+
+    def test_a_lone_file_after_the_interval_is_named_again(self):
+        clock = [1000.0]
+        manager, tray_icon = self._manager(clock)
+
+        manager.file_downloaded("a.txt")
+        clock[0] += 3.0
+        manager.flush()
+
+        clock[0] += 120.0
+        manager.file_downloaded("b.txt")
+        clock[0] += 3.0
+        manager.flush()
+
+        assert "b.txt" in tray_icon.showMessage.call_args[0][1]
+
+    def test_the_quiet_window_closes_the_batch(self):
+        clock = [1000.0]
+        manager, _tray = self._manager(clock)
+
+        manager.file_downloaded("a.txt")
+
+        assert manager._batch.due_at(clock[0]) == 1000.0 + 3.0
+
+    def test_a_continuous_stream_stops_at_the_hold_ceiling(self):
+        clock = [1000.0]
+        manager, _tray = self._manager(clock)
+
+        for _ in range(30):  # one file a second: the quiet edge never arrives
+            manager.file_downloaded("a.bin")
+            clock[0] += 1.0
+
+        assert manager._batch.due_at(clock[0]) == clock[0]
+
+    def test_a_paused_manager_stays_silent_about_everything(self):
+        clock = [1000.0]
+        manager, tray_icon = self._manager(clock)
+
+        manager.pause_for(1800)
+        manager.file_downloaded("a.txt")
+        clock[0] += 10.0
+        manager.flush()
+        manager.error("Error", "broken")
+
+        tray_icon.showMessage.assert_not_called()
+        assert manager.paused is True
+
+    def test_a_pause_expires_on_its_own(self):
+        clock = [1000.0]
+        manager, _tray = self._manager(clock)
+
+        manager.pause_for(60)
+        assert manager.paused is True
+
+        clock[0] += 61.0
+        assert manager.paused is False
+
+        manager.resume()
+        assert manager.paused is False
+
+    def test_disabling_notifications_drops_the_pending_batch(self):
+        """Stale news must not surface when notifications come back on."""
+        clock = [1000.0]
+        manager, tray_icon = self._manager(clock)
+
+        manager.file_downloaded("a.txt")
+        manager.enabled = False
+        manager.enabled = True
+        clock[0] += 3.0
+        manager.flush()
 
         tray_icon.showMessage.assert_not_called()

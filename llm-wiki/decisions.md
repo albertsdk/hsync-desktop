@@ -451,3 +451,45 @@ disable unsupported controls) is realized in
      `hsync_desktop/main_window/start.py::StartMixin._build_run_args`, which warns
      with `settings.invalid_filter_path` instead of raising out of the callback.
   Guarded by `tests/test_main.py`.
+
+- **A sync notification is a burst, not a file**: `file_transferred` fires once per
+  file, so the per-download notification it used to raise was a firehose on a first
+  copy of a share. `hsync_desktop/notification_batch.py::SyncNotificationBatch`
+  coalesces the activity and
+  `hsync_desktop/notifications.py::NotificationManager.flush` emits it once: a lone
+  download is named, a larger batch is counted, and a batch that moved nothing is
+  dropped — the periodic resync runs idle too, so a notification per `sync_complete`
+  was a heartbeat every `hsync_common/defaults.py::RESYNC_DEFAULT` telling nothing.
+  Rationale: it is the industry pattern for a sync agent (Syncthing announces folder
+  completion and never a file, Dropbox/Drive raise one toast per batch and keep the
+  detail in their activity list), and a notification is an interruption only news
+  deserves. The engine's counters — not the event stream — are the authoritative
+  total (a delete or a rename moves no bytes and raises no event), so the batch keeps
+  both: names for the single-file wording, and the *deficit* between the cumulative
+  reported downloads and the events seen for the number, computed as a running
+  difference so a cycle closing after a mid-burst summary cannot count the same files
+  twice.
+  `SYNC_NOTIFY_MIN_INTERVAL_S` spaces two summaries, because without it a slow trickle
+  is still one toast per file, just a few seconds apart. The feed is connected in
+  `hsync_desktop/main_window/window.py::MainWindow.attach_notifier`, called once the
+  tray exists: the old connection lived in `_connect_signals` behind
+  `if self._notifier`, and `main()` builds the window before the notifier, so it never
+  ran in the real app. Rejected: a leading-edge toast for a burst's first file (two
+  toasts for one burst, and the first announced the wrong count), and batching inside
+  `hsync-client` (a new event in the protocol SSOT for information the front-end
+  already has). Guarded by `tests/test_notifications.py` and
+  `tests/test_main_window.py`.
+
+- **A pause is the user's silence, and the tray is where it belongs**:
+  `hsync_desktop/system_tray.py::SystemTray` offers 30 minutes / 1 hour plus a *Resume*
+  entry,
+  `hsync_desktop/notifications.py::NotificationManager.pause_for` drops the buffered
+  batch instead of deferring it (a "12 changes synced" half an hour late is noise) and
+  silences errors too — the request is silence, not a filter. The problems badge, the
+  log panel and the in-app toasts keep every fact, and
+  `SystemTray.show_notifications_paused` retires *Resume* on its own timer so the menu
+  can never offer a no-op. Rationale: the master switch belongs to Settings, but
+  muting a sync agent for an hour is a momentary intent, and every mainstream client
+  exposes exactly that (Dropbox's *Pause notifications*). Rejected: honoring the pause
+  by clearing the notifications preference — a temporary silence must not rewrite a
+  choice the user made. Guarded by `tests/test_system_tray.py`.

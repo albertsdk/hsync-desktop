@@ -91,6 +91,20 @@ class LifecycleMixin:
         """
         self._bring_to_front()
 
+    def _on_pause_notifications(self, seconds: int) -> None:
+        """Silence system notifications for *seconds* (tray menu entry)."""
+        if self._notifier is not None:
+            self._notifier.pause_for(seconds)
+        if self._tray:
+            self._tray.show_notifications_paused(seconds)
+
+    def _on_resume_notifications(self) -> None:
+        """End the notification pause now (tray menu entry)."""
+        if self._notifier is not None:
+            self._notifier.resume()
+        if self._tray:
+            self._tray.clear_notifications_paused()
+
     def _toggle_visibility(self) -> None:
         """Toggle window visibility (show/hide)."""
         if self.isVisible():

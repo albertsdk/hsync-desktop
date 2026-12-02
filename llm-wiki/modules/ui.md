@@ -101,6 +101,46 @@ identically. Notification-click reporting depends on the platform: Windows
 balloons and macOS notification centre forward it, while some Linux
 notification daemons handle the click themselves and never tell the app.
 
+### Sync activity is coalesced
+
+A running sync reports one `file_transferred` event per file, so announcing each
+one would be a firehose on a first copy. `hsync_desktop/main_window/events.py::EventsMixin._on_file_transferred`
+therefore only *buffers* a download (`NotificationManager.file_downloaded`), and
+`hsync_desktop/main_window/window.py::MainWindow.attach_notifier` feeds the engine's
+`sync_completed` payload into the same batch (`NotificationManager.cycle_finished`):
+a deletion or a rename moves no bytes and raises no per-file event, so the counters
+are the only way they reach the notification.
+
+`hsync_desktop/notification_batch.py::SyncNotificationBatch` keeps that policy as a
+pure state machine (no Qt, no clock of its own): `SYNC_NOTIFY_QUIET_S` is the trailing
+window that ends a burst, `SYNC_NOTIFY_MAX_HOLD_S` a hard ceiling so a stream that
+never goes quiet still reports, and the batch counts two things — the files the event
+stream named, and the work only the counters could account for (`add_unnamed`). The
+second is the *deficit* between the engine's cumulative `downloaded` and the events
+seen, plus `deleted`/`renamed`; computing it as a running difference keeps the merge
+idempotent, so a cycle closing after a mid-stream summary cannot count the same files
+twice. `NotificationManager.flush` emits the batch: a single download is named,
+anything larger is counted through `notif.sync_summary`, a batch that moved nothing is
+dropped (the periodic resync runs idle too, and a heartbeat is not news), and
+`SYNC_NOTIFY_MIN_INTERVAL_S` spaces two summaries so a slow trickle merges instead of
+stacking. Errors keep their immediate path and never enter a batch.
+
+`attach_notifier` is the single wiring point, called from `hsync_desktop/main.py::main`
+once the tray exists: a notifier built inside the window constructor is replaced
+later, and every connection made against it would point at nothing.
+
+### Pausing notifications
+
+`hsync_desktop/system_tray.py::SystemTray` carries a **Notifications** submenu
+(`pause_notifications_requested` / `resume_notifications_requested`) offering a
+30-minute and a 1-hour pause; `SystemTray.show_notifications_paused` reveals the
+*Resume* entry and retires it with its own timer, so the menu never offers a no-op.
+`hsync_desktop/main_window/lifecycle.py::LifecycleMixin._on_pause_notifications`
+forwards the request to `NotificationManager.pause_for`, which drops the buffered batch
+and silences `NotificationManager.notify` — errors included, because a pause is the
+user asking for silence. In-app toasts, the problems badge and the log panel are
+unaffected, so nothing is actually hidden.
+
 ### Menu bar layout
 
 The bar reads **File · Sync · Settings · Help** (File is created first in
@@ -134,7 +174,8 @@ so it follows the link), Show/Minimize, **Open synced folder**
 (`tray.open_folder` → `open_folder_requested` →
 `hsync_desktop/main_window/actions.py::ActionsMixin._open_share_folder`, enabled only
 while the folder exists by `hsync_desktop/main_window/ui.py::UiBuildMixin._update_menu_state`),
-the run controls (Start, Stop, Compare), Settings, Setup wizard, About
+the run controls (Start, Stop, Compare), the **Notifications** pause submenu
+(*Pausing notifications*), Settings, Setup wizard, About
 (`menu.help.about` → `about_requested` → `ActionsMixin._show_about`) and Quit.
 Signals are connected in `hsync_desktop/main.py`; every label is a `tray.*`
 key except About, which reuses the menu-bar string, and
@@ -1537,7 +1578,9 @@ lifecycle so its result is surfaced exactly once:
   server mode → *server unreachable*; a launch failure is skipped and reported by
   `_start_engine`), `no_peers_warning → _on_no_peers`,
   `sync_pending → _on_sync_pending`,
-  `sync_completed → _on_sync_completed`, `process_finished → _on_process_finished`
+  `sync_completed → _on_sync_completed` (and, through
+  `hsync_desktop/main_window/window.py::MainWindow.attach_notifier`,
+  `→ NotificationManager.cycle_finished`), `process_finished → _on_process_finished`
   and `stop_timeout → _on_stop_timeout` finalize. `_on_file_transferred` counts real
   transfers during the `run` phase.
 - `reason="share_missing"` (the client's `BucketMissingError`) goes to
@@ -2017,8 +2060,8 @@ into extra sections.
 | Form rows | `widgets/forms.py` | `add_row` (`hsync_desktop/widgets/forms.py::add_row`) — the labelled `QFormLayout` row shared by the Settings dialog and the setup wizard: caption in the label column, control in the field column, `setBuddy` for focus/mnemonics, alignment left to the platform style hints |
 | Fonts | `fonts.py` | `resolve_system_fonts` (`hsync_desktop/fonts.py::resolve_system_fonts`), `apply_system_fonts` (`hsync_desktop/fonts.py::apply_system_fonts`), `ui_font` (`hsync_desktop/fonts.py::ui_font`), `monospace_font` (`hsync_desktop/fonts.py::monospace_font`), `table_font` (`hsync_desktop/fonts.py::table_font`), `small_monospace_font` (`hsync_desktop/fonts.py::small_monospace_font`), `log_monospace_font` (`hsync_desktop/fonts.py::log_monospace_font`) — desktop UI/monospace fonts + text scaling |
 | Icons | `icons.py` | themed SVG load `_load_themed_svg` (`hsync_desktop/icons.py::_load_themed_svg`), `icon` (`hsync_desktop/icons.py::icon`)/`themed_icon` (`hsync_desktop/icons.py::themed_icon`), cache `clear_icon_cache` (`hsync_desktop/icons.py::clear_icon_cache`) |
-| Tray | `hsync_desktop/system_tray.py::SystemTray` | tray icon/menu; `_make_icon` (`hsync_desktop/system_tray.py::_make_icon`) |
-| Notifications | `hsync_desktop/notifications.py::NotificationManager` | OS notifications gated by the notifications pref and the tray being visible; suppressed while the main window is in the foreground (`is_foreground` callback wired in `main.py`) and delivered only when out of focus — errors/warnings are then covered by the in-app toast |
+| Tray | `hsync_desktop/system_tray.py::SystemTray` | tray icon/menu, including the **Notifications** pause submenu (`pause_notifications_requested`, `show_notifications_paused`); `_make_icon` (`hsync_desktop/system_tray.py::_make_icon`) |
+| Notifications | `hsync_desktop/notifications.py::NotificationManager` + `hsync_desktop/notification_batch.py::SyncNotificationBatch` | OS notifications gated by the notifications pref, the tray being visible and the tray pause; suppressed while the main window is in the foreground (`is_foreground` callback wired in `main.py`); sync activity leaves as one notification per burst (*Sync activity is coalesced*) |
 | Single instance | `hsync_desktop/single_instance.py::SingleInstance` | reject a 2nd launch |
 | UI loading | `hsync_desktop/ui/loader.py::UiLoader`, `load_ui_widget` (`hsync_desktop/ui/loader.py::load_ui_widget`) | load `.ui` resources |
 | Interface language | `i18n.py` | `tr` (`hsync_desktop/i18n.py::tr`), `init_language` (`hsync_desktop/i18n.py::init_language`), `set_language` (`hsync_desktop/i18n.py::set_language`), `_detect_system_language` (`hsync_desktop/i18n.py::_detect_system_language`), `_install_qt_translator` (`hsync_desktop/i18n.py::_install_qt_translator`) — see *Interface language* below |
