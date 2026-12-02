@@ -46,7 +46,7 @@ from hsync_desktop.config import (
     NOTIFICATION_CATEGORIES,
     TRASH_RETENTION_DAYS_MAX,
 )
-from hsync_desktop.i18n import AUTO_LANGUAGE, SUPPORTED_LANGUAGES, tr
+from hsync_desktop.i18n import AUTO_LANGUAGE, SUPPORTED_LANGUAGES, auto_entry_label, tr
 from hsync_desktop.icons import icon
 from hsync_desktop.settings.form_helpers import (
     _action_row,
@@ -558,7 +558,7 @@ def setup_language_combo(dlg: SettingsDialog) -> None:
     # Setup language combo with proper data. The first entry follows the system
     # locale (the default); the rest are the language endonyms, never translated.
     dlg.lang_combo.clear()
-    dlg.lang_combo.addItem(tr("settings.language_system"), AUTO_LANGUAGE)
+    dlg.lang_combo.addItem(auto_entry_label(), AUTO_LANGUAGE)
     for code, name in SUPPORTED_LANGUAGES.items():
         dlg.lang_combo.addItem(name, code)
 
