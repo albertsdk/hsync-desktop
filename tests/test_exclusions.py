@@ -112,9 +112,10 @@ class TestScanExclusions:
         assert group.count == 2
         assert group.file_bytes == 8
         # The totals also carry the engine's own files: the report answers
-        # "what is not synchronised", not only "what my rules excluded".
+        # "what is not synchronised", not only "what my rules excluded". Its size
+        # is the on-disk file (newlines may be more than one byte off POSIX).
         assert report.entry_count == 3
-        assert report.file_bytes == 8 + len("*.log\n")
+        assert report.file_bytes == 8 + (tmp_path / ".hsyncignore").stat().st_size
 
     def test_hsynckeep_is_not_reported(self, tmp_path):
         empty = tmp_path / "empty"
