@@ -441,7 +441,7 @@ class HsyncEngine(QObject):
     transfer_failed = Signal(
         str, str, str
     )  # op ("download"|"upload"), bucket-relative path, message
-    sync_paused = Signal(str, int, int)  # reason, deletes blocked, local files
+    sync_paused = Signal(str, int, int, str)  # reason, deletes, population, side
     # error message + reason + transport code: reason "" (generic), "connection"
     # (network failure in preview/sync), "process" (QProcess error), "start"
     # (engine launch failure). code is the client's stable ConnectionErrorCode
@@ -500,7 +500,7 @@ class HsyncEngine(QObject):
     # (reason "deletion_policy", count, size) and a plan the mass-deletion guard
     # will pause (reason "mass_delete_guard", deletes, local).
     preview_skipped = Signal(str, int, int)
-    preview_warning = Signal(str, int, int)
+    preview_warning = Signal(str, int, int, str)
     # One row per live device inside a serving pass: cid, its identities the
     # share lacks (pending_here), the share identities it lacks (pending_there)
     # and how many identities it published (held).
@@ -1229,6 +1229,7 @@ class HsyncEngine(QObject):
             str(event.get("reason", "")),
             int(event.get("deletes", 0)),
             int(event.get("local", 0)),
+            str(event.get("side", "local")),
         )
 
     def _on_device_status_event(self, event: UiEventDict) -> None:
@@ -1333,6 +1334,7 @@ class HsyncEngine(QObject):
             str(event.get("reason", "")),
             int(event.get("deletes", 0)),
             int(event.get("local", 0)),
+            str(event.get("side", "local")),
         )
 
     def _on_security_rejected_event(self, event: UiEventDict) -> None:

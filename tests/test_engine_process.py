@@ -1110,9 +1110,10 @@ class TestHandleEvent:
                 reason="master exposes an empty bucket",
                 deletes=42,
                 local=100,
+                side="local",
             )
         )
-        assert out == [("master exposes an empty bucket", 42, 100)]
+        assert out == [("master exposes an empty bucket", 42, 100, "local")]
 
     def test_path_not_found_event(self, engine):
         paths = _capture(engine.path_not_found)

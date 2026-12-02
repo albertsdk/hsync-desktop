@@ -817,19 +817,16 @@ class EventsMixin:
         if self._notifier and first_of_burst:
             self._notifier.error(tr("notif.error"), f"{rel_path}: {message}")
 
-    @Slot(str, int, int)
-    def _on_sync_paused(self, reason: str, deletes: int, _local: int) -> None:
+    @Slot(str, int, int, str)
+    def _on_sync_paused(self, reason: str, deletes: int, _local: int, side: str) -> None:
         """Surface the mass-deletion guard pausing the delete phase.
 
         The pause is a state that repeats every cycle until the limits change, so
         it is recorded as a problem (and clears itself on the first cycle that
         completes without pausing) instead of only flashing a toast.
         """
-        msg = (
-            tr("notif.sync_paused_msg")
-            .replace("{deletes}", str(deletes))
-            .replace("{reason}", reason)
-        )
+        key = "notif.sync_paused_remote_msg" if side == "remote" else "notif.sync_paused_msg"
+        msg = tr(key).replace("{deletes}", str(deletes)).replace("{reason}", reason)
         self._guard_paused_this_cycle = True
         self._problems.record_warning("deletion_guard", tr("notif.sync_paused_title"), msg)
         self._notify_warning(tr("notif.sync_paused_title"), msg)
@@ -1213,6 +1210,17 @@ class EventsMixin:
         the device answered, and leaving the rows untouched would keep a previous
         comparison's claim on screen.
         """
+        # A completed comparison replaces the blocked-row set even when it found
+        # nothing: a path it no longer reports must stop reading "not applied".
+        # An errored or unpaired pass leaves the previous rows alone.
+        if self._comparison_in_flight and not self._comparison_errored:
+            self._file_panel.retain_blocked(
+                {
+                    rel_path
+                    for rel_path, verdict in self._pending_verdicts.items()
+                    if verdict[0] in ("to_download_blocked", "to_upload_blocked")
+                }
+            )
         if not self._pending_verdicts:
             return
         pending = self._pending_verdicts
@@ -1331,6 +1339,8 @@ class EventsMixin:
             self._preview_stats.record_transfer("upload", rel_path, size)
         elif status == "to_delete":
             self._preview_stats.record_delete(rel_path, size)
+        elif status == "to_delete_remote":
+            self._preview_stats.record_delete(rel_path, size, remote=True)
         elif status == "synced":
             self._preview_stats.synced += 1
 
@@ -1350,11 +1360,12 @@ class EventsMixin:
         self._preview_stats.skipped_deletes = count
         self._preview_stats.skipped_delete_size = size
 
-    @Slot(str, int, int)
-    def _on_preview_warning(self, _reason: str, deletes: int, local: int) -> None:
+    @Slot(str, int, int, str)
+    def _on_preview_warning(self, _reason: str, deletes: int, local: int, side: str) -> None:
         """The plan would trip the mass-deletion guard: say so before asking."""
         self._preview_stats.guard_deletes = deletes
         self._preview_stats.guard_local = local
+        self._preview_stats.guard_side = side
 
     @Slot(int, str)
     def _on_startup_failed(self, code: int, tail: str) -> None:

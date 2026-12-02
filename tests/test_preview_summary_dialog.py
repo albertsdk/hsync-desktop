@@ -444,3 +444,67 @@ class TestDirectionBlocked:
         # Nothing to state: the context line stays empty and hidden.
         assert dialog._lbl_context.text() == ""
         assert dialog._lbl_context.isHidden()
+
+
+class TestRemoteDeletions:
+    """A removal on the other side is not restorable from this device's trash."""
+
+    def test_a_remote_deletion_counts_as_work_and_lists_separately(self):
+        stats = PreviewStats()
+        stats.record_delete("gone.bin", 12, remote=True)
+
+        assert (stats.to_delete, stats.to_delete_remote, stats.delete_size) == (1, 1, 12)
+        assert stats.deletes == [PreviewItem("delete_remote", "gone.bin", 12)]
+        assert stats.action_count == 1
+
+    def test_retiring_a_remote_deletion_balances_both_counters(self):
+        stats = PreviewStats()
+        stats.record_delete("gone.bin", 12, remote=True)
+
+        stats.retire_verdict("to_delete_remote", "gone.bin", 12)
+
+        assert (stats.to_delete, stats.to_delete_remote, stats.delete_size) == (0, 0, 0)
+        assert stats.deletes == []
+
+    def test_the_warning_names_the_other_devices(self, qtbot):
+        stats = _stats(to_delete=2, to_delete_remote=2)
+        dialog = PreviewSummaryDialog(stats, trash_retention_days=30)
+        qtbot.addWidget(dialog)
+
+        assert (
+            tr("preview_summary.warning_delete_remote").format(count=2)
+            in dialog._lbl_warning.text()
+        )
+        # No local removal means this device's trash is irrelevant.
+        assert tr("preview_summary.warning_delete_recoverable").format(count=2, days=30) not in (
+            dialog._lbl_warning.text()
+        )
+
+    def test_a_mixed_plan_states_both(self, qtbot):
+        stats = _stats(to_delete=3, to_delete_remote=1)
+        dialog = PreviewSummaryDialog(stats, trash_retention_days=30)
+        qtbot.addWidget(dialog)
+
+        text = dialog._lbl_warning.text()
+        assert tr("preview_summary.warning_delete_recoverable").format(count=2, days=30) in text
+        assert tr("preview_summary.warning_delete_remote").format(count=1) in text
+
+    def test_the_tree_marks_a_remote_row(self, qtbot):
+        stats = PreviewStats()
+        stats.record_delete("gone.bin", 12, remote=True)
+        dialog = PreviewSummaryDialog(stats)
+        qtbot.addWidget(dialog)
+
+        group = dialog._tree.topLevelItem(0)
+        assert group.text(0).startswith(tr("preview_summary.deletions"))
+        assert group.child(0).text(0).endswith(tr("preview_summary.on_other_devices"))
+
+    def test_a_remote_guard_uses_its_own_wording(self, qtbot):
+        stats = _stats(guard_deletes=2, guard_local=5, guard_side="remote")
+        dialog = PreviewSummaryDialog(stats)
+        qtbot.addWidget(dialog)
+
+        assert (
+            tr("preview_summary.warning_guard_remote").format(deletes=2)
+            in dialog._lbl_warning.text()
+        )

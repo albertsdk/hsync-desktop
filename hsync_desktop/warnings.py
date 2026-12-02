@@ -97,6 +97,10 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
         return tr(_UPNP_REFUSED_REMEDY_KEY)
     if str((details or {}).get("reason")) == "tofu_first_use":
         return tr(_TOFU_REMEDY_KEY)
+    # A tracked folder whose .hsyncfolder marker vanished: the client stops it
+    # whole (ADR-0025), so the remedy is remount-or-reset, never a retry.
+    if source == "path" and str((details or {}).get("reason")) == "marker_missing":
+        return tr("notif.remedy_folder_marker_missing")
     if source != "watcher":
         return ""
     reason = str((details or {}).get("reason") or "")

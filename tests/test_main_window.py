@@ -2730,7 +2730,7 @@ class TestProblemsBadge:
         assert window._problems.warning_count == 1
 
     def test_the_deletion_guard_clears_on_a_quiet_cycle(self, window):
-        window._on_sync_paused("absolute", 5, 100)
+        window._on_sync_paused("absolute", 5, 100, "local")
         window._on_sync_completed({"failed": 0})  # the cycle that paused ends
 
         assert window._problems.warning_count == 1
@@ -2740,7 +2740,7 @@ class TestProblemsBadge:
         assert window._problems_badge.isHidden()
 
     def test_a_cycle_that_paused_keeps_the_guard_problem(self, window):
-        window._on_sync_paused("absolute", 5, 100)
+        window._on_sync_paused("absolute", 5, 100, "local")
 
         window._on_sync_completed({"failed": 0})  # the end of the cycle that paused
 
@@ -7010,3 +7010,42 @@ class TestTransferPathIdentity:
         # No stray absolute-key row: that row would be reconciled as "deleted"
         # by the consistency pass and flash the deletion marker.
         assert os.path.join(base, "dir", "f.txt").replace("\\", "/") not in table._transfers
+
+
+class TestRemoteDeletionVerdict:
+    def test_a_remote_removal_feeds_the_remote_counter(self, window):
+        window._on_file_status("to_delete_remote", "gone.bin", 12, synced_at=5)
+
+        stats = window._preview_stats
+        assert (stats.to_delete, stats.to_delete_remote, stats.delete_size) == (1, 1, 12)
+        from hsync_desktop.file_panel.models import TransferStatus
+
+        row = window._file_panel.table._transfers["gone.bin"]
+        assert row.status is TransferStatus.TO_DELETE
+
+    def test_the_confirmation_reports_the_scoped_run_direction(self, window, monkeypatch):
+        from hsync_desktop.main_window import actions as actions_mod
+
+        captured: dict = {}
+
+        class _Stub:
+            class DialogCode:
+                Accepted = 1
+                Rejected = 0
+
+            def __init__(self, *args, **kwargs):
+                captured.update(kwargs)
+
+            def exec(self):
+                return self.DialogCode.Rejected
+
+        monkeypatch.setattr(actions_mod, "PreviewSummaryDialog", _Stub)
+        window._selection_sync_active = True
+        window._selection_sync_phase = "preview"
+        window._pending_selection_sync = ("media", "upload-only")
+        window._preview_stats.to_upload = 1
+
+        window._show_preview_summary()
+
+        # Not the persisted setting: this run is a one-shot Send.
+        assert captured["direction"] == "upload-only"

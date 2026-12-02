@@ -485,9 +485,12 @@ and the destructive part in the open:
   `settings.sync_direction.*` labels), the Simulation notice, and
   `skipped_deletions` when the policy dropped planned deletions.
 * **Warning line** (`lblWarning`, hidden when empty, red with a ``glyph`` for a
-  non-colour cue): `warning_guard` when the client reported a plan the
-  mass-deletion guard will pause, otherwise `warning_delete` for any planned
-  deletion.
+  non-colour cue): `warning_guard` (`warning_guard_remote` for `guard_side ==
+  "remote"`) when the client reported a plan the mass-deletion guard will pause,
+  otherwise the deletion wording: `warning_delete_recoverable` (with the window)
+  for the removals on this device, `warning_delete` when there is no trash, and
+  `warning_delete_remote` for the copies removed on the other devices — a remote
+  removal is never restorable from this device's trash.
 * **Details** (`treeDetails`, hidden when the plan is empty): one group per
   non-empty category, destructive first (Deletions, Renames, Downloads,
   Uploads). Rows are paths with their size, renames as `src → dst`, transfers
@@ -640,9 +643,13 @@ unrelated path until the store gains a "park this file" command.
 `hsync_desktop/preview_summary_dialog.py::PreviewSummaryDialog` renders
 `PreviewStats` as the confirmation of a plan. The warning label states, in one
 sentence, the fact the plan cannot: `preview_summary.warning_guard` when the
-mass-deletion guard will pause deletions, `preview_summary.warning_delete` when a
-deletion cannot be undone, and `preview_summary.warning_delete_recoverable`
-(with the window) when the device-local trash keeps the bytes — the window comes
+mass-deletion guard will pause deletions (or `preview_summary.warning_guard_remote`
+when what it holds back is a removal this device would send to the others),
+`preview_summary.warning_delete` when a deletion cannot be undone,
+`preview_summary.warning_delete_recoverable` (with the window) when the
+device-local trash keeps the bytes, and `preview_summary.warning_delete_remote`
+for the copies removed on the other devices (the tree marks those rows with
+`preview_summary.on_other_devices`) — the window comes
 from `hsync_desktop/settings/cli_args.py::trash_retention_days`, which reads the
 same `HSYNC_TRASH_*` the engine honours (ADR-0056), so the promise can never
 drift from the real retention.
@@ -931,7 +938,13 @@ the other side holds: the client reports it as `to_download_blocked` /
 `to_upload_blocked` (`hsync-client/hsync_client/master_status.py::_blocked_state`),
 and `update_file_status` routes it to a second diagnostic map,
 `FileTransferTable._blocked` (never `_transfers`), behind the
-`ui/show_not_applied_items` view option
+`ui/show_not_applied_items` view option. The set lives for one comparison: a
+successful pass replaces it (`::FileTransferTable.retain_blocked`, from
+`hsync_desktop/main_window/events.py::EventsMixin._flush_verdicts`), and the
+consistency pass drops any claim the disk contradicts
+(`::FileTransferTable.reconcile_blocked_with_disk`: an upload-blocked file gone
+from disk, a download-blocked file that appeared, whose surviving local paths
+also stop the scan from re-adding them as "new local" rows)
 (`FileTransferTable._SHOW_NOT_APPLIED_SETTINGS_KEY`,
 `::FileTransferTable.set_show_not_applied`, default off). The rows are greyed with
 `detail.blocked_download` / `detail.blocked_upload`, non-selectable, merged after

@@ -61,8 +61,11 @@ is the resolved plan: one source copied or moved to an absolute destination.
 
 The plan one comparison produced, as the confirmation renders it: counters and
 sizes per action (`to_download`/`to_upload`/`to_delete`/`to_rename`/`synced`,
-`download_size`/`upload_size`/`delete_size`), the two engine-reported facts
-(`skipped_deletes`/`skipped_delete_size`, `guard_deletes`/`guard_local`) and the
+`download_size`/`upload_size`/`delete_size`), with `to_delete_remote` the subset
+of `to_delete` removed on the other devices (a `PreviewItem` whose `action` is
+`delete_remote`), the engine-reported facts
+(`skipped_deletes`/`skipped_delete_size`, `guard_deletes`/`guard_local` and the
+`guard_side` that says whether they were held here or would have been sent) and the
 bounded detail rows (`deletes`, `renames`, `largest` of `PreviewItem`, capped by
 `DETAIL_CAP`/`LARGEST_CAP`). `record_*` are the only writers, `reset` clears the
 comparison and `has_work`/`action_count`/`transfer_size` are the derived values

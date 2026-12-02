@@ -150,6 +150,10 @@ summary counts them apart ("N not applied") instead of adding them to the plan.
 Like excluded rows they are information only — not selectable, and they never
 change a folder's size, item count or status.
 
+The list belongs to one comparison: the next check replaces it, so an entry goes
+away as soon as the file is deleted, reclassified as transferable, or no longer
+reported — it never lingers as a stale "Not applied".
+
 ### Excluding a row, and taking it back
 
 Right-click a file or folder and pick **Exclude from sync…** to stop transferring

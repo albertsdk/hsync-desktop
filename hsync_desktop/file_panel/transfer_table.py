@@ -1451,6 +1451,54 @@ class FileTransferTable(QTableView):
         self._cached_items = None
         self.refresh_view()
 
+    def retain_blocked(self, paths: set[str]) -> None:
+        """Forget direction-blocked rows a completed comparison no longer reports.
+
+        A blocked row is a verdict about one comparison: a later one that does
+        not report the path means the file moved, was deleted remotely or is now
+        transferable, so keeping the row would show a stale "not applied" entry
+        forever.
+        """
+        with QMutexLocker(self._transfers_mutex):
+            stale = [path for path in self._blocked if path not in paths]
+            for path in stale:
+                del self._blocked[path]
+        if stale:
+            self._cached_items = None
+            self._schedule_refresh()
+
+    def reconcile_blocked_with_disk(self, current_files: set[str]) -> set[str]:
+        """Drop blocked claims the disk contradicts; return the surviving local ones.
+
+        ``TO_UPLOAD_BLOCKED`` claims the file exists locally and is not sent:
+        once it is gone from disk the claim is stale. ``TO_DOWNLOAD_BLOCKED``
+        claims it is peer-only: once it exists on disk the claim is stale (the
+        next comparison classifies it again). The survivors are the local paths
+        the consistency pass must treat as tracked, or it would re-add every
+        blocked file as a "new local" row and trigger another comparison.
+        """
+        with QMutexLocker(self._transfers_mutex):
+            stale = [
+                path
+                for path, transfer in self._blocked.items()
+                if (
+                    transfer.status is TransferStatus.TO_UPLOAD_BLOCKED
+                    and path not in current_files
+                )
+                or (transfer.status is TransferStatus.TO_DOWNLOAD_BLOCKED and path in current_files)
+            ]
+            for path in stale:
+                del self._blocked[path]
+            surviving = {
+                path
+                for path, transfer in self._blocked.items()
+                if transfer.status is TransferStatus.TO_UPLOAD_BLOCKED
+            }
+        if stale:
+            self._cached_items = None
+            self._schedule_refresh()
+        return surviving
+
     def _store_blocked(
         self,
         filepath: str,
@@ -2993,6 +3041,7 @@ class FileTransferTable(QTableView):
             "to_download": TransferStatus.TO_DOWNLOAD,
             "to_upload": TransferStatus.TO_UPLOAD,
             "to_delete": TransferStatus.TO_DELETE,
+            "to_delete_remote": TransferStatus.TO_DELETE,
             "to_rename": TransferStatus.TO_RENAME,
             "to_download_blocked": TransferStatus.TO_DOWNLOAD_BLOCKED,
             "to_upload_blocked": TransferStatus.TO_UPLOAD_BLOCKED,

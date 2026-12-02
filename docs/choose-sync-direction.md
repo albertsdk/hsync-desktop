@@ -29,8 +29,14 @@ while a one-way direction is active offers to go back to **Keep aligned**.
 
 ## A one-way direction and deletions
 
-With **Send only** or **Receive only**, deletions travel in one direction only.
-If you have ever worried about losing files, pair a one-way direction with the
+With **Send only** or **Receive only**, a deletion still travels the way the
+device sends. **Send only** sends your deletions to the other devices (it
+removes their copies, it does not just stop pulling) and never applies a deletion
+made elsewhere. **Receive only** is the mirror: it applies the other devices'
+deletions and never sends one of its own.
+
+Deletions you make here still reach the other side under **Send only**. If you
+have ever worried about losing files, pair a one-way direction with the
 **Never delete files on this device** policy — see
 [Choose what happens to deleted files](choose-deletion-policy.md).
 

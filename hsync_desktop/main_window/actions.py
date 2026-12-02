@@ -762,7 +762,13 @@ class ActionsMixin:
             simulation=simulation,
             download_bps=download_bps,
             upload_bps=upload_bps,
-            direction=get_sync_direction(),
+            # A scoped run has its own direction; reporting the persisted one
+            # would mislabel it (Send now is always upload-only).
+            direction=(
+                self._pending_selection_sync[1]
+                if self._pending_selection_sync
+                else get_sync_direction()
+            ),
             deletions_kept=get_deletion_policy() != "propagate",
             scope=scope,
             intent="preview" if preview_intent else "start",

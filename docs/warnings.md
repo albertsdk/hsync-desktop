@@ -200,6 +200,17 @@ what to do:
   Those deletions were skipped and the sync kept running; a later cycle retries
   them. If the removal is expected, raise the limits in *Settings → Advanced*;
   otherwise check the primary device or the source first.
+- **Deletion protection stopped this cycle** — this device's own folder emptied
+  itself: it still tracks files but the disk holds none, which is what an
+  unmounted drive looks like. The cycle stopped before changing anything and
+  nothing was sent to the other devices. Reconnect the drive; if the removals
+  are intended, the settings above let the next cycle through.
+- **The sync folder has no `.hsyncfolder` marker** — a folder that still has sync
+  history lost its hidden marker file, so the app stops synchronising it whole
+  rather than writing the marker into what may be an empty mount point (which
+  would be read as "every file was deleted"). Reconnect the drive or share, and
+  it resumes by itself. If the folder was replaced on purpose, use **Reset sync
+  state** (it also records the marker again).
 - **No shared password** — with an empty shared password the app confirms before
   starting, because reads are open to anyone who can reach this device. Set the
   password in the Connection tab to stop the prompt; see [Secrets](secrets.md).

@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The ignore-rule editor shows non-editable line numbers, matching the line a
   report names.
+- **Send only** and **Send now** send local deletions to the other devices
+  (never with *Never delete files on this device*). The confirmation lists them
+  as deletions on the other devices and names the run's direction.
 - **What is excluded…** shows each rule's total size in a compact Size column that
   is resizable and remembered between sessions, starts with the rules collapsed,
   and bolds only the rule pattern.
@@ -41,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- "Not applied" entries no longer linger after the file disappears or is
+  classified differently.
+- With **Receive only**, local-only files no longer reappear as "Local" and no
+  longer trigger a comparison every 15 s.
 - The first-run welcome splash no longer stays in front of the setup wizard on
   Windows: it hides before it announces it closed.
 - An `.hsyncignore` that cannot be read (permissions, or a file that is not

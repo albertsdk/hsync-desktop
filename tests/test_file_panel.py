@@ -5332,3 +5332,59 @@ class TestNameFidelity:
         displayed = {model.display_name(row) for row in range(model.rowCount())}
 
         assert displayed == set(names)
+
+
+class TestBlockedRowLifecycle:
+    """A "not applied" row is a per-comparison claim, never a permanent one."""
+
+    @staticmethod
+    def _table(qtbot):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = tt.FileTransferTable()
+        qtbot.addWidget(table)
+        return table
+
+    def test_a_comparison_replaces_the_blocked_set(self, qtbot):
+        table = self._table(qtbot)
+        table.update_file_status("a", "to_download_blocked")
+        table.update_file_status("b", "to_upload_blocked")
+
+        table.retain_blocked({"a"})
+
+        assert set(table._blocked) == {"a"}
+
+    def test_an_empty_comparison_clears_every_blocked_row(self, qtbot):
+        table = self._table(qtbot)
+        table.update_file_status("a", "to_download_blocked")
+
+        table.retain_blocked(set())
+
+        assert table._blocked == {}
+
+    def test_a_vanished_upload_blocked_claim_is_dropped(self, qtbot):
+        table = self._table(qtbot)
+        table.update_file_status("gone", "to_upload_blocked")
+        table.update_file_status("kept", "to_upload_blocked")
+
+        surviving = table.reconcile_blocked_with_disk({"kept"})
+
+        assert surviving == {"kept"}
+        assert set(table._blocked) == {"kept"}
+
+    def test_a_download_blocked_path_that_appears_is_dropped(self, qtbot):
+        table = self._table(qtbot)
+        table.update_file_status("arrived", "to_download_blocked")
+
+        surviving = table.reconcile_blocked_with_disk({"arrived"})
+
+        assert surviving == set()
+        assert table._blocked == {}
+
+    def test_a_remote_deletion_keeps_the_delete_row(self, qtbot):
+        table = self._table(qtbot)
+
+        table.update_file_status("gone.bin", "to_delete_remote")
+
+        transfer = table._transfers["gone.bin"]
+        assert transfer.status is TransferStatus.TO_DELETE
