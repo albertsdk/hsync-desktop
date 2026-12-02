@@ -20,9 +20,9 @@ that would remove too many files.
 
 from __future__ import annotations
 
-import hashlib
 import os
 
+from hsync_common.hashing import sha256_hex
 from hsync_common.listing import folder_has_user_content as _folder_has_user_content
 from PySide6.QtCore import QSettings
 
@@ -65,7 +65,7 @@ def acknowledgement(settings: QSettings, local_path: str, reason: str) -> str:
             str(settings.value("sync/deletion_policy", DEFAULT_DELETION_POLICY, str)),
         )
     )
-    digest = hashlib.sha256(posture.encode("utf-8")).hexdigest()[:16]
+    digest = sha256_hex(posture)[:16]
     return f"{DELETION_RISK_NOTICE_VERSION}|{reason}|{digest}"
 
 

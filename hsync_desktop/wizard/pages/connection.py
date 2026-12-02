@@ -5,8 +5,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
+from hsync_common.time_utils import utc_now_iso
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
@@ -591,7 +590,7 @@ class ConnectionPage(WizardPage):
             if outcome.fingerprint:
                 self._rendezvous_server_fingerprint = outcome.fingerprint
                 self._rendezvous_server_verified = True
-                self._rendezvous_server_verified_at = datetime.now(UTC).isoformat()
+                self._rendezvous_server_verified_at = utc_now_iso()
                 self._set_status(
                     self.rendezvous_server_status,
                     "ok",
@@ -611,7 +610,7 @@ class ConnectionPage(WizardPage):
             return
         if outcome.ok:
             self._server_verified = True
-            self._server_verified_at = datetime.now(UTC).isoformat()
+            self._server_verified_at = utc_now_iso()
             # The verified certificate is what Finish pins: keeping the observed
             # fingerprint avoids a second handshake that could see another one.
             self._server_fingerprint = outcome.fingerprint
