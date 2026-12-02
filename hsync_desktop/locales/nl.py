@@ -501,6 +501,7 @@ translations: dict[str, str] = {
     "notif.remedy_relay_unavailable": "Een apparaat is niet rechtstreeks bereikbaar (thuisrouter). Zet in Instellingen → Directe modus ‘Poort automatisch op mijn router openen’ aan, of vraag de beheerder van de zoekserver de datarelay aan te laten.",
     "notif.remedy_upnp_unavailable": "De router heeft de automatische poorttoewijzing niet geaccepteerd. Leid de poort handmatig door op de router of schakel UPnP/IGD daar in, zodat apparaten op andere netwerken dit apparaat kunnen bereiken.",
     "notif.remedy_network_offline": "Dit apparaat heeft geen netwerkverbinding. Controleer de kabel of wifi: de app maakt zelf opnieuw verbinding.",
+    "notif.remedy_clock_unanchored": "Geen enkele bron heeft de klok van deze groep bevestigd, dus conflicten worden op inhoud opgelost. Stel een SNTP-server (HSYNC_NTP_HOSTS) in op het apparaat dat de groep bedient of bereik een rendezvous-knooppunt: de waarschuwing verdwijnt zodra een bron antwoordt.",
     "notif.remedy_rendezvous_untrusted": "De zoekserver toonde een andere identiteit dan voorheen. Controleer de vingerafdruk bij Vertrouwde sleutels voordat je hem weer vertrouwt.",
     "notif.direct_unavailable_msg": "Apparaten worden bereikt via de gegevensrelay: er kon geen direct pad tussen deze netwerken worden opgezet.",
     "notif.upnp_no_gateway_msg": "In dit netwerk is geen UPnP-gateway gevonden, dus de poort kon niet automatisch worden geopend. Als apparaten in andere netwerken dit apparaat niet bereiken, leid de p2p-poort dan handmatig door op de router.",

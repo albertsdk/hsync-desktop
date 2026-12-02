@@ -74,6 +74,10 @@ class TestRemedyText:
         """No network at all is the one cause the user checks on the device."""
         assert remedy_text("network", {"reason": "offline"}) == tr("notif.remedy_network_offline")
 
+    def test_an_unanchored_group_has_a_remedy(self):
+        """A group without a clock anchor needs a time source on the serving node."""
+        assert remedy_text("clock", {"reason": "untrusted"}) == tr("notif.remedy_clock_unanchored")
+
     def test_an_untrusted_search_server_has_a_remedy(self):
         """An identity refusal must point at the trust list, not at the network."""
         assert remedy_text("rendezvous", {"reason": "untrusted"}) == tr(

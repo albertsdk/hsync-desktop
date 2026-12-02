@@ -501,6 +501,7 @@ translations: dict[str, str] = {
     "notif.remedy_relay_unavailable": "Urządzenie nie jest osiągalne bezpośrednio (router domowy). W Ustawienia → Tryb bezpośredni włącz „Otwieraj port na routerze automatycznie” lub poproś operatora serwera wyszukiwania o utrzymanie przekaźnika danych.",
     "notif.remedy_upnp_unavailable": "Router nie przyjął automatycznego mapowania portu. Przekieruj port ręcznie na routerze lub włącz w nim UPnP/IGD, aby urządzenia w innych sieciach mogły dotrzeć do tego urządzenia.",
     "notif.remedy_network_offline": "To urządzenie nie ma połączenia sieciowego. Sprawdź kabel lub Wi-Fi: aplikacja połączy się ponownie sama.",
+    "notif.remedy_clock_unanchored": "Żadne źródło nie potwierdziło zegara tej grupy, więc konflikty są rozstrzygane na podstawie treści. Ustaw serwer SNTP (HSYNC_NTP_HOSTS) na urządzeniu obsługującym grupę lub połącz się z węzłem rendezvous: ostrzeżenie zniknie, gdy źródło odpowie.",
     "notif.remedy_rendezvous_untrusted": "Serwer wyszukiwania przedstawił inną tożsamość niż wcześniej. Sprawdź jego odcisk w sekcji Zaufane klucze, zanim ponownie mu zaufasz.",
     "notif.direct_unavailable_msg": "Urządzenia są osiągane przez przekaźnik danych: nie udało się ustanowić bezpośredniej ścieżki między tymi sieciami.",
     "notif.upnp_no_gateway_msg": "W tej sieci nie znaleziono bramy UPnP, więc nie można było automatycznie otworzyć portu. Jeśli urządzenia w innych sieciach nie mogą dotrzeć do tego, przekieruj port p2p ręcznie na routerze.",

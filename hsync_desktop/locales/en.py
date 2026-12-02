@@ -501,6 +501,7 @@ translations: dict[str, str] = {
     "notif.remedy_relay_unavailable": "A device cannot be reached directly (home router). In Settings → Direct mode turn on “Open the port on my router automatically”, or ask the search server's operator to keep the data relay enabled.",
     "notif.remedy_upnp_unavailable": "The router did not accept the automatic port mapping. Forward the port manually on the router or enable UPnP/IGD on it, so devices on other networks can reach this device.",
     "notif.remedy_network_offline": "This device has no network connection. Check the cable or Wi-Fi: the app reconnects on its own.",
+    "notif.remedy_clock_unanchored": "No time source vouched for this group's clock, so conflicts resolve by content. Configure an SNTP server (HSYNC_NTP_HOSTS) on the device that serves the group, or let it reach a rendezvous node: the warning clears once a reference answers.",
     "notif.remedy_rendezvous_untrusted": "The search server presented a different identity than before. Verify its fingerprint in Trusted keys before trusting it again.",
     "notif.direct_unavailable_msg": "Devices are reached through the data relay: no direct path between these networks could be established.",
     "notif.upnp_no_gateway_msg": "No UPnP gateway was found on this network, so the port could not be opened automatically. If devices on other networks cannot reach this one, forward the p2p port on the router by hand.",

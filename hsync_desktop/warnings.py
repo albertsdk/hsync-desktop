@@ -48,6 +48,12 @@ _TOFU_REMEDY_KEY = "notif.remedy_tofu"
 # to be reachable from another network.
 _UPNP_REFUSED_REMEDY_KEY = "notif.remedy_upnp_unavailable"
 
+# The group has no clock anchor: no reference vouched for the time behind the
+# corrected timestamps, so conflicts resolve by content. The fix is operational
+# (give the serving device a time source), never a client setting that would
+# silently override the group reference.
+_CLOCK_UNANCHORED_REMEDY_KEY = "notif.remedy_clock_unanchored"
+
 # This host has no network at all: no route exists, so discovery and sync are
 # paused. The device itself is the only thing the user can check.
 _NETWORK_OFFLINE_REMEDY_KEY = "notif.remedy_network_offline"
@@ -83,6 +89,8 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
         return tr(_RENDEZVOUS_UNTRUSTED_REMEDY_KEY)
     if source == "network" and str((details or {}).get("reason")) == "offline":
         return tr(_NETWORK_OFFLINE_REMEDY_KEY)
+    if source == "clock":
+        return tr(_CLOCK_UNANCHORED_REMEDY_KEY)
     if source == "relay" and str((details or {}).get("reason")) == "relay_unavailable":
         return tr(_RELAY_UNAVAILABLE_REMEDY_KEY)
     if source == "upnp" and str((details or {}).get("reason")) == "refused":

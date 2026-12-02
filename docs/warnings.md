@@ -105,7 +105,20 @@ A **warning** is something the sync keeps running through, for example:
   [Troubleshooting → The search server refuses the shared password](troubleshooting.md#the-search-server-refuses-the-shared-password-token_required);
 - free disk space fell below the configured reserve;
 - the shared folder is no longer accessible (drive unplugged, network mount
-  dropped).
+  dropped);
+- no time source vouched for the group's clock, so conflicting edits are
+  resolved by content instead of by modification time (see below).
+
+### Conflicts are resolved by content, not by time (`clock`)
+
+The most recent edit keeps the original name only when the group's clock was
+measured against a time source. A LAN group has one clock basis: the device that
+serves as primary. When that device cannot vouch for its clock — no SNTP source
+configured and no search server reachable — the app resolves conflicting edits by
+content instead (nothing is lost: the losing version is kept as a
+`_conflicted_copy_`), logs `[CLOCK DEGRADED]` and raises this warning. The remedy
+names the fix: give the serving device a time source. See
+[Troubleshooting → Conflicts are resolved by content, not by time](troubleshooting.md#conflicts-are-resolved-by-content-not-by-time).
 
 ### The data relay could not be paired (`relay_unavailable`)
 

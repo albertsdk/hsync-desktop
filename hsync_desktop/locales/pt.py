@@ -501,6 +501,7 @@ translations: dict[str, str] = {
     "notif.remedy_relay_unavailable": "Um dispositivo não está acessível diretamente (router doméstico). Em Definições → Modo direto ative «Abrir a porta no router automaticamente», ou peça ao operador do servidor de pesquisa para manter o relay de dados ativo.",
     "notif.remedy_upnp_unavailable": "O router não aceitou o mapeamento automático da porta. Encaminhe a porta manualmente no router ou ative UPnP/IGD nele, para que dispositivos noutras redes possam alcançar este dispositivo.",
     "notif.remedy_network_offline": "Este dispositivo não tem conexão de rede. Verifique o cabo ou o Wi-Fi: o aplicativo se reconecta sozinho.",
+    "notif.remedy_clock_unanchored": "Nenhuma fonte confirmou o relógio deste grupo, por isso os conflitos são resolvidos por conteúdo. Configure um servidor SNTP (HSYNC_NTP_HOSTS) no dispositivo que serve o grupo ou alcança um nó rendezvous: o aviso desaparece quando uma fonte responder.",
     "notif.remedy_rendezvous_untrusted": "O servidor de busca apresentou uma identidade diferente da anterior. Verifique a impressão digital em Chaves confiáveis antes de confiar nele novamente.",
     "notif.direct_unavailable_msg": "Os dispositivos são alcançados pelo relay de dados: não foi possível estabelecer um caminho direto entre estas redes.",
     "notif.upnp_no_gateway_msg": "Não foi encontrado nenhum gateway UPnP nesta rede, por isso a porta não pôde ser aberta automaticamente. Se os dispositivos noutras redes não alcançarem este, encaminhe a porta p2p manualmente no router.",

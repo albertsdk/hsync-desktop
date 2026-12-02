@@ -501,6 +501,7 @@ translations: dict[str, str] = {
     "notif.remedy_relay_unavailable": "无法直接连接到某台设备（家用路由器）。请在 设置 → 直连模式 中开启“自动在路由器上打开端口”，或请搜索服务器的管理员保持数据中继开启。",
     "notif.remedy_upnp_unavailable": "路由器未接受自动端口映射。请在路由器上手动转发端口，或启用 UPnP/IGD，以便其他网络的设备可以访问此设备。",
     "notif.remedy_network_offline": "此设备没有网络连接。请检查网线或 Wi-Fi：应用会自动重新连接。",
+    "notif.remedy_clock_unanchored": "没有任何时间源为该组的时钟作保，因此冲突按内容解决。请为提供服务的设备配置 SNTP 服务器（HSYNC_NTP_HOSTS），或连接到 rendezvous 节点：一旦有源应答，该警告就会消失。",
     "notif.remedy_rendezvous_untrusted": "搜索服务器出示的身份与之前不同。请在受信任的密钥中核对其指纹，然后再信任它。",
     "notif.direct_unavailable_msg": "设备通过数据中继连接：无法在这些网络之间建立直接路径。",
     "notif.upnp_no_gateway_msg": "此网络中没有找到 UPnP 网关，因此无法自动打开端口。如果其他网络中的设备无法访问本设备，请在路由器上手动转发 p2p 端口。",
