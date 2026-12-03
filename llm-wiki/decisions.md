@@ -403,12 +403,30 @@ disable unsupported controls) is realized in
   setup uses one or the other) — the page then stays as tall as one mode instead of
   the two, and every field the choice governs stays on the page that makes the
   choice. `SettingsDialog._apply_connection_mode` composes the page's enable axes
-  (the selected mode, `_connection_active`, `_unsupported_widgets`), and `_commit`
-  validates only the selected mode, so a stale value in the hidden half never blocks
-  a save. Persisted as `p2p/enabled`: the key already is the mode, so nothing needed
-  to move.
+  (the selected mode, `_connection_active`, `_unsupported_widgets`), and a field
+  validates on its own edit, so a stale value in the hidden half is stored as it is
+  and checked when that mode is selected. Persisted as `p2p/enabled`: the key
+  already is the mode, so nothing needed to move.
 
-- **A silent link is a suspicion; a master at rest is not a loss**: the "connection
+- **Preferences apply as they are made; nothing confirms a form**: the Settings
+  window has no OK/Apply/Cancel pair. Every control commits on its own trigger
+  (`hsync_desktop/settings/instant_apply.py::SettingsApplier`, one table built by
+  `hsync_desktop/settings/dialog.py::SettingsDialog._build_apply_table`), a text field after a
+  typing pause (`SettingsApplier.flush` on close catches the last one) and a secret
+  only on `editingFinished`, because `hsync_desktop/crypto.py::store_secret` is a
+  credential-store write. Rationale: with a form nobody confirms, a change that
+  reveals more options (the General tab's *Show advanced options*) closed the
+  window before the user could set them — the reported complaint — and a value
+  that cannot be applied must say so **next to its field**, not in a modal that
+  blocks the rest of the page. Rejected: keeping Apply as a "commit and stay"
+  button (a second, ambiguous state for the same form), and reverting a rejected
+  value automatically (it deletes what the user is still typing). The window
+  therefore closes through its title bar or Esc
+  (`SettingsDialog.done`), and `MainWindow` follows each commit live through
+  `SettingsDialog.settings_applied` → `StartMixin._on_settings_applied`. Guarded by
+  `tests/test_settings_instant_apply.py`, `tests/test_settings_share_check.py` and
+  `tests/test_settings_dialog_ui.py::TestNoApplyCancelPair`.
+
   lost" toast never fires on the transition that made the link silent.
   `EventsMixin._start_link_loss_confirm` arms one shot of
   `hsync_desktop/main_window/events.py::LINK_LOSS_CONFIRM_MS` (three missed presence

@@ -3,9 +3,9 @@
 The **Sync** tab holds the shared folder and how it is synchronized. It is the
 same in Direct mode and in Server mode, so you fill it once.
 
-Open it with **Settings → Sync** (from the menu bar or the tray menu). Settings
-are read when a sync starts: **Apply** saves them, and a run that is already in
-progress keeps the values it started with. While a sync runs, the controls that
+Open it with **Settings → Sync** (from the menu bar or the tray menu). Every
+change is stored as you make it; a run that is already in progress keeps the
+values it started with, because settings are read when a sync starts. While a sync runs, the controls that
 would change the connection are disabled. Every field also has a tooltip — if
 you see none, turn **Show tooltips** on in **General**.
 

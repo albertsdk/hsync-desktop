@@ -26,6 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The **Settings** window applies every change as it is made: there is no
+  **Apply**/**Cancel** pair, only the window's close button (or Esc), and a value
+  the app cannot use is outlined with the reason under its field instead of
+  blocking a save.
+- **Show advanced options** keeps the Settings window open with the fields it
+  reveals ready to set.
+- A share a server must confirm is checked under its own name, with **Create the
+  share on the server** offered in place; the name is stored either way, so an
+  unreachable server no longer blocks the window.
 - The ignore-rule editor shows non-editable line numbers, matching the line a
   report names.
 - **Send only** and **Send now** send local deletions to the other devices

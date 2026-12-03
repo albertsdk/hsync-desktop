@@ -7049,3 +7049,33 @@ class TestRemoteDeletionVerdict:
 
         # Not the persisted setting: this run is a one-shot Send.
         assert captured["direction"] == "upload-only"
+
+
+class TestSettingsAppliedRefresh:
+    """A change the Settings dialog stores is re-applied while it is still open.
+
+    The dialog reports the area it wrote (`settings_applied`); the window must
+    follow at once, because how the modal is closed no longer decides anything.
+    """
+
+    def test_a_stored_theme_change_reaches_the_application(self, window, settings, monkeypatch):
+        import hsync_desktop.main_window.start as start_mod
+
+        applied: list[str] = []
+        monkeypatch.setattr(start_mod, "apply_theme", lambda app, theme: applied.append(theme))
+        settings.setValue("appearance/theme", "dark")
+
+        window._on_settings_applied("appearance")
+
+        assert applied == ["dark"]
+
+    def test_a_stored_log_panel_change_reaches_the_window(self, window, settings):
+        settings.setValue("appearance/show_log", True)
+
+        window._on_settings_applied("appearance")
+
+        assert not window._log_pane.isHidden()
+
+        settings.setValue("appearance/show_log", False)
+        window._on_settings_applied("appearance")
+        assert window._log_pane.isHidden()

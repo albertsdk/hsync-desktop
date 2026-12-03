@@ -67,27 +67,17 @@ class TestRequest:
         assert dialog.reset_state_folder == "/data/photos"
         assert dialog.result() == SettingsDialog.DialogCode.Accepted
 
-    def test_reset_saves_through_the_validated_accept_path(self, dialog, monkeypatch):
-        """The reset must persist the session's edits before closing as Accepted."""
-        saved: list[int] = []
-        monkeypatch.setattr(dialog, "save", lambda: saved.append(1))
+    def test_confirm_keeps_the_session_edits(self, dialog, monkeypatch, settings):
+        """Every edit is already stored: the reset only carries the request."""
         _answer(monkeypatch, accepted=True)
         dialog.shared_path.setText("/data/photos")
+        assert dialog._applier is not None
+        dialog._applier.flush()
 
         dialog._on_reset_state()
 
-        assert saved == [1]
+        assert settings.value("path/local", "", str) == "/data/photos"
         assert dialog.reset_state_folder == "/data/photos"
-
-    def test_a_vetoed_commit_keeps_the_dialog_open_without_a_reset(self, dialog, monkeypatch):
-        _answer(monkeypatch, accepted=True)
-        dialog.shared_path.setText("/data/photos")
-        monkeypatch.setattr(dialog, "_commit", lambda: False)
-
-        dialog._on_reset_state()
-
-        assert dialog.reset_state_folder == ""
-        assert dialog.result() != SettingsDialog.DialogCode.Accepted
 
     def test_cancel_keeps_the_dialog_open(self, dialog, monkeypatch):
         _answer(monkeypatch, accepted=False)

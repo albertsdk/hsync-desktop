@@ -522,22 +522,25 @@ class TestLabelTooltips:
             assert label.toolTip() == "", label_name
 
 
-class TestDialogButtonIcons:
-    """Apply/Cancel use the bundled app icons, not the platform theme ones."""
+class TestNoApplyCancelPair:
+    """The window applies every change as it is made: no button can confirm it.
 
-    def test_apply_and_cancel_use_app_icons(self, dialog):
+    An OK/Apply pair would be a lie (there is nothing pending to confirm) and a
+    Cancel button would promise a rollback the window cannot do, so the modal is
+    closed with its title bar (or Esc) like the platform's own preferences.
+    """
+
+    def test_the_dialog_carries_no_button_box(self, dialog):
         from PySide6.QtWidgets import QDialogButtonBox
 
-        from hsync_desktop.icons import icon
+        assert dialog.findChild(QDialogButtonBox) is None
 
-        ok = dialog._button_box.button(QDialogButtonBox.StandardButton.Ok)
-        cancel = dialog._button_box.button(QDialogButtonBox.StandardButton.Cancel)
-        assert ok is not None and cancel is not None
-        assert ok.text() == tr("settings.apply")
-        assert cancel.text() == tr("settings.cancel")
-        # Apply carries the confirm check, not the floppy (which means Save).
-        assert ok.icon().cacheKey() == icon("dialog-ok").cacheKey()
-        assert cancel.icon().cacheKey() == icon("dialog-cancel").cacheKey()
+    def test_closing_keeps_what_was_applied(self, dialog, settings):
+        dialog.show_log_panel.setChecked(not settings.value("appearance/show_log", False, bool))
+        expected = dialog.show_log_panel.isChecked()
+        dialog.done(dialog.DialogCode.Rejected)  # the title-bar X / Esc path
+        settings.sync()
+        assert settings.value("appearance/show_log", None, bool) is expected
 
 
 class TestConnectionModeSwitch:
@@ -569,25 +572,30 @@ class TestConnectionModeSwitch:
 
     def test_the_saved_mode_follows_the_selection(self, dialog, settings):
         dialog.mode_server.setChecked(True)
-        assert dialog._commit() is True
         assert settings.value("p2p/enabled", True, bool) is False
 
         dialog.mode_direct.setChecked(True)
-        assert dialog._commit() is True
         assert settings.value("p2p/enabled", False, bool) is True
 
-    def test_only_the_selected_modes_endpoint_is_validated(self, dialog, monkeypatch):
-        shown: list = []
-        monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: shown.append(a))
+    def test_an_invalid_endpoint_is_reported_inline(self, dialog, settings):
+        """The server address validates on its own edit, with no modal veto."""
+        stored = settings.value("connection/server_url", "", str)
         dialog.server_url.setText("ftp://example.com")
+        assert dialog._applier is not None
+        dialog._applier.flush()  # a text field commits after its typing pause
+        assert dialog._err_server_url.text() == tr("settings.invalid_server_endpoint")
+        assert settings.value("connection/server_url", "", str) == stored
 
-        dialog.mode_direct.setChecked(True)
-        assert dialog._commit() is True
-        assert shown == []
+    def test_a_valid_endpoint_is_canonical_and_stored_at_once(self, dialog, settings):
+        from hsync_desktop.engine import normalize_server_endpoint
 
-        dialog.mode_server.setChecked(True)
-        assert dialog._commit() is False
-        assert shown
+        dialog.server_url.setText("server.example.com")
+        assert dialog._applier is not None
+        dialog._applier.flush()
+        expected = normalize_server_endpoint("server.example.com")
+        assert dialog._err_server_url.text() == ""
+        assert dialog.server_url.text() == expected
+        assert settings.value("connection/server_url", "", str) == expected
 
     def test_the_choice_is_locked_during_a_sync(self, dialog):
         dialog.set_connection_active(True)
@@ -629,7 +637,7 @@ class TestTabOrderAndDefaultMode:
         assert dlg.p2p_rendezvous_transport.currentData() == "auto"
 
     def test_transport_selector_is_persisted(self, qtbot, monkeypatch, tmp_path):
-        """The chosen transport survives a save/reopen round-trip via QSettings."""
+        """The chosen transport is stored on the change and survives a reopen."""
         from PySide6.QtCore import QSettings
 
         import hsync_desktop.settings.dialog as dialog_mod
@@ -640,7 +648,6 @@ class TestTabOrderAndDefaultMode:
         qtbot.addWidget(dlg)
         idx = dlg.p2p_rendezvous_transport.findData("tcp")
         dlg.p2p_rendezvous_transport.setCurrentIndex(max(idx, 0))
-        dlg.save()
         assert s.value("p2p/rendezvous_transport") == "tcp"
 
         dlg2 = dialog_mod.SettingsDialog()

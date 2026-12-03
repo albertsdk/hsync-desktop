@@ -232,7 +232,7 @@ class TestPasswordChangeRendezvousReminder:
         monkeypatch.setattr(
             type(dlg), "_confirm_rdv_key_update", lambda self: asked.append(True) or False
         )
-        assert not dlg._commit()
+        dlg._commit_p2p_key()
         assert asked == [True]
 
     def test_commit_proceeds_when_the_reminder_is_accepted(self, seeded_dialog, monkeypatch):
@@ -240,9 +240,9 @@ class TestPasswordChangeRendezvousReminder:
         dlg.p2p_key.setText("a-different-password-5678")
         monkeypatch.setattr(type(dlg), "_confirm_rdv_key_update", lambda self: True)
         saved: list[bool] = []
-        monkeypatch.setattr(type(dlg), "save", lambda self: saved.append(True))
-        assert dlg._commit()
-        assert saved == [True]
+        monkeypatch.setattr(type(dlg), "_persist", lambda self, area: saved.append(area))
+        dlg._commit_p2p_key()
+        assert saved == ["p2p"]
 
     def test_reminder_show_choice_opens_the_group_key_dialog(self, seeded_dialog, monkeypatch):
         monkeypatch.setattr(dialog_mod, "QMessageBox", _FakeMessageBox)

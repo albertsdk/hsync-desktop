@@ -29,8 +29,13 @@ away at the top of the tab.
   advanced rows and groups of the other tabs until it is on, so the standard view
   stays uncluttered. The advanced options are shown *in place*, inside the
   section they belong to.
-- **Apply** saves the changes and closes the dialog (with **Cancel** next to it).
-  An editor or a credential prompt keeps its **Save** label instead.
+- **There is no Apply or Cancel.** Every change is stored as soon as its value is
+  complete and valid, so turning on **Show advanced options** keeps the window
+  open with the new fields ready to set. Close it with the window's close button
+  (or Esc) when you are done. An editor or a credential prompt keeps its **Save**
+  label instead.
+- A value the app cannot use is never stored: the field is outlined and the reason
+  appears right under it, so you can finish what you were typing.
 - Settings are read when a sync starts. While a run is in progress the
   connection-critical controls are disabled, and a change takes effect at the
   next start.

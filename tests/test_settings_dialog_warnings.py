@@ -273,46 +273,6 @@ class TestPreferMasterLiveWarning:
                     s.setValue(key, value)
             s.sync()
 
-    def test_accept_gate_resets_direction_on_yes(self, dialog, monkeypatch):
-        monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.No)
-        self._reset_conflict_state(dialog)
-        saved = []
-        msg_keys = []
-        monkeypatch.setattr(dialog, "save", lambda: saved.append(True))
-        monkeypatch.setattr(dialog, "accept", lambda: None)
-        monkeypatch.setattr(
-            dialog,
-            "_maybe_warn_prefer_master",
-            lambda msg_key, **fmt: msg_keys.append(msg_key) or True,
-        )
-        self._arm_conflict_silently(dialog)
-        dialog.server_url.setText("")
-        dialog.p2p_rendezvous.setText("")
-        dialog._on_accept()
-        assert msg_keys == ["warn.prefer_master_msg"]  # save-gate message
-        assert dialog.sync_direction_combo.currentData() == "bidirectional"
-        assert saved == [True]
-
-    def test_accept_gate_cancel_skips_save(self, dialog, monkeypatch):
-        monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.No)
-        self._reset_conflict_state(dialog)
-        saved = []
-        msg_keys = []
-        monkeypatch.setattr(dialog, "save", lambda: saved.append(True))
-        monkeypatch.setattr(dialog, "accept", lambda: None)
-        monkeypatch.setattr(
-            dialog,
-            "_maybe_warn_prefer_master",
-            lambda msg_key, **fmt: msg_keys.append(msg_key) or False,
-        )
-        self._arm_conflict_silently(dialog)
-        dialog.server_url.setText("")
-        dialog.p2p_rendezvous.setText("")
-        dialog._on_accept()
-        assert msg_keys == ["warn.prefer_master_msg"]  # save-gate message
-        assert dialog.sync_direction_combo.currentData() == "upload-only"
-        assert saved == []
-
 
 class TestDeletionPolicyWarning:
     """Leaving ``keep`` is confirmed; declining restores ``keep``.

@@ -92,6 +92,26 @@ def _reset_i18n_callbacks() -> Generator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _restore_language(monkeypatch, tmp_path) -> Generator[None]:
+    """Restore the interface language after a test that switched it.
+
+    ``i18n`` keeps the active language in module state, so a test that leaves it
+    switched would retranslate every later test. ``set_language`` persists the
+    preference too, so the restore writes to a throwaway store instead of the
+    host's settings.
+    """
+    from PySide6.QtCore import QSettings
+
+    from hsync_desktop import i18n
+
+    previous = i18n.get_language()
+    store = QSettings(str(tmp_path / "language.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(i18n, "QSettings", lambda *a, **k: store)
+    yield
+    i18n.set_language(previous)
+
+
+@pytest.fixture(autouse=True)
 def _restore_app_font() -> Generator[None]:
     """Restore the application font after a test that scales it.
 

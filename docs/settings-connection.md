@@ -6,11 +6,12 @@ server** (**Server mode**). A setup uses one of them; switching later keeps ever
 value of the other, so nothing has to be typed again.
 
 Open it with **Settings → Connection**. The page shows the groups of the selected
-mode only, so it is never as tall as the two together, and only the selected mode
-is checked when you press **Apply**: a value left in the other mode is validated
-when you select it, so it never blocks a save you did not ask for. Settings are
-read when a sync starts, and the controls that change the connection are disabled
-while a run is in progress. Every field also has a tooltip.
+mode only, so it is never as tall as the two together, and a value is checked when
+you finish editing it in the mode you selected: one left in the other mode is
+stored as it is and validated when you select that mode, so it never blocks the
+work you are doing. Settings are read when a sync starts, and the controls that
+change the connection are disabled while a run is in progress. Every field also
+has a tooltip.
 
 This page follows the tab in the order the groups appear: **Connection mode**,
 then the Direct mode groups — **Group**, **Finding devices**, **Role & security**
@@ -59,8 +60,8 @@ authorises changes in it.
   Generate one with `openssl rand -hex 16` and copy it to every device.
 - A warning appears under the field when a search server is configured: changing
   the password derives a new key, so the server's key file must be updated too
-  (use **Show group key…**). Without that the server refuses the group, and
-  **Apply** asks before going ahead.
+  (use **Show group key…**). Without that the server refuses the group, so
+  saving a changed password asks before going ahead.
 - **Port** (advanced) — the fixed listening port in Direct mode (`0` =
   automatic).
 

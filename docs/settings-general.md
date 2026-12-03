@@ -63,9 +63,10 @@ What each event looks like in the window is described in
   Updates…** works whatever the setting. Nothing is downloaded or installed: the
   update stays with the process your installation already uses.
 - **Show advanced options** — reveal the **Advanced** tab and the advanced rows
-  and groups of the other tabs (shown in place, inside their section). It is off
-  by default, so the standard view stays short; the choice is a preference, so it
-  survives a restart.
+  and groups of the other tabs (shown in place, inside their section). Turning it
+  on stores the choice and leaves the window open, so the newly visible options
+  are right there to set. It is off by default, so the standard view stays short;
+  the choice is a preference, so it survives a restart.
 
 ## Where to go next
 

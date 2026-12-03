@@ -263,7 +263,8 @@ class TestRendezvousTrustPolicy:
                 break
         else:
             raise AssertionError("trust label not in form label column")
-        assert trust_row == rendezvous_row + 1
+        # The rendezvous field's inline error row sits between the two.
+        assert trust_row > rendezvous_row
 
 
 class TestRendezvousTransport:
@@ -501,18 +502,18 @@ class TestP2PGroupPersistence:
     def test_clearing_the_group_saves_an_empty_value(self, qtbot, monkeypatch, tmp_path):
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
         dlg.p2p_group.setText("team-a")
-        dlg.save()
+        dlg._applier.flush()
         assert store.value("p2p/group", "sentinel", str) == "team-a"
 
         dlg.p2p_group.setText("")
-        dlg.save()
+        dlg._applier.flush()
         assert store.contains("p2p/group")
         assert store.value("p2p/group", "sentinel", str) == ""
 
     def test_group_is_saved_stripped(self, qtbot, monkeypatch, tmp_path):
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
         dlg.p2p_group.setText("  team-a  ")
-        dlg.save()
+        dlg._applier.flush()
         assert store.value("p2p/group", "sentinel", str) == "team-a"
 
     def test_empty_group_loads_back_empty(self, qtbot, monkeypatch, tmp_path):
@@ -542,7 +543,7 @@ class TestP2PSecretModeRepair:
         store.sync()
         dlg.load()
 
-        dlg.save()
+        dlg._persist("p2p")
 
         assert store.value("p2p/key_mode", "", str) == "passphrase"
 
@@ -555,7 +556,7 @@ class TestP2PSecretModeRepair:
         store.sync()
         dlg.load()
 
-        dlg.save()
+        dlg._persist("p2p")
 
         assert store.value("p2p/key_mode", "", str) == "raw"
 
@@ -567,7 +568,7 @@ class TestP2PSecretModeRepair:
         dlg.load()
 
         dlg.p2p_key.setText("k" * 64 + "-changed")
-        dlg.save()
+        dlg._commit_p2p_key()
 
         assert store.value("p2p/key_mode", "", str) == "passphrase"
 
@@ -640,13 +641,16 @@ class TestLanguageAutoDefault:
 
         assert dlg.lang_combo.currentData() == AUTO_LANGUAGE
 
-    def test_saving_persists_the_auto_sentinel(self, qtbot, monkeypatch, tmp_path):
+    def test_choosing_system_default_persists_the_auto_sentinel(self, qtbot, monkeypatch, tmp_path):
         import hsync_desktop.i18n as i18n_mod
 
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
         monkeypatch.setattr(i18n_mod, "_current_lang", i18n_mod.get_language())
+        store.setValue("appearance/language", "it")
+        store.sync()
+        dlg.load()
 
-        dlg.save()
+        dlg.lang_combo.setCurrentIndex(dlg.lang_combo.findData(i18n_mod.AUTO_LANGUAGE))
 
         assert store.value("appearance/language", "sentinel", str) == i18n_mod.AUTO_LANGUAGE
 
@@ -659,10 +663,8 @@ class TestFontScalePersistence:
 
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
         dlg.font_scale_combo.setCurrentIndex(dlg.font_scale_combo.findData(FONT_SCALE_COMPACT))
-        dlg.save()
         assert store.value("appearance/font_scale", "", str) == FONT_SCALE_COMPACT
 
-        dlg.font_scale_combo.setCurrentIndex(0)
         dlg.load()
         assert dlg.font_scale_combo.currentData() == FONT_SCALE_COMPACT
 
@@ -743,11 +745,9 @@ class TestNotificationCategoriesUi:
     def test_categories_round_trip(self, qtbot, monkeypatch, tmp_path):
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
         dlg.notification_toggles["peers"][0].setChecked(False)
-        dlg.save()
 
         assert store.value("appearance/notifications/peers", True, bool) is False
 
-        dlg.notification_toggles["peers"][0].setChecked(True)
         dlg.load()
 
         assert dlg.notification_toggles["peers"][0].isChecked() is False
@@ -756,35 +756,34 @@ class TestNotificationCategoriesUi:
 class TestFolderOwnershipGate:
     """The one-folder-per-share check vetoes an edit, never a pre-existing claim."""
 
-    def test_an_unchanged_folder_is_never_vetoed(self, dialog, settings, tmp_path, monkeypatch):
-        shown: list = []
-        monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: shown.append(a))
+    def test_an_unchanged_folder_is_never_vetoed(self, dialog, settings, tmp_path):
         settings.setValue("path/local", str(tmp_path / "team"))
         dialog.load()
         dialog._folder_in_use = lambda _folder: True
 
-        assert dialog._commit() is True
-        assert shown == []
+        assert dialog._validate_shared_path() is None
 
-    def test_a_changed_folder_claimed_by_another_share_is_refused(
-        self, dialog, tmp_path, monkeypatch
+    def test_a_changed_folder_claimed_by_another_share_is_reported(
+        self, dialog, settings, tmp_path
     ):
-        shown: list = []
-        monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: shown.append(a))
+        stored = settings.value("path/local", "", str)
         dialog._folder_in_use = lambda _folder: True
         dialog.shared_path.setText(str(tmp_path / "another-share"))
+        dialog._applier.flush()
 
-        assert dialog._commit() is False
-        assert shown
+        assert dialog._err_shared_path.text()
+        assert settings.value("path/local", "", str) == stored
 
 
 class TestSubfolderFilterGate:
     """A non-empty filter that is not bucket-relative blocks the save."""
 
-    def test_invalid_filter_blocks_save(self, dialog, monkeypatch):
-        shown = []
-        monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: shown.append(a))
+    def test_an_invalid_filter_is_reported_inline(self, dialog):
         dialog.filter_path.setText("/absolute/path")
+        dialog._applier.flush()
 
-        assert dialog._commit() is False
-        assert shown
+        assert dialog._err_filter_path.text() == tr("settings.invalid_filter_path")
+
+        dialog.filter_path.setText("photos/2025")
+        dialog._applier.flush()
+        assert dialog._err_filter_path.text() == ""

@@ -857,19 +857,31 @@ class StartMixin:
         try:
             # Disable connection-critical settings while sync is running
             dlg.set_connection_active(self._engine.is_running)
+            # The dialog applies every change as it is made, so the window
+            # follows it live instead of waiting for an accepted result: how the
+            # modal is closed (title bar, Esc) says nothing about what was saved.
+            dlg.settings_applied.connect(self._on_settings_applied)
             # initial_tab may receive a bool from Qt signal triggered(bool) — ignore that
             if isinstance(initial_tab, int) and not isinstance(initial_tab, bool):
                 dlg.set_current_tab(initial_tab)
-            accepted = dlg.exec() == SettingsDialog.DialogCode.Accepted
+            dlg.exec()
         finally:
             self._settings_dialog = None
         # The dialog only *asks* for the reset; the window owns the engine and
         # performs the call once the modal is gone (the log shows the outcome).
         reset_folder = dlg.reset_state_folder
-        if accepted:
-            self._apply_settings_changes()
         if reset_folder:
             self._reset_sync_state(reset_folder)
+
+    @Slot(str)
+    def _on_settings_applied(self, _area: str) -> None:
+        """Re-apply what a saved Settings change affects, while it is open.
+
+        One refresh path for every area: ``_apply_settings_changes`` is
+        idempotent, and a change that only stored a cadence costs one cheap pass
+        (it never touches the engine, which reads the settings when it starts).
+        """
+        self._apply_settings_changes()
 
     def _reset_sync_state(self, folder: str) -> None:
         """Forget *folder*'s client-side sync state (Settings → Sync → Advanced).
