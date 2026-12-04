@@ -22,6 +22,9 @@
 #ifndef OutDir
   #define OutDir "."
 #endif
+; Frozen executable name; the [Code] kill path must match it exactly and the
+; guard in tests/test_windows_installer.py ties it to compile.sh's APP_NAME.
+#define AppExeName "hsync-desktop.exe"
 
 [Setup]
 AppId={{7B2D4C55-9E3A-4C7B-8A12-3D4E5F607182}
@@ -49,7 +52,13 @@ ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile={#IconPath}
 #endif
 UninstallDisplayName=HSYNC Desktop
-UninstallDisplayIcon={app}\hsync-desktop.exe
+UninstallDisplayIcon={app}\{#AppExeName}
+; The GUI hides to the tray instead of quitting on a close request
+; (hsync_desktop/main_window/lifecycle.py::LifecycleMixin.closeEvent), so the
+; Restart Manager would never release {app}\{#AppExeName} and Setup would loop on
+; its "file in use" prompt. The running instance is terminated in [Code] instead.
+CloseApplications=no
+RestartApplications=no
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -62,16 +71,55 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
     Flags: uninsdeletevalue dontcreatekey
 
 [Icons]
-Name: "{group}\HSYNC"; Filename: "{app}\hsync-desktop.exe"; \
-    IconFilename: "{app}\hsync-desktop.exe"
+Name: "{group}\HSYNC"; Filename: "{app}\{#AppExeName}"; \
+    IconFilename: "{app}\{#AppExeName}"
 Name: "{group}\Uninstall HSYNC"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\HSYNC"; Filename: "{app}\hsync-desktop.exe"; \
-    IconFilename: "{app}\hsync-desktop.exe"; Tasks: desktopicon
+Name: "{userdesktop}\HSYNC"; Filename: "{app}\{#AppExeName}"; \
+    IconFilename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; \
     GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Run]
-Filename: "{app}\hsync-desktop.exe"; \
+Filename: "{app}\{#AppExeName}"; \
     Description: "Launch HSYNC Desktop"; Flags: postinstall nowait skipifsilent
+
+[Code]
+{ Terminate every running instance so the file copy can replace the executable.
+  A close request cannot do it: the window hides to the tray and keeps running,
+  which is exactly what made the Restart Manager prompt loop. taskkill answers
+  with 0 when it killed something and 128 when no such process exists; the
+  PyInstaller onefile bootloader and the app it spawns share the image name and
+  exit asynchronously, hence the retry loop. }
+procedure KillRunningApp();
+var
+  Attempt: Integer;
+  ResultCode: Integer;
+begin
+  for Attempt := 1 to 10 do
+  begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#AppExeName}',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      Log('taskkill could not be started: ' + SysErrorMessage(ResultCode));
+      Exit;
+    end;
+    if ResultCode <> 0 then
+      Exit;
+    Sleep(200);
+  end;
+  Log('a {#AppExeName} process survived 10 termination attempts');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    KillRunningApp();
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    KillRunningApp();
+end;

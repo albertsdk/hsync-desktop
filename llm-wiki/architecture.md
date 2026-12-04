@@ -158,6 +158,13 @@ Workflow credentials and release permissions are documented in the
   assembles a portable `.zip` with `shutil.make_archive` (no external `zip`/`7z`
   assumed). Both artifacts are unsigned (SmartScreen warns on first run); the
   installer is x64-only (`ArchitecturesAllowed=x64compatible`).
+- The installer kills a running instance instead of asking it to close: closing
+  the window only hides it to the tray (`hsync_desktop/main_window/lifecycle.py::LifecycleMixin.closeEvent`),
+  so a Restart Manager request loops on Inno's "file in use" prompt. Hence
+  `CloseApplications=no` plus `KillRunningApp` (taskkill `/F /T /IM`, retried while
+  it reports a kill because a onefile bootloader and its child exit
+  asynchronously) in `packaging/windows/hsync-desktop.iss::CurStepChanged` and
+  `::CurUninstallStepChanged`.
 - Docker is required **only** inside `build_rpi`, `build_deb_all` and
   `build_rpm_all`; the `native`, `deb`, `rpm`, `appimage` and `windows` targets
   never call Docker.
