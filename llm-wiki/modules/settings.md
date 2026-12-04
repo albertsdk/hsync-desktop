@@ -384,11 +384,9 @@ direction combo != `bidirectional`, `mode_direct` on, `prefer_master` on.
 `SettingsDialog._maybe_warn_prefer_master` (`hsync_desktop/settings/dialog.py::SettingsDialog._maybe_warn_prefer_master`)
 shows a Yes/No prompt whose message depends on the trigger (`**fmt` fills the
 localized message placeholders, e.g. the active direction label) and returns
-True on "Yes". Three consumers:
+True on "Yes". Two live consumers (there is no save-time gate: every field
+commits on its own trigger):
 
-* Save gate `SettingsDialog._on_accept` (`hsync_desktop/settings/dialog.py::SettingsDialog._on_accept`):
-  `warn.prefer_master_msg`, "Yes" resets the direction to `bidirectional` and
-  continues saving.
 * Live direction check `SettingsDialog._on_sync_direction_changed`
   (`hsync_desktop/settings/dialog.py::SettingsDialog._on_sync_direction_changed`, connected in
   `_connect_signals` to `sync_direction_combo.currentIndexChanged` **after**
@@ -403,7 +401,7 @@ True on "Yes". Three consumers:
   jumps to the sync tab (`_SYNC_TAB_INDEX`).
 
 On "No" from either live check the selection is kept, and the field keeps its
-value: there is no second gate at close time.
+value.
 
 ### Share check (server mode, inline)
 
@@ -618,9 +616,10 @@ Validators for dialog fields: `settings/validators.py` — `_validate_path` (`hs
 `appearance/start_at_login` is the General-tab toggle `start_at_login` (built by
 `hsync_desktop/settings/tab_builders.py::build_general_tab`, placed in the General form,
 label `settings.start_at_login`, tip `tip.start_at_login`), a desktop-only
-preference (no client CLI flag, so `settings/cli_args.py` is not involved). On accept,
-`SettingsDialog._apply_start_at_login` (`hsync_desktop/settings/dialog.py::SettingsDialog._apply_start_at_login`)
-reconciles the OS login item through `autostart.py` — `autostart.is_supported`,
+preference (no client CLI flag, so `settings/cli_args.py` is not involved). Its
+`FieldSpec` commits through `SettingsDialog._commit_start_at_login`
+(`hsync_desktop/settings/dialog.py::SettingsDialog._commit_start_at_login`),
+which reconciles the OS login item through `autostart.py` — `autostart.is_supported`,
 `autostart.is_enabled`, `autostart.set_enabled`: a freedesktop XDG entry
 (`~/.config/autostart/hsync-desktop.desktop`), a macOS LaunchAgent
 (`~/Library/LaunchAgents/io.hsync.desktop.plist`), or the Windows
@@ -720,8 +719,8 @@ without a group matches only other peers without a group; it is not a wildcard).
 Only a **missing** key falls back to `DEFAULT_GROUP` (`my-group`, the value the
 dialog seeds on a fresh install), so deleting the name is honoured instead of
 being silently re-applied; an invalid non-empty value also falls back to
-`DEFAULT_GROUP`. The dialog strips the field on save
-(`hsync_desktop/settings/dialog.py::SettingsDialog.save`).
+`DEFAULT_GROUP`. The dialog strips the field when it persists it
+(`hsync_desktop/settings/dialog.py::SettingsDialog._persist_p2p`).
 
 > Any new flag here must mirror an option the client actually exposes
 > (`hsync-client` [cli-config.md](../../../hsync-client/llm-wiki/modules/cli-config.md))
