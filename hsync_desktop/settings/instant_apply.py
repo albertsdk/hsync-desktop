@@ -17,6 +17,11 @@ Triggers, chosen from the widget type and the spec's ``mode``:
   pause in typing (``TYPING``). ``flush()`` commits a pending value when the
   window closes, so typing then closing with the title-bar X loses nothing.
 
+A field whose value still equals the one last committed is **skipped**: its
+``current`` callable is compared against the value recorded after the last
+successful commit, so closing an untouched window costs no persistence write
+and a credential store is never poked for a secret that did not change.
+
 Secrets are committed on ``EDITING`` only: every commit of an API/p2p key is a
 credential-store write, and a half-typed key must never reach the store.
 """
@@ -46,6 +51,10 @@ IMMEDIATE = "immediate"
 EDITING = "editing"
 TYPING = "typing"
 
+# Marks a spec whose current value was never recorded: it must commit like a
+# changed field, so the skip can never drop the first write of a value.
+_UNSET = object()
+
 
 @dataclass(frozen=True)
 class FieldSpec:
@@ -56,6 +65,17 @@ class FieldSpec:
     under a red border, so the user can finish what they were typing instead of
     losing it to an automatic restore; the stored value is the last one that
     passed.
+
+    ``current`` returns the field's value as it is right now (a comparable
+    scalar, or a tuple for a multi-widget spec). When supplied, a commit whose
+    value still matches the last applied one is skipped, so the close-time
+    ``flush`` and a repeated trigger never rewrite an unchanged field.
+
+    ``normalize`` formats a text trigger before validation and storage (for
+    example trimming it, or canonicalizing a comma-separated list). Running it
+    first means ``current``, the validator and the persisted value all see the
+    same canonical text, so the widget cannot keep a value the store would
+    format differently.
     """
 
     triggers: tuple[QWidget, ...]
@@ -64,6 +84,8 @@ class FieldSpec:
     validate: Callable[[], str | None] | None = None
     error_label: InlineError | None = None
     mode: str = IMMEDIATE
+    current: Callable[[], object] | None = None
+    normalize: Callable[[str], str] | None = None
 
 
 class SettingsApplier(QObject):
@@ -80,6 +102,7 @@ class SettingsApplier(QObject):
         super().__init__(parent)
         self._specs = list(specs)
         self._pending: list[FieldSpec] = []
+        self._applied: dict[int, object] = {}
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(TEXT_DEBOUNCE_MS)
@@ -121,13 +144,37 @@ class SettingsApplier(QObject):
         Called when the window closes: a value still waiting for its typing
         pause is committed, and so is a field that was left edited but never
         left with the keyboard (clicking the title-bar X destroys the widgets
-        without an ``editingFinished``). A field whose value did not change
-        writes the same bytes back.
+        without an ``editingFinished``).
+
+        An ``EDITING`` field whose value still matches the last applied one is
+        skipped outright: re-validating it would re-canonicalize and re-ask, and
+        re-writing it would cost a settings write (and, for a secret, two
+        credential-store round-trips) on every close for nothing.
         """
         self._commit_pending()
         for spec in self._specs:
-            if spec.mode == EDITING:
+            if spec.mode == EDITING and not self._unchanged(spec):
                 self._commit(spec)
+
+    def _unchanged(self, spec: FieldSpec) -> bool:
+        """True when the field still holds the value already stored/applied."""
+        if spec.current is None:
+            return False
+        stored = self._applied.get(id(spec), _UNSET)
+        if stored is _UNSET:
+            return False
+        return spec.current() == stored
+
+    def mark_applied(self) -> None:
+        """Record every field's current value as already stored.
+
+        Called once the dialog loaded its values: the state it opens with is the
+        baseline, so the close-time ``flush`` skips those fields instead of
+        writing them back.
+        """
+        for spec in self._specs:
+            if spec.current is not None:
+                self._applied[id(spec)] = spec.current()
 
     def commit_now(self, widget: QWidget) -> None:
         """Commit the spec whose trigger is *widget*, right now.
@@ -143,13 +190,40 @@ class SettingsApplier(QObject):
 
     # ── Commit ────────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _format_triggers(spec: FieldSpec) -> None:
+        """Apply the spec's normalizer to its text triggers in place.
+
+        Signals are blocked so formatting never queues another commit. A spec
+        without a normalizer is left untouched.
+        """
+        if spec.normalize is None:
+            return
+        for trigger in spec.triggers:
+            if not isinstance(trigger, QLineEdit):
+                continue
+            text = trigger.text()
+            normalized = spec.normalize(text)
+            if normalized == text:
+                continue
+            previous = trigger.blockSignals(True)
+            trigger.setText(normalized)
+            trigger.blockSignals(previous)
+
     def _commit(self, spec: FieldSpec) -> None:
+        self._format_triggers(spec)
+        # Validate even when unchanged: an invalid value the user typed must
+        # keep its inline error (skipping the store is not skipping the report).
         message = spec.validate() if spec.validate is not None else None
         if message:
             self._show_error(spec, message)
             return
+        if self._unchanged(spec):
+            return
         self._show_error(spec, "")
         spec.commit()
+        if spec.current is not None:
+            self._applied[id(spec)] = spec.current()
         self.applied.emit(spec.area)
 
     @staticmethod

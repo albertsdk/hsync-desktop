@@ -32,8 +32,9 @@ away at the top of the tab.
 - **There is no Apply or Cancel.** Every change is stored as soon as its value is
   complete and valid, so turning on **Show advanced options** keeps the window
   open with the new fields ready to set. Close it with the window's close button
-  (or Esc) when you are done. An editor or a credential prompt keeps its **Save**
-  label instead.
+  (or Esc) when you are done: closing only finishes a value you were still
+  typing and never rewrites the settings you did not change. An editor or a
+  credential prompt keeps its **Save** label instead.
 - A value the app cannot use is never stored: the field is outlined and the reason
   appears right under it, so you can finish what you were typing.
 - Settings are read when a sync starts. While a run is in progress the
@@ -72,7 +73,10 @@ be reminded again for that version silences it until the next one.
 
 Settings are persisted by Qt `QSettings`; the secrets themselves live in the OS
 credential store and the file keeps only a reference (see
-[Secrets](secrets.md)). The settings live in the per-user Qt location:
+[Secrets](secrets.md)). A text value is saved in its canonical form: leading and
+trailing spaces are removed, and a comma-separated list such as **Time servers**
+or **Extra ignore patterns** has each entry trimmed and blank entries dropped.
+The settings live in the per-user Qt location:
 
 - Linux: `~/.config/HSYNC/HSYNCDesktop.conf`
 - macOS: `~/Library/Preferences/com.HSYNC.HSYNCDesktop.plist`

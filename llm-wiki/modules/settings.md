@@ -37,6 +37,7 @@ emitted subcommand always agree.
 | ------ | -------- | ---- |
 | `SettingsDialog` | `hsync_desktop/settings/dialog.py::SettingsDialog` | settings tabs (sync, connection, general, advanced); loads QSettings, and stores each field through one area writer (`_persist_connection`/`_persist_sync`/`_persist_advanced`/`_persist_p2p`/`_persist_output`/`_persist_appearance`) as soon as it is edited |
 | per-field commits | `hsync_desktop/settings/instant_apply.py::SettingsApplier`, `hsync_desktop/settings/instant_apply.py::FieldSpec`, `hsync_desktop/settings/dialog.py::SettingsDialog._build_apply_table` | the one table of triggers: which widget commits when (`IMMEDIATE`/`EDITING`/`TYPING`), what it writes and how a rejected value is reported; no OK/Apply pair exists |
+| text formatting | `hsync_desktop/settings/text_format.py::format_text`, `hsync_desktop/settings/text_format.py::format_csv` | canonical form applied by `SettingsApplier` before validation and storage: outer whitespace is trimmed, comma-separated lists (NTP hosts, ignore patterns) have each entry trimmed and blank entries dropped, and the widget text is rewritten so it matches the stored value |
 | inline validation | `hsync_desktop/widgets/validation.py::InlineError`, `hsync_desktop/widgets/validation.py::set_field_error` | the error label and the field border a rejected value gets, shared with the setup wizard (re-exported by `hsync_desktop/wizard/widgets.py`) |
 | tab builders | `hsync_desktop/settings/tab_builders.py::build_sync_tab`, `hsync_desktop/settings/tab_builders.py::build_connection_tab`, `hsync_desktop/settings/tab_builders.py::_build_server_fields`, `hsync_desktop/settings/tab_builders.py::_build_direct_fields`, `hsync_desktop/settings/tab_builders.py::build_advanced_tab`, `hsync_desktop/settings/tab_builders.py::build_general_tab`, `hsync_desktop/settings/tab_builders.py::setup_language_combo` (+ banner/icons/size helpers) | build each tab's widgets on the dialog; `_load_ui` only orchestrates them |
 | tab indices | `hsync_desktop/settings/tab_indices.py::_CONNECTION_TAB_INDEX` | sync/connection tab positions (shared by dialog + builders + layout) |
@@ -62,6 +63,23 @@ typed. A secret commits only on `EDITING` — every commit of an API/p2p key is 
 credential-store write. `SettingsDialog.done` calls `SettingsApplier.flush`
 first, which commits a paused value *and* the `EDITING` fields (the title bar
 destroys the widgets without an `editingFinished`), so nothing typed is lost.
+
+The `EDITING` fields skipped by a close are only the ones still edited: each
+`FieldSpec.current` reports the value now, and `SettingsApplier._unchanged`
+compares it against the value recorded after the last successful commit (seeded
+once by `SettingsApplier.mark_applied` from the loaded state). `flush` skips an
+unchanged `EDITING` field outright and `_commit` skips its write, so closing an
+untouched window costs no persistence write and no credential-store round-trip
+(the `current` callables are wired in `SettingsDialog._build_apply_table`).
+
+Before a text field is validated and stored, `SettingsApplier._format_triggers`
+applies the spec's `normalize` callable in place, with signals blocked. A
+single value uses `hsync_desktop/settings/text_format.py::format_text`; a
+comma-separated list uses
+`hsync_desktop/settings/text_format.py::format_csv`, which trims every entry and
+drops blank ones. The same canonical text therefore reaches the validator,
+`current` and the area writer, and the field itself is rewritten so the GUI and
+QSettings cannot disagree.
 
 A value that cannot be applied is **never stored** and is reported inline, under
 its row (`hsync_desktop/widgets/validation.py::set_field_error`, the
@@ -460,7 +478,11 @@ re-triggers the prompt in a loop. Covered by
 **NTP hosts (ADR-0023)**: `ntp_hosts` (`hsync_desktop/settings/dialog.py::SettingsDialog`, dynamic widget injected
 after the rendezvous-timeout row) + `_lbl_ntp_hosts`; save/load under the
 `p2p/ntp_hosts` QSettings key (`hsync_desktop/settings/dialog.py::SettingsDialog`); the label comes from
-`settings.ntp_hosts` and the tooltip from `tip.ntp_hosts` (all locales). It is
+`settings.ntp_hosts` and the tooltip from `tip.ntp_hosts` (all locales). The
+field is committed through
+`hsync_desktop/settings/text_format.py::format_csv`: each comma-separated entry
+is trimmed, blank entries are dropped and the field is rewritten in the same
+canonical `", "`-separated form that is stored. It is
 an env-driven setting (no client CLI flag), so `settings/cli_args.py` deliberately does
 NOT handle it: the engine injects it as ``HSYNC_NTP_HOSTS`` via
 `apply_settings_env` (`hsync_desktop/engine/process.py::apply_settings_env`, called from `hsync_desktop/engine/process.py::HsyncEngine.start`). Empty = **no public time servers**: the server/master is the reference (a slave prefers the trusted master); the field is an opt-in deployment override.

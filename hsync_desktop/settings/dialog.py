@@ -189,6 +189,7 @@ from hsync_desktop.settings.tab_layout import (
     reorganize_sync_tab,
 )
 from hsync_desktop.settings.tab_translations import apply_translations
+from hsync_desktop.settings.text_format import format_csv, format_text
 from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
 from hsync_desktop.trusted_keys import TrustedKeysDialog
 from hsync_desktop.ui.loader import load_ui_widget
@@ -345,6 +346,8 @@ class SettingsDialog(QDialog):
         # OK/Apply button left to confirm anything.
         self._applier = SettingsApplier(self._build_apply_table(), self)
         self._applier.applied.connect(self._on_applied)
+        # The loaded values are the baseline: the close-time flush skips them.
+        self._applier.mark_applied()
         # A live language change retranslates this window while it stays open.
         self._join_language_callbacks()
 
@@ -2144,8 +2147,17 @@ class SettingsDialog(QDialog):
                 validate=self._validate_shared_path,
                 error_label=self._err_shared_path,
                 mode=EDITING,
+                current=self.shared_path.text,
+                normalize=format_text,
             ),
-            FieldSpec((self.bucket,), "connection", self._commit_share_name, mode=EDITING),
+            FieldSpec(
+                (self.bucket,),
+                "connection",
+                self._commit_share_name,
+                mode=EDITING,
+                current=lambda: self.bucket.text().strip(),
+                normalize=format_text,
+            ),
             FieldSpec((self.sync_direction_combo,), "sync", partial(self._persist, "sync")),
             FieldSpec((self.continuous,), "sync", partial(self._persist, "sync")),
             FieldSpec((self.resync,), "sync", partial(self._persist, "sync")),
@@ -2162,6 +2174,8 @@ class SettingsDialog(QDialog):
                 validate=self._validate_filter_path,
                 error_label=self._err_filter_path,
                 mode=TYPING,
+                current=self.filter_path.text,
+                normalize=format_text,
             ),
             FieldSpec((self.compression_enabled,), "sync", partial(self._persist, "sync")),
             FieldSpec((self.dry_run,), "sync", partial(self._persist, "sync")),
@@ -2170,7 +2184,14 @@ class SettingsDialog(QDialog):
             FieldSpec((self.trash_enabled,), "sync", partial(self._persist, "sync")),
             FieldSpec((self.trash_retention,), "sync", partial(self._persist, "sync")),
             FieldSpec((self.trash_max_size,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.ignore_patterns,), "sync", partial(self._persist, "sync"), mode=TYPING),
+            FieldSpec(
+                (self.ignore_patterns,),
+                "sync",
+                partial(self._persist, "sync"),
+                mode=TYPING,
+                current=self.ignore_patterns.text,
+                normalize=format_csv,
+            ),
             # Connection tab, server half.
             FieldSpec(
                 (self.server_url,),
@@ -2179,10 +2200,26 @@ class SettingsDialog(QDialog):
                 validate=self._validate_server_url,
                 error_label=self._err_server_url,
                 mode=EDITING,
+                current=lambda: self.server_url.text().strip(),
+                normalize=format_text,
             ),
-            FieldSpec((self.api_key,), "connection", self._commit_api_key, mode=EDITING),
+            FieldSpec(
+                (self.api_key,),
+                "connection",
+                self._commit_api_key,
+                mode=EDITING,
+                current=self.api_key.text,
+                normalize=format_text,
+            ),
             FieldSpec((self.insecure,), "connection", self._commit_connection),
-            FieldSpec((self.ca_cert,), "connection", self._commit_connection, mode=TYPING),
+            FieldSpec(
+                (self.ca_cert,),
+                "connection",
+                self._commit_connection,
+                mode=TYPING,
+                current=lambda: self.ca_cert.text().strip(),
+                normalize=format_text,
+            ),
             FieldSpec((self.server_trust,), "connection", self._commit_connection),
             FieldSpec((self.http_timeout,), "connection", self._commit_connection),
             *self._direct_mode_specs(),
@@ -2195,7 +2232,14 @@ class SettingsDialog(QDialog):
         persist = partial(self._persist, "p2p")
         return [
             FieldSpec((self.mode_direct,), "p2p", persist),
-            FieldSpec((self.p2p_group,), "p2p", persist, mode=TYPING),
+            FieldSpec(
+                (self.p2p_group,),
+                "p2p",
+                persist,
+                mode=TYPING,
+                current=lambda: self.p2p_group.text().strip(),
+                normalize=format_text,
+            ),
             FieldSpec(
                 (self.p2p_key,),
                 "p2p",
@@ -2203,6 +2247,8 @@ class SettingsDialog(QDialog):
                 validate=self._validate_p2p_key,
                 error_label=self._err_p2p_key,
                 mode=EDITING,
+                current=lambda: (self.p2p_key.text().strip(), self._effective_p2p_key_mode()),
+                normalize=format_text,
             ),
             FieldSpec(
                 (self.p2p_rendezvous,),
@@ -2211,12 +2257,21 @@ class SettingsDialog(QDialog):
                 validate=self._validate_rendezvous,
                 error_label=self._err_rendezvous,
                 mode=TYPING,
+                current=self.p2p_rendezvous.text,
+                normalize=format_text,
             ),
             FieldSpec((self.p2p_rendezvous_trust,), "p2p", persist),
             FieldSpec((self.p2p_rendezvous_transport,), "p2p", persist),
             FieldSpec((self.p2p_upnp, self.no_mdns), "p2p", persist),
             FieldSpec((self.p2p_port, self.rendezvous_timeout), "p2p", persist),
-            FieldSpec((self.ntp_hosts,), "p2p", persist, mode=TYPING),
+            FieldSpec(
+                (self.ntp_hosts,),
+                "p2p",
+                persist,
+                mode=TYPING,
+                current=self.ntp_hosts.text,
+                normalize=format_csv,
+            ),
             FieldSpec((self.prefer_master, self.never_master), "p2p", persist),
             FieldSpec((self.p2p_trust,), "p2p", persist),
             FieldSpec(
@@ -2239,7 +2294,14 @@ class SettingsDialog(QDialog):
             FieldSpec((self.bandwidth_upload, self.bandwidth_download), "advanced", engine),
             FieldSpec((self.verbose,), "output", output),
             FieldSpec((self.quiet,), "output", output),
-            FieldSpec((self.logfile,), "output", output, mode=TYPING),
+            FieldSpec(
+                (self.logfile,),
+                "output",
+                output,
+                mode=TYPING,
+                current=self.logfile.text,
+                normalize=format_text,
+            ),
         ]
 
     def _general_specs(self) -> list[FieldSpec]:

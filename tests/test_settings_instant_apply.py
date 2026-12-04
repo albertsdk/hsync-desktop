@@ -60,6 +60,98 @@ class TestClosingFinishesTheTyping:
         assert settings.value("sync/filter_path", "", str) == "photos/2025"
 
 
+class TestTextFieldsAreFormatted:
+    """A committed text field is stored in its canonical form.
+
+    The field itself is normalized first, so the widget and QSettings never
+    disagree about what was saved.
+    """
+
+    def test_ntp_hosts_are_trimmed_and_blank_entries_dropped(self, dialog, settings):
+        dialog.ntp_hosts.setText("  ntp1.inrim.it , , ntp2.inrim.it:123 , ")
+
+        dialog._applier.flush()
+
+        expected = "ntp1.inrim.it, ntp2.inrim.it:123"
+        assert dialog.ntp_hosts.text() == expected
+        assert settings.value("p2p/ntp_hosts", "", str) == expected
+
+    def test_ignore_patterns_are_trimmed_and_blank_entries_dropped(self, dialog, settings):
+        dialog.ignore_patterns.setText(" *.log , , /build/ ")
+
+        dialog._applier.flush()
+
+        expected = "*.log, /build/"
+        assert dialog.ignore_patterns.text() == expected
+        assert settings.value("sync/ignore_patterns", "", str) == expected
+
+    def test_a_single_line_text_field_is_trimmed(self, dialog, settings):
+        dialog.ca_cert.setText("  /tmp/ca.pem  ")
+
+        dialog._applier.flush()
+
+        assert dialog.ca_cert.text() == "/tmp/ca.pem"
+        assert settings.value("connection/ca_cert", "", str) == "/tmp/ca.pem"
+
+    def test_a_secret_field_is_trimmed_too(self, dialog):
+        dialog.api_key.setText("  secret  ")
+
+        dialog.api_key.editingFinished.emit()
+
+        assert dialog.api_key.text() == "secret"
+
+
+class TestUnchangedFieldsAreSkipped:
+    """Closing must not rewrite a field whose value is the one already stored.
+
+    The close-time flush visits every ``EDITING`` field; re-writing each one
+    meant a QSettings write per field plus, for the secrets, two OS credential
+    store round-trips on every close, even with nothing changed. That made the
+    window slow to close on Windows, where those are cross-process calls.
+    """
+
+    @staticmethod
+    def _spy_persist(monkeypatch, dialog) -> list[str]:
+        """Record every commit that reached its write step, changed or not."""
+        import hsync_desktop.settings.instant_apply as engine
+
+        written: list[str] = []
+        original = engine.SettingsApplier._show_error
+
+        def spy(spec, message):
+            if not message:
+                written.append(spec.area)
+            return original(spec, message)
+
+        monkeypatch.setattr(engine.SettingsApplier, "_show_error", staticmethod(spy))
+        return written
+
+    def test_an_untouched_dialog_writes_nothing(self, dialog, monkeypatch):
+        writes = self._spy_persist(monkeypatch, dialog)
+        secrets: list[str] = []
+        monkeypatch.setattr(dialog_mod, "store_secret", lambda key, value, **k: secrets.append(key))
+
+        dialog.done(dialog.DialogCode.Rejected)
+
+        assert writes == []
+        assert secrets == []
+
+    def test_a_changed_field_is_still_stored_on_close(self, dialog, settings):
+        dialog.filter_path.setText("photos/2025")
+
+        dialog.done(dialog.DialogCode.Rejected)
+
+        assert settings.value("sync/filter_path", "", str) == "photos/2025"
+
+    def test_an_immediate_control_writes_on_its_own_trigger(self, dialog, monkeypatch):
+        writes = self._spy_persist(monkeypatch, dialog)
+
+        dialog.retry_delay.setValue(dialog.retry_delay.value() + 5)
+
+        assert writes == ["sync"]
+        assert dialog.retry_delay.value() == 10  # the projection's minimum + 5
+
+
 class TestSecrets:
     def test_the_api_key_is_written_once_per_edit(self, dialog, monkeypatch):
         """``store_secret`` hits the credential store: never on every keystroke."""
