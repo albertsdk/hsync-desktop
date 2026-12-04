@@ -17,6 +17,59 @@ from tests._helpers import _FakeKeyring, _patch_all, _patch_settings_qsettings, 
 
 
 @pytest.fixture(autouse=True)
+def _release_qt_objects_left_in_frames() -> Generator[None]:
+    """Let a test that kept a bare ``Widget()`` in a local actually dispose of it.
+
+    A test that never hands its widget to ``qtbot.addWidget`` keeps it reachable
+    from its own frame, so pytest postpones that frame's reference cleanup to
+    interpreter exit, after PySide6 has destroyed the ``QApplication``: the
+    wrapper then points at freed C++ memory and the process segfaults *after* a
+    green run (CI reported ``passed`` and then ``Segmentation fault (core
+    dumped)``). Deleting the C++ object here drops the wrapper with it.
+    """
+    frames_before = {id(frame) for frame in _live_frames()}
+    yield
+    import gc
+
+    import shiboken6
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    if app is None:
+        return
+    ours = [
+        obj
+        for frame in _live_frames()
+        if id(frame) not in frames_before
+        for obj in _frame_locals(frame)
+        if isinstance(obj, QObject) and obj is not app and shiboken6.isValid(obj)
+    ]
+    for obj in ours:
+        obj.deleteLater()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gc.collect()
+
+
+def _live_frames():
+    """Yield the frames of the current thread, outermost last."""
+    import sys
+
+    frame = sys._getframe()
+    while frame is not None:
+        yield frame
+        frame = frame.f_back
+
+
+def _frame_locals(frame):
+    """Return one frame's locals, tolerating a dead frame."""
+    try:
+        return list(frame.f_locals.values())
+    except RuntimeError:
+        return []
+
+
+@pytest.fixture(autouse=True)
 def _isolated_credential_store(monkeypatch) -> Generator[None]:
     """Never let a test touch the developer's real OS credential store.
 
