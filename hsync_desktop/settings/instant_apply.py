@@ -74,8 +74,9 @@ class FieldSpec:
     ``normalize`` formats a text trigger before validation and storage (for
     example trimming it, or canonicalizing a comma-separated list). Running it
     first means ``current``, the validator and the persisted value all see the
-    same canonical text, so the widget cannot keep a value the store would
-    format differently.
+    same rules. A comma-separated field may use a live variant that keeps a
+    trailing separator while the user is still adding an entry; the area
+    writer stores its canonical form.
     """
 
     triggers: tuple[QWidget, ...]

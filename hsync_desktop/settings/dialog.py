@@ -189,7 +189,7 @@ from hsync_desktop.settings.tab_layout import (
     reorganize_sync_tab,
 )
 from hsync_desktop.settings.tab_translations import apply_translations
-from hsync_desktop.settings.text_format import format_csv, format_text
+from hsync_desktop.settings.text_format import format_csv, format_csv_typing, format_text
 from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
 from hsync_desktop.trusted_keys import TrustedKeysDialog
 from hsync_desktop.ui.loader import load_ui_widget
@@ -1871,7 +1871,7 @@ class SettingsDialog(QDialog):
         s.setValue("sync/trash_enabled", self.trash_enabled.isChecked())
         s.setValue("sync/trash_retention", self.trash_retention.value())
         s.setValue("sync/trash_max_size_gb", self.trash_max_size.value())
-        s.setValue("sync/ignore_patterns", self.ignore_patterns.text())
+        s.setValue("sync/ignore_patterns", format_csv(self.ignore_patterns.text()))
 
     def _persist_advanced(self, s: QSettings) -> None:
         """Write the Advanced tab (engine tuning)."""
@@ -1906,7 +1906,7 @@ class SettingsDialog(QDialog):
         self._store_p2p_key(s)
         s.setValue("p2p/port", self.p2p_port.value())
         s.setValue("p2p/rendezvous_timeout", self.rendezvous_timeout.value())
-        s.setValue("p2p/ntp_hosts", self.ntp_hosts.text())
+        s.setValue("p2p/ntp_hosts", format_csv(self.ntp_hosts.text()))
         s.setValue("p2p/prefer_master", self.prefer_master.isChecked())
         s.setValue("p2p/never_master", self.never_master.isChecked())
         s.setValue("p2p/trust", self.p2p_trust.currentData() or DEFAULT_P2P_TRUST)
@@ -2190,7 +2190,7 @@ class SettingsDialog(QDialog):
                 partial(self._persist, "sync"),
                 mode=TYPING,
                 current=self.ignore_patterns.text,
-                normalize=format_csv,
+                normalize=format_csv_typing,
             ),
             # Connection tab, server half.
             FieldSpec(
@@ -2270,7 +2270,7 @@ class SettingsDialog(QDialog):
                 persist,
                 mode=TYPING,
                 current=self.ntp_hosts.text,
-                normalize=format_csv,
+                normalize=format_csv_typing,
             ),
             FieldSpec((self.prefer_master, self.never_master), "p2p", persist),
             FieldSpec((self.p2p_trust,), "p2p", persist),

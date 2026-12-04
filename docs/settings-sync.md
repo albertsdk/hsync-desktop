@@ -73,7 +73,9 @@ This group decides *which files* the folder syncs.
 - **Sync only a specific subfolder** — restrict the sync to one subfolder of the
   local folder. Leave it empty to sync the whole folder.
 - **Extra ignore patterns** — gitignore-style patterns excluded from the sync, in
-  addition to the folder's `.hsyncignore`.
+  addition to the folder's `.hsyncignore`. Entries are comma-separated; spaces
+  around an entry are removed and blank entries are dropped when the field is
+  saved.
 - **Ignore rules…** — edit the patterns for the selected folder; they are stored
   in its `.hsyncignore`. The syntax and the common cases are in
   [Ignore files you do not want to sync](ignore-rules.md).

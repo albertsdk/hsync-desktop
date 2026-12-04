@@ -63,18 +63,28 @@ class TestClosingFinishesTheTyping:
 class TestTextFieldsAreFormatted:
     """A committed text field is stored in its canonical form.
 
-    The field itself is normalized first, so the widget and QSettings never
-    disagree about what was saved.
+    The widget is normalized too, except that a comma-separated field keeps a
+    trailing comma while the user is still adding entries; the stored value
+    drops it.
     """
 
     def test_ntp_hosts_are_trimmed_and_blank_entries_dropped(self, dialog, settings):
-        dialog.ntp_hosts.setText("  ntp1.inrim.it , , ntp2.inrim.it:123 , ")
+        dialog.ntp_hosts.setText("  ntp1.inrim.it , , ntp2.inrim.it:123  ")
 
         dialog._applier.flush()
 
         expected = "ntp1.inrim.it, ntp2.inrim.it:123"
         assert dialog.ntp_hosts.text() == expected
         assert settings.value("p2p/ntp_hosts", "", str) == expected
+
+    def test_a_trailing_comma_survives_typing_but_not_storage(self, dialog, settings):
+        dialog.ntp_hosts.setText("ntp1.inrim.it, ntp2.inrim.it, ")
+
+        dialog._applier.flush()
+
+        # Keeping the separator lets the next host be typed as a new entry.
+        assert dialog.ntp_hosts.text() == "ntp1.inrim.it, ntp2.inrim.it,"
+        assert settings.value("p2p/ntp_hosts", "", str) == "ntp1.inrim.it, ntp2.inrim.it"
 
     def test_ignore_patterns_are_trimmed_and_blank_entries_dropped(self, dialog, settings):
         dialog.ignore_patterns.setText(" *.log , , /build/ ")

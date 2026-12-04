@@ -105,7 +105,8 @@ When **Show advanced options** is on, these rows appear here too:
   between devices. Empty uses **no public time servers**: the reference is the
   server/master (on a slave the trusted master has precedence); configure this
   only when you need a specific source (e.g. an internal NTP). An entry may carry
-  a port (`ntp.local:123`).
+  a port (`ntp.local:123`). Spaces around an entry are removed and blank entries
+  are dropped when the field is saved.
 - **Connection to the search server** — `Automatic (recommended)` races the fast
   UDP path and the compatible TCP one; `Fast only (UDP)` and `Compatible only
   (TCP)` pin one transport. Pick `Compatible only (TCP)` when the network filters
