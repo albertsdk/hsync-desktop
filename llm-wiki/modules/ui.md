@@ -2133,18 +2133,16 @@ unknown desktop falls back to `QFontDatabase.systemFont`. The `gsettings`
 subprocess runs with the bundled-library overrides removed
 (`hsync_desktop/host_env.py::host_env`) so the host binary does not load the
 bundled GLib. No fonts
-are bundled. All three sizes derive from the same cached monospace font
+are bundled. Both dense sizes derive from the same cached monospace font
 (`hsync_desktop/fonts.py::_point_smaller_monospace`): the license dialog uses
 `small_monospace_font` (`hsync_desktop/fonts.py::small_monospace_font`, one point
 smaller, floor 8 pt) and the log viewer uses `log_monospace_font`
-(`hsync_desktop/fonts.py::log_monospace_font`) because its lines are long: Linux/macOS
-take two points off (floor 7 pt) — at a 9 pt desktop monospace that is 13 visible
-lines and ~22% more characters per line than the 8 pt size — while Windows, whose
-fixed font is already small, takes one point off with a 9 pt floor capped at the
-base (`hsync_desktop/fonts.py` constants `_LOG_FONT_DELTA_WINDOWS` /
-`_MIN_LOG_POINT_SIZE_WINDOWS`, via `_point_smaller_monospace`'s
-`cap_floor_at_base`), so the log never outgrows the monospace (e.g. under `compact`). A
-pixel-sized base is left at the OS size on every platform. `appearance/font_scale` (`standard`
+(`hsync_desktop/fonts.py::log_monospace_font`, one point smaller, floor 9 pt capped
+at the base via `cap_floor_at_base`) because its lines are long. The single-point
+step and the 9 pt floor match the GNOME and Windows type scales, so Windows'
+Consolas fixed font keeps its size while an 11 pt GNOME base becomes 10 pt, and
+the log never outgrows the monospace (e.g. under `compact`, where the base drops
+to 8 pt). A pixel-sized base is left at the OS size on every platform. `appearance/font_scale` (`standard`
 default / `compact`) scales the resolved UI and monospace bases in
 `hsync_desktop/fonts.py::resolve_system_fonts` (`compact` = one point smaller, floor 8 pt), so
 every derived font follows. The file table uses `table_font`

@@ -318,7 +318,7 @@ class UiBuildMixin:
         # Bound the panel: the oldest line is evicted once the cap is reached, so
         # a long-running session cannot grow without bound.
         self._log_view.setMaximumBlockCount(_LOG_MAX_BLOCKS)
-        # Use the desktop's monospace font, two points smaller: the log lines are
+        # Use the desktop's monospace font one point smaller: the log lines are
         # long, so the extra width keeps them readable without scrolling.
         self._log_view.setFont(log_monospace_font())
         # Per-share log buffers: the panel shows the active share's lines and

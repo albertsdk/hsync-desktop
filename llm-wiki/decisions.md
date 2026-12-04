@@ -355,17 +355,18 @@ disable unsupported controls) is realized in
   string to the menu, the icon-only button and
   `hsync_desktop/system_tray.py::SystemTray.set_preview_changes_tooltip`. Guarded
   by `tests/test_main_window.py` and `tests/test_system_tray.py`.
-- **Windows log font**: Windows' fixed font (Consolas) is already small, so the log
-  viewer's flat `-2 pt` reduction (`_LOG_FONT_DELTA`) landed on the 7 pt floor and
-  read too small. `log_monospace_font`
-  (`hsync_desktop/fonts.py::log_monospace_font`) now follows a platform rule:
-  Windows takes one point off with a 9 pt floor capped at the base
-  (`_LOG_FONT_DELTA_WINDOWS`, `_MIN_LOG_POINT_SIZE_WINDOWS`, via
-  `_point_smaller_monospace`'s `cap_floor_at_base`), so the log never outgrows the
-  monospace (e.g. under `compact`); Linux/macOS keep `-2 pt`/floor 7. A pixel-sized
-  base stays at the OS size. Rejected: a user-facing log-size setting (an extra
-  knob) and matching the system font exactly (a bigger jump than requested).
-  Guarded by `tests/test_fonts.py`.
+- **Log viewer font**: the log panel takes a single point off the desktop
+  monospace with a 9 pt floor capped at the base
+  (`hsync_desktop/fonts.py::log_monospace_font`, via
+  `_point_smaller_monospace`'s `cap_floor_at_base`). One point is the step both
+  the GNOME and Windows type scales allow for dense secondary text, so Windows'
+  Consolas fixed font keeps its size while an 11 pt GNOME base becomes 10 pt; the
+  9 pt floor is the smallest size both scales document as readable, and the cap
+  keeps the log from outgrowing the monospace under `compact` (base 8 pt). A
+  pixel-sized base stays at the OS size. Rejected: a platform-specific rule (the
+  same one-point step fits both), a deeper cut with a 7 pt floor (below the
+  readable minimum) and a user-facing log-size setting (an extra knob). Guarded
+  by `tests/test_fonts.py`.
 - **Platform differences that affect sync**: two desktop-side gaps fixed.
   1. The persisted subfolder filter (`sync/filter_path`) was resolved to an
      absolute path before becoming `--subdir`, but the engine treats `--subdir`
