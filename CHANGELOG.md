@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
 ### Added
 
 - The status bar shows the last synchronization's time and outcome (✓ clean, ⚠
@@ -23,53 +25,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exclusion and for an engine-owned name.
 - **Ignore rules…** previews what the patterns as typed exclude, unsaved lines
   included (*Check what these rules exclude…*).
-
-### Changed
-
-- The **Settings** window applies every change as it is made: there is no
-  **Apply**/**Cancel** pair, only the window's close button (or Esc), and a value
-  the app cannot use is outlined with the reason under its field instead of
-  blocking a save.
-- **Show advanced options** keeps the Settings window open with the fields it
-  reveals ready to set.
-- A share a server must confirm is checked under its own name, with **Create the
-  share on the server** offered in place; the name is stored either way, so an
-  unreachable server no longer blocks the window.
-- The ignore-rule editor shows non-editable line numbers, matching the line a
-  report names.
-- **Send only** and **Send now** send local deletions to the other devices
-  (never with *Never delete files on this device*). The confirmation lists them
-  as deletions on the other devices and names the run's direction.
-- **What is excluded…** shows each rule's total size in a compact Size column that
-  is resizable and remembered between sessions, starts with the rules collapsed,
-  and bolds only the rule pattern.
-- The ignore-rule editor and the row action write through one atomic serializer
-  (`settings/ignore_rules.py::read_rules` / `::write_rules`), so the running
-  client never reads a half-written file and its mode is preserved; the file list
-  also applies the *Extra ignore patterns* field, so it no longer lists a file the
-  engine drops.
-- The editor and the report's **Edit ignore rules…** are disabled while a sync
-  runs, like every other Sync-tab control.
-
-### Fixed
-
-- "Not applied" entries no longer linger after the file disappears or is
-  classified differently.
-- With **Receive only**, local-only files no longer reappear as "Local" and no
-  longer trigger a comparison every 15 s.
-- The first-run welcome splash no longer stays in front of the setup wizard on
-  Windows: it hides before it announces it closed.
-- An `.hsyncignore` that cannot be read (permissions, or a file that is not
-  UTF-8) opens the editor read-only with **Save** disabled instead of raising.
-- The file panel no longer freezes on a plan with thousands of deletions: the
-  deleted-marker rows rebuild through the debounced refresh instead of rebuilding
-  the whole table once per file, and the folder-consistency pass no longer marks
-  planned (pending) rows as deleted.
-
-## [1.2.0]
-
-### Added
-
 - **Trash…** states what the store holds against its shared limit (*Store: 120 MB
   of 4 GB, 8 files*) from one `hsync trash stats` call.
 - **Restore all** in the Trash window puts every entry back with one
@@ -105,6 +60,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The **Settings** window applies every change as it is made: there is no
+  **Apply**/**Cancel** pair, only the window's close button (or Esc), and a value
+  the app cannot use is outlined with the reason under its field instead of
+  blocking a save.
+- **Show advanced options** keeps the Settings window open with the fields it
+  reveals ready to set.
+- A share a server must confirm is checked under its own name, with **Create the
+  share on the server** offered in place; the name is stored either way, so an
+  unreachable server no longer blocks the window.
+- The ignore-rule editor shows non-editable line numbers, matching the line a
+  report names.
+- **Send only** and **Send now** send local deletions to the other devices
+  (never with *Never delete files on this device*). The confirmation lists them
+  as deletions on the other devices and names the run's direction.
+- **What is excluded…** shows each rule's total size in a compact Size column that
+  is resizable and remembered between sessions, starts with the rules collapsed,
+  and bolds only the rule pattern.
+- The ignore-rule editor and the row action write through one atomic serializer
+  (`settings/ignore_rules.py::read_rules` / `::write_rules`), so the running
+  client never reads a half-written file and its mode is preserved; the file list
+  also applies the *Extra ignore patterns* field, so it no longer lists a file the
+  engine drops.
+- The editor and the report's **Edit ignore rules…** are disabled while a sync
+  runs, like every other Sync-tab control.
 - **Move to trash** in the file list now uses the app's own trash instead of the
   operating system's: one confirmation for the selection, the bytes are kept for
   the restore window and come back through **Sync → Trash…**, and the same code
@@ -143,6 +122,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- "Not applied" entries no longer linger after the file disappears or is
+  classified differently.
+- With **Receive only**, local-only files no longer reappear as "Local" and no
+  longer trigger a comparison every 15 s.
+- The first-run welcome splash no longer stays in front of the setup wizard on
+  Windows: it hides before it announces it closed.
+- An `.hsyncignore` that cannot be read (permissions, or a file that is not
+  UTF-8) opens the editor read-only with **Save** disabled instead of raising.
+- The file panel no longer freezes on a plan with thousands of deletions: the
+  deleted-marker rows rebuild through the debounced refresh instead of rebuilding
+  the whole table once per file, and the folder-consistency pass no longer marks
+  planned (pending) rows as deleted.
 - The Yes/No **confirmation** boxes (Stop, Quit, …) set the app icons on their
   buttons at build time instead of relying on the app-wide policy, which skips a
   button a platform style already icons — so a themed button no longer keeps the
