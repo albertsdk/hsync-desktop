@@ -815,7 +815,13 @@ class EventsMixin:
                 title=tr("notif.error"),
             )
         if self._notifier and first_of_burst:
-            self._notifier.error(tr("notif.error"), f"{rel_path}: {message}")
+            # The per-file cause is the client's technical sentence: it stays in
+            # the log and the badge tooltip, while the interruption itself says
+            # what happened in the user's language.
+            self._notifier.error(
+                tr("notif.error"),
+                tr("notif.transfer_failed_msg").replace("{file}", rel_path),
+            )
 
     @Slot(str, int, int, str)
     def _on_sync_paused(self, reason: str, deletes: int, _local: int, side: str) -> None:

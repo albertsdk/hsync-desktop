@@ -1,14 +1,97 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Tests for the remediation text attached to actionable engine warnings."""
+"""Tests for the localized text of an engine warning: the cause and its remedy."""
 
 from __future__ import annotations
 
 import pytest
 
 from hsync_desktop.i18n import set_language, tr
-from hsync_desktop.warnings import notice_text, remedy_text
+from hsync_desktop.warnings import remedy_text, warning_text
+
+
+class TestWarningText:
+    """``warning_text`` renders the condition from the published vocabulary."""
+
+    def test_a_folder_warning_names_the_folder(self):
+        text = warning_text(
+            "path",
+            "folder_missing",
+            {"reason": "folder_missing", "path": "/srv/share"},
+        )
+
+        assert text == tr("notif.warn_folder_missing").replace("{folder}", "/srv/share")
+
+    def test_the_measured_numbers_are_interpolated(self):
+        """``needed``/``limit`` are numbers in the event, prose in the sentence."""
+        text = warning_text(
+            "watcher",
+            "inotify_watches_exceeded",
+            {"reason": "inotify_watches_exceeded", "needed": 12000, "limit": 8192},
+        )
+
+        expected = (
+            tr("notif.warn_inotify_watches_exceeded")
+            .replace("{needed}", "12000")
+            .replace("{limit}", "8192")
+        )
+        assert text == expected
+        assert "{" not in text
+
+    def test_an_incomplete_payload_yields_no_text(self):
+        """A sentence with an unfilled placeholder would read as a template."""
+        assert warning_text("path", "folder_missing", {"reason": "folder_missing"}) == ""
+        # A first-use identity needs both the endpoint and its code.
+        assert warning_text("server", "tofu_first_use", {"url": "srv:443"}) == ""
+
+    def test_an_unknown_cause_yields_no_text(self):
+        assert warning_text("watcher", "a_cause_from_the_future", {}) == ""
+
+    def test_a_value_that_contains_braces_is_not_a_placeholder(self):
+        """A folder name with braces must not read as an unfilled placeholder."""
+        text = warning_text("path", "folder_missing", {"path": "/srv/{backup}/share"})
+
+        assert "/srv/{backup}/share" in text
+
+    def test_a_first_use_identity_names_the_endpoint_and_its_code(self):
+        text = warning_text(
+            "server",
+            "tofu_first_use",
+            {"reason": "tofu_first_use", "url": "srv:443", "fingerprint": "AB:CD"},
+        )
+
+        assert "srv:443" in text and "AB:CD" in text
+
+    def test_a_peer_identity_uses_the_device_id(self):
+        text = warning_text(
+            "peer",
+            "tofu_first_use",
+            {"reason": "tofu_first_use", "peer_cid": "peer-1", "fingerprint": "AB:CD"},
+        )
+
+        assert "peer-1" in text and "AB:CD" in text
+
+    def test_a_refused_mapping_names_the_port(self):
+        text = warning_text("upnp", "upnp_refused", {"reason": "upnp_refused", "port": 51820})
+
+        assert "51820" in text
+
+    def test_counts_are_interpolated(self):
+        text = warning_text("names", "invalid_names", {"reason": "invalid_names", "count": 4})
+
+        assert "4" in text
+
+    def test_the_text_is_localized(self):
+        set_language("it")
+        try:
+            text = warning_text("network", "network_offline", {"reason": "network_offline"})
+            expected = tr("notif.warn_network_offline")
+        finally:
+            set_language("en")
+
+        assert text == expected
+        assert text != ""
 
 
 class TestRemedyText:
@@ -17,7 +100,8 @@ class TestRemedyText:
     @pytest.mark.parametrize(
         ("reason", "key"),
         [
-            ("inotify_watches", "notif.remedy_inotify_watches"),
+            ("inotify_watches_exceeded", "notif.remedy_inotify_watches"),
+            ("inotify_watches_near", "notif.remedy_inotify_watches"),
             ("inotify_instances", "notif.remedy_inotify_instances"),
             ("fd_exhaustion", "notif.remedy_fd_exhaustion"),
         ],
@@ -28,7 +112,7 @@ class TestRemedyText:
     def test_the_numbers_are_appended_when_measured(self):
         text = remedy_text(
             "watcher",
-            {"reason": "inotify_watches", "needed": 12000, "limit": 8192},
+            {"reason": "inotify_watches_exceeded", "needed": 12000, "limit": 8192},
         )
 
         assert text == (
@@ -38,7 +122,7 @@ class TestRemedyText:
 
     def test_a_partial_measurement_is_never_quoted(self):
         """One number alone would read as a wrong figure: omit the sentence."""
-        text = remedy_text("watcher", {"reason": "inotify_watches", "needed": 12000})
+        text = remedy_text("watcher", {"reason": "inotify_watches_exceeded", "needed": 12000})
 
         assert text == tr("notif.remedy_inotify_watches")
 
@@ -46,12 +130,12 @@ class TestRemedyText:
         assert remedy_text("watcher", {"reason": "polling_fallback"}) == ""
 
     def test_a_transient_condition_has_no_remedy(self):
-        assert remedy_text("watcher", {"reason": "transient"}) == ""
+        assert remedy_text("scan", {"reason": "scan_unreadable"}) == ""
 
     def test_the_token_required_rendezvous_refusal_has_a_remedy(self):
         """A protected bucket refusal is actionable: the same shared password on
         every device, and the derived group key in the server's bucket line."""
-        assert remedy_text("rendezvous", {"reason": "token_required"}) == tr(
+        assert remedy_text("rendezvous", {"reason": "rendezvous_token_required"}) == tr(
             "notif.remedy_rdv_token_required"
         )
 
@@ -68,30 +152,41 @@ class TestRemedyText:
 
     def test_the_refused_upnp_mapping_has_a_remedy(self):
         """A router that refused the port mapping needs a manual-forward fix."""
-        assert remedy_text("upnp", {"reason": "refused"}) == tr("notif.remedy_upnp_unavailable")
+        assert remedy_text("upnp", {"reason": "upnp_refused"}) == tr(
+            "notif.remedy_upnp_unavailable"
+        )
 
     def test_the_offline_host_has_a_remedy(self):
         """No network at all is the one cause the user checks on the device."""
-        assert remedy_text("network", {"reason": "offline"}) == tr("notif.remedy_network_offline")
+        assert remedy_text("network", {"reason": "network_offline"}) == tr(
+            "notif.remedy_network_offline"
+        )
 
     def test_an_unanchored_group_has_a_remedy(self):
         """A group without a clock anchor needs a time source on the serving node."""
-        assert remedy_text("clock", {"reason": "untrusted"}) == tr("notif.remedy_clock_unanchored")
+        assert remedy_text("clock", {"reason": "clock_unanchored"}) == tr(
+            "notif.remedy_clock_unanchored"
+        )
 
     def test_an_untrusted_search_server_has_a_remedy(self):
         """An identity refusal must point at the trust list, not at the network."""
-        assert remedy_text("rendezvous", {"reason": "untrusted"}) == tr(
+        assert remedy_text("rendezvous", {"reason": "rendezvous_untrusted"}) == tr(
             "notif.remedy_rendezvous_untrusted"
         )
 
+    def test_a_vanished_marker_points_at_remount_or_reset(self):
+        assert remedy_text("path", {"reason": "folder_marker_missing"}) == tr(
+            "notif.remedy_folder_marker_missing"
+        )
+
     def test_another_rendezvous_reason_has_no_remedy(self):
-        assert remedy_text("rendezvous", {"reason": "unreachable"}) == ""
+        assert remedy_text("rendezvous", {"reason": "rendezvous_unreachable"}) == ""
 
     def test_another_relay_reason_has_no_remedy(self):
-        assert remedy_text("relay", {"reason": "transient"}) == ""
+        assert remedy_text("relay", {"reason": "direct_unavailable"}) == ""
 
     def test_another_subsystem_has_no_remedy(self):
-        assert remedy_text("rendezvous", {"reason": "inotify_watches"}) == ""
+        assert remedy_text("rendezvous", {"reason": "inotify_watches_exceeded"}) == ""
 
     def test_missing_details_are_tolerated(self):
         assert remedy_text("watcher", None) == ""
@@ -99,30 +194,9 @@ class TestRemedyText:
     def test_another_language_is_honoured(self):
         set_language("it")
         try:
-            assert remedy_text("watcher", {"reason": "inotify_watches"}) == tr(
-                "notif.remedy_inotify_watches"
-            )
+            text = remedy_text("watcher", {"reason": "inotify_watches_exceeded"})
+            expected = tr("notif.remedy_inotify_watches")
         finally:
             set_language("en")
 
-
-class TestNoticeText:
-    """``notice_text`` renders a path fact, not a problem the user must clear."""
-
-    def test_the_relayed_session_is_a_quiet_notice(self):
-        assert notice_text("p2p_quic", {"reason": "direct_unavailable"}) == tr(
-            "notif.direct_unavailable_msg"
-        )
-
-    def test_a_network_without_a_upnp_gateway_is_a_quiet_notice(self):
-        """A hotspot has no router to forward on: not a problem to clear."""
-        assert notice_text("upnp", {"reason": "no_gateway"}) == tr("notif.upnp_no_gateway_msg")
-
-    def test_an_unknown_condition_has_no_notice(self):
-        assert notice_text("p2p_quic", {"reason": "something_else"}) == ""
-        assert notice_text("relay", {"reason": "direct_unavailable"}) == ""
-        # A refused mapping is actionable, so it stays a warning with its remedy.
-        assert notice_text("upnp", {"reason": "refused"}) == ""
-
-    def test_missing_details_are_tolerated(self):
-        assert notice_text("p2p_quic", None) == ""
+        assert text == expected

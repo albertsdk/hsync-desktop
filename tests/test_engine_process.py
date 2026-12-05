@@ -233,11 +233,17 @@ class TestStartupPhase:
                 UiEventName.warning,
                 message="Rendezvous node:443 unreachable",
                 source="rendezvous",
+                reason="rendezvous_unreachable",
             )
         )
 
         assert warnings == [
-            ("Rendezvous node:443 unreachable", "rendezvous", False, {"reason": ""})
+            (
+                "Rendezvous node:443 unreachable",
+                "rendezvous",
+                False,
+                {"reason": "rendezvous_unreachable"},
+            )
         ]
         assert errors == []
 
@@ -259,12 +265,18 @@ class TestStartupPhase:
                 UiEventName.warning,
                 message="Some real-time changes were dropped",
                 source="events",
-                reason="transient",
+                reason="events_dropped",
+                transient=True,
             )
         )
 
         assert warnings == [
-            ("Some real-time changes were dropped", "events", True, {"reason": "transient"})
+            (
+                "Some real-time changes were dropped",
+                "events",
+                True,
+                {"reason": "events_dropped"},
+            )
         ]
 
     def test_a_warning_carries_the_measured_numbers(self):
@@ -277,9 +289,10 @@ class TestStartupPhase:
                 UiEventName.warning,
                 message="The shared folder needs more watches",
                 source="watcher",
-                reason="inotify_watches",
+                reason="inotify_watches_exceeded",
                 needed=12000,
                 limit=8192,
+                path="/share",
             )
         )
 
@@ -288,7 +301,12 @@ class TestStartupPhase:
                 "The shared folder needs more watches",
                 "watcher",
                 False,
-                {"reason": "inotify_watches", "needed": 12000, "limit": 8192},
+                {
+                    "reason": "inotify_watches_exceeded",
+                    "needed": 12000,
+                    "limit": 8192,
+                    "path": "/share",
+                },
             )
         ]
 

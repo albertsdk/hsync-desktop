@@ -53,6 +53,7 @@ from hsync_desktop.config import (
 )
 from hsync_desktop.crypto import load_secret
 from hsync_desktop.engine.cli import find_hsync_binary
+from hsync_desktop.i18n import tr
 from hsync_desktop.subprocess_utils import create_no_window, no_console_kwargs
 
 # How many client output lines are kept during the startup phase, so a
@@ -449,12 +450,13 @@ class HsyncEngine(QObject):
     error_occurred = Signal(str, str, str)
     # A non-fatal condition the engine keeps running through (a degraded file
     # watcher, an unreachable rendezvous): message, the stable ``source``
-    # identifier the client reported and whether it heals itself (``transient``,
-    # carried as ``reason="transient"`` on the wire). The client already
-    # deduplicates them per (source, message) window, so this signal is never a
-    # flood. The last argument carries the machine-readable detail the UI needs
-    # to name a remedy: ``reason`` (case class) plus ``needed``/``limit`` when the
-    # engine measured a bounded resource.
+    # identifier the client reported and whether it heals itself (the event's
+    # explicit ``transient`` flag). The client already deduplicates them per
+    # (source, message) window, so this signal is never a flood. The last argument
+    # carries the machine-readable detail the UI renders from: ``reason`` (a
+    # WarningReason case class) plus the facts its sentence interpolates
+    # (``needed``/``limit``, ``path``, ``count``, ``port``, ``url``,
+    # ``fingerprint``, ``peer_cid``).
     warning_occurred = Signal(str, str, bool, dict)
     warning_cleared = Signal(str)  # the condition a warning reported no longer holds
     auth_error_occurred = Signal(str)  # authentication error (invalid/missing API key)
@@ -661,7 +663,7 @@ class HsyncEngine(QObject):
         if self._running:
             return False
         if not self._binary:
-            self.error_occurred.emit("hsync binary not found.", "start", "")
+            self.error_occurred.emit(tr("notif.engine_binary_missing"), "start", "")
             return False
 
         self.stats.reset()
@@ -740,7 +742,7 @@ class HsyncEngine(QObject):
                     os.close(fd)
                 except OSError:
                     pass
-            self.error_occurred.emit("Failed to start hsync process.", "start", "")
+            self.error_occurred.emit(tr("notif.engine_spawn_failed"), "start", "")
             self._set_status("error")
             return False
 
@@ -1044,14 +1046,14 @@ class HsyncEngine(QObject):
         if error == QProcess.ProcessError.Crashed and self._stopping:
             return
         mapping = {
-            QProcess.ProcessError.FailedToStart: "Failed to start",
-            QProcess.ProcessError.Crashed: "Process crashed",
-            QProcess.ProcessError.Timedout: "Timed out",
-            QProcess.ProcessError.WriteError: "Write error",
-            QProcess.ProcessError.ReadError: "Read error",
-            QProcess.ProcessError.UnknownError: "Unknown error",
+            QProcess.ProcessError.FailedToStart: tr("notif.engine_err_failed_to_start"),
+            QProcess.ProcessError.Crashed: tr("notif.engine_err_crashed"),
+            QProcess.ProcessError.Timedout: tr("notif.engine_err_timedout"),
+            QProcess.ProcessError.WriteError: tr("notif.engine_err_write"),
+            QProcess.ProcessError.ReadError: tr("notif.engine_err_read"),
+            QProcess.ProcessError.UnknownError: tr("notif.engine_err_unknown"),
         }
-        self.error_occurred.emit(mapping.get(error, "Unknown error"), "process", "")
+        self.error_occurred.emit(mapping.get(error, tr("notif.engine_err_unknown")), "process", "")
         self._set_status("error")
 
     # ── Status helper ─────────────────────────────────────────────────────
@@ -1315,14 +1317,20 @@ class HsyncEngine(QObject):
     def _on_warning_event(self, event: UiEventDict) -> None:
         reason = str(event.get("reason", ""))
         details: dict[str, object] = {"reason": reason}
-        for key in ("needed", "limit"):
+        for key in ("needed", "limit", "count", "port"):
             value = event.get(key)
             if isinstance(value, int):
                 details[key] = value
+        for key in ("path", "url", "fingerprint", "peer_cid"):
+            text = event.get(key)
+            if isinstance(text, str) and text:
+                details[key] = text
+        # ``transient`` is a property of the condition, published beside the
+        # cause: the front-end decides how long to show it, never from ``reason``.
         self.warning_occurred.emit(
             str(event.get("message", "")),
             str(event.get("source", "")),
-            reason == "transient",
+            bool(event.get("transient", False)),
             details,
         )
 

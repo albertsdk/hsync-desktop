@@ -512,3 +512,25 @@ disable unsupported controls) is realized in
   exposes exactly that (Dropbox's *Pause notifications*). Rejected: honoring the pause
   by clearing the notifications preference — a temporary silence must not rewrite a
   choice the user made. Guarded by `tests/test_system_tray.py`.
+
+- **A warning is worded here, from the engine's vocabulary — never echoed**: the
+  client is English-only, so a `warning_occurred` `message` is a diagnostic sentence.
+  The toast, the OS notification and the problems badge render the condition from the
+  published `source`/`reason` pair (`hsync_common/protocol/events.py::WarningSource` /
+  `::WarningReason`, required and validated on the wire) plus the facts the sentence
+  interpolates (`needed`/`limit`, `path`, `count`, `port`, `url`, `fingerprint`,
+  `peer_cid`), through `hsync_desktop/warnings.py::warning_text` and
+  `hsync_desktop/warnings.py::remedy_text`. Before this, `_on_engine_warning` composed
+  `f"{message}\n{remedy}"`: the title and the remedy were translated while the body
+  stayed English, so an Italian user read both languages in one toast. The cause also
+  had to stop doubling as a presentation flag — `reason="transient"` named three
+  different conditions and drove the auto-hide — hence the explicit `transient`
+  boolean, one enum member per cause (`inotify_watches` split into
+  `_exceeded`/`_near`), and the same treatment for the engine's own literals
+  (`notif.engine_*`) and for a link failure (`ui.py::UiBuildMixin._engine_error_text`,
+  which reuses `conn.reason.*`). Rejected: translating the client with gettext
+  (hundreds of CLI/`hsync-common` strings, and the log is diagnostic English by
+  design), and dropping the sentence entirely (the user would lose *what* happened).
+  An unknown pair still falls back to the client's sentence, which
+  `tests/test_warning_catalogue.py` keeps from happening by pinning the vocabulary
+  against the desktop catalogue and the localised placeholder sets.

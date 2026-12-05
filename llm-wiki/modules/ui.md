@@ -50,29 +50,43 @@ and the two comparison marker pairs (`preview_started`/`preview_ended`,
 `error_occurred` is always routed to `_on_engine_error` (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_error`),
 which stores the message, mirrors it into the log panel and raises an in-app
 error toast through `_notify_error` (an OS notification is sent too, only when a
-notifier exists and the window is out of focus). Its non-fatal counterpart is
+notifier exists and the window is out of focus). A link failure is the one cause
+whose wording already exists: `reason="connection"` carries a
+`ConnectionErrorCode`, and `hsync_desktop/main_window/ui.py::UiBuildMixin._engine_error_text`
+maps it to the badge's `conn.reason.*` text instead of showing the client's
+English exception. Its non-fatal counterpart is
 `warning_occurred → _on_engine_warning` (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_warning`):
 the same pipeline (log panel + banner + OS notification when unfocused) with
 `kind="warning"` and the dedicated `warnings` notification category, never the
-error path — the run continues. The signal's fourth argument carries the
-machine-readable detail the engine emitted (`reason`, plus `needed`/`limit` when
-it measured a bounded resource); `hsync_desktop/warnings.py::remedy_text` turns
-the actionable causes into localized advice and it is appended to the message, so
-the banner and the notification both say what to change. A persistent warning
-also exposes the guide link inside the toast (`hsync_desktop/docs_links.py::TROUBLESHOOTING`,
+error path — the run continues.
+
+**The engine's own sentence never reaches the UI.** `hsync_client` is
+English-only, so the structured event's `message` is a diagnostic line: it goes
+to the log panel and the wording the user reads is built by the desktop from the
+published vocabulary — `source` (`hsync_common/protocol/events.py::WarningSource`)
+plus `reason` (`hsync_common/protocol/events.py::WarningReason`) — with the facts
+the sentence interpolates (`needed`/`limit`, `path`, `count`, `port`, `url`,
+`fingerprint`, `peer_cid`). `hsync_desktop/warnings.py::warning_text` renders the
+condition and `hsync_desktop/warnings.py::remedy_text` the advice for the causes
+the user can act on (a host kernel limit the user must raise, a router port to
+forward); the toast, the OS notification and the badge all use those two, so no
+surface ever mixes languages. An unknown pair falls back to the client's
+sentence, a gap `tests/test_warning_catalogue.py` keeps closed (it also pins the
+placeholder sets across the locales). A persistent warning exposes the guide link
+inside the toast (`hsync_desktop/docs_links.py::TROUBLESHOOTING`,
 `notif.open_guide`): a system notification is not clickable, so the remedy has to
-stay visible in the window. The event's `reason="transient"` instead selects
-the `notice` kind: same warning tone, auto-hidden, never a system
-notification and never a remedy, because a self-healing condition (dropped
-events, an unreadable file recovered by the next scan) is not actionable. The
-same `notice` rendering applies to a **quiet notice**: `hsync_desktop/warnings.py::notice_text`
-maps a `(source, reason)` pair whose condition is a *fact about the path in use*
-rather than a problem — `p2p_quic`/`direct_unavailable` (the devices are reached
-through the data relay) and `upnp`/`no_gateway` (no gateway to open a port on: a
-hotspot, a guest network) — to a localized sentence, so a permanent network
-characteristic (two peers behind carrier-grade NAT, a hotspot without IGD) can
-never park in the badge. A router that *refused* the mapping (`upnp`/`refused`)
-stays a persistent warning whose remedy is a manual port forward.
+stay visible in the window. The event's explicit `transient` flag instead selects
+the `notice` kind: same warning tone, auto-hidden, never a system notification and
+never a remedy, because a self-healing condition (dropped events, an unreadable
+file recovered by the next scan) is not actionable. The same `notice` rendering
+applies to a **quiet notice**: a `(source, reason)` pair whose condition is a
+*fact about the path in use* rather than a problem — `p2p_quic`/`direct_unavailable`
+(the devices are reached through the data relay) and `upnp`/`upnp_no_gateway` (no
+gateway to open a port on: a hotspot, a guest network) — is published with
+`transient=true`, so a permanent network characteristic (two peers behind
+carrier-grade NAT, a hotspot without IGD) can never park in the badge. A router
+that *refused* the mapping (`upnp`/`upnp_refused`) stays a persistent warning
+whose remedy is a manual port forward.
 The client already deduplicates that stream per `(source, message)` window, and a
 warning arriving after an operator stop is logged but not notified. A
 *persistent* warning is a state: it is recorded in the problems registry (see
@@ -730,7 +744,7 @@ Reasons come from the client's stable code on a connection `error` (`conn.reason
 `hsync_common/protocol/events.py::ConnectionErrorCode`) with precedence over the p2p
 problems already in `ProblemRegistry` (`network` → `conn.p2p.offline` first, because a
 host with no network explains every other symptom; then `master` →
-`conn.p2p.no_master`, `rendezvous` `unreachable`/`token_required`/`untrusted`, `relay`,
+`conn.p2p.no_master`, `rendezvous` `rendezvous_unreachable`/`rendezvous_token_required`/`rendezvous_untrusted`, `relay`,
 and the one-shot `no_peers` override). The tooltip states the localized reason, the
 active **discovery channel** (`EventsMixin._on_rendezvous_changed` stores the client's
 `plan`, rendered as `conn.discovery.*` with the server list) plus the log/menu hint;
@@ -794,8 +808,8 @@ terminal (the client keeps retrying on the mDNS path, so the handlers dedupe):
   The run starts only from the `on_ready` continuation, so a refused host
   abandons it — except for an **unreachable search servers**: `_TrustCheck.kind`
   distinguishes the two, and a rendezvous whose fingerprint cannot be read only
-  warns (log + the client's own `rendezvous`/`unreachable` banner) and continues on
-  the local network (ADR-0045), because that source is optional. The probe never
+  warns (log + the client's own `rendezvous`/`rendezvous_unreachable` banner) and
+  continues on the local network (ADR-0045), because that source is optional. The probe never
   runs on the UI thread, and a progress toast (`common.checking`) covers the
   wait. Pins are written to the shared known-hosts stores (no GUI-only
   fingerprint settings).

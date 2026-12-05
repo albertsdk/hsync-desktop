@@ -837,7 +837,9 @@ class TestConnectionProblemReasons:
     def test_an_offline_host_wins_over_every_other_reason(self, window):
         """With no network nothing else can work, so it is the reason to show."""
         self._live(window)
-        window._problems.record_warning("network", "No network connection", "", reason="offline")
+        window._problems.record_warning(
+            "network", "No network connection", "", reason="network_offline"
+        )
         window._problems.record_warning("master", "No primary", "", reason="")
 
         with _engine_running(window):
@@ -847,7 +849,9 @@ class TestConnectionProblemReasons:
 
     def test_an_untrusted_search_server_is_not_reported_as_unreachable(self, window):
         self._live(window)
-        window._problems.record_warning("rendezvous", "identity changed", "", reason="untrusted")
+        window._problems.record_warning(
+            "rendezvous", "identity changed", "", reason="rendezvous_untrusted"
+        )
 
         with _engine_running(window):
             state = window._derived_connection_badge(True)
@@ -2305,7 +2309,12 @@ class TestInfoToast:
             "The shared folder needs more watches",
             "watcher",
             False,
-            {"reason": "inotify_watches", "needed": 12000, "limit": 8192},
+            {
+                "reason": "inotify_watches_exceeded",
+                "needed": 12000,
+                "limit": 8192,
+                "path": "/share",
+            },
         )
 
         message = calls[0][0][1]
@@ -2320,7 +2329,12 @@ class TestInfoToast:
             "The shared folder needs more watches",
             "watcher",
             False,
-            {"reason": "inotify_watches", "needed": 3, "limit": 2},
+            {
+                "reason": "inotify_watches_exceeded",
+                "needed": 3,
+                "limit": 2,
+                "path": "/share",
+            },
         )
 
         assert not window._info_banner_link.isHidden()
@@ -2351,7 +2365,7 @@ class TestInfoToast:
             "Rendezvous rdv:443 refused the lease frame: token_required",
             "rendezvous",
             False,
-            {"reason": "token_required"},
+            {"reason": "rendezvous_token_required", "url": "rdv:443", "path": "team"},
         )
 
         message = calls[0][0][1]
@@ -2390,7 +2404,7 @@ class TestInfoToast:
             "UPnP port mapping unavailable: the router did not accept the mapping of TCP 8443",
             "upnp",
             False,
-            {"reason": "refused"},
+            {"reason": "upnp_refused", "port": 8443},
         )
 
         message = calls[0][0][1]
@@ -2412,8 +2426,8 @@ class TestInfoToast:
         window._on_engine_warning(
             "UPnP: no internet gateway device found on this network",
             "upnp",
-            False,
-            {"reason": "no_gateway"},
+            True,
+            {"reason": "upnp_no_gateway"},
         )
 
         assert calls == []
@@ -2433,7 +2447,7 @@ class TestInfoToast:
             "No network connection: this device has no route to any network",
             "network",
             False,
-            {"reason": "offline"},
+            {"reason": "network_offline"},
         )
 
         assert tr("notif.remedy_network_offline") in calls[0][0][1]
@@ -2451,7 +2465,7 @@ class TestInfoToast:
             "Discovery server identity changed",
             "rendezvous",
             False,
-            {"reason": "untrusted"},
+            {"reason": "rendezvous_untrusted", "url": "rdv:443"},
         )
 
         assert tr("notif.remedy_rendezvous_untrusted") in calls[0][0][1]
@@ -2467,8 +2481,8 @@ class TestInfoToast:
         window._on_engine_warning(
             "[P2P QUIC] master … has no punched udp path",
             "p2p_quic",
-            False,
-            {"reason": "direct_unavailable"},
+            True,
+            {"reason": "direct_unavailable", "peer_cid": "master-1"},
         )
 
         assert calls == []
@@ -2512,7 +2526,7 @@ class TestInfoToast:
         window._user_stopped = False
 
         window._on_engine_warning(
-            "Some changes were dropped", "events", True, {"reason": "transient"}
+            "Some changes were dropped", "events", True, {"reason": "events_dropped"}
         )
 
         assert window._info_banner_link.isHidden()

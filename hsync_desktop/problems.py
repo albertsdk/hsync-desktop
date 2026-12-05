@@ -42,8 +42,9 @@ class Problem:
     title: str  # the headline the badge lists (the path for a failure)
     detail: str
     help_url: str | None = None
-    # warning: the client's stable sub-reason (e.g. rendezvous "unreachable" vs
-    # "token_required"), so a consumer can localize a precise message.
+    # warning: the client's stable sub-reason (a WarningReason member, e.g.
+    # rendezvous ``rendezvous_unreachable`` vs ``rendezvous_token_required``), so
+    # a consumer can localize a precise message.
     reason: str = ""
 
 

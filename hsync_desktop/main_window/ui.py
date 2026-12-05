@@ -58,7 +58,7 @@ from hsync_desktop.themes import (
     THEME_LIGHT,
 )
 from hsync_desktop.ui.loader import load_ui_widget
-from hsync_desktop.warnings import notice_text, remedy_text
+from hsync_desktop.warnings import remedy_text, warning_text
 from hsync_desktop.widgets.links import help_link, set_help_link_url
 
 
@@ -107,6 +107,20 @@ _SEVERITY_BY_KIND = {
 }
 # Non-colour cue (accessibility): a leading glyph for error/warning/success.
 _SEVERITY_ICON = {"error": "⛔", "warning": "⚠", "notice": "⚠", "success": "✔"}
+
+# Connection-failure codes (`ConnectionErrorCode` on the ``error`` event) already
+# have badge wording in every locale: an engine error whose cause is the link
+# reuses it instead of echoing the client's English exception.
+_CONNECTION_REASON_KEYS = {
+    "dns": "conn.reason.dns",
+    "refused": "conn.reason.refused",
+    "timeout": "conn.reason.timeout",
+    "tls": "conn.reason.tls",
+    "unreachable": "conn.reason.unreachable",
+    "proxy": "conn.reason.proxy",
+}
+_DEFAULT_CONNECTION_REASON_KEY = "conn.reason.unknown"
+
 # The toast paints its message in bold white on a coloured fill. A rich-text
 # anchor ignores the label QSS colour, so the guide link must be coloured inline
 # or it falls back to the theme's blue — unreadable on the warning/error fills.
@@ -1454,7 +1468,20 @@ class UiBuildMixin:
             return
 
         if message:
-            self._notify_error(tr("notif.error"), message)
+            self._notify_error(tr("notif.error"), self._engine_error_text(message, reason, code))
+
+    def _engine_error_text(self, message: str, reason: str, code: str) -> str:
+        """The user-facing text for an engine error, else the client's sentence.
+
+        A connection failure carries a stable transport code the status badge
+        already words in the user's language, so the toast reuses it instead of
+        showing the client's English exception. Any other cause has no vocabulary
+        yet: its diagnostic sentence is the only text available.
+        """
+        if reason != "connection":
+            return message
+        key = _CONNECTION_REASON_KEYS.get(code or "", _DEFAULT_CONNECTION_REASON_KEY)
+        return tr(key)
 
     def _report_missing_share(self) -> None:
         """Name the share the server does not have, with the remedy.
@@ -1507,9 +1534,9 @@ class UiBuildMixin:
             return "conn.p2p.no_master"
         rendezvous = warnings.get("rendezvous")
         if rendezvous is not None:
-            if rendezvous.reason == "token_required":
+            if rendezvous.reason == "rendezvous_token_required":
                 return "conn.p2p.rendezvous_token"
-            if rendezvous.reason == "untrusted":
+            if rendezvous.reason == "rendezvous_untrusted":
                 # An identity refusal is not a connectivity failure: naming it
                 # "unreachable" sent the user to the wrong place entirely.
                 return "conn.p2p.rendezvous_untrusted"
@@ -1953,12 +1980,16 @@ class UiBuildMixin:
     ) -> None:
         """Surface a non-fatal engine warning.
 
+        ``message`` is the client's English diagnostic sentence: it is logged and
+        never shown, because the window renders the condition from the published
+        ``source``/``reason`` pair (``hsync_desktop/warnings.py::warning_text``) in
+        the user's language. The fallback below only covers a cause this build
+        does not know yet.
+
         ``transient`` marks a condition that heals itself (dropped real-time
         events, a file that kept changing, unreadable files recovered by the next
         scan): it shows an auto-hiding toast and never a system notification,
-        because the user cannot act on it. A quiet notice
-        (:func:`hsync_desktop.warnings.notice_text`) is rendered the same way: it
-        describes the path the session took, not a condition to clear.
+        because the user cannot act on it.
 
         A persistent warning (a degraded watcher, an unreachable rendezvous, a
         stalled safety net, a missing shared folder, low disk space) is a *state*:
@@ -1982,24 +2013,26 @@ class UiBuildMixin:
             # The user stopped the run: a degraded watcher/rendezvous is no longer
             # actionable and must not reopen a notification they just dismissed.
             return
+        reason = str((details or {}).get("reason", ""))
+        text = warning_text(source, reason, details)
+        if not text:
+            # No wording for this cause: the diagnostic sentence is all there is.
+            text = message
         remedy = remedy_text(source, details)
-        text = f"{message}\n{remedy}" if remedy else message
-        notice = notice_text(source, details)
-        if transient or notice:
+        if transient:
             # A self-healing condition or a fact about the path in use: show it
             # and let it fade. Neither is a problem the user can clear, so
             # neither may park in the badge or raise a system notification.
-            self._show_info_banner(notice or text, kind="notice", title=tr("notif.warning"))
+            self._show_info_banner(text, kind="notice", title=tr("notif.warning"))
             return
         # The host-remedy guide is only useful for the watcher causes that carry
         # the commands; every other persistent warning (including the rendezvous
         # token refusal, whose remedy points at Settings) keeps the desktop
         # symptom guide.
         help_url = WATCHER_LIMITS if source == "watcher" and remedy else TROUBLESHOOTING
-        self._problems.record_warning(
-            source, message, remedy, help_url, str((details or {}).get("reason", ""))
-        )
-        self._notify_warning(tr("notif.warning"), text, category="warnings", help_url=help_url)
+        self._problems.record_warning(source, text, remedy, help_url, reason)
+        full = f"{text}\n{remedy}" if remedy else text
+        self._notify_warning(tr("notif.warning"), full, category="warnings", help_url=help_url)
 
     @Slot(str)
     def _on_engine_warning_cleared(self, source: str) -> None:

@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Actionable remediation text for the engine warnings that need one.
+"""Localized text for the warnings the engine reports.
 
-A warning that only states *what broke* leaves the user stuck: a degraded file
-watcher keeps synchronising (in polling mode) but the cause — a host-wide kernel
-limit — outlives the run and will hit again on the next start. The client
-reports the cause as a stable ``reason`` plus, where it measured them, the
-numbers (``needed``/``limit``); this module turns that into localized text.
+The client publishes every non-fatal condition as a stable ``source``/``reason``
+pair (`hsync_common/protocol/events.py::WarningSource` /
+`hsync_common/protocol/events.py::WarningReason`) plus the structured facts the
+sentence needs (a folder, a count, a port, a fingerprint, a measured resource). Its
+own ``message`` is the English diagnostic sentence, which this window logs and
+never shows as UI text: the wording a user reads is built here, in their language,
+from the vocabulary.
 
-Keys are the ``reason`` values emitted by the client
-(``hsync_client.watcher.WatcherLimit`` members, plus ``"polling_fallback"`` for a
-downgrade whose cause could not be classified): they are host facts, so only the
-ones a user can act on carry a remedy.
+Two texts belong to one warning and they answer different questions:
+
+* :func:`warning_text` — *what happened* (the condition, with the facts it
+  measured);
+* :func:`remedy_text` — *what the user can do*, only for the causes they can act
+  on: a degraded file watcher keeps synchronising (in polling mode) but the
+  host-wide limit outlives the run and will hit again on the next start.
+
+An unknown pair returns ``""`` and the caller falls back to the client's
+sentence: a cause the desktop does not know yet is a gap to close here (the parity
+test, `tests/test_warning_catalogue.py`, guards the coverage), never a reason to
+print a placeholder.
 """
 
 from __future__ import annotations
@@ -22,11 +32,69 @@ from typing import Any
 
 from hsync_desktop.i18n import tr
 
+# ``(source, reason)`` → the locale key that says what happened. One entry per
+# cause the client can publish; when two causes share a sentence they still get
+# their own member there, so the two stay distinguishable.
+_WARNING_KEYS: dict[tuple[str, str], str] = {
+    # ── File watcher ────────────────────────────────────────────────────
+    ("watcher", "polling_fallback"): "notif.warn_watcher_polling",
+    ("watcher", "inotify_watches_exceeded"): "notif.warn_inotify_watches_exceeded",
+    ("watcher", "inotify_watches_near"): "notif.warn_inotify_watches_near",
+    ("watcher", "inotify_instances"): "notif.warn_inotify_instances",
+    ("watcher", "fd_exhaustion"): "notif.warn_fd_exhaustion",
+    # ── Clock ───────────────────────────────────────────────────────────
+    ("clock", "clock_unanchored"): "notif.warn_clock_unanchored",
+    ("clock", "clock_skew"): "notif.warn_clock_skew",
+    # ── Rendezvous ──────────────────────────────────────────────────────
+    ("rendezvous", "rendezvous_unreachable"): "notif.warn_rendezvous_unreachable",
+    ("rendezvous", "rendezvous_untrusted"): "notif.warn_rendezvous_untrusted",
+    ("rendezvous", "rendezvous_token_required"): "notif.warn_rendezvous_token_required",
+    # ── Trust (one wording per endpoint: the source says which one) ──────
+    ("rendezvous", "tofu_first_use"): "notif.warn_tofu_rendezvous",
+    ("server", "tofu_first_use"): "notif.warn_tofu_server",
+    ("peer", "tofu_first_use"): "notif.warn_tofu_peer",
+    # ── NAT traversal ───────────────────────────────────────────────────
+    ("upnp", "upnp_no_gateway"): "notif.upnp_no_gateway_msg",
+    ("upnp", "upnp_refused"): "notif.warn_upnp_refused",
+    ("relay", "relay_unavailable"): "notif.warn_relay_unavailable",
+    ("p2p_quic", "direct_unavailable"): "notif.direct_unavailable_msg",
+    # ── Network / shared folder ─────────────────────────────────────────
+    ("network", "network_offline"): "notif.warn_network_offline",
+    ("path", "folder_missing"): "notif.warn_folder_missing",
+    ("path", "folder_marker_missing"): "notif.warn_folder_marker_missing",
+    # ── Names ───────────────────────────────────────────────────────────
+    ("names", "invalid_names"): "notif.warn_invalid_names",
+    ("case-conflict", "case-conflict"): "notif.warn_case_conflict",
+    # ── Resources / engine ──────────────────────────────────────────────
+    ("storage", "disk_reserve"): "notif.warn_disk_reserve",
+    ("sync", "safety_net_stalled"): "notif.warn_safety_net_stalled",
+    # ── Transient ───────────────────────────────────────────────────────
+    ("scan", "scan_unreadable"): "notif.warn_scan_unreadable",
+    ("events", "events_dropped"): "notif.warn_events_dropped",
+    ("upload", "upload_changing"): "notif.warn_upload_changing",
+}
+
 _WATCHER_REMEDY_KEYS: dict[str, str] = {
-    "inotify_watches": "notif.remedy_inotify_watches",
+    "inotify_watches_exceeded": "notif.remedy_inotify_watches",
+    "inotify_watches_near": "notif.remedy_inotify_watches",
     "inotify_instances": "notif.remedy_inotify_instances",
     "fd_exhaustion": "notif.remedy_fd_exhaustion",
 }
+
+# The placeholders a sentence may interpolate (the payload fields `_facts`
+# maps). Only these are checked for a missing value, so a brace inside a folder
+# name is never mistaken for an unfilled placeholder.
+_PLACEHOLDERS = (
+    "folder",
+    "bucket",
+    "host",
+    "cid",
+    "fingerprint",
+    "needed",
+    "limit",
+    "count",
+    "port",
+)
 
 # A protected rendezvous refused the group token. The token is not typed by
 # the user: it is derived from the p2p shared password (Settings → p2p), so
@@ -63,17 +131,61 @@ _NETWORK_OFFLINE_REMEDY_KEY = "notif.remedy_network_offline"
 # before it may be trusted again — never silently continue.
 _RENDEZVOUS_UNTRUSTED_REMEDY_KEY = "notif.remedy_rendezvous_untrusted"
 
-# Conditions the client reports as facts about the path a session took. They are
-# case classes, not problems: a front-end shows them as an auto-hiding toast,
-# never in the problems badge, because the session works and for a group behind
-# carrier-grade NAT the condition is permanent.
-_QUIET_NOTICE_KEYS: dict[tuple[str, str], str] = {
-    ("p2p_quic", "direct_unavailable"): "notif.direct_unavailable_msg",
-    # No IGD on the network at all (a phone hotspot, a guest network, UPnP
-    # switched off): there is no router the user could forward the port on, so
-    # the missing mapping is a property of the network, not a setting to fix.
-    ("upnp", "no_gateway"): "notif.upnp_no_gateway_msg",
-}
+
+def _facts(details: Mapping[str, Any] | None) -> dict[str, str]:
+    """The placeholder values a sentence interpolates, from the event payload.
+
+    ``path`` is the folder a watcher watches or the share that vanished, ``url``
+    the endpoint an identity belongs to, ``peer_cid`` the peer that presented it:
+    the same field names the client publishes.
+    """
+    payload = details or {}
+    names = {
+        "folder": "path",
+        "bucket": "path",
+        "host": "url",
+        "cid": "peer_cid",
+        "fingerprint": "fingerprint",
+    }
+    facts: dict[str, str] = {}
+    for placeholder, field in names.items():
+        value = payload.get(field)
+        if isinstance(value, str) and value:
+            facts[placeholder] = value
+    for placeholder in ("needed", "limit", "count", "port"):
+        value = payload.get(placeholder)
+        if isinstance(value, int):
+            facts[placeholder] = str(value)
+    return facts
+
+
+def _fill(template: str, facts: Mapping[str, str]) -> str:
+    """Substitute the placeholders *facts* provides; ``""`` when one is missing.
+
+    A sentence with an unfilled placeholder would read as a template to the user,
+    so an incomplete payload returns no text and the caller keeps the client's
+    diagnostic sentence instead of a broken one. Only the known placeholders are
+    checked, so a value that happens to contain a brace (a folder name) is not
+    mistaken for one.
+    """
+    text = template
+    for name, value in facts.items():
+        text = text.replace("{" + name + "}", value)
+    unfilled = [name for name in _PLACEHOLDERS if "{" + name + "}" in text]
+    return "" if unfilled else text
+
+
+def warning_text(source: str, reason: str, details: Mapping[str, Any] | None = None) -> str:
+    """The localized sentence for a warning, or ``""`` when the cause is unknown.
+
+    ``details`` carries the facts the sentence interpolates (a folder, a count, a
+    port, a measured resource); a payload that misses one yields ``""`` rather
+    than a half-filled sentence.
+    """
+    key = _WARNING_KEYS.get((source, reason))
+    if key is None:
+        return ""
+    return _fill(tr(key), _facts(details))
 
 
 def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
@@ -83,27 +195,27 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
     numbers. The numbers are appended only when both are present: a remedy with
     a wrong or partial figure is worse than one without.
     """
-    if source == "rendezvous" and str((details or {}).get("reason")) == "token_required":
+    reason = str((details or {}).get("reason") or "")
+    if source == "rendezvous" and reason == "rendezvous_token_required":
         return tr(_RENDEZVOUS_TOKEN_REMEDY_KEY)
-    if source == "rendezvous" and str((details or {}).get("reason")) == "untrusted":
+    if source == "rendezvous" and reason == "rendezvous_untrusted":
         return tr(_RENDEZVOUS_UNTRUSTED_REMEDY_KEY)
-    if source == "network" and str((details or {}).get("reason")) == "offline":
+    if source == "network" and reason == "network_offline":
         return tr(_NETWORK_OFFLINE_REMEDY_KEY)
     if source == "clock":
         return tr(_CLOCK_UNANCHORED_REMEDY_KEY)
-    if source == "relay" and str((details or {}).get("reason")) == "relay_unavailable":
+    if source == "relay" and reason == "relay_unavailable":
         return tr(_RELAY_UNAVAILABLE_REMEDY_KEY)
-    if source == "upnp" and str((details or {}).get("reason")) == "refused":
+    if source == "upnp" and reason == "upnp_refused":
         return tr(_UPNP_REFUSED_REMEDY_KEY)
-    if str((details or {}).get("reason")) == "tofu_first_use":
+    if reason == "tofu_first_use":
         return tr(_TOFU_REMEDY_KEY)
     # A tracked folder whose .hsyncfolder marker vanished: the client stops it
     # whole (ADR-0025), so the remedy is remount-or-reset, never a retry.
-    if source == "path" and str((details or {}).get("reason")) == "marker_missing":
+    if source == "path" and reason == "folder_marker_missing":
         return tr("notif.remedy_folder_marker_missing")
     if source != "watcher":
         return ""
-    reason = str((details or {}).get("reason") or "")
     key = _WATCHER_REMEDY_KEYS.get(reason)
     if key is None:
         return ""
@@ -113,16 +225,3 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
     if isinstance(needed, int) and isinstance(limit, int):
         remedy = f"{remedy} {tr('notif.remedy_numbers').format(needed=needed, limit=limit)}"
     return remedy
-
-
-def notice_text(source: str, details: Mapping[str, Any] | None) -> str:
-    """Return the localized text of a quiet notice, or ``""`` when there is none.
-
-    A quiet notice describes how the session is running, not a condition that
-    keeps it from running: the window shows it as an auto-hiding toast and never
-    as a problem, so a permanent network characteristic (two peers behind
-    carrier-grade NAT, every session relayed) cannot park a warning on screen
-    that the user has no way to clear.
-    """
-    key = _QUIET_NOTICE_KEYS.get((source, str((details or {}).get("reason") or "")))
-    return tr(key) if key else ""

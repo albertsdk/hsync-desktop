@@ -19,6 +19,15 @@ Errors and warnings always appear **in the app window**, whatever your
 notification preference; the preference only controls the operating-system
 notifications.
 
+Everything you read there — toasts, the problems badge, desktop notifications — is
+written in the language chosen under
+[Settings → General → Appearance](settings-general.md#appearance), including the
+advice a warning carries: the app phrases the condition the sync engine reports, so
+a message never mixes two languages. The **log panel** is the exception: it is the
+technical record and keeps the engine's own wording, which is what to attach to a
+bug report or look up in [Troubleshooting](troubleshooting.md) when a toast is not
+enough.
+
 A third, quieter kind exists: a **notice**. It reports a fact about how the
 session is running — for example that the devices are reached through the data
 relay instead of a direct path — so it appears as a toast and never becomes a
