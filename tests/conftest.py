@@ -69,6 +69,58 @@ def _frame_locals(frame):
         return []
 
 
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Destroy every widget still alive before PySide tears the app down.
+
+    At interpreter exit ``PySide::destroyQCoreApplication`` walks the remaining
+    wrappers and deletes the ones whose C++ object Qt already freed, which
+    segfaults *after* a green run (PySide6 6.12: exit 139 on Linux and macOS, 1
+    on Windows). Deleting them here, while their C++ side is still alive, leaves
+    that teardown nothing to crash on. A survivor is reported instead of hidden:
+    it would crash the next interpreter exit the same way.
+    """
+    survivors = _destroy_live_widgets()
+    if survivors:
+        print(
+            f"\n{len(survivors)} Qt widget(s) outlived the session cleanup: "
+            f"{sorted({type(widget).__name__ for widget in survivors})}"
+        )
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+def _destroy_live_widgets(passes: int = 3) -> list:
+    """Delete every live widget, returning those that refused to die."""
+    import gc
+
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    if app is None:
+        return []
+
+    for _ in range(passes):
+        live = _live_widgets()
+        if not live:
+            return []
+        for widget in live:
+            widget.deleteLater()
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+        gc.collect()
+    return _live_widgets()
+
+
+def _live_widgets() -> list:
+    """Return the widget wrappers whose C++ object still exists."""
+    import gc
+
+    import shiboken6
+    from PySide6.QtWidgets import QWidget
+
+    return [obj for obj in gc.get_objects() if isinstance(obj, QWidget) and shiboken6.isValid(obj)]
+
+
 @pytest.fixture(autouse=True)
 def _isolated_credential_store(monkeypatch) -> Generator[None]:
     """Never let a test touch the developer's real OS credential store.
