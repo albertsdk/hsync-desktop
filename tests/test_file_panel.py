@@ -4094,26 +4094,32 @@ class TestMultiSelection:
         assert self._action(menu, "action.receive_now").isEnabled()
 
     def _trashing_table(self, qtbot, monkeypatch, *paths, ok=True, message=""):
-        """A table whose deletes go through a recorded ``hsync trash add``."""
-        from types import SimpleNamespace
-
+        """A table whose deletes go through one recorded ``hsync trash add``."""
         import hsync_desktop.file_panel.transfer_table as tt
+        from hsync_desktop.engine import TrashAddResult
 
         table = self._table(qtbot, *paths)
         table.set_base_directory("/share")
-        calls: list[tuple[str, str, str]] = []
+        calls: list[tuple[str, str, tuple[str, ...]]] = []
+
+        def fake_trash_add(binary, folder, batch):
+            batches = tuple(batch)
+            calls.append((binary, folder, batches))
+            if ok:
+                return TrashAddResult(ok=True, added=batches)
+            return TrashAddResult(ok=True, failed=tuple((path, message) for path in batches))
+
         monkeypatch.setattr(tt, "find_hsync_binary", lambda: "/usr/bin/hsync")
-        monkeypatch.setattr(
-            tt,
-            "trash_add",
-            lambda binary, folder, path: (
-                calls.append((binary, folder, path)) or SimpleNamespace(ok=ok, message=message)
-            ),
-        )
+        monkeypatch.setattr(tt, "trash_add", fake_trash_add)
         monkeypatch.setattr(tt, "_confirm_dialog", lambda *a, **k: True)
         return table, calls, tt
 
-    def test_trash_many_parks_every_entry_through_the_client(self, qtbot, monkeypatch):
+    @staticmethod
+    def _settle_trash(qtbot, table):
+        qtbot.waitUntil(lambda: not table._trash_batch, timeout=5000)
+
+    def test_trash_many_parks_every_entry_in_one_client_call(self, qtbot, monkeypatch):
+        """The whole selection travels in one process, off the UI thread."""
         table, calls, _tt = self._trashing_table(qtbot, monkeypatch, "a.bin", "b.bin")
 
         table._trash_many(list(table.selected_transfers()) or [])
@@ -4121,11 +4127,37 @@ class TestMultiSelection:
 
         self._select(table, 0, 1)
         table._trash_many(table.selected_transfers())
+        self._settle_trash(qtbot, table)
 
-        assert [os.path.basename(path) for _binary, _folder, path in calls] == ["a.bin", "b.bin"]
-        assert {binary for binary, _folder, _path in calls} == {"/usr/bin/hsync"}
-        assert {folder for _binary, folder, _path in calls} == {"/share"}
+        assert len(calls) == 1
+        _binary, folder, batch = calls[0]
+        assert [os.path.basename(path) for path in batch] == ["a.bin", "b.bin"]
+        assert folder == "/share"
         assert table.model().rowCount() == 0
+
+    def test_trash_many_drops_only_the_entries_that_moved(self, qtbot, monkeypatch):
+        """A partial refusal keeps the rows the client could not park."""
+        from hsync_desktop.engine import TrashAddResult
+
+        table, calls, tt = self._trashing_table(qtbot, monkeypatch, "a.bin", "b.bin")
+
+        def partial(binary, folder, batch):
+            paths = tuple(batch)
+            calls.append((binary, folder, paths))
+            return TrashAddResult(
+                ok=True, added=(paths[0],), failed=((paths[1], "Cannot move it: boom."),)
+            )
+
+        monkeypatch.setattr(tt, "trash_add", partial)
+        shown: list[str] = []
+        monkeypatch.setattr(tt.QMessageBox, "warning", lambda *a, **k: shown.append(a[2]))
+
+        self._select(table, 0, 1)
+        table._trash_many(table.selected_transfers())
+        self._settle_trash(qtbot, table)
+
+        assert table.model().rowCount() == 1
+        assert shown == [tr("ctx.trash_many_failed").format(count=1)]
 
     def test_a_cancelled_confirmation_moves_nothing(self, qtbot, monkeypatch):
         table, calls, tt = self._trashing_table(qtbot, monkeypatch, "a.bin")
@@ -4146,6 +4178,7 @@ class TestMultiSelection:
 
         self._select(table, 0)
         table._trash_many(table.selected_transfers())
+        self._settle_trash(qtbot, table)
 
         assert shown == [tr("ctx.error_trash").format(error="Cannot move it: boom")]
         # The row survives: nothing was moved.

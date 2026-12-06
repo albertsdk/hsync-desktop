@@ -6,7 +6,10 @@
 The store is client-owned, so the dialog is a thin view: listing, restore and
 empty go through ``hsync trash ...`` (``hsync_desktop/engine/cli.py``) and the
 dialog only renders the outcome. Both commands take no folder lock, so the view
-works while a sync runs.
+works while a sync runs. Every call is a subprocess, so it runs off the UI thread
+(``hsync_desktop/engine/async_probe.py::AsyncCall``): an empty of a large store
+must not freeze the window, and the dialog disables its actions while one is in
+flight.
 
 Consumers: ``hsync_desktop/main_window/actions.py::ActionsMixin._show_trash_dialog``.
 """
@@ -17,7 +20,7 @@ import time
 from collections.abc import Callable
 
 from hsync_common.format import format_bytes
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -34,6 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.engine import (
+    AsyncCall,
     TrashActionResult,
     TrashEntrySummary,
     TrashListResult,
@@ -83,6 +87,14 @@ class TrashDialog(QDialog):
         self._restore = restore
         self._empty = empty
         self._restore_all = restore_all
+        # One subprocess at a time: the actions are mutually exclusive, and a
+        # second call would read a store the first is still changing.
+        self._call = AsyncCall(self)
+        self._call.done.connect(self._on_done)
+        self._after: Callable[[object], None] | None = None
+        self._busy = False
+        # Status a reload must show once it lands (a restore/empty result).
+        self._status_after_reload = ""
 
         self.setWindowTitle(tr("trash.title"))
         self.resize(640, 420)
@@ -143,10 +155,36 @@ class TrashDialog(QDialog):
     # ── data ──────────────────────────────────────────────────────────────
 
     def reload(self) -> None:
-        """Refresh the listing from the client's store."""
-        result = self._load()
+        """Refresh the listing off the UI thread (one ``hsync trash list``)."""
+        self._start(self._load, self._on_loaded)
+
+    @Slot(object)
+    def _on_done(self, result: object) -> None:
+        """Run the callback the in-flight call was started with."""
+        self._busy = False
+        # Drop the "Loading…" line: every handler says what happened next, and a
+        # refusal that only raises a box would otherwise leave it behind.
+        self._lbl_status.setText("")
+        after = self._after
+        self._after = None
+        if after is not None:
+            after(result)
+
+    def _start(self, job: Callable[[], object], after: Callable[[object], None]) -> None:
+        """Run *job* off the UI thread, then *after* on it."""
+        self._after = after
+        self._busy = True
+        self._lbl_status.setText(tr("app.loading"))
+        self._sync_buttons()
+        self._call.start(job)
+
+    def _on_loaded(self, result: object) -> None:
+        """Render the client's listing (or its refusal)."""
+        if not isinstance(result, TrashListResult):
+            result = TrashListResult(ok=False)
         self._table.setRowCount(0)
         if not result.ok:
+            self._status_after_reload = ""
             self._lbl_summary.setText("")
             self._lbl_hint.setText(tr("trash.list_failed"))
             self._lbl_status.setText(result.message)
@@ -174,7 +212,8 @@ class TrashDialog(QDialog):
             size_item = QTableWidgetItem(format_bytes(entry.size))
             size_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self._table.setItem(row, 2, size_item)
-        self._lbl_status.setText("")
+        self._lbl_status.setText(self._status_after_reload)
+        self._status_after_reload = ""
         self._sync_buttons()
 
     def _render_summary(self, entries: tuple[TrashEntrySummary, ...]) -> None:
@@ -193,10 +232,11 @@ class TrashDialog(QDialog):
         return str(item.data(Qt.ItemDataRole.UserRole) or "") if item is not None else ""
 
     def _sync_buttons(self) -> None:
-        self._btn_restore.setEnabled(self._selected_restorable())
+        idle = not self._busy
+        self._btn_restore.setEnabled(idle and self._selected_restorable())
         if self._btn_restore_all is not None:
-            self._btn_restore_all.setEnabled(self._restorable_rows() > 0)
-        self._btn_empty.setEnabled(self._table.rowCount() > 0)
+            self._btn_restore_all.setEnabled(idle and self._restorable_rows() > 0)
+        self._btn_empty.setEnabled(idle and self._table.rowCount() > 0)
 
     def _restorable_rows(self) -> int:
         """How many listed entries still have their bytes in the store."""
@@ -220,27 +260,34 @@ class TrashDialog(QDialog):
 
     def _on_restore(self) -> None:
         path = self.selected_path()
-        if not path:
+        if not path or self._busy:
             return
-        result = self._restore(path)
-        if result.ok:
+        self._start(lambda: self._restore(path), lambda result: self._on_restored(path, result))
+
+    def _on_restored(self, path: str, result: object) -> None:
+        if isinstance(result, TrashActionResult) and result.ok:
             # Reload first: it clears the status line.
+            self._status_after_reload = tr("trash.restored").format(path=path)
             self.reload()
-            self._lbl_status.setText(tr("trash.restored").format(path=path))
             return
+        message = result.message if isinstance(result, TrashActionResult) else ""
         QMessageBox.warning(
             self,
             tr("notif.error"),
-            result.message or tr("trash.restore_failed").format(path=path),
+            message or tr("trash.restore_failed").format(path=path),
         )
+        self._sync_buttons()
 
     def _on_restore_all(self) -> None:
-        if self._restore_all is None or self._restorable_rows() == 0:
+        if self._restore_all is None or self._restorable_rows() == 0 or self._busy:
             return
-        result = self._restore_all()
+        self._start(self._restore_all, self._on_restored_all)
+
+    def _on_restored_all(self, result: object) -> None:
+        if not isinstance(result, TrashRestoreAllResult):
+            result = TrashRestoreAllResult(ok=False)
         # Reload first: it clears the status line and drops the rows that came
         # back, so what stays listed is exactly what did not.
-        self.reload()
         left = result.skipped + result.failed
         if result.restored and left:
             text = tr("trash.restore_all_partial").format(restored=result.restored, left=left)
@@ -248,7 +295,8 @@ class TrashDialog(QDialog):
             text = tr("trash.restore_all_done").format(restored=result.restored)
         else:
             text = tr("trash.restore_all_none")
-        self._lbl_status.setText(text)
+        self._status_after_reload = text
+        self.reload()
         if not result.ok and not result.restored:
             QMessageBox.warning(
                 self,
@@ -257,7 +305,7 @@ class TrashDialog(QDialog):
             )
 
     def _on_empty(self) -> None:
-        if self._table.rowCount() == 0:
+        if self._table.rowCount() == 0 or self._busy:
             return
         answer = QMessageBox.question(
             self,
@@ -266,13 +314,17 @@ class TrashDialog(QDialog):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        result = self._empty()
-        if not result.ok:
-            QMessageBox.warning(self, tr("notif.error"), result.message or tr("trash.list_failed"))
+        self._start(self._empty, self._on_emptied)
+
+    def _on_emptied(self, result: object) -> None:
+        if not isinstance(result, TrashActionResult) or not result.ok:
+            message = result.message if isinstance(result, TrashActionResult) else ""
+            QMessageBox.warning(self, tr("notif.error"), message or tr("trash.list_failed"))
+            self._sync_buttons()
             return
-        self.reload()
         # Show the client's counts through our own localized wording: its stdout
         # ("Removed N entries, M B freed") is English-only.
-        self._lbl_status.setText(
-            tr("trash.empty_done").format(removed=result.removed, freed=format_bytes(result.freed))
+        self._status_after_reload = tr("trash.empty_done").format(
+            removed=result.removed, freed=format_bytes(result.freed)
         )
+        self.reload()

@@ -261,7 +261,6 @@ per-file failure notification to the OS is sent once per burst
 (`_on_transfer_failed` checks the registry was empty), not once per file.
 File-action menu slots: open/open-with/copy-to/rename/trash/
 properties (`hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar`).
-
 **Startup run** (`sync/auto_sync`, the Sync-tab *Auto-sync on startup* switch) is
 opt-in: the wizard draft starts from `hsync_desktop/config.py::DEFAULT_AUTO_SYNC`
 (`hsync_desktop/wizard/model.py::WizardDraft.auto_sync`) and Settings writes the same key, so
@@ -640,8 +639,12 @@ restore (one entry or all of them) and empty go through
 `hsync_desktop/engine/cli.py::list_trash` / `::restore_from_trash` /
 `::restore_all_from_trash` / `::empty_trash`, i.e.
 `hsync trash list|restore|restore --all|empty`, and the dialog only renders
-the outcome. None of those commands takes the folder lock, so the view opens
-during a run; a restored file is a plain local write that the next cycle
+the outcome. Every one of them is a subprocess, so the dialog runs each call on
+its own `hsync_desktop/engine/async_probe.py::AsyncCall`: emptying or listing a
+large store never blocks the window, the status line shows `app.loading`, and the
+action buttons stay disabled until the answer lands. None of those commands takes
+the folder lock, so the view opens during a run; a restored file is a plain local
+write that the next cycle
 propagates (delete-vs-recreate, ADR-0003). The header summarizes **this share**
 (the count of the listed rows, `trash.summary`), not the whole device store: a
 store-wide figure counted every share and never matched the list.
@@ -1164,17 +1167,20 @@ row alone, the standard desktop behaviour.
 | Open, Open With…, Open Containing Folder, Rename, Properties | disabled (inherently single-target) |
 
 `FileTransferTable._trash_many` asks one confirmation for the batch (the count,
-not one prompt per item) and parks each entry through
-`hsync_desktop/engine/cli.py::trash_add` — the client's `hsync trash add`, so the
-bytes land in the same device-local store the sync engine uses for its own
-deletions (ADR-0056) with origin `user`; a folder is parked file by file and then
-removed, a symlink only removed. The removal stays a normal deletion: the
-watcher records the marker, the peers converge, and **Sync → Trash…** can restore
-it. One code path for every platform: the client does the moving (no `gio`, no
-AppleScript, no Win32 call), and the path travels as a single argv element, so a
-name with spaces, quotes or non-ASCII characters needs no escaping anywhere. A
-per-entry failure reports the client's own message in one warning, and only the
-rows that moved leave the table.
+not one prompt per item) and parks the whole selection through one
+`hsync_desktop/engine/cli.py::trash_add` — the client's `hsync trash add` over
+several paths, so the bytes land in the same device-local store the sync engine
+uses for its own deletions (ADR-0056) with origin `user`; a folder is parked file
+by file and then removed, a symlink only removed. The call is a subprocess and
+runs on an `hsync_desktop/engine/async_probe.py::AsyncCall`: the window stays
+responsive while a selection of hundreds of files is parked, and only one batch
+runs at a time. The removal stays a normal deletion: the watcher records the
+marker, the peers converge, and **Sync → Trash…** can restore it. One code path
+for every platform: the client does the moving (no `gio`, no AppleScript, no
+Win32 call), and each path travels as its own argv element, so a name with
+spaces, quotes or non-ASCII characters needs no escaping anywhere. The `--json`
+report names the paths that moved and the reason for each refusal, so exactly
+those rows leave the table and one warning reports the rest.
 `_copy_to_many` picks one destination, asks one confirmation and one overwrite
 question for the whole batch, then copies every entry. A partial failure never
 stops the rest: the summary reports how many succeeded. `_remove_files` drops

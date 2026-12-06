@@ -30,6 +30,7 @@ from PySide6.QtCore import (
     QTimer,
     QUrl,
     Signal,
+    Slot,
 )
 from PySide6.QtGui import (
     QAction,
@@ -61,7 +62,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
-from hsync_desktop.engine import find_hsync_binary, trash_add
+from hsync_desktop.engine import AsyncCall, TrashAddResult, find_hsync_binary, trash_add
 from hsync_desktop.file_panel.delegates import ProgressBarDelegate
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
 from hsync_desktop.file_panel.exclusions import rule_label
@@ -851,6 +852,10 @@ class FileTransferTable(QTableView):
         # transient empty state Qt reports must not reach the window.
         self._restoring_selection: bool = False
         self._base_directory: str = ""
+        # The trash batch in flight, keyed by the absolute path the client echoes
+        # back, so each result drops exactly its own row.
+        self._trash_batch: dict[str, str] = {}
+        self._trash_call: AsyncCall | None = None
         self._sync_active: bool = False  # A sync is running: Send/Receive disabled
         self._connected: bool = False  # A connection is active: "Local" rows are grey
         self._drop_enabled: bool = True  # Drops accepted (off while importing)
@@ -2846,18 +2851,24 @@ class FileTransferTable(QTableView):
         """Move every entry into the app's trash behind ONE confirmation.
 
         The bytes go to the device-local store the sync engine uses for its own
-        deletions (ADR-0056), through ``hsync trash add``: the removal stays a
-        normal deletion — recorded with origin ``user``, restorable from
-        **Sync → Trash…** — and the client does the moving, so there is no
-        platform helper here (no ``gio``, no AppleScript, no Win32 call) and
-        spaces, quotes or non-ASCII names cannot be mangled.
+        deletions (ADR-0056), through one ``hsync trash add`` for the whole
+        selection: the removal stays a normal deletion — recorded with origin
+        ``user``, restorable from **Sync → Trash…** — and the client does the
+        moving, so there is no platform helper here (no ``gio``, no AppleScript,
+        no Win32 call) and spaces, quotes or non-ASCII names cannot be mangled.
 
         No-op for the entries the engine owns: trashing a file with a transfer
         in flight resurrects it at the next commit, and deleting a folder with
         transfers inside would orphan the in-flight rows. The busy ones are
         skipped, and the confirmation states how many entries are actually moved
         so the user is never asked to confirm more than will happen.
+
+        The call is a subprocess and runs off the UI thread (``AsyncCall``): a
+        selection of hundreds of files must not freeze the window while the
+        client parks them. One call is in flight at a time.
         """
+        if self._trash_batch:
+            return
         allowed = [transfer for transfer in transfers if not self._entry_is_busy(transfer)]
         if not allowed:
             return
@@ -2878,23 +2889,37 @@ class FileTransferTable(QTableView):
             )
             return
 
-        trashed: list[FileTransfer] = []
-        failures: list[str] = []
-        for transfer in allowed:
-            result = trash_add(binary, folder, self._absolute_path(transfer))
-            if result.ok:
-                trashed.append(transfer)
-            else:
-                failures.append(result.message or transfer.filepath)
+        self._trash_batch = {
+            self._absolute_path(transfer): transfer.filepath for transfer in allowed
+        }
+        paths = list(self._trash_batch)
+        if self._trash_call is None:
+            self._trash_call = AsyncCall(self)
+            self._trash_call.done.connect(self._on_trash_added)
+        self._trash_call.start(lambda: trash_add(binary, folder, paths))
 
-        if trashed:
-            self._remove_files([transfer.filepath for transfer in trashed])
-        if failures:
-            if len(allowed) == 1:
-                message = tr("ctx.error_trash").format(error=failures[0])
-            else:
-                message = tr("ctx.trash_many_failed").format(count=len(failures))
+    @Slot(object)
+    def _on_trash_added(self, result: object) -> None:
+        """Drop the rows the client parked and report the refusals."""
+        batch, self._trash_batch = self._trash_batch, {}
+        if not isinstance(result, TrashAddResult) or not result.ok:
+            message = result.message if isinstance(result, TrashAddResult) else ""
+            if not message:
+                message = tr("ctx.trash_many_failed").format(count=len(batch))
             QMessageBox.warning(self, tr("ctx.error_title"), message)
+            return
+        trashed = [batch[path] for path in result.added if path in batch]
+        if trashed:
+            self._remove_files(trashed)
+        if not result.failed:
+            return
+        if len(batch) == 1:
+            message = tr("ctx.error_trash").format(
+                error=result.failed[0][1] or next(iter(batch.values()), "")
+            )
+        else:
+            message = tr("ctx.trash_many_failed").format(count=len(result.failed))
+        QMessageBox.warning(self, tr("ctx.error_title"), message)
 
     def _ctx_properties(self, transfer: FileTransfer) -> None:
         """Open the properties panel."""

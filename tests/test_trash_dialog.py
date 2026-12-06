@@ -77,6 +77,11 @@ def _entries(*paths: str, missing_copy: tuple[str, ...] = ()) -> TrashListResult
     )
 
 
+def _settle(qtbot, dlg: TrashDialog, fake: _Fake, *, loads: int) -> None:
+    """Wait until the dialog has no call in flight and has reloaded *loads* times."""
+    qtbot.waitUntil(lambda: not dlg._busy and fake.loads >= loads, timeout=5000)
+
+
 def _dialog(qtbot, fake: _Fake) -> TrashDialog:
     dlg = TrashDialog(
         None,
@@ -86,6 +91,7 @@ def _dialog(qtbot, fake: _Fake) -> TrashDialog:
         restore_all=fake.restore_all,
     )
     qtbot.addWidget(dlg)
+    _settle(qtbot, dlg, fake, loads=1)
     return dlg
 
 
@@ -162,6 +168,7 @@ def test_restore_forwards_the_path_and_reloads(qtbot):
     dlg._table.selectRow(0)
 
     dlg._on_restore()
+    _settle(qtbot, dlg, fake, loads=2)
 
     assert fake.restored == ["docs/report.pdf"]
     assert fake.loads == 2
@@ -182,6 +189,7 @@ def test_a_refusal_is_shown_with_the_clients_wording(qtbot, monkeypatch):
     dlg._table.selectRow(0)
 
     dlg._on_restore()
+    _settle(qtbot, dlg, fake, loads=1)
 
     assert shown == [(tr("notif.error"), "refused")]
     assert dlg._table.rowCount() == 1  # the refusal keeps the entry
@@ -208,6 +216,7 @@ def test_restore_all_forwards_one_call_and_reports_the_count(qtbot):
     dlg = _dialog(qtbot, fake)
 
     dlg._on_restore_all()
+    _settle(qtbot, dlg, fake, loads=2)
 
     assert fake.bulk_calls == 1
     assert fake.restored == []  # one client call, not one per entry
@@ -224,6 +233,7 @@ def test_restore_all_names_what_stayed_behind(qtbot):
     dlg = _dialog(qtbot, fake)
 
     dlg._on_restore_all()
+    _settle(qtbot, dlg, fake, loads=2)
 
     assert dlg._lbl_status.text() == tr("trash.restore_all_partial").format(restored=1, left=1)
     assert dlg._table.rowCount() == 1
@@ -243,6 +253,7 @@ def test_restore_all_warns_when_nothing_came_back(qtbot, monkeypatch):
     dlg = _dialog(qtbot, fake)
 
     dlg._on_restore_all()
+    _settle(qtbot, dlg, fake, loads=2)
 
     assert shown == [(tr("notif.error"), "boom")]
     assert dlg._lbl_status.text() == tr("trash.restore_all_none")
@@ -288,12 +299,46 @@ def test_confirmed_empty_clears_and_reloads(qtbot, monkeypatch):
     dlg = _dialog(qtbot, fake)
 
     dlg._on_empty()
+    _settle(qtbot, dlg, fake, loads=2)
 
     assert fake.emptied == 1
     assert dlg._table.rowCount() == 0
     assert dlg._lbl_status.text() == tr("trash.empty_done").format(
         removed=1, freed=format_bytes(10_161_646)
     )
+
+
+def test_the_dialog_stays_responsive_while_an_empty_runs(qtbot, monkeypatch):
+    """Emptying a large store is one subprocess: it must not run on the UI thread."""
+    import threading
+
+    gate = threading.Event()
+
+    class _Slow(_Fake):
+        def empty(self):
+            self.emptied += 1
+            gate.wait(5)
+            return TrashActionResult(ok=True, removed=1, freed=0)
+
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        staticmethod(lambda *_a, **_k: QMessageBox.StandardButton.Yes),
+    )
+    fake = _Slow([_entries("a.txt"), _entries()])
+    dlg = _dialog(qtbot, fake)
+
+    dlg._on_empty()
+
+    # The click returned: the window keeps processing events while the client
+    # works, and the actions wait for the answer.
+    assert dlg._lbl_status.text() == tr("app.loading")
+    assert dlg._btn_empty.isEnabled() is False
+    assert dlg._btn_restore_all.isEnabled() is False
+
+    gate.set()
+    _settle(qtbot, dlg, fake, loads=2)
+    assert dlg._lbl_status.text() == tr("trash.empty_done").format(removed=1, freed=format_bytes(0))
 
 
 def test_an_unreadable_store_reports_the_client_message(qtbot):

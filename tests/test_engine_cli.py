@@ -802,3 +802,71 @@ def test_list_trash_reads_payload_present(monkeypatch):
         ("gone.txt", False),
         ("kept.txt", True),
     ]
+
+
+def test_trash_add_reads_the_batch_report_in_one_call(monkeypatch):
+    """A selection travels in one ``hsync trash add``; the report drives the rows."""
+    import subprocess
+
+    from hsync_desktop.engine import cli as engine_cli
+
+    calls: list[list[str]] = []
+    payload = json.dumps(
+        {
+            "added": ["/share/a.txt", "/share/b.txt"],
+            "failed": [{"path": "/share/c.txt", "message": "Cannot move ...: boom."}],
+        }
+    )
+
+    def fake_run(binary, args, timeout):
+        calls.append([binary, *args])
+        return subprocess.CompletedProcess(args=[], returncode=1, stdout=payload, stderr="")
+
+    monkeypatch.setattr(engine_cli, "_run_hsync_capture", fake_run)
+
+    result = engine_cli.trash_add("hsync", "/share", ["/share/a.txt", "/share/b.txt"])
+
+    assert len(calls) == 1
+    assert calls[0] == [
+        "hsync",
+        "trash",
+        "add",
+        "--folder",
+        "/share",
+        "/share/a.txt",
+        "/share/b.txt",
+        "--json",
+    ]
+    assert (result.ok, result.added) == (True, ("/share/a.txt", "/share/b.txt"))
+    assert result.failed == (("/share/c.txt", "Cannot move ...: boom."),)
+
+
+def test_trash_add_with_no_paths_never_spawns_the_client(monkeypatch):
+    from hsync_desktop.engine import cli as engine_cli
+
+    def fail(*_a, **_k):
+        raise AssertionError("no subprocess for an empty batch")
+
+    monkeypatch.setattr(engine_cli, "_run_hsync_capture", fail)
+
+    result = engine_cli.trash_add("hsync", "/share", [])
+
+    assert (result.ok, result.added, result.failed) == (True, (), ())
+
+
+def test_trash_add_is_a_failure_when_the_client_prints_no_report(monkeypatch):
+    import subprocess
+
+    from hsync_desktop.engine import cli as engine_cli
+
+    monkeypatch.setattr(
+        engine_cli,
+        "_run_hsync_capture",
+        lambda *a, **k: subprocess.CompletedProcess(
+            args=[], returncode=1, stdout="", stderr="boom"
+        ),
+    )
+
+    result = engine_cli.trash_add("hsync", "/share", ["/share/a.txt"])
+
+    assert (result.ok, result.message) == (False, "boom")
