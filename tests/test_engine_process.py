@@ -867,6 +867,21 @@ class TestHandleEvent:
         assert pass_started == [()]
         assert pass_ended == [()]
 
+    def test_the_applied_plan_pair_maps_to_its_signals(self, engine):
+        """The applied cycle's queue is its own pair, not the preview's."""
+        started = _capture(engine.preview_started)
+        ended = _capture(engine.preview_ended)
+        plan_started = _capture(engine.sync_plan_started)
+        plan_ended = _capture(engine.sync_plan_ended)
+
+        engine._handle_event(build_event(UiEventName.sync_plan_start))
+        engine._handle_event(build_event(UiEventName.sync_plan_end))
+
+        assert plan_started == [()]
+        assert plan_ended == [()]
+        assert started == []
+        assert ended == []
+
     def test_rendezvous_event(self, engine):
         out = _capture(engine.rendezvous_changed)
         engine._handle_event(

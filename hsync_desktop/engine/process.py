@@ -498,6 +498,12 @@ class HsyncEngine(QObject):
     # of the preview pair above, which only the previews this window requests use.
     status_pass_started = Signal()  # classification pass started
     status_pass_ended = Signal()  # classification pass ended
+    # The transfer queue of an applied cycle (periodic resync, reconnect catch-up,
+    # one-shot): bracketed like the two pairs above, so the table lists the whole
+    # queue at plan time instead of one row per first progress sample. It never
+    # confirms a sync.
+    sync_plan_started = Signal()  # applied-cycle queue started
+    sync_plan_ended = Signal()  # applied-cycle queue ended
     # Preview plan facts only the client knows: deletions the policy dropped
     # (reason "deletion_policy", count, size) and a plan the mass-deletion guard
     # will pause (reason "mass_delete_guard", deletes, local).
@@ -1450,6 +1456,12 @@ class HsyncEngine(QObject):
     def _on_status_pass_end_event(self, event: UiEventDict) -> None:
         self.status_pass_ended.emit()
 
+    def _on_sync_plan_start_event(self, event: UiEventDict) -> None:
+        self.sync_plan_started.emit()
+
+    def _on_sync_plan_end_event(self, event: UiEventDict) -> None:
+        self.sync_plan_ended.emit()
+
     _EVENT_HANDLERS: ClassVar[dict[str, Callable[[HsyncEngine, UiEventDict], None]]] = {
         UiEventName.status: _on_status_event,
         UiEventName.activity: _on_activity_event,
@@ -1493,6 +1505,8 @@ class HsyncEngine(QObject):
         UiEventName.preview_end: _on_preview_end_event,
         UiEventName.status_pass_start: _on_status_pass_start_event,
         UiEventName.status_pass_end: _on_status_pass_end_event,
+        UiEventName.sync_plan_start: _on_sync_plan_start_event,
+        UiEventName.sync_plan_end: _on_sync_plan_end_event,
     }
 
     def _relative_key(self, path: str) -> str:

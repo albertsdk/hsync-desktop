@@ -47,6 +47,25 @@ Engine→slot wiring (in `_connect_signals`, `hsync_desktop/main_window/window.p
 and the two comparison marker pairs (`preview_started`/`preview_ended`,
 `status_pass_started`/`status_pass_ended`) → `_on_preview_started` /
 `_on_status_pass_started` and `_on_preview_ended` / `_on_status_pass_ended`.
+
+Both pairs feed **one** comparison state and `file_status` carries no burst id,
+so the window tracks which producer opened the comparison
+(`EventsMixin._begin_comparison(kind)`, `self._comparison_kind`) and treats an
+overlap as untrustworthy (ADR 0062): a start of the other kind marks
+`_comparison_contaminated`, an end of the other kind cannot close the comparison,
+and a pass that starts during a preview is not adopted —
+`self._stray_pass_active` keeps every preview untrustworthy until that pass emits
+its end. `EventsMixin._discard_contaminated_comparison` clears the counters,
+buffered verdicts, device stats and pending inventory without `mark_verified`/
+`stamp_last_check`/`record_cycle_outcome` or a summary. A dry-run or scoped
+operation stops, a running session keeps its process for the next comparison.
+The plan dialog sets `self._plan_dialog_open` around `exec()` and the automatic
+previews (`_on_connected_refresh`, `_on_sync_completed`,
+`_on_files_added_on_disk`) are suppressed while it is open; after the modal the
+plan is applied only if `_comparison_seq` is unchanged, not contaminated and no
+stray pass is active (`ActionsMixin._show_preview_summary`). The client's
+role-transition barrier (ADR 0062) is expected to keep this guard dormant.
+
 `error_occurred` is always routed to `_on_engine_error` (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_error`),
 which stores the message, mirrors it into the log panel and raises an in-app
 error toast through `_notify_error` (an OS notification is sent too, only when a
@@ -1342,7 +1361,16 @@ its row cannot come from the scan. `update_transfer_progress`
 creates the row on the first `progress` event (direction taken from the event's
 `op`, `size` from the event's total) and the completion handler writes the final
 size (`hsync_desktop/file_panel/models.py::FileTransfer`), so a receive shows its percentage
-and rate while it happens and its real size afterwards. The same events arrive
+and rate while it happens and its real size afterwards. For a transfer that is
+part of an applied cycle the row is already there: the client announces the
+cycle's **transfer queue** (`sync_plan_start` … `sync_plan_end`, ADR-0061) and
+`EventsMixin._on_file_status` applies each `to_download`/`to_upload` row at once
+(no buffering: the queue is not a comparison, and it never feeds the summary
+counters), so the table lists the whole plan before the first byte and
+`update_transfer_progress` only moves the existing row to "Downloading"/
+"Uploading". `EventsMixin._on_sync_plan_ended` mirrors the queued backlog on the
+bar via `_pending_from_table`. A live watcher-driven transfer has no plan and
+still creates its row at its first `progress` sample. The same events arrive
 when this app is the device the others sync from (the p2p master): the client
 reports the files it serves (`op=upload`) and the pushes it receives
 (`op=download`), so the panel shows activity in both roles — the contract lives

@@ -83,6 +83,13 @@ at all cannot aggregate anything, so it reports its own state instead: **Synced*
 once every device holds it, **To upload** / **To download** while one side is
 still missing it.
 
+When a sync starts, the whole list of files it is going to transfer shows up as
+**To download** / **To upload** right away, before the first byte moves, and each
+row moves to **Syncing** (with its progress bar) when its transfer begins. The
+**Pending** count in the bar reflects that list from the start instead of growing
+file by file. Files changed by the live watcher of a running share appear directly
+as **Syncing**, since there is no plan to wait for.
+
 ## Pending items
 
 **Pending** in the list bar lists every file that still has work to do anywhere in

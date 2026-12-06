@@ -177,6 +177,7 @@ detail and the startup tail:
 | `pairing_needed` / `fingerprint_changed` | `pairing_needed(scope, peer_cid, peer_address, fingerprint)` / `fingerprint_changed(scope, peer_cid, peer_address, fingerprint)` |
 | `preview_start` / `preview_end` | `preview_started` / `preview_ended` — the comparison this window requested |
 | `status_pass_start` / `status_pass_end` | `status_pass_started` / `status_pass_ended` — the classification pass of a serving device |
+| `sync_plan_start` / `sync_plan_end` | `sync_plan_started` / `sync_plan_ended` — the transfer queue of an applied cycle (periodic resync, reconnect catch-up, one-shot); a third bracket pair that is not a comparison and never confirms a sync (ADR-0061) |
 | `device_status` | `device_status(cid, pending_here, pending_there, held)` — one row per live device inside a serving pass |
 | `preview_skipped` / `preview_warning` | `preview_skipped(reason, count, size)` — deletions the policy dropped — / `preview_warning(reason, deletes, local)` — a plan the mass-deletion guard will pause |
 | `file_status` / `rename_status` | `file_status(status, filepath, size, holders, devices, synced_at)` / `file_rename_status(old, new, size)` — `synced_at` is the engine's record of when this device last agreed on the path (epoch s, 0 = none); the row is dated with it, never with this process's clock (ADR-0060) |
