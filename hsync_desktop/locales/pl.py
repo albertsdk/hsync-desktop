@@ -698,6 +698,7 @@ translations: dict[str, str] = {
     "ctx.error_copy": "Nie można skopiować pliku: {error}",
     "ctx.error_rename": "Nie można zmienić nazwy pliku: {error}",
     "ctx.error_trash": "Nie można przenieść do kosza: {error}",
+    "ctx.trash_inert": "To urządzenie nigdy nie usuwa plików: usunięta zostałaby tylko kopia lokalna, a następna synchronizacja przywróciłaby ją. Włącz „Zastosuj usuwanie” w Ustawienia → Synchronizacja, aby usunąć plik na wszystkich urządzeniach.",
     "ctx.copy_dialog_title": "Kopiuj do…",
     "ctx.confirm_copy_title": "Potwierdź kopiowanie",
     "ctx.confirm_copy": "Skopiować «{name}» do «{dest}»?",

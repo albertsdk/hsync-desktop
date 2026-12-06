@@ -675,6 +675,7 @@ translations: dict[str, str] = {
     "ctx.error_copy": "No se puede copiar el archivo: {error}",
     "ctx.error_rename": "No se puede renombrar el archivo: {error}",
     "ctx.error_trash": "No se puede mover a la papelera: {error}",
+    "ctx.trash_inert": "Este dispositivo nunca elimina archivos: solo se quitaría la copia local y la próxima sincronización la traería de vuelta. Activa «Aplicar eliminaciones» en Configuración → Sincronización para eliminarlo en todos los dispositivos.",
     "ctx.copy_dialog_title": "Copiar en…",
     "ctx.confirm_copy_title": "Confirmar copia",
     "ctx.confirm_copy": "¿Copiar «{name}» en «{dest}»?",

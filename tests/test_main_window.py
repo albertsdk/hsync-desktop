@@ -6724,6 +6724,17 @@ class TestFileMenuMultiSelection:
         assert not window._act_file_send.isEnabled()
         assert not window._act_file_receive.isEnabled()
 
+    def test_a_keep_policy_disables_the_trash_action(self, window, settings):
+        """Deletions kept by this device: the action cannot remove anything."""
+        settings.setValue("sync/deletion_policy", "keep")
+        table = self._setup(window, "a.bin", "b.bin")
+
+        self._select(table, 0, 1)
+
+        assert not window._act_file_trash.isEnabled()
+        window._refresh_deletion_badge()
+        assert window._act_file_trash.toolTip() == tr("ctx.trash_inert")
+
     def test_an_empty_selection_disables_the_whole_menu(self, window):
         table = self._setup(window, "a.bin")
 

@@ -261,6 +261,14 @@ per-file failure notification to the OS is sent once per burst
 (`_on_transfer_failed` checks the registry was empty), not once per file.
 File-action menu slots: open/open-with/copy-to/rename/trash/
 properties (`hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar`).
+The trash slot is refused while the share keeps deletions
+(`hsync_desktop/settings/cli_args.py::get_deletion_policy`):
+`hsync_desktop/main_window/actions.py::ActionsMixin._refresh_file_actions` greys
+the File-menu action out, the row menu disables its entry with the
+`ctx.trash_inert` tooltip, and `hsync_desktop/file_panel/transfer_table.py::FileTransferTable._trash_many`
+refuses with the same message, because the client would remove only the local
+copy (the peers keep the file and the next cycle downloads it back).
+
 **Startup run** (`sync/auto_sync`, the Sync-tab *Auto-sync on startup* switch) is
 opt-in: the wizard draft starts from `hsync_desktop/config.py::DEFAULT_AUTO_SYNC`
 (`hsync_desktop/wizard/model.py::WizardDraft.auto_sync`) and Settings writes the same key, so

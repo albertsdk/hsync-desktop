@@ -698,6 +698,7 @@ translations: dict[str, str] = {
     "ctx.error_copy": "无法复制文件：{error}",
     "ctx.error_rename": "无法重命名文件：{error}",
     "ctx.error_trash": "无法移到回收站：{error}",
+    "ctx.trash_inert": "此设备从不删除文件：只会移除本地副本，下次同步会将其恢复。要在所有设备上删除，请在 设置 → 同步 中开启“应用删除”。",
     "ctx.copy_dialog_title": "复制到…",
     "ctx.confirm_copy_title": "确认复制",
     "ctx.confirm_copy": "将「{name}」复制到「{dest}」？",

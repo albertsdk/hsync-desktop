@@ -95,6 +95,7 @@ from hsync_desktop.file_panel.utils import (
 )
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon as get_icon
+from hsync_desktop.settings.cli_args import get_deletion_policy
 from hsync_desktop.subprocess_utils import no_console_kwargs
 from hsync_desktop.widgets.name_dialog import ask_name
 
@@ -2577,7 +2578,13 @@ class FileTransferTable(QTableView):
         rename_action.setEnabled(single and not any_busy and not any_excluded)
         menu.addSeparator()
         trash_action = menu.addAction(tr("ctx.trash"), lambda: self._trash_many(targets))
-        trash_action.setEnabled(not any_busy and not any_excluded)
+        # A device that keeps deletions never removes anything: offering the
+        # action would strip the local copy while the peers keep theirs (and the
+        # next cycle would download it back).
+        keep_deletions = get_deletion_policy() == "keep"
+        trash_action.setEnabled(not any_busy and not any_excluded and not keep_deletions)
+        if keep_deletions:
+            trash_action.setToolTip(tr("ctx.trash_inert"))
         menu.addSeparator()
         properties_action = menu.addAction(
             tr("ctx.properties"), lambda: self._ctx_properties(primary)
@@ -2863,11 +2870,18 @@ class FileTransferTable(QTableView):
         skipped, and the confirmation states how many entries are actually moved
         so the user is never asked to confirm more than will happen.
 
+        Refused outright on a device that keeps deletions (`ctx.trash_inert`):
+        the removal would leave only the other devices holding the file, and the
+        next cycle would bring it back.
+
         The call is a subprocess and runs off the UI thread (``AsyncCall``): a
         selection of hundreds of files must not freeze the window while the
         client parks them. One call is in flight at a time.
         """
         if self._trash_batch:
+            return
+        if get_deletion_policy() == "keep":
+            QMessageBox.warning(self, tr("ctx.error_title"), tr("ctx.trash_inert"))
             return
         allowed = [transfer for transfer in transfers if not self._entry_is_busy(transfer)]
         if not allowed:

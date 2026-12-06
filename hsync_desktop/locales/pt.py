@@ -698,6 +698,7 @@ translations: dict[str, str] = {
     "ctx.error_copy": "Não foi possível copiar o arquivo: {error}",
     "ctx.error_rename": "Não foi possível renomear o arquivo: {error}",
     "ctx.error_trash": "Não foi possível mover para a lixeira: {error}",
+    "ctx.trash_inert": "Este dispositivo nunca exclui ficheiros: apenas a cópia local seria removida e a sincronização seguinte trá-la-ia de volta. Ative «Aplicar exclusões» em Definições → Sincronização para o excluir em todos os dispositivos.",
     "ctx.copy_dialog_title": "Copiar para…",
     "ctx.confirm_copy_title": "Confirmar cópia",
     "ctx.confirm_copy": "Copiar «{name}» para «{dest}»?",

@@ -47,6 +47,12 @@ device removed and puts a file back, which returns it to every device at the nex
 sync. A row the sync is transferring at that moment is skipped: deleting it would
 resurrect the file at the next cycle.
 
+With **Deletions** set to *Never delete files on this device* the action is
+disabled and explains why: nothing is ever deleted here, so moving a file to the
+trash would remove only the local copy while the other devices kept it — and the
+next sync would bring it back. Switch the policy to *Apply deletions* to delete on
+every device.
+
 ## Columns
 
 Each row starts with an icon that carries the file type and, when the row has an

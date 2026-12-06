@@ -120,7 +120,10 @@ class ActionsMixin:
         self._act_file_copy_path.setEnabled(True)
         self._act_file_copy_path_relative.setEnabled(True)
         self._act_file_rename.setEnabled(single and not any_busy)
-        self._act_file_trash.setEnabled(not any_busy)
+        # A device that keeps deletions never removes anything: the action would
+        # strip the local copy while the peers keep theirs (and the next cycle
+        # would download it back).
+        self._act_file_trash.setEnabled(not any_busy and get_deletion_policy() != "keep")
         self._act_file_properties.setEnabled(single)
         selection_sync = not self._engine.is_running and same_scope
         self._act_file_send.setEnabled(selection_sync)

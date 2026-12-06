@@ -699,6 +699,7 @@ translations: dict[str, str] = {
     "ctx.error_copy": "Cannot copy file: {error}",
     "ctx.error_rename": "Cannot rename file: {error}",
     "ctx.error_trash": "Cannot move to trash: {error}",
+    "ctx.trash_inert": "This device never deletes files, so only the local copy would be removed and the next sync would bring it back. Turn on “Apply deletions” in Settings → Sync to delete it on every device.",
     "ctx.copy_dialog_title": "Copy To…",
     "ctx.confirm_copy_title": "Confirm Copy",
     "ctx.confirm_copy": "Copy «{name}» to «{dest}»?",

@@ -698,6 +698,7 @@ translations: dict[str, str] = {
     "ctx.error_copy": "ファイルをコピーできません：{error}",
     "ctx.error_rename": "ファイル名を変更できません：{error}",
     "ctx.error_trash": "ゴミ箱に移動できません：{error}",
+    "ctx.trash_inert": "このデバイスはファイルを削除しません。ローカルコピーだけが削除され、次回の同期で元に戻ります。すべてのデバイスで削除するには、設定 → 同期 で「削除を適用」をオンにしてください。",
     "ctx.copy_dialog_title": "コピー先…",
     "ctx.confirm_copy_title": "コピーの確認",
     "ctx.confirm_copy": "「{name}」を「{dest}」にコピーしますか？",

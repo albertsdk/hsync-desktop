@@ -929,6 +929,8 @@ class UiBuildMixin:
         self._deletion_badge.setText(tr("deletion.badge"))
         self._deletion_badge.setToolTip(tr("deletion.tip") if keep else "")
         self._deletion_badge.setVisible(keep)
+        if hasattr(self, "_act_file_trash"):
+            self._act_file_trash.setToolTip(tr("ctx.trash_inert") if keep else "")
 
     def _update_window_title(self) -> None:
         """App name, with the Simulation Mode suffix while it is active."""

@@ -4197,6 +4197,37 @@ class TestMultiSelection:
         assert shown == [tr("ctx.trash_many_failed").format(count=1)]
         assert table.model().rowCount() == 1
 
+    def test_trash_many_is_refused_while_deletions_are_kept(self, qtbot, monkeypatch):
+        """A device that keeps deletions never removes the local copy."""
+        table, calls, tt = self._trashing_table(qtbot, monkeypatch, "a.bin")
+        monkeypatch.setattr(tt, "get_deletion_policy", lambda: "keep")
+        shown: list[str] = []
+        monkeypatch.setattr(tt.QMessageBox, "warning", lambda *a, **k: shown.append(a[2]))
+
+        self._select(table, 0)
+        table._trash_many(table.selected_transfers())
+
+        # No client call and no removed row: the peers would keep their copy and
+        # the next sync would download the file back.
+        assert calls == []
+        assert table.model().rowCount() == 1
+        assert shown == [tr("ctx.trash_inert")]
+
+    def test_the_context_menu_explains_a_disabled_trash(self, qtbot, monkeypatch):
+        """With deletions kept the trash action is greyed out and names the reason."""
+        import hsync_desktop.file_panel.transfer_table as tt
+
+        table = self._table(qtbot, "a.bin")
+        monkeypatch.setattr(tt, "get_deletion_policy", lambda: "keep")
+        self._select(table, 0)
+
+        menu = table._build_file_context_menu(table.visualRect(table.model().index(0, 0)).center())
+
+        assert menu is not None
+        trash = self._action(menu, "ctx.trash")
+        assert not trash.isEnabled()
+        assert trash.toolTip() == tr("ctx.trash_inert")
+
     def test_copy_many_copies_every_entry(self, qtbot, tmp_path, monkeypatch):
         import hsync_desktop.file_panel.transfer_table as tt
 

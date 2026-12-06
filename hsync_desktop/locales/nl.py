@@ -698,6 +698,7 @@ translations: dict[str, str] = {
     "ctx.error_copy": "Kan bestand niet kopiëren: {error}",
     "ctx.error_rename": "Kan bestand niet hernoemen: {error}",
     "ctx.error_trash": "Kan niet naar prullenbak verplaatsen: {error}",
+    "ctx.trash_inert": "Dit apparaat verwijdert nooit bestanden: alleen de lokale kopie zou verdwijnen en de volgende synchronisatie zou hem terugzetten. Zet ‘Verwijderingen toepassen’ aan in Instellingen → Synchronisatie om het op alle apparaten te verwijderen.",
     "ctx.copy_dialog_title": "Kopiëren naar…",
     "ctx.confirm_copy_title": "Kopiëren bevestigen",
     "ctx.confirm_copy": "«{name}» naar «{dest}» kopiëren?",
