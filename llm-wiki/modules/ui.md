@@ -2066,7 +2066,20 @@ line, the latter resolved off the UI thread by
 `hsync_desktop/engine/cli.py::BinaryVersionProbe` and shown as an em dash when
 undeterminable (`hsync_desktop/about_text.py::version_text`) — the tagline
 (`app.tagline`), then the copyright (`about.copyright`) and author (`about.author`)
-with space above. As the startup welcome it is a short, click-dismissible overlay
+with space above.
+
+The brand block itself is **shared with the About window**
+(`hsync_desktop/brand_panel.py`): `bind_brand_labels`
+(`hsync_desktop/brand_panel.py::bind_brand_labels`) resolves the six labels by
+their `.ui` object name, `apply_brand_translations`
+(`hsync_desktop/brand_panel.py::apply_brand_translations`) fills them,
+`set_brand_logo` (`hsync_desktop/brand_panel.py::set_brand_logo`) paints the
+wordmark, and `EngineVersionProbeMixin`
+(`hsync_desktop/brand_panel.py::EngineVersionProbeMixin`) runs the probe and
+writes the em-dash fallback. One implementation, so the two surfaces cannot drift
+on a string or on the version line; each keeps its own layout.
+
+As the startup welcome it is a short, click-dismissible overlay
 (`hsync_desktop/main.py::SPLASH_MS`, 1500 ms): it is shown **only on the first launch**
 (`hsync_desktop/main.py::_should_show_splash`: `ui/splash_shown` absent and
 `path/local` empty, so an upgraded install with a configured folder never sees it
@@ -2088,7 +2101,12 @@ deliberately carries no stylesheet.
 
 `AboutDialog` (`hsync_desktop/about_dialog.py::AboutDialog`) loads
 `ui/about_dialog.ui`: the brand header (logo, app name, `about.version`, tagline)
-above a `QTabWidget` with three tabs and a Close button (`action.close`).
+above a `QTabWidget` with three tabs and a Close button (`action.close`). That
+header is the block shared with the splash
+(`hsync_desktop/brand_panel.py::bind_brand_labels` /
+`hsync_desktop/brand_panel.py::apply_brand_translations` /
+`hsync_desktop/brand_panel.py::EngineVersionProbeMixin`), so both surfaces resolve
+the same six labels, the same translations and the same engine-version line.
 **Information** shows the copyright, the author and the *Project on GitHub* /
 *Documentation* buttons (`hsync_desktop/docs_links.py::open_docs_link`).
 **Credits** renders one titled group per

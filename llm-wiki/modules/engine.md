@@ -10,7 +10,10 @@ owns the `QProcess`, the secret/event transport and the event→signal translati
 
 | Symbol | Location | Role |
 | ------ | -------- | ---- |
-| `AsyncProbe` | `hsync_desktop/engine/async_probe.py::AsyncProbe` | run one blocking probe on a `QThread`; a new `start` supersedes, `cancel` drops the result |
+| `_ThreadedRunner` | `hsync_desktop/engine/async_probe.py::_ThreadedRunner` | the one-at-a-time lifecycle both runners share: generation counter (an abandoned job's result is never delivered), the `_PENDING` reference that keeps a cancelled thread alive, and `cancel` |
+| `_JobWorker` | `hsync_desktop/engine/async_probe.py::_JobWorker` | the `QThread`-moved worker; a failed job yields the runner's `on_error` value |
+| `AsyncProbe` | `hsync_desktop/engine/async_probe.py::AsyncProbe` | `_ThreadedRunner` whose failure value is `ProbeOutcome(False, reason="error")`: one blocking probe, a new `start` supersedes, `cancel` drops the result |
+| `AsyncCall` | `hsync_desktop/engine/async_probe.py::AsyncCall` | `_ThreadedRunner` whose failure value is `None`: one arbitrary off-thread call (e.g. the trash count subprocess) |
 | `ProbeOutcome` | `hsync_desktop/engine/async_probe.py::ProbeOutcome` | probe result (`ok`, `status`, `fingerprint`, `reason`) |
 | `_PENDING` | `hsync_desktop/engine/async_probe.py::_PENDING` | registry keeping a cancelled probe's thread and worker alive until the blocking call returns |
 

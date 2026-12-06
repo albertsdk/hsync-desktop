@@ -72,12 +72,12 @@ class TestInformationTab:
         from hsync_desktop import __version__
 
         dialog = _make(qtbot)
-        assert dialog._lbl_app_name.text() == tr("app.name")
-        assert dialog._lbl_tagline.text() == tr("app.tagline")
-        assert dialog._lbl_copyright.text() == tr("about.copyright")
-        assert dialog._lbl_author.text() == "Alberto Basso"
+        assert dialog._brand.app_name.text() == tr("app.name")
+        assert dialog._brand.tagline.text() == tr("app.tagline")
+        assert dialog._brand.copyright.text() == tr("about.copyright")
+        assert dialog._brand.author.text() == "Alberto Basso"
         expected = tr("about.version").replace("{version}", __version__).replace("{engine}", "—")
-        assert dialog._lbl_version.text() == expected
+        assert dialog._brand.version.text() == expected
 
     def test_window_title_is_the_short_about_label(self, qtbot) -> None:
         dialog = _make(qtbot)

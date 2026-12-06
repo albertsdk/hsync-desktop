@@ -2037,11 +2037,11 @@ class FileTransferTable(QTableView):
             else:
                 items[folder_name] = (None, folder_data)
 
-        # Excluded rows come last and never touch ``folder_files``: they are not
-        # part of what a folder will transfer, so its size, status and counts
-        # stay those of the synchronised children.
-        self._merge_excluded_items(items, prefix)
-        self._merge_blocked_items(items, prefix)
+        # Side rows come last and never touch ``folder_files``: they are not part
+        # of what a folder will transfer, so its size, status and counts stay
+        # those of the synchronised children.
+        self._merge_side_items(items, prefix, source=self._excluded, visible=self._show_excluded)
+        self._merge_side_items(items, prefix, source=self._blocked, visible=self._show_not_applied)
 
         def sort_key(item: tuple[str, tuple[FileTransfer | None, dict]]) -> tuple[int, str]:
             name, (transfer, _folder_data) = item
@@ -2051,18 +2051,23 @@ class FileTransferTable(QTableView):
         sorted_items = sorted(items.items(), key=sort_key)
         return [(name, t, fd) for name, (t, fd) in sorted_items]
 
-    def _merge_excluded_items(
-        self, items: dict[str, tuple[FileTransfer | None, dict]], prefix: str
+    def _merge_side_items(
+        self,
+        items: dict[str, tuple[FileTransfer | None, dict]],
+        prefix: str,
+        *,
+        source: dict[str, FileTransfer],
+        visible: bool,
     ) -> None:
-        """Add this level's excluded rows, once the real ones are in.
+        """Add this level's side rows (excluded, or direction-blocked).
 
-        Kept out of ``_aggregate_folder`` on purpose: an excluded child is not
-        part of what its parent will transfer, so it must not move the parent's
-        size, count or status.
+        The two side lists have the same shape and the same rule, so they share
+        one implementation: a side row is not part of what its parent transfers,
+        so it must never move the parent's size, count or status.
         """
-        if not self._show_excluded:
+        if not visible:
             return
-        for path, transfer in self._excluded.items():
+        for path, transfer in source.items():
             if prefix and not path.startswith(prefix):
                 continue
             remainder = path[len(prefix) :].rstrip("/")
@@ -2070,28 +2075,8 @@ class FileTransferTable(QTableView):
                 continue
             if not self._show_hidden and remainder.startswith("."):
                 continue
-            # A path is either synchronised or excluded, never both, so this
+            # A path is either synchronised or side-listed, never both, so this
             # cannot overwrite a real row.
-            items.setdefault(remainder, (transfer, {}))
-
-    def _merge_blocked_items(
-        self, items: dict[str, tuple[FileTransfer | None, dict]], prefix: str
-    ) -> None:
-        """Add this level's direction-blocked rows, behind the view option.
-
-        Like excluded rows they are not part of what a folder will transfer, so
-        they never move its size, count or status.
-        """
-        if not self._show_not_applied:
-            return
-        for path, transfer in self._blocked.items():
-            if prefix and not path.startswith(prefix):
-                continue
-            remainder = path[len(prefix) :].rstrip("/")
-            if not remainder or "/" in remainder:
-                continue
-            if not self._show_hidden and remainder.startswith("."):
-                continue
             items.setdefault(remainder, (transfer, {}))
 
     def _aggregate_folder(

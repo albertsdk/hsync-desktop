@@ -20,6 +20,7 @@ from typing import cast
 
 from hsync_common.constants import HSYNC_VERSION as _EXPECTED_VERSION
 from hsync_common.endpoint import format_authority
+from hsync_common.fs import file_signature
 from hsync_common.protocol.capabilities import (
     CapabilitiesDoc,
     parse_capabilities,
@@ -591,15 +592,6 @@ def _probe_settings() -> QSettings:
     return QSettings(SETTINGS_ORG, SETTINGS_APP)
 
 
-def _binary_stat(path: str) -> tuple[int, int] | None:
-    """Return the ``(size, mtime_ns)`` of *path*, or None if it cannot be stat'd."""
-    try:
-        st = os.stat(path)
-    except OSError:
-        return None
-    return (st.st_size, st.st_mtime_ns)
-
-
 def _read_probe_cache(key: str, path: str) -> str | None:
     """Return the cached raw value for *key* if it still matches *path*.
 
@@ -608,7 +600,7 @@ def _read_probe_cache(key: str, path: str) -> str | None:
     replaced bundled binary can never be served a stale probe result; an entry
     written by an older cache generation is ignored as well.
     """
-    stat = _binary_stat(path)
+    stat = file_signature(path)
     if stat is None:
         return None
     size, mtime_ns = stat
@@ -632,7 +624,7 @@ def _read_probe_cache(key: str, path: str) -> str | None:
 
 def _write_probe_cache(key: str, path: str, value: str) -> None:
     """Persist *value* for *key* together with the current ``(size, mtime_ns)``."""
-    stat = _binary_stat(path)
+    stat = file_signature(path)
     if stat is None:
         return
     size, mtime_ns = stat

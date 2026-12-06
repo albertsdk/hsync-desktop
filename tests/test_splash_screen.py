@@ -97,14 +97,14 @@ class TestModuleImports:
 
     def test_i18n_import(self):
         """Test that i18n functions can be imported."""
-        from hsync_desktop.splash_screen import tr
+        from hsync_desktop.i18n import tr
 
         assert tr is not None
         assert callable(tr)
 
     def test_ui_loader_import(self):
         """Test that load_ui_widget can be imported."""
-        from hsync_desktop.splash_screen import load_ui_widget
+        from hsync_desktop.ui.loader import load_ui_widget
 
         assert load_ui_widget is not None
         assert callable(load_ui_widget)
@@ -123,15 +123,15 @@ class TestSplashLayout:
 
     def test_shows_the_horizontal_brand_logo(self, qtbot):
         splash = self._make(qtbot)
-        pixmap = splash._lbl_logo.pixmap()
+        pixmap = splash._brand.logo.pixmap()
         assert pixmap is not None
         assert not pixmap.isNull()
 
     def test_app_name_is_bold_and_not_larger_than_the_other_labels(self, qtbot):
         splash = self._make(qtbot)
-        font = splash._lbl_app_name.font()
+        font = splash._brand.app_name.font()
         assert font.bold()
-        assert font.pointSize() == splash._lbl_tagline.font().pointSize()
+        assert font.pointSize() == splash._brand.tagline.font().pointSize()
 
     def test_version_line_shows_the_app_and_engine(self, qtbot):
         from hsync_desktop import __version__
@@ -141,7 +141,7 @@ class TestSplashLayout:
         # The engine probe runs off the UI thread: with no bundled binary it
         # resolves to the unknown placeholder synchronously.
         expected = tr("about.version").replace("{version}", __version__).replace("{engine}", "—")
-        assert splash._lbl_version.text() == expected
+        assert splash._brand.version.text() == expected
 
     def test_there_is_no_separate_engine_version_label(self, qtbot):
         from PySide6.QtWidgets import QLabel
@@ -153,9 +153,9 @@ class TestSplashLayout:
         from hsync_desktop.i18n import tr
 
         splash = self._make(qtbot)
-        assert splash._lbl_tagline.text() == tr("app.tagline")
-        assert splash._lbl_copyright.text() == "Copyright © 2022-2026"
-        assert splash._lbl_author.text() == "Alberto Basso"
+        assert splash._brand.tagline.text() == tr("app.tagline")
+        assert splash._brand.copyright.text() == "Copyright © 2022-2026"
+        assert splash._brand.author.text() == "Alberto Basso"
 
     def test_click_dismisses_the_splash_and_reveals_the_app(self, qtbot):
         from PySide6.QtCore import Qt
@@ -243,7 +243,7 @@ class TestSplashVersionLine:
         splash = SplashScreen()
         qtbot.addWidget(splash)
         splash._apply_engine_version("9.9.9")
-        assert splash._lbl_version.text() == (
+        assert splash._brand.version.text() == (
             tr("about.version").replace("{version}", __version__).replace("{engine}", "9.9.9")
         )
 
@@ -255,20 +255,22 @@ class TestSplashVersionLine:
         splash = SplashScreen()
         qtbot.addWidget(splash)
         splash._apply_engine_version("")
-        assert splash._lbl_version.text() == (
+        assert splash._brand.version.text() == (
             tr("about.version").replace("{version}", __version__).replace("{engine}", "—")
         )
 
     def test_probe_result_updates_the_line(self, qtbot, monkeypatch):
-        import hsync_desktop.splash_screen as splash_module
+        import hsync_desktop.brand_panel as brand_module
         from hsync_desktop import __version__
         from hsync_desktop.i18n import tr
+        from hsync_desktop.splash_screen import SplashScreen
 
-        monkeypatch.setattr(splash_module, "BinaryVersionProbe", _FakeProbe)
-        splash = splash_module.SplashScreen()
+        # The probe is created by the shared brand block, which owns the symbol.
+        monkeypatch.setattr(brand_module, "BinaryVersionProbe", _FakeProbe)
+        splash = SplashScreen()
         qtbot.addWidget(splash)
         assert splash._engine_probe.started
         splash._engine_probe.finished.emit("9.8.7")
-        assert splash._lbl_version.text() == (
+        assert splash._brand.version.text() == (
             tr("about.version").replace("{version}", __version__).replace("{engine}", "9.8.7")
         )

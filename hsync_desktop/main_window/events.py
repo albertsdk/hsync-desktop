@@ -1644,15 +1644,7 @@ class EventsMixin:
         self._file_panel.clear_transient_progress(self._local_path or "")
         self._file_panel.set_connected(False)
         self._peers_label.setText("–")
-        self._btn_start.setEnabled(bool(self._local_path))
-        self._btn_stop.setEnabled(False)
-        if self._tray:
-            self._tray.set_running(False)
-        # The run is over: its outcome stays on screen until its own auto-hide,
-        # and the problems it left are cleared — they described that run.
-        self._clear_run_toast()
-        self._apply_button_styles()
-        self._update_menu_state()
+        self._reset_ui_stopped()
         self._append_desktop_log("INFO", f"--- Process finished ({desc}, exit code {code}) ---")
 
         # Notify only for truly unexpected crashes (not user stop, auth error,
