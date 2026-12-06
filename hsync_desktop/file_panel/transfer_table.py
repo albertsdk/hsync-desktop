@@ -1031,6 +1031,11 @@ class FileTransferTable(QTableView):
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.setAlternatingRowColors(True)
+        # Per-pixel horizontal scrolling, not Qt's per-item default: a per-item
+        # range is a handful of coarse steps that does not follow a section
+        # resize, so a widened last column (Speed, shown last by default) lands
+        # past the viewport with no scroll able to reach its resize handle again.
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.verticalHeader().setVisible(False)
         self.refresh_fonts()
 

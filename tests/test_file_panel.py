@@ -1361,6 +1361,49 @@ class TestColumnResizing:
 
         assert header.sectionSize(tt.COL_STATUS) == tt._MIN_COLUMN_WIDTH
 
+    def test_a_widened_last_column_stays_reachable(self, qtbot, tmp_path, monkeypatch):
+        """The horizontal range follows the header, so the final column can be
+        resized again.
+
+        Regression: with Qt's per-item scroll default the range keeps one step,
+        so once the scrollbar sat at its end, widening the last column (Speed,
+        shown last by default) left the added width past the viewport with no
+        scroll able to reach it: the resize handle went out of reach and the
+        column could not be narrowed again.
+        """
+        from PySide6.QtCore import QSettings
+
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        table = self._table(qtbot)
+        table.resize(700, 400)
+        table.show()
+        qtbot.waitExposed(table)
+        table.add_transfer(
+            FileTransfer(filepath="a.bin", direction="↓", size=10, status=TransferStatus.LOCAL)
+        )
+        table._toggle_column(tt.COL_SPEED, True)
+        header = table.horizontalHeader()
+        # Name at its floor and a wide data set: the header overflows the
+        # viewport, which is what puts Speed at the far right.
+        for col in (tt.COL_SIZE, tt.COL_MODIFIED, tt.COL_PROGRESS, tt.COL_STATUS):
+            header.resizeSection(col, 120)
+        assert header.sectionSize(tt.COL_NAME) == table.name_floor()
+        assert header.length() > table.viewport().width(), "the layout must overflow"
+
+        bar = table.horizontalScrollBar()
+        bar.setValue(bar.maximum())  # the user is at the far right to reach Speed
+        header.resizeSection(tt.COL_SPEED, header.sectionSize(tt.COL_SPEED) + 120)
+        qtbot.wait(10)  # let Qt recompute the scroll range from the new length
+        bar.setValue(bar.maximum())
+
+        left = header.sectionViewportPosition(header.visualIndex(tt.COL_SPEED))
+        assert left + header.sectionSize(tt.COL_SPEED) <= table.viewport().width(), (
+            "the widened column cannot be scrolled into view"
+        )
+
     def test_a_window_resize_does_not_persist_a_layout(self, qtbot, tmp_path, monkeypatch):
         """The stretch column follows the window: that is not the user's layout."""
         from PySide6.QtCore import QSettings

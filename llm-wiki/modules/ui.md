@@ -1293,9 +1293,12 @@ cannot push the identity column inward. The **data columns are user-resizable**
 `setMinimumSectionSize`, so Qt enforces it on a drag), while **Name** is `Fixed`
 (not user-draggable) and sized to the leftover width by
 `FileTransferTable._stretch_name_column`: it fills the window when there is room
-but never drops below `FileTransferTable.name_floor()`. A double-click on a
-section handle fits that column to its content
-(`FileTransferTable._fit_column_to_contents`).
+but never drops below `FileTransferTable.name_floor()`. Horizontal scrolling is
+per pixel (`FileTransferTable._setup_table`) so the range follows the header: a
+widened last column (Speed, shown last by default) stays reachable through the
+scrollbar, whereas a per-item range is a handful of coarse steps that a section
+resize leaves behind. A double-click on a section handle fits that column to its
+content (`FileTransferTable._fit_column_to_contents`).
 
 The whole layout — widths, visual order and hidden sections — is one
 `QHeaderView` state blob persisted in
