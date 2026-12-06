@@ -542,6 +542,9 @@ class HsyncEngine(QObject):
         # window from the selected local path (empty in unit tests, where event
         # paths are already treated as keys).
         self.local_root = ""
+        # The Time-servers list this run was launched with (empty when none): the
+        # settings dialog compares against it to say a change needs a restart.
+        self.ntp_hosts_applied = ""
         self.stats = TransferStats()
         # Structured-event channel: parent end of the events pipe plus the
         # notifier/buffer used to turn inbound JSON-Lines into Qt signals.
@@ -695,6 +698,7 @@ class HsyncEngine(QObject):
         env = QProcessEnvironment.systemEnvironment()
         s = QSettings("HSYNC", "HSYNCDesktop")
         apply_settings_env(env, s)
+        self.ntp_hosts_applied = env.value("HSYNC_NTP_HOSTS", "")
         # The GUI value wins: never let an exported variable conflict with the
         # selected mode (the client rejects both forms being set at once).
         env.remove("HSYNC_P2P_KEY")

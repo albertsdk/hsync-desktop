@@ -108,7 +108,8 @@ and the `.hsyncignore` editor.
 the sync tab groups Share & Path, Sync Mode, What to sync, Trash and — advanced
 only — Timing & Intervals and Transfers; the connection tab groups the choice
 itself (Connection mode) and then, per selected mode, the direct boxes (Group,
-Finding devices and — advanced only — Role & security and Sharing with devices)
+Clock, Finding devices and — advanced only — Role & security and Sharing with
+devices)
 or the server ones (Server: URL, API key, server identity check and the
 manage/test action row plus the advanced request-timeout row in place;
 Certificates: skip-certificate check, CA file — advanced only). Advanced options
@@ -237,8 +238,11 @@ Sharing with devices, Certificates) and the advanced rows revealed **in place**
 inside an always-visible group (`SettingsDialog._advanced_widgets`, registered by
 `hsync_desktop/settings/form_helpers.py::add_advanced_row`: the Sync Mode
 `auto_apply`/`dry_run` rows, the Direct `p2p_port` row, the Finding-devices
-`rendezvous_timeout`/`ntp_hosts`/`p2p_upnp`/`no_mdns`/transport rows, and the
-Server `http_timeout` row). There is no per-tab "Advanced Options" box.
+`rendezvous_timeout`/`p2p_upnp`/`no_mdns`/transport rows, and the Server
+`http_timeout` row). There is no per-tab "Advanced Options" box. The Clock group
+is the one conditional section: `SettingsDialog._refresh_clock_group` shows it
+without the switch while no search server is configured, and only with the switch
+when one is.
 `set_current_tab` (`hsync_desktop/settings/dialog.py::SettingsDialog.set_current_tab`) falls
 back to the first visible tab so a hidden target never shows a blank page. The
 advanced values themselves are preserved; the toggle only changes visibility.
@@ -374,7 +378,10 @@ restart). The connection page's enable state is composed in one place,
 capability gates; `_set_tab_labels_enabled`
 (`hsync_desktop/settings/dialog.py::SettingsDialog._set_tab_labels_enabled`) grays the
 field labels, skipping the banner, the tab description and the connection page's
-explanatory lines.
+explanatory lines. One exception: `SettingsDialog._live_editable_widgets` (`hsync_desktop/settings/dialog.py::SettingsDialog._live_editable_widgets`) keeps
+`ntp_hosts` enabled while a sync runs (the client reads `HSYNC_NTP_HOSTS` from
+the launch environment, so an edit cannot disturb the run; the restart note is
+the feedback), and its caption and note are excluded from the label graying.
 
 **Controls an option makes inert**: `SettingsDialog._refresh_dependent_controls`
 (`hsync_desktop/settings/dialog.py::SettingsDialog._refresh_dependent_controls`)
@@ -478,9 +485,11 @@ re-triggers the prompt in a loop. Covered by
 `tests/test_settings_dialog_warnings.py::TestPreferMasterLiveWarning` and
 `tests/test_settings_dialog_warnings.py::TestDeletionPolicyWarning`.
 
-**NTP hosts (ADR-0023)**: `ntp_hosts` (`hsync_desktop/settings/dialog.py::SettingsDialog`, dynamic widget injected
-after the rendezvous-timeout row) + `_lbl_ntp_hosts`; save/load under the
-`p2p/ntp_hosts` QSettings key (`hsync_desktop/settings/dialog.py::SettingsDialog`); the label comes from
+**NTP hosts (ADR-0023)**: `ntp_hosts` (`hsync_desktop/settings/dialog.py::SettingsDialog`, in the
+`settings.group.p2p_clock` Clock group built by
+`hsync_desktop/settings/tab_layout.py::reorganize_connection_tab`) + `_lbl_ntp_hosts`;
+save/load under the `p2p/ntp_hosts` QSettings key
+(`hsync_desktop/settings/dialog.py::SettingsDialog`); the label comes from
 `settings.ntp_hosts` and the tooltip from `tip.ntp_hosts` (all locales). The
 live field is committed through
 `hsync_desktop/settings/text_format.py::format_csv_typing` and the stored value
@@ -489,7 +498,12 @@ trimmed, blank entries are dropped and the saved list is the canonical
 `", "`-separated form (a trailing comma is kept only while editing). It is
 an env-driven setting (no client CLI flag), so `settings/cli_args.py` deliberately does
 NOT handle it: the engine injects it as ``HSYNC_NTP_HOSTS`` via
-`apply_settings_env` (`hsync_desktop/engine/process.py::apply_settings_env`, called from `hsync_desktop/engine/process.py::HsyncEngine.start`). Empty = **no public time servers**: the server/master is the reference (a slave prefers the trusted master); the field is an opt-in deployment override.
+`apply_settings_env` (`hsync_desktop/engine/process.py::apply_settings_env`, called from `hsync_desktop/engine/process.py::HsyncEngine.start`). Empty = **no public time servers**: the server/master is the reference (a slave prefers the trusted master); the field is an opt-in deployment override. Because the child reads it from its launch environment only, a running sync keeps the list it started with: `HsyncEngine.start` records it in `HsyncEngine.ntp_hosts_applied`, and
+`SettingsDialog._refresh_ntp_restart_note` shows `settings.ntp_hosts_restart` under
+the field while the running engine's value differs from the edited one;
+`SettingsDialog._apply_translations` refreshes that note so a live language
+change retranslates it, and `SettingsDialog._live_editable_widgets` keeps the
+field editable during a sync.
 
 **Rendezvous node** (user-facing label **Search server**, translated in every
 locale — `Server di individuazione`, `Erkennungsserver`, `Serveur de
@@ -517,12 +531,14 @@ saved/loaded under
 `tip.manage_trusted_keys` / `tip.p2p_upnp` / `tip.p2p_no_mdns` / `tip.test_rendezvous`, shown per the
 `tooltips` preference. These rows are grouped (like the sync tab) into
 `QGroupBox` sections by `reorganize_connection_tab`, inside the direct-mode half of
-the page: Group (`settings.group.p2p_group`), Finding devices
-(`settings.group.p2p_rendezvous`), and — advanced only — Role & security
+the page: Group (`settings.group.p2p_group`), Clock (`settings.group.p2p_clock`), Finding
+devices (`settings.group.p2p_rendezvous`), and — advanced only — Role & security
 (`settings.group.p2p_role`) and Sharing with devices (`settings.group.sharing`).
-The Direct advanced knobs (`p2p_port`, `rendezvous_timeout`, `ntp_hosts`,
-`p2p_upnp`, `no_mdns`, the transport combo) are rows revealed **in place** inside
-Group / Finding devices when "Show advanced options" is on.
+The Direct advanced knobs (`p2p_port`, `rendezvous_timeout`, `p2p_upnp`,
+`no_mdns`, the transport combo) are rows revealed **in place** inside Group /
+Finding devices when "Show advanced options" is on. Clock follows its own rule:
+visible without the switch while no search server is set (SNTP is then the only
+anchor), advanced-only when one is.
 Like NTP hosts this is
 env-driven (the client positional exists, but `HSYNC_RENDEZVOUS_SERVER_ENDPOINTS` is the documented
 equivalent needing no argument plumbing): `apply_settings_env` inserts

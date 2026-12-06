@@ -120,6 +120,7 @@ def apply_translations(dlg: SettingsDialog) -> None:
     dlg._grp_transfer.setTitle(escape_mnemonics(tr("settings.group.transfer")))
     dlg._grp_mode.setTitle(escape_mnemonics(tr("settings.group.connection_mode")))
     dlg._grp_p2p_group.setTitle(escape_mnemonics(tr("settings.group.p2p_group")))
+    dlg._grp_p2p_clock.setTitle(escape_mnemonics(tr("settings.group.p2p_clock")))
     dlg._grp_p2p_rendezvous.setTitle(escape_mnemonics(tr("settings.group.p2p_rendezvous")))
     dlg._grp_p2p_role.setTitle(escape_mnemonics(tr("settings.group.p2p_role")))
     dlg._grp_p2p_sharing.setTitle(escape_mnemonics(tr("settings.group.sharing")))

@@ -168,12 +168,16 @@ and the window shows a **clock** warning.
 The most recent edit wins only when the group's clock was measured against a
 time source; otherwise the deterministic content tie-break decides. A LAN group
 uses one clock basis — the device that serves as primary — and that device needs
-an anchor: an SNTP source in **Time servers** (`HSYNC_NTP_HOSTS`, off by default),
-or a reachable search server, whose answer carries a coarse clock reference. Set
-the time source on the device that serves the group (or on every device that may
-become primary); nothing needs to be configured on the other devices. The warning
-disappears by itself as soon as a reference answers, and `[CLOCK SYNC]` in the
-log names the anchor, the measured offset and its error.
+an anchor: an SNTP source in **Clock → Time servers** (`HSYNC_NTP_HOSTS`, off by
+default), or a reachable search server, whose answer carries a coarse clock
+reference. The **Clock** section is always visible while no search server is
+configured, and moves behind **Show advanced options** once one is. Set the time
+source on the device that serves the group (or on every device that may become
+primary); nothing needs to be configured on the other devices. The client reads
+the list when the sync starts, so a change made while it runs shows a note under
+the field and applies at the next restart. The warning appears once per
+unanchored episode, disappears by itself as soon as a reference answers, and
+`[CLOCK SYNC]` in the log names the anchor, the measured offset and its error.
 
 ## The search server refuses the shared password (`token_required`)
 

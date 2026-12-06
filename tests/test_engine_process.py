@@ -670,6 +670,9 @@ class _TpEnv:
     def remove(self, key):
         self.vars.pop(key, None)
 
+    def value(self, key, default=""):
+        return self.vars.get(key, default)
+
 
 class _TpSettings:
     """Minimal QSettings stand-in backed by a dict."""

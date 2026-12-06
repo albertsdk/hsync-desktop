@@ -261,6 +261,8 @@ class SettingsDialog(QDialog):
         *,
         folder_in_use: Callable[[str], bool] | None = None,
         bucket_in_use: Callable[[str], bool] | None = None,
+        engine_running: Callable[[], bool] | None = None,
+        applied_ntp_hosts: Callable[[], str] | None = None,
     ) -> None:
         super().__init__(parent)
         # Optional share validators supplied by the window: a folder is owned by
@@ -268,6 +270,11 @@ class SettingsDialog(QDialog):
         # bucket means "same device" and only warns (non-blocking).
         self._folder_in_use = folder_in_use
         self._bucket_in_use = bucket_in_use
+        # Time servers travel to the client only in the environment the engine is
+        # launched with, so a running sync keeps the list it started with: the
+        # window supplies the state and the applied value for the restart note.
+        self._engine_running = engine_running
+        self._applied_ntp_hosts = applied_ntp_hosts
         # Controls gated off by the binary's capabilities; never re-enabled
         # by the p2p-mode or connection-active state machines.
         self._unsupported_widgets: set[QWidget] = set()
@@ -341,6 +348,8 @@ class SettingsDialog(QDialog):
         # warning follow the loaded value, not just later edits.
         self._refresh_group_key_button()
         self._refresh_rdv_key_warning()
+        self._refresh_clock_group()
+        self._refresh_ntp_restart_note()
         self._setup_help_shortcut()
         # Every control applies its own change from here on: there is no
         # OK/Apply button left to confirm anything.
@@ -516,6 +525,9 @@ class SettingsDialog(QDialog):
     def _apply_translations(self) -> None:
         """Apply i18n strings (implementation in ``tab_translations.py``)."""
         apply_translations(self)
+        # The restart note is not owned by ``apply_translations``; without this
+        # a pending note keeps the language it was shown in.
+        self._refresh_ntp_restart_note()
         # Longer labels (or a wider system font) can outgrow the fitted
         # width; re-fit so the new text is not clipped.
         self._fit_current_tab()
@@ -758,6 +770,11 @@ class SettingsDialog(QDialog):
         # "Exclude the local network" only applies while a discovery server is
         # configured, so it follows the rendezvous field.
         self.p2p_rendezvous.textChanged.connect(self._refresh_no_mdns_enabled)
+        # The Clock group is always visible while no search server is configured
+        # and joins the advanced rows when one is; the restart note follows the
+        # field and the commits.
+        self.p2p_rendezvous.textChanged.connect(self._refresh_clock_group)
+        self.ntp_hosts.textChanged.connect(self._refresh_ntp_restart_note)
 
     def showEvent(self, event: QShowEvent) -> None:
         """Fit the first visible tab after the initial layout settles."""
@@ -796,6 +813,7 @@ class SettingsDialog(QDialog):
         for widgets in self._advanced_widgets:
             for widget in widgets:
                 widget.setVisible(show)
+        self._refresh_clock_group()
         if not show and self._tabs.currentIndex() == _ADVANCED_TAB_INDEX:
             self._tabs.setCurrentIndex(_GENERAL_TAB_INDEX)
 
@@ -963,10 +981,13 @@ class SettingsDialog(QDialog):
         self._direct_section.setVisible(direct)
         self._server_section.setVisible(not direct)
 
+        live = self._live_editable_widgets()
         for widget in self._direct_widgets() + self._server_widgets():
             widget.setEnabled(False)
         for widget in self._direct_widgets() if direct else self._server_widgets():
-            widget.setEnabled(not locked and widget not in self._unsupported_widgets)
+            widget.setEnabled(
+                (not locked or widget in live) and widget not in self._unsupported_widgets
+            )
         for radio in (self.mode_direct, self.mode_server):
             radio.setEnabled(not locked and radio not in self._unsupported_widgets)
 
@@ -975,7 +996,7 @@ class SettingsDialog(QDialog):
         self._set_tab_labels_enabled(
             _CONNECTION_TAB_INDEX,
             not locked,
-            exclude=self._connection_hint_labels(),
+            exclude=(*self._connection_hint_labels(), self._lbl_ntp_hosts, self._lbl_ntp_restart),
         )
 
         # The show-group-key action also needs a configured discovery server and
@@ -988,6 +1009,15 @@ class SettingsDialog(QDialog):
         # The two halves carry different action buttons, so the reading column
         # must re-measure against the one now on screen.
         self._fit_current_tab()
+
+    def _live_editable_widgets(self) -> set[QWidget]:
+        """Direct controls that stay editable while a sync runs.
+
+        The client reads ``HSYNC_NTP_HOSTS`` from the environment the engine is
+        launched with, so a new list cannot disturb the running sync: the restart
+        note under the field is the feedback (see ``_refresh_ntp_restart_note``).
+        """
+        return {self.ntp_hosts}
 
     def _set_tab_labels_enabled(
         self, tab_index: int, enabled: bool, exclude: tuple[QWidget, ...] = ()
@@ -1330,6 +1360,39 @@ class SettingsDialog(QDialog):
             and self.btn_show_group_key not in self._unsupported_widgets
         )
         self.btn_show_group_key.setEnabled(usable)
+
+    @Slot()
+    def _refresh_clock_group(self) -> None:
+        """Show the Clock group without Advanced while no search server is set.
+
+        With a discovery server configured, the master/rendezvous anchors the
+        clock and SNTP is only an override, so the row stays behind the advanced
+        switch. Without one it is the only anchor: hiding it there would leave
+        the user with no remedy for the unanchored warning.
+        """
+        if not hasattr(self, "_grp_p2p_clock"):
+            return
+        has_rendezvous = bool(str(self.p2p_rendezvous.text()).strip())
+        self._grp_p2p_clock.setVisible(not has_rendezvous or self.show_advanced.isChecked())
+
+    @Slot()
+    def _refresh_ntp_restart_note(self) -> None:
+        """Say that an edited Time-servers list reaches the client on the next start.
+
+        The client reads ``HSYNC_NTP_HOSTS`` from the environment the engine is
+        launched with, so a running sync keeps the list it started with; the note
+        is the honest state until that restart, and disappears once it happened.
+        """
+        if not hasattr(self, "_lbl_ntp_restart"):
+            return
+        pending = (
+            self._engine_running is not None
+            and self._applied_ntp_hosts is not None
+            and self._engine_running()
+            and format_csv(self.ntp_hosts.text()) != format_csv(self._applied_ntp_hosts())
+        )
+        self._lbl_ntp_restart.setText(tr("settings.ntp_hosts_restart") if pending else "")
+        self._lbl_ntp_restart.setVisible(pending)
 
     @Slot()
     def _refresh_no_mdns_enabled(self) -> None:
@@ -2571,6 +2634,8 @@ class SettingsDialog(QDialog):
             cast(int, s.value("p2p/rendezvous_timeout", DEFAULT_RENDEZVOUS_TIMEOUT, int))
         )
         self.ntp_hosts.setText(str(s.value("p2p/ntp_hosts", DEFAULT_NTP_HOSTS, str)))
+        self._refresh_clock_group()
+        self._refresh_ntp_restart_note()
         self.prefer_master.setChecked(
             bool(s.value("p2p/prefer_master", DEFAULT_PREFER_MASTER, bool))
         )
@@ -2689,8 +2754,10 @@ class SettingsDialog(QDialog):
         # enable state (mode, this lock and the capability gates) is composed in
         # one place; here it only needs the reason it is locked.
         if active:
+            live = self._live_editable_widgets()
             for widget in (*self._server_widgets(), *self._direct_widgets()):
-                _set_field_tooltip(widget, disabled_tip)
+                if widget not in live:
+                    _set_field_tooltip(widget, disabled_tip)
         self._apply_connection_mode()
 
         # Sync tab - all settings affect sync behavior

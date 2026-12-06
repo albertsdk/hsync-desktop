@@ -852,6 +852,8 @@ class StartMixin:
             self,
             folder_in_use=self._folder_is_taken,
             bucket_in_use=self._bucket_is_taken,
+            engine_running=lambda: self._engine.is_running,
+            applied_ntp_hosts=lambda: self._engine.ntp_hosts_applied,
         )
         self._settings_dialog = dlg
         try:

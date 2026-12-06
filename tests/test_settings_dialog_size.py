@@ -452,6 +452,10 @@ class TestPageNeverSqueezesRows:
         qtbot.wait(10)
         dialog.set_current_tab(_CONNECTION_TAB_INDEX)
         qtbot.wait(10)
+        # The advanced rows are the ones that fill the page; the Clock group is
+        # visible either way here (it is advanced-only once a server is set).
+        dialog.show_advanced.setChecked(True)
+        qtbot.wait(10)
         # Force a viewport shorter than the content, so the scroll page is the
         # one that must grow (a tall dialog would just fit everything).
         dialog.resize(700, dialog.minimumHeight())

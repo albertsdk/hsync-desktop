@@ -486,6 +486,20 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     add_advanced_row(dlg, g1, lbl_port, dlg.p2p_port)
     direct.addWidget(dlg._grp_p2p_group)
 
+    # Clock (ADR-0023): the OS time service is the primary source; this row is an
+    # explicit override. It is shown without the advanced switch exactly when no
+    # search server is configured — the only case where SNTP is the anchor — and
+    # joins the advanced rows when one is (SettingsDialog._refresh_clock_group).
+    dlg._grp_p2p_clock = _group_box("settings.group.p2p_clock")
+    gc = QFormLayout(dlg._grp_p2p_clock)
+    add_row(gc, dlg._lbl_ntp_hosts, dlg.ntp_hosts)
+    dlg._lbl_ntp_restart = QLabel(dlg._grp_p2p_clock)
+    dlg._lbl_ntp_restart.setObjectName("lblNtpRestart")
+    dlg._lbl_ntp_restart.setWordWrap(True)
+    dlg._lbl_ntp_restart.setVisible(False)
+    _spanning_row(gc, dlg._lbl_ntp_restart)
+    direct.addWidget(dlg._grp_p2p_clock)
+
     dlg._grp_p2p_rendezvous = _group_box("settings.group.p2p_rendezvous")
     g2 = QFormLayout(dlg._grp_p2p_rendezvous)
     add_row(g2, dlg._lbl_p2p_rendezvous, dlg.p2p_rendezvous)
@@ -500,7 +514,6 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     _spanning_row(g2, dlg.btn_show_group_key)
     # Advanced, in place: protocol/timing knobs and the transport choice.
     add_advanced_row(dlg, g2, lbl_rendezvous, dlg.rendezvous_timeout)
-    add_advanced_row(dlg, g2, dlg._lbl_ntp_hosts, dlg.ntp_hosts)
     add_advanced_row(dlg, g2, dlg._lbl_p2p_rendezvous_transport, dlg.p2p_rendezvous_transport)
     add_advanced_row(dlg, g2, dlg._lbl_p2p_upnp, dlg.p2p_upnp)
     add_advanced_row(dlg, g2, dlg._lbl_no_mdns, dlg.no_mdns)
