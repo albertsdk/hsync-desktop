@@ -641,6 +641,22 @@ class TestLanguageAutoDefault:
 
         assert dlg.lang_combo.currentData() == AUTO_LANGUAGE
 
+    def test_an_unrelated_appearance_change_does_not_write_the_language(
+        self, qtbot, monkeypatch, tmp_path
+    ):
+        """Only a language change writes ``appearance/language``.
+
+        The appearance writer used to store the combo's value on every commit, so
+        a theme edit could pin (or clobber) the language preference.
+        """
+        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
+        assert not store.contains("appearance/language")
+
+        dlg.tooltips_enabled.setChecked(not dlg.tooltips_enabled.isChecked())
+
+        assert store.contains("appearance/tooltips")
+        assert not store.contains("appearance/language")
+
     def test_choosing_system_default_persists_the_auto_sentinel(self, qtbot, monkeypatch, tmp_path):
         import hsync_desktop.i18n as i18n_mod
 

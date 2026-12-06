@@ -60,16 +60,21 @@ SUPPORTED_LANGUAGES = {
 _current_lang: str = P2PG_EN
 _translations: dict[str, dict[str, str]] = {}
 
-# Locale variables that speak for the *interface* language. glibc precedence is
-# ``LC_ALL`` > ``LC_MESSAGES`` > ``LANG`` (``LANGUAGE`` is GNU gettext's list).
-# When at least one is present the process was told its locale — including an
-# explicit ``C``, which must stay English — so the machine-wide configuration
-# below is not consulted.
-_LANGUAGE_ENV_VARS = ("LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE")
+# Locale variables that speak for the *interface* language, in glibc precedence
+# order (``LANGUAGE`` is GNU gettext's list, reported for diagnostics only).
+# When the effective locale names a real language the process was told its
+# language and the machine-wide configuration below is not consulted. ``C`` and
+# ``POSIX`` do not count: launchers that run without a session locale (autostart,
+# an IDE, a container, a snap) export ``C.UTF-8`` as a placeholder, and treating
+# it as a choice kept the interface in English on a machine configured in another
+# language.
+_LOCALE_PRECEDENCE = ("LC_ALL", "LC_MESSAGES", "LANG")
+_LANGUAGE_ENV_VARS = (*_LOCALE_PRECEDENCE, "LANGUAGE")
+_NEUTRAL_LOCALES = ("", "c", "posix")
 
-# Machine-wide locale configuration, read only when the process carries no
-# locale variable at all (a stripped environment: ``sudo``, a service, a
-# container, a launcher that drops the environment). systemd keeps it in
+# Machine-wide locale configuration, read only when the process names no
+# language (a stripped or ``C`` environment: ``sudo``, a service, a container,
+# autostart, a launcher that drops the environment). systemd keeps it in
 # ``/etc/locale.conf``, Debian/Ubuntu in ``/etc/default/locale``; both are
 # ``KEY=value`` files.
 _SYSTEM_LOCALE_FILES = ("/etc/locale.conf", "/etc/default/locale")
@@ -83,6 +88,27 @@ def _language_from_locale(name: str) -> str | None:
     """
     language = name[:2].lower()
     return language if language in SUPPORTED_LANGUAGES else None
+
+
+def _is_neutral_locale(name: str) -> bool:
+    """True for the language-less ``C``/``POSIX`` locale, with or without codeset."""
+    return (
+        name.split(".", maxsplit=1)[0].split("@", maxsplit=1)[0].strip().lower() in _NEUTRAL_LOCALES
+    )
+
+
+def _process_names_a_language() -> bool:
+    """True when the effective process locale is neither unset nor ``C``/``POSIX``.
+
+    The effective locale is the first non-empty of ``LC_ALL``, ``LC_MESSAGES``
+    and ``LANG`` (glibc precedence), so ``LC_ALL=C`` overrides a ``LANG=it_IT``.
+    ``LANGUAGE`` alone selects no locale and is not consulted.
+    """
+    for name in _LOCALE_PRECEDENCE:
+        value = os.environ.get(name, "")
+        if value:
+            return not _is_neutral_locale(value)
+    return False
 
 
 def _read_locale_entries(path: str) -> dict[str, str]:
@@ -103,10 +129,11 @@ def _read_locale_entries(path: str) -> dict[str, str]:
 def _system_wide_locale() -> str | None:
     """The interface language configured machine-wide, if any.
 
-    Consulted only when the process environment carries no locale variable: the
-    session locale is missing (``sudo``, a service, a container, a launcher that
-    drops the environment) while the machine still has its own default. Within a
-    file the glibc precedence applies, so ``LC_ALL`` decides when it is set.
+    Consulted only when the process environment names no language (see
+    :func:`_process_names_a_language`): the session locale is missing or ``C``
+    (``sudo``, a service, a container, autostart, a launcher that drops the
+    environment) while the machine still has its own default. Within a file the
+    glibc precedence applies, so ``LC_ALL`` decides when it is set.
     """
     for path in _SYSTEM_LOCALE_FILES:
         entries = _read_locale_entries(path)
@@ -125,10 +152,10 @@ def _detect_system_language() -> str:
     "UTF-8")`` (e.g. ``LANG=it`` or ``it_IT@euro`` on glibc) and it reads the
     OS locale directly on Windows/macOS. It needs no ``QApplication``. The
     ``locale`` module is the fallback, the machine-wide configuration the
-    fallback for a process started without any locale variable, and English the
-    last resort.
+    fallback for a process whose environment names no language (no locale
+    variable, or only ``C``/``POSIX``), and English the last resort.
     """
-    if not any(os.environ.get(name) for name in _LANGUAGE_ENV_VARS):
+    if not _process_names_a_language():
         machine_wide = _system_wide_locale()
         if machine_wide is not None:
             return machine_wide
@@ -250,6 +277,23 @@ def set_language(lang: str) -> None:
             callback()
         except Exception:
             pass  # Don't let one callback break others
+
+
+def language_diagnostics() -> dict[str, str | None]:
+    """Why the interface came up in :func:`get_language` (stored value + process locale).
+
+    Consumers: ``hsync_desktop/main.py::main`` (the ``language_resolved`` debug
+    event), which makes a wrong-language start diagnosable from its log.
+    """
+    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    stored = (
+        str(s.value("appearance/language", "", str)) if s.contains("appearance/language") else None
+    )
+    return {
+        "stored": stored,
+        "resolved": _current_lang,
+        **{name: os.environ.get(name) for name in _LANGUAGE_ENV_VARS},
+    }
 
 
 def get_language() -> str:

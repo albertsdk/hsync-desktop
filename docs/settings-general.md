@@ -14,7 +14,10 @@ groups appear: **Appearance**, **Notifications** and **Window & Startup**.
 <img src="assets/screens/08a-general-appearance.png" alt="Settings, General tab: Appearance" width="632" style="background: #f0f0f0;">
 
 - **Language** — the interface language. `System default` (the default) follows
-  the system locale; picking a language pins it, whatever the system says.
+  the system locale; picking a language pins it, whatever the system says. When
+  the application is started without a session language (at login, from an
+  editor, in a container), `System default` uses the language configured for the
+  whole computer instead of falling back to English.
 - **Theme** — `System default` (follows the desktop and updates live), `Light` or
   `Dark`.
 - **Font size** — `Standard` or `Slightly reduced`, which makes every application

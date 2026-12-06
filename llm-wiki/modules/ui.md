@@ -2135,18 +2135,30 @@ preference as given so `auto` stays dynamic on later launches.
    reports `("C", "UTF-8")` (glibc with `LANG=it` or `it_IT@euro`), and reads the
    OS locale directly on Windows/macOS.
 2. Python's `locale.getlocale()`.
-3. `hsync_desktop/i18n.py::_system_wide_locale` — only when the process carries **no** locale
-   variable at all (`LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE` all unset, i.e. a
-   stripped environment: `sudo`, a service, a container, a launcher that drops
-   the environment). It reads `hsync_desktop/i18n.py::_SYSTEM_LOCALE_FILES` (`/etc/locale.conf`,
+3. `hsync_desktop/i18n.py::_system_wide_locale` — only when the process names **no
+   language** (`hsync_desktop/i18n.py::_process_names_a_language`: the effective
+   locale — first non-empty of `hsync_desktop/i18n.py::_LOCALE_PRECEDENCE` — is unset
+   or neutral, i.e. a stripped or `C` environment: `sudo`, a service, a container,
+   OS autostart, an IDE, a snap). It reads `hsync_desktop/i18n.py::_SYSTEM_LOCALE_FILES` (`/etc/locale.conf`,
    `/etc/default/locale`) with the glibc precedence `LC_ALL` > `LC_MESSAGES` >
-   `LANG`. Without this step such a start silently came up in English on a machine
-   configured in another language.
+   `LANG`.
 4. English.
 
-An explicit process locale always wins over step 3 — including `C`, which stays
-English. `hsync_desktop/i18n.py::_language_from_locale` maps a POSIX locale name
+A process locale that names a real language always wins over step 3.
+`hsync_desktop/i18n.py::_is_neutral_locale` treats `C`, `C.UTF-8`, `POSIX` and the
+empty string as *no language*: launchers export `C.UTF-8` as a placeholder, and
+honouring it as a request for English made the same user get a different
+language from a terminal and from autostart ([decisions.md](../decisions.md)).
+`hsync_desktop/i18n.py::_language_from_locale` maps a POSIX locale name
 (`it`, `it_IT`, `it_IT.UTF-8`, `it_IT@euro`) to its supported base code.
+
+`hsync_desktop/i18n.py::set_language` is the **only** writer of
+`appearance/language`; `hsync_desktop/settings/dialog.py::SettingsDialog._persist_appearance`
+calls it only when the combo changed, so no other appearance commit can store the
+preference. `hsync_desktop/i18n.py::language_diagnostics` feeds the
+`language_resolved` event that `hsync_desktop/main.py::main` writes to
+`hsync_desktop/debug_events.py` (stored value, resolved language, locale
+variables) at startup.
 
 The dictionaries above only cover the app's own strings: Qt draws the standard
 dialog buttons (`OK`/`Cancel`/`Close`/`Yes`/`No`) from its own `qtbase_<locale>.qm`

@@ -1934,14 +1934,13 @@ class SettingsDialog(QDialog):
         for category, (toggle, _label) in self.notification_toggles.items():
             s.setValue(f"appearance/notifications/{category}", toggle.isChecked())
         lang_code = self.lang_combo.currentData()
-        if lang_code:
-            s.setValue("appearance/language", lang_code)
-            # Only a language change itself re-resolves the interface language:
-            # every other appearance commit would otherwise re-detect the
-            # system locale (and retranslate the open window) for nothing.
-            if lang_code != self._language_loaded:
-                set_language(lang_code)
-                self._language_loaded = str(lang_code)
+        # ``set_language`` is the only writer of ``appearance/language``, and only
+        # a language change itself calls it: every other appearance commit would
+        # otherwise re-detect the system locale (and retranslate the open window)
+        # for nothing.
+        if lang_code and lang_code != self._language_loaded:
+            set_language(lang_code)
+            self._language_loaded = str(lang_code)
         s.setValue("appearance/tooltips", self.tooltips_enabled.isChecked())
         s.setValue("appearance/start_at_login", self.start_at_login.isChecked())
         # The update check owns its own QSettings key (``updates/check_enabled``):

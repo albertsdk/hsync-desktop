@@ -9,11 +9,22 @@ preventing state leakage between tests — especially critical for Qt-based
 projects where a stray ``QApplication`` or registered callback can cascade.
 """
 
+import tempfile
 from collections.abc import Generator
 
 import pytest
+from PySide6.QtCore import QSettings
 
 from tests._helpers import _FakeKeyring, _patch_all, _patch_settings_qsettings, _settings
+
+# Redirect the default ``QSettings(SETTINGS_ORG, SETTINGS_APP)`` store before any
+# test (or import) opens it: a test that forgets to patch ``QSettings`` would
+# otherwise write the developer's real ``~/.config`` (several tests call
+# ``set_language("en")``, which persists the preference).
+_SETTINGS_SANDBOX = tempfile.TemporaryDirectory(prefix="hsync-desktop-tests-")
+for _format in (QSettings.Format.NativeFormat, QSettings.Format.IniFormat):
+    QSettings.setPath(_format, QSettings.Scope.UserScope, _SETTINGS_SANDBOX.name)
+    QSettings.setPath(_format, QSettings.Scope.SystemScope, _SETTINGS_SANDBOX.name)
 
 
 @pytest.fixture(autouse=True)

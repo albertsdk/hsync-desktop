@@ -574,6 +574,7 @@ class TestSecureConfigFile:
         from PySide6.QtCore import QSettings
 
         from hsync_desktop.settings import cli_args
+        from tests.conftest import _SETTINGS_SANDBOX
 
         fmt = QSettings.Format.NativeFormat
         scope = QSettings.Scope.UserScope
@@ -593,5 +594,5 @@ class TestSecureConfigFile:
             mode = stat.S_IMODE(os.stat(path).st_mode)
             assert mode == 0o600
         finally:
-            # Restore the platform default search path for UserScope/Native.
-            QSettings.setPath(fmt, scope, os.path.expanduser("~/.config"))
+            # Back to the suite sandbox, never the host's real ``~/.config``.
+            QSettings.setPath(fmt, scope, _SETTINGS_SANDBOX.name)

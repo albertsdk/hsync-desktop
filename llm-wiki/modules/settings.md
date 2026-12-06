@@ -837,7 +837,10 @@ every launch; a supported code pins that language; an absent/unsupported value a
 follows the system locale. `_detect_system_language` (`hsync_desktop/i18n.py::_detect_system_language`) resolves the
 OS locale **Qt-first** (`QLocale.system()`, which works without a `QApplication` and still
 resolves `LANG=it` / `it_IT@euro` / ISO-8859-1 values that glibc reports as `("C","UTF-8")`),
-falls back to Python's `locale`, then English. Every user-facing
+falls back to Python's `locale`, then the machine-wide locale files when the process
+names no language (`C`/`POSIX` count as none), then English — see
+[ui.md](ui.md) *Interface language*. `set_language` is the only writer of
+`appearance/language`. Every user-facing
 string **must** exist in all `hsync_desktop/locales/*.py`.
 
 ## Shared endpoint/probe helpers (Settings + wizard)

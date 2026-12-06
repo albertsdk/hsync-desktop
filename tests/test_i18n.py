@@ -218,16 +218,70 @@ class TestSystemWideLocaleFallback:
 
         assert i18n._detect_system_language() == i18n.P2PG_EN
 
-    def test_an_explicit_c_locale_is_not_replaced_by_the_machine_wide_one(
-        self, monkeypatch, tmp_path
+    @pytest.mark.parametrize("placeholder", ["C", "C.UTF-8", "POSIX", "c.utf8", ""])
+    def test_a_neutral_process_locale_defers_to_the_machine_wide_one(
+        self, monkeypatch, tmp_path, placeholder
     ):
-        # ``LC_ALL=C`` is an explicit request for English and must never be
-        # overridden by the machine's default.
+        # Autostart, an IDE, a container or a snap export ``C.UTF-8`` as a
+        # placeholder, not as a request for English: the machine's language wins.
+        self._no_process_locale(monkeypatch)
         self._c_locale(monkeypatch)
         self._locale_files(monkeypatch, "LANG=it_IT.UTF-8\n", tmp_path=tmp_path)
+        monkeypatch.setenv("LANG", placeholder)
+        monkeypatch.setenv("LC_ALL", "C")
+
+        assert i18n._detect_system_language() == i18n.P2PG_IT
+
+    def test_a_neutral_locale_with_no_machine_wide_one_stays_english(self, monkeypatch, tmp_path):
+        self._no_process_locale(monkeypatch)
+        self._c_locale(monkeypatch)
+        monkeypatch.setattr(i18n, "_SYSTEM_LOCALE_FILES", (str(tmp_path / "absent.conf"),))
         monkeypatch.setenv("LC_ALL", "C")
 
         assert i18n._detect_system_language() == i18n.P2PG_EN
+
+    def test_lc_all_overrides_lang_as_in_glibc(self, monkeypatch, tmp_path):
+        # ``LC_ALL=C`` makes the effective locale ``C`` whatever ``LANG`` says, so
+        # the process names no language and the machine-wide one decides.
+        self._no_process_locale(monkeypatch)
+        self._c_locale(monkeypatch)
+        self._locale_files(monkeypatch, "LANG=it_IT.UTF-8\n", tmp_path=tmp_path)
+        monkeypatch.setenv("LC_ALL", "C")
+        monkeypatch.setenv("LANG", "de_DE.UTF-8")
+
+        assert i18n._detect_system_language() == i18n.P2PG_IT
+
+    def test_a_real_lang_keeps_the_machine_wide_one_out(self, monkeypatch, tmp_path):
+        self._no_process_locale(monkeypatch)
+        _fake_qlocale(monkeypatch, "de_DE")
+        monkeypatch.setattr(i18n.locale, "getlocale", lambda: ("de_DE", "UTF-8"))
+        self._locale_files(monkeypatch, "LANG=it_IT.UTF-8\n", tmp_path=tmp_path)
+        monkeypatch.setenv("LANG", "de_DE.UTF-8")
+
+        assert i18n._detect_system_language() == i18n.P2PG_DE
+
+    def test_language_alone_names_no_locale(self, monkeypatch, tmp_path):
+        self._no_process_locale(monkeypatch)
+        self._c_locale(monkeypatch)
+        self._locale_files(monkeypatch, "LANG=it_IT.UTF-8\n", tmp_path=tmp_path)
+        monkeypatch.setenv("LANGUAGE", "de")
+
+        assert i18n._detect_system_language() == i18n.P2PG_IT
+
+    @pytest.mark.parametrize(
+        ("name", "neutral"),
+        [
+            ("C", True),
+            ("C.UTF-8", True),
+            ("POSIX", True),
+            ("", True),
+            ("it_IT.UTF-8", False),
+            ("it", False),
+            ("C_IT", False),
+        ],
+    )
+    def test_neutral_locale_names(self, name, neutral):
+        assert i18n._is_neutral_locale(name) is neutral
 
     def test_a_process_locale_still_wins_over_the_machine_wide_one(self, monkeypatch, tmp_path):
         _fake_qlocale(monkeypatch, "de_DE")
@@ -236,6 +290,19 @@ class TestSystemWideLocaleFallback:
         monkeypatch.setenv("LANG", "de_DE.UTF-8")
 
         assert i18n._detect_system_language() == i18n.P2PG_DE
+
+
+class TestSettingsSandbox:
+    """The suite never reaches the developer's real settings file."""
+
+    def test_the_default_store_lives_in_the_sandbox(self):
+        from PySide6.QtCore import QSettings
+
+        from tests.conftest import _SETTINGS_SANDBOX
+
+        store = QSettings(i18n.SETTINGS_ORG, i18n.SETTINGS_APP)
+
+        assert store.fileName().startswith(_SETTINGS_SANDBOX.name)
 
 
 class TestTranslations:
@@ -402,6 +469,34 @@ class TestAutoLanguage:
 
         assert i18n.get_language() == "it"
         assert data["appearance/language"] == "auto"
+
+    def test_diagnostics_report_the_stored_value_and_the_process_locale(self, monkeypatch):
+        self._store(monkeypatch, {"appearance/language": "auto"})
+        for name in i18n._LANGUAGE_ENV_VARS:
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv("LANG", "C.UTF-8")
+        monkeypatch.setattr(i18n, "_current_lang", "it")
+
+        assert i18n.language_diagnostics() == {
+            "stored": "auto",
+            "resolved": "it",
+            "LC_ALL": None,
+            "LC_MESSAGES": None,
+            "LANG": "C.UTF-8",
+            "LANGUAGE": None,
+        }
+
+    def test_diagnostics_tell_an_absent_preference_from_auto(self, qtbot, monkeypatch, tmp_path):
+        # A real QSettings store: it answers ``""`` (not ``None``) for a missing key.
+        from PySide6.QtCore import QSettings
+
+        store = QSettings(str(tmp_path / "diag.ini"), QSettings.Format.IniFormat)
+        monkeypatch.setattr(i18n, "QSettings", lambda *a, **k: store)
+        assert i18n.language_diagnostics()["stored"] is None
+
+        store.setValue("appearance/language", "auto")
+
+        assert i18n.language_diagnostics()["stored"] == "auto"
 
     def test_set_language_persists_an_explicit_choice(self, monkeypatch):
         data = self._store(monkeypatch, {"appearance/language": "auto"})

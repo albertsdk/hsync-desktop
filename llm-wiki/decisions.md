@@ -536,3 +536,18 @@ disable unsupported controls) is realized in
   An unknown pair still falls back to the client's sentence, which
   `tests/test_warning_catalogue.py` keeps from happening by pinning the vocabulary
   against the desktop catalogue and the localised placeholder sets.
+
+- **A `C`/`POSIX` process locale is no language choice**: the interface language `auto`
+  (`hsync_desktop/i18n.py::AUTO_LANGUAGE`) used to treat any locale variable as the
+  process being "told its locale", `C.UTF-8` included, so a launcher that exports it as
+  a placeholder (OS autostart, an IDE, a container, a snap) opened in English while the
+  same user got Italian from a terminal. `hsync_desktop/i18n.py::_is_neutral_locale`
+  now excludes `C`/`POSIX`/empty from `hsync_desktop/i18n.py::_process_names_a_language`,
+  so the machine-wide locale files are consulted. Rejected: keeping `C` as an explicit
+  request for English (a user who wants English picks it in Settings, which pins it),
+  and propagating the session locale into the autostart entry (it cannot cover an IDE
+  or a container). `appearance/language` has a single writer,
+  `hsync_desktop/i18n.py::set_language`, so no other appearance commit can store it.
+  Guarded by `tests/test_i18n.py::TestSystemWideLocaleFallback` and
+  `tests/test_settings_dialog.py::TestLanguageAutoDefault`; the suite redirects the
+  default `QSettings` store to a sandbox (`tests/conftest.py::_SETTINGS_SANDBOX`).
