@@ -359,11 +359,11 @@ def main(argv: list[str] | None = None) -> int:
     probe.finished.connect(_warn_on_mismatch)
     probe.start()
 
-    # Opt-in release check (ADR-0048). Skipped when the OS autostart entry
-    # launched the app straight into the tray: a dialog must never pop up over a
-    # background start.
-    if not start_minimized:
-        window.maybe_check_updates_on_startup()
+    # Opt-in release check (ADR-0048). A launch from the OS autostart entry
+    # (``--minimized``) stays in the tray, so its check is deferred to the first
+    # time the window is revealed instead of popping a dialog over a background
+    # start; either way a manual check never postpones it (``updates.py``).
+    window.schedule_startup_update_check(deferred=start_minimized)
 
     return app.exec()
 

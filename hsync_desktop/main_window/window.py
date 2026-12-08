@@ -126,6 +126,9 @@ class MainWindow(
         # click or the opt-in startup check (the two render differently).
         self._update_probe = None
         self._update_manual = False
+        # A launch into the tray (``--minimized``) defers the opt-in check to
+        # the first time the window is shown (``showEvent``).
+        self._startup_update_check_pending = False
         # "Sync → Trash…" count: the listing runs off the UI thread when the Sync
         # menu opens, so the call object is created on first use.
         self._trash_call = None
@@ -285,6 +288,12 @@ class MainWindow(
         """Fit the table columns once the window geometry is live."""
         super().showEvent(event)
         QTimer.singleShot(0, self._schedule_table_fit)
+        # A tray start defers the opt-in release check until the window is first
+        # revealed (ADR-0048), so the reminder never fires over a background
+        # launch. Queued, so the modal lands after the window is painted.
+        if self._startup_update_check_pending:
+            self._startup_update_check_pending = False
+            QTimer.singleShot(0, self.maybe_check_updates_on_startup)
 
     def _schedule_table_fit(self, *_args) -> None:
         """Schedule the one-shot table-width fit after rows are laid out."""

@@ -22,6 +22,12 @@ warning.
 The redirect is used instead of the GitHub API on purpose: it resolves the
 newest tag without the unauthenticated rate limit (60 requests/hour per IP),
 the same technique ``install.sh`` already relies on.
+
+Two moments are persisted separately: ``updates/last_check`` is when an answer —
+successful or not — last arrived, while ``updates/last_auto_check`` is when the
+**automatic** path last spent its daily slot. A manual click therefore never
+postpones the startup check, which is exactly the failure the operator sees
+after enabling the option from a manual dialog.
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ __all__ = [
     "is_dismissed",
     "is_enabled",
     "is_newer",
+    "last_auto_attempt_epoch",
     "last_check_epoch",
     "parse_version",
     "record_check",
@@ -60,6 +67,7 @@ CHECK_INTERVAL_SECONDS = 24 * 60 * 60
 
 _KEY_ENABLED = "updates/check_enabled"
 _KEY_LAST_CHECK = "updates/last_check"
+_KEY_LAST_AUTO_ATTEMPT = "updates/last_auto_check"
 _KEY_LATEST = "updates/latest_version"
 _KEY_DISMISSED = "updates/dismissed_version"
 
@@ -201,14 +209,24 @@ def set_enabled(enabled: bool) -> None:
     settings.sync()
 
 
-def last_check_epoch() -> int | None:
-    """Return when the last check completed (Unix time), or None."""
-    raw = _settings().value(_KEY_LAST_CHECK, "")
+def _stored_epoch(key: str) -> int | None:
+    """Return the Unix time stored under *key*, or None when absent/unusable."""
+    raw = _settings().value(key, "")
     try:
         value = int(str(raw))
     except (TypeError, ValueError):
         return None
     return value or None
+
+
+def last_check_epoch() -> int | None:
+    """Return when the last check answered (Unix time), or None."""
+    return _stored_epoch(_KEY_LAST_CHECK)
+
+
+def last_auto_attempt_epoch() -> int | None:
+    """Return when the automatic path last spent its interval, or None."""
+    return _stored_epoch(_KEY_LAST_AUTO_ATTEMPT)
 
 
 def cached_latest_version() -> str | None:
@@ -218,28 +236,34 @@ def cached_latest_version() -> str | None:
     return version or None
 
 
-def record_check(latest: str | None, now: float | None = None) -> None:
-    """Store the moment of the check and, when known, the version it found.
+def record_check(latest: str | None, now: float | None = None, *, automatic: bool = False) -> None:
+    """Store the outcome of a check, and spend the interval when *automatic*.
 
     The timestamp is recorded even when the request failed, so an offline
-    machine retries tomorrow instead of on every launch.
+    machine retries tomorrow instead of on every launch. Only the automatic path
+    writes the scheduling timestamp: a manual click is the operator's own answer
+    and must not silence the startup check for the next day.
     """
     settings = _settings()
     timestamp = int(time.time() if now is None else now)
     settings.setValue(_KEY_LAST_CHECK, timestamp)
     settings.setValue(_KEY_LATEST, latest or "")
+    if automatic:
+        settings.setValue(_KEY_LAST_AUTO_ATTEMPT, timestamp)
     settings.sync()
 
 
 def should_check(now: float | None = None) -> bool:
-    """True when the opt-in check is due.
+    """True when the opt-in automatic check is due.
 
-    The interval also guards against a clock that jumped far into the past: in
-    that case the check runs instead of waiting for the timestamp to catch up.
+    Only the automatic path spends the interval, so a manual check never
+    postpones it. The interval also guards against a clock that jumped far into
+    the past: in that case the check runs instead of waiting for the timestamp
+    to catch up.
     """
     if not is_enabled():
         return False
-    last = last_check_epoch()
+    last = last_auto_attempt_epoch()
     if last is None:
         return True
     elapsed = int(time.time() if now is None else now) - last
@@ -266,7 +290,11 @@ def is_dismissed(version: str) -> bool:
 
 
 def check_now(timeout: float = TIMEOUT_SECONDS, now: float | None = None) -> str | None:
-    """Look the newest release up, record the attempt, and return its version."""
+    """Look the newest release up, record the answer, and return its version.
+
+    A one-off (manual) lookup: it records the answer but spends no automatic
+    slot, so calling it can never postpone the startup check.
+    """
     latest = fetch_latest_version(timeout)
     record_check(latest, now)
     return latest

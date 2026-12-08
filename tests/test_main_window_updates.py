@@ -113,11 +113,125 @@ class TestStartupCheck:
         started: list[bool] = []
         monkeypatch.setattr(window, "_start_update_check", started.append)
         updates.set_enabled(True)
-        updates.record_check(None)
+        updates.record_check(None, automatic=True)
 
         window.maybe_check_updates_on_startup()
 
         assert started == []
+
+    def test_a_manual_check_leaves_the_startup_schedule_untouched(
+        self, window, update_store, monkeypatch
+    ):
+        """Enabling the option inside a manual dialog must not silence it.
+
+        The manual answer already recorded the release; the startup path must
+        still be due, or the option appears broken until the next day.
+        """
+        monkeypatch.setattr(window, "_offer_update", lambda latest, manual: None)
+        updates.set_enabled(True)
+        window._update_manual = True
+
+        window._on_update_checked(_outcome(NEWER))
+
+        assert updates.should_check() is True
+
+    def test_an_automatic_check_spends_the_interval(self, window, update_store, monkeypatch):
+        monkeypatch.setattr(window, "_offer_update", lambda latest, manual: None)
+        updates.set_enabled(True)
+        window._update_manual = False
+
+        window._on_update_checked(_outcome(NEWER))
+
+        assert updates.should_check() is False
+
+    def test_the_cached_release_is_reported_without_a_request(
+        self, window, update_store, monkeypatch
+    ):
+        """Inside the interval the reminder still answers, from the last result."""
+        offered: list[tuple[str, bool]] = []
+        monkeypatch.setattr(
+            window, "_offer_update", lambda latest, manual: offered.append((latest, manual))
+        )
+        monkeypatch.setattr(
+            window,
+            "_start_update_check",
+            lambda manual: pytest.fail("no request inside the interval"),
+        )
+        updates.set_enabled(True)
+        updates.record_check(NEWER, automatic=True)
+
+        window.maybe_check_updates_on_startup()
+
+        assert offered == [(NEWER, False)]
+
+    def test_a_disabled_check_never_offers_the_cached_release(
+        self, window, update_store, monkeypatch
+    ):
+        """Opted out means no reminder either: the cache is not a licence."""
+        offered: list[tuple[str, bool]] = []
+        monkeypatch.setattr(
+            window, "_offer_update", lambda latest, manual: offered.append((latest, manual))
+        )
+        updates.set_enabled(False)
+        updates.record_check(NEWER, automatic=True)
+
+        window.maybe_check_updates_on_startup()
+
+        assert offered == []
+
+    def test_a_cached_release_that_is_already_running_is_not_offered(
+        self, window, update_store, monkeypatch
+    ):
+        from hsync_desktop import __version__
+
+        offered: list[tuple[str, bool]] = []
+        monkeypatch.setattr(
+            window, "_offer_update", lambda latest, manual: offered.append((latest, manual))
+        )
+        updates.set_enabled(True)
+        updates.record_check(__version__, automatic=True)
+
+        window.maybe_check_updates_on_startup()
+
+        assert offered == []
+
+    def test_a_dismissed_cached_release_is_not_offered_again(
+        self, window, update_store, monkeypatch
+    ):
+        offered: list[tuple[str, bool]] = []
+        monkeypatch.setattr(
+            window, "_offer_update", lambda latest, manual: offered.append((latest, manual))
+        )
+        updates.set_enabled(True)
+        updates.record_check(NEWER, automatic=True)
+        updates.set_dismissed_version(NEWER)
+
+        window.maybe_check_updates_on_startup()
+
+        assert offered == []
+
+    def test_a_tray_start_checks_only_once_the_window_is_shown(
+        self, window, update_store, monkeypatch, qtbot
+    ):
+        """``--minimized`` defers the check: no dialog over a background start."""
+        started: list[bool] = []
+        monkeypatch.setattr(window, "_start_update_check", lambda manual: started.append(manual))
+        updates.set_enabled(True)
+
+        window.schedule_startup_update_check(deferred=True)
+        assert started == []
+
+        window.show()
+        qtbot.waitUntil(lambda: started == [False])
+
+    def test_a_normal_start_checks_immediately(self, window, update_store, monkeypatch):
+        started: list[bool] = []
+        monkeypatch.setattr(window, "_start_update_check", lambda manual: started.append(manual))
+        updates.set_enabled(True)
+
+        window.schedule_startup_update_check(deferred=False)
+
+        assert started == [False]
 
 
 class TestDownloadTarget:

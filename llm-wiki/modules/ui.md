@@ -396,6 +396,27 @@ targets come from `docs_links.py` (`DOCS_INDEX`, `GITHUB_REPO`) and open through
 `CONNECTION_MODES` (`docs/choose-connection.md`) that the wizard's mode step links to, so
 **Help → Documentation** always starts from the docs index.
 
+### Release update check (ADR-0048)
+
+`hsync_desktop/main_window/actions.py::ActionsMixin.schedule_startup_update_check`
+is the single entry point from `hsync_desktop/main.py::main`: a normal launch checks
+immediately, while a `--minimized` launch (the OS autostart entry) sets
+`_startup_update_check_pending` and defers to the first
+`hsync_desktop/main_window/window.py::MainWindow.showEvent`, so a modal never opens
+over a background start and the check is not skipped for the whole session.
+
+`hsync_desktop/main_window/actions.py::ActionsMixin.maybe_check_updates_on_startup`
+asks `hsync_desktop/updates.py::should_check` (opt-in **and** one request per
+`updates.CHECK_INTERVAL_SECONDS`) and probes on `AsyncProbe`; inside the interval it
+renders `hsync_desktop/updates.py::cached_latest_version` instead of issuing a request
+(`ActionsMixin._offer_cached_update`), so enabling the option right after a manual
+check still answers. `ActionsMixin._on_update_checked` records the answer through
+`hsync_desktop/updates.py::record_check`; its `automatic` flag decides whether that
+answer also spends the interval (`updates/last_auto_check` vs the answer-only
+`updates/last_check`), so a Help-menu click never postpones the startup check. The
+manual action (`ActionsMixin._check_for_updates`) always answers — newer release,
+up to date, or failure.
+
 **Contextual documentation links**: one per context, never one per field or per
 group. Each Settings tab carries a single link above its first group
 (`hsync_desktop/settings/tab_layout.py::_tab_help_row`), pointing at its own guide
@@ -2031,17 +2052,21 @@ release it is waiting for; comparing cores alone made them equal and silently
 withheld it. Unparseable input is never reported as an update.
 
 State lives in `QSettings`: `updates/check_enabled` (opt-in, default
-`config.DEFAULT_UPDATE_CHECK` = off), `updates/last_check`,
+`config.DEFAULT_UPDATE_CHECK` = off), `updates/last_check` (when an answer
+arrived), `updates/last_auto_check` (when the automatic path spent its slot),
 `updates/latest_version` and `updates/dismissed_version`. `should_check`
 (`hsync_desktop/updates.py::should_check`) gates the startup path on the flag and a 24 h
-interval; `record_check` (`hsync_desktop/updates.py::record_check`) writes the attempt time
-even when the request failed, so an offline machine retries tomorrow rather than
-on every launch.
+interval measured on `updates/last_auto_check` only; `record_check`
+(`hsync_desktop/updates.py::record_check`) writes the answer time even when the
+request failed, so an offline machine retries tomorrow rather than on every
+launch, and spends the interval only with `automatic=True`.
 
 The UI wiring is `ActionsMixin` (`main_window/actions.py::
-ActionsMixin.maybe_check_updates_on_startup` and
-`hsync_desktop/main_window/actions.py::ActionsMixin._check_for_updates`): the first is called
-from `hsync_desktop/main.py::main` and skipped when autostart launched the app into the tray,
+ActionsMixin.schedule_startup_update_check` → `::ActionsMixin.maybe_check_updates_on_startup`,
+and `hsync_desktop/main_window/actions.py::ActionsMixin._check_for_updates`): the first is called
+from `hsync_desktop/main.py::main`, immediately for a normal launch and on the first
+`MainWindow.showEvent` when autostart launched the app into the tray;
+`ActionsMixin._offer_cached_update` covers the launches between two requests, and
 the second is the Help-menu `menu.help.updates` action. Both run the blocking
 call on `AsyncProbe` (`hsync_desktop/engine/async_probe.py::AsyncProbe`) and render it in
 `_on_update_checked`: a failure is reported only for the manual path, a newer

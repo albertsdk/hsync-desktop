@@ -62,11 +62,18 @@ What each event looks like in the window is described in
   registers a per-user autostart entry that runs `hsync-desktop --minimized`, and
   turning the option off removes it. It is a desktop preference only: it opens
   the app, it does not start a sync — that is **Auto-sync on startup** in
-  [the Sync settings](settings-sync.md).
+  [the Sync settings](settings-sync.md). The entry always names the program you
+  are running now: after switching installation (say, from the Snap to the
+  `.deb`), the app rewrites a stale entry instead of leaving a login item that
+  starts nothing.
 - **Check for updates at startup** — off by default. When on, the app asks the
-  release page once a day whether a newer version exists. **Help → Check for
-  Updates…** works whatever the setting. Nothing is downloaded or installed: the
-  update stays with the process your installation already uses.
+  release page once a day whether a newer version exists, and answers from the
+  result already found on the launches in between (no extra request). **Help →
+  Check for Updates…** works whatever the setting and does not delay the daily
+  one. When the app was started minimized to the tray, the check runs the first
+  time you open the window, never as a popup over a background start. Nothing is
+  downloaded or installed: the update stays with the process your installation
+  already uses.
 - **Show advanced options** — reveal the **Advanced** tab and the advanced rows
   and groups of the other tabs (shown in place, inside their section). Turning it
   on stores the choice and leaves the window open, so the newly visible options

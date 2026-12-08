@@ -12,8 +12,10 @@ Registers HSYNC Desktop with the OS per-user autostart mechanism so it starts
 
 The generated entry always launches ``hsync-desktop --minimized`` so the app
 stays in the tray; a later manual launch is handled by the running instance's
-single-instance activation. Consumed by ``settings/dialog.py`` (the Appearance
-toggle); nothing else imports it.
+single-instance activation. ``is_enabled`` validates the stored command against
+the *current* installation and rewrites a stale entry (a channel switch leaves
+the previous launcher behind). Consumed by ``settings/dialog.py`` (the
+Appearance toggle); nothing else imports it.
 """
 
 from __future__ import annotations
@@ -56,14 +58,22 @@ def is_supported() -> bool:
 
 
 def is_enabled() -> bool:
-    """Whether the app is currently registered to start at login."""
+    """Whether the login item launches *this* installation.
+
+    The stored command is validated, not just the file's existence: switching
+    packaging channel (a snap replaced by the ``.deb``, or the reverse) leaves the
+    previous launcher behind and the login item then starts nothing. A stale
+    entry is rewritten with the current command, so the Settings toggle never
+    reports a login item that cannot work. An *absent* entry is never created —
+    only ``set_enabled(True)`` registers one.
+    """
     plat = _platform()
     if plat.startswith("linux"):
-        return _linux_entry_path().is_file()
+        return _linux_registered()
     if plat == "darwin":
-        return _macos_plist_path().is_file()
+        return _macos_registered()
     if plat == "win32":
-        return _windows_has_entry()
+        return _windows_registered()
     return False
 
 
@@ -134,6 +144,11 @@ def _autostart_command() -> list[str]:
     return command
 
 
+def _exec_command_line() -> str:
+    """The ``Exec=`` value that starts this installation minimized."""
+    return " ".join(_exec_field_quote(arg) for arg in _autostart_command())
+
+
 # ── Linux / freedesktop ──────────────────────────────────────────────────────
 
 
@@ -160,18 +175,45 @@ def _exec_field_quote(arg: str) -> str:
 def _linux_write() -> None:
     path = _linux_entry_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    exec_line = " ".join(_exec_field_quote(arg) for arg in _autostart_command())
     path.write_text(
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Name=HSYNC\n"
         "Comment=Sync your folders across devices\n"
-        f"Exec={exec_line}\n"
+        f"Exec={_exec_command_line()}\n"
         f"Icon={_APP_NAME}\n"
         "Terminal=false\n"
         "X-GNOME-Autostart-enabled=true\n",
         encoding="utf-8",
     )
+
+
+def _stored_exec_line(text: str) -> str | None:
+    """The ``Exec=`` value of a `.desktop` entry, or None when it has none."""
+    for line in text.splitlines():
+        key, separator, value = line.partition("=")
+        if separator and key.strip() == "Exec":
+            return value.strip()
+    return None
+
+
+def _linux_registered() -> bool:
+    """True when the entry launches this installation; rewrites a stale one."""
+    path = _linux_entry_path()
+    try:
+        stored = _stored_exec_line(path.read_text(encoding="utf-8"))
+        current = _exec_command_line()
+    except OSError:
+        # Missing, unreadable or an unsafe launch command: not a working entry,
+        # which is what the caller must report (and a later enable rewrites it).
+        return False
+    if stored == current:
+        return True
+    try:
+        _linux_write()
+    except OSError:
+        return False
+    return True
 
 
 def _linux_remove() -> None:
@@ -209,6 +251,29 @@ def _macos_remove() -> None:
         pass
 
 
+def _macos_registered() -> bool:
+    """True when the LaunchAgent runs this installation; rewrites a stale one."""
+    import plistlib
+
+    path = _macos_plist_path()
+    try:
+        with path.open("rb") as handle:
+            payload = plistlib.load(handle)
+        stored = payload["ProgramArguments"]
+        current = _autostart_command()
+    except (OSError, ValueError, KeyError, TypeError):
+        # ``InvalidFileException`` (a ``ValueError``) also lands here: an entry
+        # nobody can read is not an entry that starts this installation.
+        return False
+    if stored == current:
+        return True
+    try:
+        _macos_write()
+    except OSError:
+        return False
+    return True
+
+
 # ── Windows ──────────────────────────────────────────────────────────────────
 
 
@@ -217,14 +282,22 @@ def _winreg() -> Any:
     return importlib.import_module("winreg")
 
 
-def _windows_has_entry() -> bool:
+def _windows_registered() -> bool:
+    """True when the Run value launches this installation; rewrites a stale one."""
     winreg = _winreg()
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _WINDOWS_RUN_KEY) as key:
-            winreg.QueryValueEx(key, _WINDOWS_RUN_VALUE)
-            return True
-    except FileNotFoundError:
+            stored, _kind = winreg.QueryValueEx(key, _WINDOWS_RUN_VALUE)
+        current = subprocess.list2cmdline(_autostart_command())
+    except OSError:
         return False
+    if stored == current:
+        return True
+    try:
+        _windows_write()
+    except OSError:
+        return False
+    return True
 
 
 def _windows_write() -> None:

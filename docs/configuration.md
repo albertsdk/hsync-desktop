@@ -59,7 +59,10 @@ command line. See [Secrets](secrets.md).
 **Help → Check for Updates…** asks the release page for the newest published
 version and answers with either the version you are running or the release you
 can download. **Check for updates at startup** (in **General**) does the same
-once a day, and is off by default.
+once a day, and is off by default. The two do not interfere: a manual check never
+postpones the daily one, and a launch in between reports the release already
+found without asking again. An app started minimized to the tray (the autostart
+entry) checks the first time you open its window.
 
 The request needs no account, carries no identifier and is the only outbound
 request the app makes to a host other than your own sync server or peers. The app

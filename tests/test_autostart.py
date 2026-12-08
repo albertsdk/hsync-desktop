@@ -10,6 +10,7 @@ real ``~/.config/autostart`` and ``~/Library/LaunchAgents`` are never touched.
 from __future__ import annotations
 
 import plistlib
+import subprocess
 import sys
 
 import pytest
@@ -207,3 +208,122 @@ class TestLaunchCommand:
             "hsync_desktop",
             "--minimized",
         ]
+
+
+class _FakeWinreg:
+    """Minimal ``winreg`` stand-in: one per-user key holding one value."""
+
+    HKEY_CURRENT_USER = "HKCU"
+    KEY_SET_VALUE = 1
+    REG_SZ = 1
+
+    class _Key:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return None
+
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+
+    def OpenKey(self, _root, _path):
+        return self._Key()
+
+    def CreateKey(self, _root, _path):
+        return self._Key()
+
+    def QueryValueEx(self, _key, name):
+        if name not in self.values:
+            raise FileNotFoundError(name)
+        return self.values[name], 1
+
+    def SetValueEx(self, _key, name, _reserved, _kind, value):
+        self.values[name] = value
+
+    def DeleteValue(self, _key, name):
+        if name not in self.values:
+            raise FileNotFoundError(name)
+        del self.values[name]
+
+
+class TestStaleEntry:
+    """A channel switch must not leave a login item that starts nothing.
+
+    ``is_enabled`` compares the stored command with the one this installation
+    would write now: a snap removed in favour of the ``.deb`` (or the reverse)
+    otherwise keeps a login item whose ``Exec`` names a program that is gone,
+    while the Settings toggle still reports it as on.
+    """
+
+    def test_a_linux_entry_from_another_channel_is_rewritten(self, linux_home, monkeypatch):
+        monkeypatch.setattr(
+            autostart,
+            "_launch_command",
+            lambda: ["/usr/bin/snap", "run", "hsync-desktop", "--minimized"],
+        )
+        autostart.set_enabled(True)
+        entry = linux_home / "config" / "autostart" / "hsync-desktop.desktop"
+        assert "snap run" in entry.read_text(encoding="utf-8")
+
+        monkeypatch.setattr(
+            autostart, "_launch_command", lambda: ["/usr/bin/hsync-desktop", "--minimized"]
+        )
+        assert autostart.is_enabled() is True
+        assert "Exec=/usr/bin/hsync-desktop --minimized" in entry.read_text(encoding="utf-8")
+
+    def test_a_linux_entry_without_a_command_is_rewritten(self, linux_home, monkeypatch):
+        monkeypatch.setattr(
+            autostart, "_launch_command", lambda: ["/usr/bin/hsync-desktop", "--minimized"]
+        )
+        entry = linux_home / "config" / "autostart" / "hsync-desktop.desktop"
+        entry.parent.mkdir(parents=True)
+        entry.write_text("[Desktop Entry]\nType=Application\n", encoding="utf-8")
+
+        assert autostart.is_enabled() is True
+        assert "Exec=/usr/bin/hsync-desktop --minimized" in entry.read_text(encoding="utf-8")
+
+    def test_a_matching_linux_entry_is_not_rewritten(self, linux_home, monkeypatch):
+        """Reading the state must not touch a healthy entry."""
+        monkeypatch.setattr(
+            autostart, "_launch_command", lambda: ["/usr/bin/hsync-desktop", "--minimized"]
+        )
+        autostart.set_enabled(True)
+
+        def _boom() -> None:
+            raise OSError("a matching entry must not be rewritten")
+
+        monkeypatch.setattr(autostart, "_linux_write", _boom)
+        assert autostart.is_enabled() is True
+
+    def test_a_macos_agent_from_another_channel_is_rewritten(self, macos_home, monkeypatch):
+        monkeypatch.setattr(
+            autostart, "_launch_command", lambda: ["/opt/old/hsync-desktop", "--minimized"]
+        )
+        autostart.set_enabled(True)
+
+        command = ["/Applications/HSYNC.app/Contents/MacOS/hsync-desktop", "--minimized"]
+        monkeypatch.setattr(autostart, "_launch_command", lambda: command)
+        assert autostart.is_enabled() is True
+        plist = macos_home / "Library" / "LaunchAgents" / "io.hsync.desktop.plist"
+        assert plistlib.loads(plist.read_bytes())["ProgramArguments"] == command
+
+    def test_a_windows_run_value_from_another_channel_is_rewritten(self, monkeypatch):
+        registry = _FakeWinreg()
+        monkeypatch.setitem(sys.modules, "winreg", registry)
+        monkeypatch.setattr(autostart, "_platform", lambda: "win32")
+        # A POSIX host cannot tell that ``C:\…`` is absolute; this is what the
+        # Windows build sees.
+        monkeypatch.setattr(autostart.os.path, "isabs", lambda _path: True)
+        monkeypatch.setattr(
+            autostart, "_launch_command", lambda: [r"C:\Old\hsync-desktop.exe", "--minimized"]
+        )
+        assert autostart.is_enabled() is False  # nothing registered yet
+
+        autostart.set_enabled(True)
+        assert autostart.is_enabled() is True
+
+        command = [r"C:\Program Files\HSYNC\hsync-desktop.exe", "--minimized"]
+        monkeypatch.setattr(autostart, "_launch_command", lambda: command)
+        assert autostart.is_enabled() is True
+        assert registry.values[autostart.APP_DISPLAY_NAME] == subprocess.list2cmdline(command)

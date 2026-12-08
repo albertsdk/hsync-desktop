@@ -58,6 +58,10 @@ class ActionsMixin:
     # or the opt-in startup check (the two render differently).
     _update_probe: AsyncProbe | None
     _update_manual: bool
+    # True from a launch into the tray (``--minimized``) until the window is
+    # first revealed: the opt-in check must not pop a dialog over a background
+    # start, so it waits for the operator to actually open the window.
+    _startup_update_check_pending: bool
 
     # The trash count shown on the "Sync → Trash…" item, refreshed off the UI
     # thread when the Sync menu opens (created on first use; None until then).
@@ -540,18 +544,53 @@ class ActionsMixin:
 
     # ── Release update check (ADR-0048) ──────────────────────────────────
 
+    def schedule_startup_update_check(self, *, deferred: bool) -> None:
+        """Run the opt-in check now, or on the first reveal of a tray launch.
+
+        A launch from the OS autostart entry (``--minimized``) stays in the tray,
+        where a dialog would pop up over a background start: the check is then
+        deferred to the moment the window is actually shown
+        (``MainWindow.showEvent``), so it is not skipped for the whole session.
+        """
+        if deferred:
+            self._startup_update_check_pending = True
+            return
+        self.maybe_check_updates_on_startup()
+
     def maybe_check_updates_on_startup(self) -> None:
         """Run the opt-in update check once per interval, off the UI thread.
 
-        Called once the window is up. It stays silent unless a newer release
-        exists and the operator has not dismissed that release, so an offline
-        machine, or one already up to date, sees nothing at all.
+        Called once the window is up. Between two requests it reports the
+        release the last check already found, so enabling the option right after
+        a manual check still answers. It stays silent unless a newer release
+        exists and the operator has not dismissed it, so an offline machine, or
+        one already up to date, sees nothing at all.
         """
         from hsync_desktop import updates
 
-        if not updates.should_check():
+        # ``should_check`` is False both when opted out and when not due, and the
+        # cached reminder must not outlive the opt-out: ask the preference first.
+        if not updates.is_enabled():
             return
-        self._start_update_check(manual=False)
+        if updates.should_check():
+            self._start_update_check(manual=False)
+            return
+        self._offer_cached_update()
+
+    def _offer_cached_update(self) -> None:
+        """Report the release the last check found, without a request.
+
+        The interval caps the *requests*, not the reminder: a launch inside it
+        must still tell the operator about the release already discovered,
+        otherwise enabling the option appears to do nothing for a day.
+        """
+        from hsync_desktop import __version__, updates
+
+        cached = updates.cached_latest_version()
+        if not cached or updates.is_dismissed(cached):
+            return
+        if updates.is_newer(__version__, cached):
+            self._offer_update(cached, manual=False)
 
     def _check_for_updates(self) -> None:
         """Help → Check for Updates: probe the newest release off the UI thread."""
@@ -590,7 +629,7 @@ class ActionsMixin:
         value = str(getattr(outcome, "value", "") or "")
         manual = self._update_manual
         self._update_manual = False
-        updates.record_check(value or None)
+        updates.record_check(value or None, automatic=not manual)
         if not value:
             if manual:
                 QMessageBox.warning(

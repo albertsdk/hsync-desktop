@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Help → Check for Updates…** no longer spends the daily slot of the startup
+  check, and the release it already found is reported on the next launch
+  instead of after a day.
+- **Check for updates at startup** runs when the window is first revealed after
+  a tray start (the autostart entry), instead of never in that session.
+- **Launch at login** rewrites an entry left behind by a previously installed
+  channel (Snap ↔ `.deb`/`.rpm`), instead of reporting a login item that starts
+  nothing.
+
 ## [1.2.0] - 2026-12-05
 
 ### Added

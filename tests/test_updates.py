@@ -131,11 +131,30 @@ def test_should_check_respects_the_interval_and_the_opt_in(settings, monkeypatch
     updates.set_enabled(True)
     assert updates.should_check() is True  # never checked before
 
-    updates.record_check("1.0.12")
+    updates.record_check("1.0.12", automatic=True)
     assert updates.should_check() is False  # just checked
     assert updates.should_check(now=1_000_000 + updates.CHECK_INTERVAL_SECONDS) is True
     # A clock that jumped far into the past must not postpone the check.
     assert updates.should_check(now=1_000_000 - 2 * updates.CHECK_INTERVAL_SECONDS) is True
+
+
+def test_a_manual_check_does_not_postpone_the_automatic_one(settings, monkeypatch):
+    """Help → Check for Updates must not spend the startup check's slot.
+
+    Both paths record the answer, but only the automatic one schedules the next
+    attempt: otherwise enabling the option from a manual dialog would leave the
+    startup check silent for a whole day, which reads as "it does not work".
+    """
+    monkeypatch.setattr(updates.time, "time", lambda: 1_000_000)
+    updates.set_enabled(True)
+
+    updates.record_check("1.0.12")  # a manual click
+    assert updates.last_auto_attempt_epoch() is None
+    assert updates.should_check() is True
+
+    updates.record_check("1.0.12", automatic=True)  # the startup path
+    assert updates.last_auto_attempt_epoch() == 1_000_000
+    assert updates.should_check() is False
 
 
 def test_record_check_keeps_the_version_and_the_attempt_time(settings):
