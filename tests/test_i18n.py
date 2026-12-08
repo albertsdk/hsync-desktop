@@ -295,14 +295,70 @@ class TestSystemWideLocaleFallback:
 class TestSettingsSandbox:
     """The suite never reaches the developer's real settings file."""
 
-    def test_the_default_store_lives_in_the_sandbox(self):
-        from PySide6.QtCore import QSettings
+    def test_the_store_the_app_opens_lives_in_the_sandbox(self):
+        """An app module nobody patched in this test opens the sandbox store."""
+        import os
 
+        from hsync_desktop.main_window import start
         from tests.conftest import _SETTINGS_SANDBOX
 
-        store = QSettings(i18n.SETTINGS_ORG, i18n.SETTINGS_APP)
+        store = start.QSettings(start.SETTINGS_ORG, start.SETTINGS_APP)
 
-        assert store.fileName().startswith(_SETTINGS_SANDBOX.name)
+        # ``normcase`` folds the separators and the case Windows tolerates, and
+        # unlike ``realpath`` it never touches the filesystem: the store file is
+        # created lazily, and Windows short names (``RUNNER~1``) resolve only for
+        # an existing path.
+        assert os.path.normcase(store.fileName()).startswith(
+            os.path.normcase(_SETTINGS_SANDBOX.name)
+        )
+
+    def test_an_app_module_import_is_wrapped_by_the_sandboxing_loader(self):
+        """The finder wraps every app-module import, a mid-test one included."""
+        import sys
+
+        import hsync_desktop
+        from tests import conftest
+
+        finder = next(
+            finder for finder in sys.meta_path if isinstance(finder, conftest._SandboxingFinder)
+        )
+        spec = finder.find_spec("hsync_desktop.sync_stamp", list(hsync_desktop.__path__))
+
+        assert isinstance(spec.loader, conftest._SandboxingLoader)
+
+    def test_the_loader_sandboxes_a_module_after_its_body_has_run(self):
+        """A module imported inside a test body cannot keep Qt's native class."""
+        import types
+
+        from tests import conftest
+
+        class _Loader:
+            def exec_module(self, module):
+                module.QSettings = conftest._NATIVE_QSETTINGS
+
+        module = types.ModuleType("hsync_desktop.probe")
+        conftest._SandboxingLoader(_Loader()).exec_module(module)
+
+        assert module.QSettings is conftest._sandbox_settings
+
+    def test_no_app_module_still_opens_the_native_store(self):
+        """The native backend is unreachable: ``setPath`` does not cover it.
+
+        It maps to CFPreferences on macOS and to the registry on Windows, so a
+        module keeping it would write the developer's real settings there.
+        """
+        import sys
+
+        from tests.conftest import _NATIVE_QSETTINGS
+
+        leaked = sorted(
+            name
+            for name, module in sys.modules.items()
+            if (name == "hsync_desktop" or name.startswith("hsync_desktop."))
+            and getattr(module, "QSettings", None) is _NATIVE_QSETTINGS
+        )
+
+        assert leaked == []
 
 
 class TestTranslations:

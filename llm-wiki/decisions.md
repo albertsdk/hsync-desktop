@@ -549,5 +549,9 @@ disable unsupported controls) is realized in
   or a container). `appearance/language` has a single writer,
   `hsync_desktop/i18n.py::set_language`, so no other appearance commit can store it.
   Guarded by `tests/test_i18n.py::TestSystemWideLocaleFallback` and
-  `tests/test_settings_dialog.py::TestLanguageAutoDefault`; the suite redirects the
-  default `QSettings` store to a sandbox (`tests/conftest.py::_SETTINGS_SANDBOX`).
+  `tests/test_settings_dialog.py::TestLanguageAutoDefault`; the suite keeps the app's
+  store in a sandbox by replacing the `QSettings` name held by every `hsync_desktop`
+  module (`tests/conftest.py::_install_settings_sandbox`, also for the modules a test
+  imports mid-run, via `tests/conftest.py::_SandboxingFinder`), because the native
+  backend that `QSettings(org, app)` resolves to on macOS and Windows ignores `setPath`
+  (guarded by `tests/test_i18n.py::TestSettingsSandbox`).

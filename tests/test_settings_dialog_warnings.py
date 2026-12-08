@@ -243,10 +243,9 @@ class TestPreferMasterLiveWarning:
         dialog.sync_direction_combo.setCurrentIndex(0)  # back to bidirectional
         assert calls == []
 
-    def test_load_does_not_trigger_warning(self, qtbot, monkeypatch):
-        from PySide6.QtCore import QSettings
-
-        from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+    def test_load_does_not_trigger_warning(self, qtbot, monkeypatch, tmp_path):
+        import hsync_desktop.settings.dialog as dialog_mod
+        from tests._helpers import _settings
 
         calls = []
 
@@ -255,23 +254,15 @@ class TestPreferMasterLiveWarning:
             return QMessageBox.StandardButton.Yes
 
         monkeypatch.setattr(QMessageBox, "exec", fake_exec)
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        saved = {k: s.value(k) for k in ("sync/direction", "p2p/enabled", "p2p/prefer_master")}
-        try:
-            s.setValue("sync/direction", "upload-only")
-            s.setValue("p2p/enabled", True)
-            s.setValue("p2p/prefer_master", True)
-            s.sync()
-            dlg = SettingsDialog()
-            qtbot.addWidget(dlg)
-            assert calls == []
-        finally:
-            for key, value in saved.items():
-                if value is None:
-                    s.remove(key)
-                else:
-                    s.setValue(key, value)
-            s.sync()
+        s = _settings(tmp_path)
+        s.setValue("sync/direction", "upload-only")
+        s.setValue("p2p/prefer_master", True)
+        monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: s)
+
+        dlg = SettingsDialog()
+        qtbot.addWidget(dlg)
+
+        assert calls == []
 
 
 class TestDeletionPolicyWarning:

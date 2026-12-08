@@ -9,22 +9,109 @@ preventing state leakage between tests — especially critical for Qt-based
 projects where a stray ``QApplication`` or registered callback can cascade.
 """
 
+import importlib.abc
+import sys
 import tempfile
 from collections.abc import Generator
+from pathlib import Path
+from typing import Any
 
 import pytest
 from PySide6.QtCore import QSettings
 
 from tests._helpers import _FakeKeyring, _patch_all, _patch_settings_qsettings, _settings
 
-# Redirect the default ``QSettings(SETTINGS_ORG, SETTINGS_APP)`` store before any
-# test (or import) opens it: a test that forgets to patch ``QSettings`` would
-# otherwise write the developer's real ``~/.config`` (several tests call
-# ``set_language("en")``, which persists the preference).
+# Never let a test reach the developer's real settings file (several tests call
+# ``set_language("en")``, which persists the preference). The app opens
+# ``QSettings(SETTINGS_ORG, SETTINGS_APP)``, which Qt resolves to the *native*
+# backend: INI under ``$HOME/.config`` on Unix, CFPreferences on macOS, the
+# registry on Windows. Neither knob redirects it — ``setPath`` only affects INI
+# ("Setting the NativeFormat paths on Windows, macOS, and iOS has no effect")
+# and ``setDefaultFormat`` only reaches the ``QSettings(QObject*)``
+# constructor — so the sandbox is installed at the seam the app actually uses:
+# the ``QSettings`` name every ``hsync_desktop`` module holds.
 _SETTINGS_SANDBOX = tempfile.TemporaryDirectory(prefix="hsync-desktop-tests-")
+_SETTINGS_SANDBOX_FILE = Path(_SETTINGS_SANDBOX.name) / "settings.ini"
+_NATIVE_QSETTINGS = QSettings
+_APP_PACKAGE = "hsync_desktop"
+
+# The Unix native backend is an INI file, so ``setPath`` does cover it: a second
+# line of defence should a module ever escape the seam below.
 for _format in (QSettings.Format.NativeFormat, QSettings.Format.IniFormat):
     QSettings.setPath(_format, QSettings.Scope.UserScope, _SETTINGS_SANDBOX.name)
     QSettings.setPath(_format, QSettings.Scope.SystemScope, _SETTINGS_SANDBOX.name)
+
+
+def _sandbox_settings(*_args, **_kwargs) -> QSettings:
+    """Return the suite's own INI store, whatever org/app the caller names."""
+    return _NATIVE_QSETTINGS(str(_SETTINGS_SANDBOX_FILE), _NATIVE_QSETTINGS.Format.IniFormat)
+
+
+def _is_app_module(name: str) -> bool:
+    """Whether the module named *name* belongs to the application package."""
+    return name == _APP_PACKAGE or name.startswith(f"{_APP_PACKAGE}.")
+
+
+def _sandbox_module(module: Any) -> None:
+    """Swap a module's ``QSettings`` name for the sandbox factory."""
+    if getattr(module, "QSettings", None) is _NATIVE_QSETTINGS:
+        module.QSettings = _sandbox_settings
+
+
+class _SandboxingLoader(importlib.abc.Loader):
+    """Sandbox an app module the moment its body has run.
+
+    Sweeping the modules the suite has already imported is not enough: a module
+    a test imports inside its own body would still hold Qt's native class and
+    write the developer's real store on macOS and Windows.
+    """
+
+    def __init__(self, loader: importlib.abc.Loader) -> None:
+        self._loader = loader
+
+    def __getattr__(self, name: str):
+        # Keep ``path``, ``get_filename`` and friends reachable through the spec.
+        return getattr(self._loader, name)
+
+    def create_module(self, spec):
+        create = getattr(self._loader, "create_module", None)
+        return create(spec) if create is not None else None
+
+    def exec_module(self, module) -> None:
+        self._loader.exec_module(module)
+        _sandbox_module(module)
+
+
+class _SandboxingFinder(importlib.abc.MetaPathFinder):
+    """Wrap the loader of every app-module import, first import or reload."""
+
+    def find_spec(self, fullname, path=None, target=None):
+        if not _is_app_module(fullname):
+            return None
+        for finder in sys.meta_path:
+            find_spec = getattr(finder, "find_spec", None)
+            if finder is self or find_spec is None:
+                continue
+            spec = find_spec(fullname, path, target)
+            if spec is not None:
+                if spec.loader is not None:
+                    spec.loader = _SandboxingLoader(spec.loader)
+                return spec
+        return None
+
+
+def _install_settings_sandbox() -> None:
+    """Sandbox every app module, the ones already imported and the later ones."""
+    for module in list(sys.modules.values()):
+        if _is_app_module(getattr(module, "__name__", "")):
+            _sandbox_module(module)
+    if not any(isinstance(finder, _SandboxingFinder) for finder in sys.meta_path):
+        sys.meta_path.insert(0, _SandboxingFinder())
+
+
+# Runs once, after ``tests._helpers`` imported the app modules it needs: the
+# sweep covers those, the finder every module a test imports from here on.
+_install_settings_sandbox()
 
 
 @pytest.fixture(autouse=True)

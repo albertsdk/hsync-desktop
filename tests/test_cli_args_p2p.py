@@ -569,30 +569,22 @@ class TestDefaultMode:
 class TestSecureConfigFile:
     """Coverage for secure_config_file() (QSettings world-readable hardening)."""
 
-    def test_secure_config_file_restricts_to_owner_only(self, qapp, tmp_path):
-        """After secure_config_file() the native config file is mode 0600."""
+    def test_secure_config_file_restricts_to_owner_only(self, qapp, tmp_path, monkeypatch):
+        """After secure_config_file() the settings file is mode 0600."""
         from PySide6.QtCore import QSettings
 
         from hsync_desktop.settings import cli_args
-        from tests.conftest import _SETTINGS_SANDBOX
 
-        fmt = QSettings.Format.NativeFormat
-        scope = QSettings.Scope.UserScope
-        # Redirect native QSettings storage into the temp dir for isolation.
-        QSettings.setPath(fmt, scope, str(tmp_path))
-        try:
-            s = QSettings(cli_args.SETTINGS_ORG, cli_args.SETTINGS_APP)
-            s.setValue("probe", "value")
-            s.sync()
-            path = s.fileName()
-            assert path and os.path.exists(path)
-            # Simulate the umask-derived world-readable default.
-            os.chmod(path, 0o644)
+        store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+        store.setValue("probe", "value")
+        store.sync()
+        path = store.fileName()
+        assert path and os.path.exists(path)
+        # secure_config_file() opens the app's own store: hand it this file.
+        monkeypatch.setattr(cli_args, "QSettings", lambda *a, **k: store)
+        # Simulate the umask-derived world-readable default.
+        os.chmod(path, 0o644)
 
-            cli_args.secure_config_file()
+        cli_args.secure_config_file()
 
-            mode = stat.S_IMODE(os.stat(path).st_mode)
-            assert mode == 0o600
-        finally:
-            # Back to the suite sandbox, never the host's real ``~/.config``.
-            QSettings.setPath(fmt, scope, _SETTINGS_SANDBOX.name)
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
