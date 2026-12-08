@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Launch at login** rewrites an entry left behind by a previously installed
   channel (Snap ↔ `.deb`/`.rpm`), instead of reporting a login item that starts
   nothing.
+- The **clock** warning states its cause once and names only the action (an SNTP
+  source or a search server on the device that serves the group); a clock step,
+  which re-anchors the timestamps itself, no longer carries a remedy.
 
 ## [1.2.0] - 2026-12-05
 
