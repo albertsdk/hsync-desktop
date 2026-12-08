@@ -1,131 +1,165 @@
 <p align="center">
-  <img src="docs/assets/hsync-logo-horizontal.svg" alt="HSYNC logo" width="300">
+  <img src="docs/assets/hsync-logo-horizontal.svg" alt="HSYNC logo" width="320">
 </p>
 
-# HSYNC Desktop
-
-**HSYNC Desktop** is the graphical application for Windows, macOS, and Linux. It
-gives you a visual interface to control the HSYNC Client: start or stop sync,
-monitor transfer progress, adjust settings, and get system notifications — all
-without touching the command line.
-
-New to HSYNC? Start with the [HSYNC Ecosystem](https://github.com/albertsdk/hsync/blob/main/README.md) for an overview of the platform before using HSYNC Desktop.
-
-> 👉 **Operational Advisory:** As with any automated filesystem mutation utility, administrators are strongly advised to maintain validated, independent backups prior to initial deployment in production environments.
-
----
-
-[![License: BSD 3-Clause](https://img.shields.io/badge/License-BSD_3--Clause-brightgreen.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/albertsdk/hsync-desktop)](https://github.com/albertsdk/hsync-desktop/releases/latest)
-[![Python 3.12+](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://www.python.org/)
-[![Qt 6](https://img.shields.io/badge/Qt-6-41CD52.svg)](https://www.qt.io/)
-
-[![Debian/Ubuntu .deb](https://img.shields.io/badge/DEB-Debian%2FUbuntu-A81D33?logo=debian&logoColor=white)](docs/getting-started-deb.md)
-[![RPM](https://img.shields.io/badge/RPM-RHEL%2FFedora-EE0000?logo=redhat&logoColor=white)](docs/getting-started-rpm.md)
-[![AppImage](https://img.shields.io/badge/AppImage-Linux_x86__64-6DA741?logo=linux&logoColor=white)](docs/getting-started-appimage.md)
-[![Snap](https://img.shields.io/badge/Snap-classic-82BEA0?logo=snapcraft&logoColor=white)](docs/getting-started-snap.md)
-[![macOS](https://img.shields.io/badge/macOS-Apple_silicon_%7C_Intel-000000?logo=apple&logoColor=white)](docs/getting-started-macos.md)
-[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)](docs/getting-started-windows.md)
+<h1 align="center">HSYNC Desktop</h1>
 
 <p align="center">
-  <img src="docs/assets/hsync-desktop-gui.png" alt="HSYNC Desktop main window: file transfer panel with per-file progress, status bar and live log" width="720">
+  The graphical app for <strong>real-time file synchronization</strong> on Windows, macOS, and Linux.<br>
+  Guided setup, a preview before changes, and per-file progress — without the command line.
 </p>
 
-**Quick navigation:**
-- **New to HSYNC?** Start with the [What you can do](#what-you-can-do-with-hsync-desktop) overview and [Getting started](#getting-started)
-- **Configuring the app?** See the [settings guides](docs/configuration.md)
-- **Want to contribute?** See [Contributing](CONTRIBUTING.md)
-- **Curious who builds it?** See [Contributors](CONTRIBUTORS.md)
-- **Looking for detailed documentation?** Navigate to [docs/README.md](docs/README.md)
+<p align="center">
+  <a href="https://github.com/albertsdk/hsync-desktop/releases/latest">Download HSYNC Desktop</a> ·
+  <a href="docs/first-sync.md">First sync</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="https://github.com/albertsdk/hsync">HSYNC ecosystem</a>
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/albertsdk/hsync-desktop/releases"><img src="https://img.shields.io/github/v/release/albertsdk/hsync-desktop" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-BSD--3--Clause-brightgreen.svg" alt="BSD 3-Clause License"></a>
+  <a href="https://www.qt.io/"><img src="https://img.shields.io/badge/Qt-6-41CD52.svg" alt="Qt 6"></a>
+  <a href="docs/getting-started.md"><img src="https://img.shields.io/badge/Platform-Windows_|_macOS_|_Linux-lightgrey.svg" alt="Platform"></a>
+</p>
 
-## What you can do with HSYNC Desktop
+<p align="center">
+  <img src="docs/assets/hsync-desktop-gui.png" alt="HSYNC Desktop main window: file transfer panel with per-file progress, status bar and live log" width="760">
+</p>
 
-It offers the same core capabilities as [HSYNC Client](https://github.com/albertsdk/hsync-client/blob/main/README.md), plus a graphical layer on top:
+> [!TIP]
+> **Try HSYNC with a test folder first.** Synchronization can propagate deletions.
+> Keep an independent, verified backup of anything important.
 
-- ▶️ Start/Stop/Sync controls with a local directory selector
-- 📂 File transfer panel with per-file progress, status and ETA
-- 👀 Sync preview/summary dialog before applying changes
-- 📊 Status panel: connection state, primary/secondary role, group, peers and transfer statistics (the active share/bucket is shown in the toolbar)
-- 🖥️ Real-time log viewer
-- 🚦 Bandwidth-limit dialog (transfer throttling)
-- 🔔 Desktop notifications for key events (configurable)
-- 🙈 Hidden-file controls + `.hsyncignore` editor (gitignore-style exclusion)
-- 📌 System tray integration with context menu
-- 🌍 Multi-language UI (11 languages)
-- 🌙 Light and dark themes
-- 🗑️ Trash browser to restore files this device deleted
-- ⚖️ Conflict handling — keep local, keep remote, or keep both
-- 🧪 Simulation mode (dry-run preview before any change)
-- 🔐 Shared-password / group-key dialogs and a trusted-keys manager
-- 🗂️ Multiple shares (buckets) with a connection selector and a guided setup wizard
-- 🔎 Log search and level filter
+## Why HSYNC Desktop
 
-## Privacy & security
+- **Guided setup.** Choose a local folder and connect in a few steps: peer-to-peer
+  on the same network, an HSYNC Server, or an existing connection.
+- **Review before applying.** The sync preview shows what will be uploaded,
+  downloaded, deleted, or renamed before any change is made.
+- **See what is happening.** Per-file progress, a live log, connection state, and
+  desktop notifications keep long transfers understandable.
+- **Keep it running.** System tray integration, multiple shares, conflict
+  handling, a trash browser, 11 languages, and light/dark themes.
 
-The desktop app drives the `hsync` client, so it inherits its security model:
-TLS on every transport, a stable cryptographic device identity, trust-on-first-
-use fingerprint pinning, and no telemetry. Runs on Windows, macOS and Linux —
-see the [Getting Started](docs/getting-started.md) chooser.
+## Install
+
+Pick the package for your platform. Every package **bundles the matching `hsync`
+engine**: you do not need to install the CLI, Python, or any runtime separately.
+
+| Platform | Recommended package |
+| --- | --- |
+| Windows 10/11 (x64) | [Windows installer](docs/getting-started-windows.md) (`.exe`) |
+| macOS (Apple silicon or Intel) | [macOS disk image](docs/getting-started-macos.md) (`.dmg`) |
+| Debian / Ubuntu (amd64, arm64) | [Debian package](docs/getting-started-deb.md) (`.deb`) |
+| Fedora / RHEL / Rocky / Alma (x86_64; aarch64 on EL10+) | [RPM package](docs/getting-started-rpm.md) (`.rpm`) |
+| Other Linux (x86_64) | [AppImage](docs/getting-started-appimage.md) or [installer script](docs/getting-started-script.md) |
+| Linux with `snapd` | [Snap package](docs/getting-started-snap.md) — store review pending; the release `.snap` is available |
+| Portable / advanced | [Standalone binary](docs/getting-started-binary.md) (`.tar.gz`) |
+
+The [Getting Started chooser](docs/getting-started.md) compares the methods and
+links to the complete, copy-paste instructions for each one.
+
+## Connect your devices
+
+- **Same network (p2p).** Devices find each other automatically; choose a shared
+  password to authorize changes. No server is required.
+- **Through your own server.** Use an HSYNC Server connection when you want a
+  central copy or devices that are not online together.
+
+HSYNC Desktop is the client-side application: it can connect to an HSYNC Server,
+but it does not host the server itself. Start with
+[Choose how your devices connect](docs/choose-connection.md) and then follow
+[Your first sync](docs/first-sync.md).
+
+## What you can do
+
+- Sync a folder between computers in both directions, in real time.
+- Run one-way uploads, one-way downloads, and read-only mirrors.
+- Choose how conflicts are resolved: keep local, keep remote, or keep both.
+- Exclude files with `.hsyncignore` rules and a built-in editor.
+- Limit bandwidth when a transfer should not saturate the link.
+- Restore files this device deleted from the trash browser.
+- Manage several shares, each with its own connection.
+- Use simulation mode to preview changes without applying them.
+
+Settings and connection details are covered in
+[Configuration](docs/configuration.md); day-to-day use is in
+[Sync basics](docs/sync-basics.md).
+
+## Privacy and security
+
+- **Self-hosted by design.** There is no vendor account and no telemetry. In
+  Server Mode your data goes only to the server you run.
+- **Encrypted transports.** HTTPS/WSS on the network, with peer identity pinned
+  by certificate fingerprint in p2p mode.
+- **Local secrets.** Credentials and keys stay on your machine and are managed
+  through the app's connection dialogs.
+
+See [Secrets and credentials](docs/secrets.md) for the details.
 
 ## Requirements
 
-For building:
-- Python ≥3.12, <3.15
-- Poetry (for dependency management)
+- **To run:** one of the packages above. No Python installation is required.
+- **To build from source:** Python 3.12+, Poetry, and the platform build
+  dependencies. See [Contributing](CONTRIBUTING.md).
 
-For running:
-- The compiled `hsync` binary from [hsync-client](https://github.com/albertsdk/hsync-client),
-  bundled in every package (standalone binary, AppImage, `.deb`, `.rpm`, Snap, macOS `.dmg`, Windows installer)
+## Documentation
 
-## Getting started
+| Guide | What it covers |
+| --- | --- |
+| [Documentation index](docs/README.md) | The complete map of the Desktop guides |
+| [Getting started](docs/getting-started.md) | Choose a package and install it |
+| [First sync](docs/first-sync.md) | Connect two devices and verify a transfer |
+| [Connection settings](docs/settings-connection.md) | p2p, Server Mode, and connection management |
+| [Configuration](docs/configuration.md) | Settings, sync rules, and advanced options |
+| [Sync basics](docs/sync-basics.md) | Start, stop, preview, and read the file list |
+| [Troubleshooting](docs/troubleshooting.md) | Common errors and how to resolve them |
+| [FAQ](docs/faq.md) | Short answers and platform notes |
 
-HSYNC Desktop installs with one command, as a standalone download, as a `.deb`,
-as a Snap, or from source. It is a **desktop application only** — there is no
-Docker or server mode. Pick one method in the [Getting Started](docs/getting-started.md)
-chooser:
+## Part of the HSYNC ecosystem
 
-- [Installer script](docs/getting-started-script.md) — one `curl` command (Linux/macOS);
-- [Standalone binary](docs/getting-started-binary.md) — download and extract;
-- [Debian package](docs/getting-started-deb.md) — system package for Debian/Ubuntu;
-- [RPM package](docs/getting-started-rpm.md) — system package for RHEL/Rocky/Alma/Fedora;
-- [AppImage](docs/getting-started-appimage.md) — portable Linux x86_64 file, no install;
-- [Snap package](docs/getting-started-snap.md) — Linux with `snapd`, automatic updates;
-- [macOS .dmg](docs/getting-started-macos.md) — Apple silicon or Intel;
-- [Windows installer](docs/getting-started-windows.md) — per-user `.exe` setup;
-- [From source](docs/getting-started-source.md) — clone and run.
+| Project | Role |
+| --- | --- |
+| [HSYNC Main](https://github.com/albertsdk/hsync) | Umbrella overview and project chooser |
+| [HSYNC Client](https://github.com/albertsdk/hsync-client) | `hsync` CLI and sync engine |
+| [HSYNC Server](https://github.com/albertsdk/hsync-server) | Optional central hub |
+| [HSYNC Rendezvous](https://github.com/albertsdk/hsync-rendezvous) | Optional cross-network peer discovery and relay |
+| [HSYNC Common](https://github.com/albertsdk/hsync-common) | Shared library and protocol |
+| [HSYNC WD My Cloud OS5](https://github.com/albertsdk/hsync-wd-os5) | NAS package and web UI |
+| [HSYNC Android](https://github.com/albertsdk/hsync-android) | Android app *(in development)* |
 
-Then configure a connection in [The Connection settings](docs/settings-connection.md)
-and run a sync with the [Usage Guide](docs/sync-basics.md).
+## Contributing and security
 
-## Associated Ecosystem Components
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). The people behind the project are listed in
+[CONTRIBUTORS.md](CONTRIBUTORS.md). See the [Changelog](CHANGELOG.md) and
+[open issues](https://github.com/albertsdk/hsync-desktop/issues).
 
-The other components of the HSYNC ecosystem:
-
-- [HSYNC Main](https://github.com/albertsdk/hsync/blob/main/README.md) — Umbrella repository and project overview.
-- [HSYNC Client](https://github.com/albertsdk/hsync-client/blob/main/README.md) — Reference client agent: the `hsync` CLI and its sync engine.
-- [HSYNC Server](https://github.com/albertsdk/hsync-server/blob/main/README.md) — Central sync hub: REST API, WebSocket relay, file storage.
-- [HSYNC Rendezvous](https://github.com/albertsdk/hsync-rendezvous/blob/main/README.md) — Optional Internet rendezvous node for P2P (`rdv/1`, no-log, RAM-only).
-- [HSYNC Common](https://github.com/albertsdk/hsync-common/blob/main/README.md) — Shared library: data models, protocol, delta transfer, hashing.
-- [HSYNC Android](https://github.com/albertsdk/hsync-android/blob/main/README.md) — Android client app. *(in development)*
-
-## Security
-
-To report a vulnerability, please use GitHub's **Private Vulnerability Reporting**:
-
-👉 **[Report a vulnerability](https://github.com/albertsdk/hsync-desktop/security/advisories/new)**
-
-See our [Security Policy](SECURITY.md) for supported versions and hardening
-recommendations.
+To report a vulnerability, use GitHub's private advisory page:
+**[Report a vulnerability](https://github.com/albertsdk/hsync-desktop/security/advisories/new)**.
+See [SECURITY.md](SECURITY.md) for supported versions and hardening advice.
 
 ## 🙋‍♂️ A note from the maintainer
 
-This project was born out of the need for a system capable of replicating the contents of a folder from a PC or Android device to a NAS, primarily for backup purposes. Several solutions were already available, but I couldn't find one that met all my requirements. This led to the somewhat questionable decision to develop one from scratch, while also providing an opportunity to gain a deeper understanding of programming languages, algorithms, frameworks, and related technologies.
+This project was born out of the need for a system capable of replicating the
+contents of a folder from a PC or Android device to a NAS, primarily for backup
+purposes. Several solutions were already available, but I couldn't find one that
+met all my requirements. This led to the somewhat questionable decision to
+develop one from scratch, while also providing an opportunity to gain a deeper
+understanding of programming languages, algorithms, frameworks, and related
+technologies.
 
-Originally conceived as a hobby project, HSYNC has been under continuous development ever since. I believe it has now evolved to the point where its capabilities are comparable to those of commercial solutions, while also offering some distinctive features. As a result, it may also be suitable for deployment in certain production environments.
+Originally conceived as a hobby project, HSYNC has been under continuous
+development ever since. I believe it has now evolved to the point where its
+capabilities are comparable to those of commercial solutions, while also offering
+some distinctive features. As a result, it may also be suitable for deployment in
+certain production environments.
 
-HSYNC is a passion project that I primarily develop and maintain in my spare time. Please keep this in mind when interacting with the project: we're all doing our best to build something great together, but this is not a paid, full-time job for any of us.
+HSYNC is a passion project that I primarily develop and maintain in my spare
+time. Please keep this in mind when interacting with the project: we're all doing
+our best to build something great together, but this is not a paid, full-time job
+for any of us.
 
 ## Disclaimer
 

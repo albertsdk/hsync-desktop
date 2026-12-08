@@ -11,7 +11,7 @@ application-menu entry and the app icon). It is **self-contained**: the matching
 
 ## Prerequisites
 
-- <img src="assets/os/redhat.svg" alt="Red Hat" width="16" height="16"> <img src="assets/os/fedora.svg" alt="Fedora" width="16" height="16"> RHEL, Rocky Linux, AlmaLinux (9+) or Fedora, on **x86_64** or **aarch64**
+- <img src="assets/os/redhat.svg" alt="Red Hat" width="16" height="16"> <img src="assets/os/fedora.svg" alt="Fedora" width="16" height="16"> RHEL, Rocky Linux, AlmaLinux (9+ on **x86_64**, 10+ on **aarch64**) or Fedora
 - A root shell or `sudo`
 
 ## Install

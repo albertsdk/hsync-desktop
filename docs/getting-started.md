@@ -20,7 +20,7 @@ methods are ordered from the simplest and most immediate to the most involved.
 | 3 | **Debian/Ubuntu package** (`.deb`) | <img src="assets/os/debian.svg" alt="Debian" width="16" height="16"> <img src="assets/os/ubuntu.svg" alt="Ubuntu" width="16" height="16"> | A Debian/Ubuntu host with a desktop-menu entry and a system package | [Debian package](getting-started-deb.md) |
 | 4 | **RPM package** (`.rpm`) | <img src="assets/os/redhat.svg" alt="Red Hat" width="16" height="16"> <img src="assets/os/fedora.svg" alt="Fedora" width="16" height="16"> | A RHEL/Rocky/Alma/Fedora host with a desktop-menu entry and a system package | [RPM package](getting-started-rpm.md) |
 | 5 | **AppImage** (portable, Linux x86_64) | <img src="assets/os/linux.svg" alt="Linux" width="16" height="16"> | A Linux desktop where you want one self-contained file and no installation | [AppImage](getting-started-appimage.md) |
-| 6 | **Snap package** | <img src="assets/os/ubuntu.svg" alt="Ubuntu" width="16" height="16"> | A Linux desktop with `snapd`: automatic updates, classic confinement | [Snap package](getting-started-snap.md) |
+| 6 | **Snap package** | <img src="assets/os/ubuntu.svg" alt="Ubuntu" width="16" height="16"> | A Linux desktop with `snapd`: classic confinement; store review pending, with the release `.snap` available now | [Snap package](getting-started-snap.md) |
 | 7 | **macOS `.dmg`** (Apple silicon or Intel) | <img src="assets/os/apple.svg" alt="macOS" width="16" height="16"> | A Mac where you want the standard drag-to-Applications app | [macOS](getting-started-macos.md) |
 | 8 | **Windows installer** (`.exe`) | <img src="assets/os/windows.svg" alt="Windows" width="16" height="16"> | A Windows x64 host: per-user install, Start Menu shortcut | [Windows installer](getting-started-windows.md) |
 | 9 | **From source** (clone and run) |  | Development, or a host where you control the toolchain | [Run from source](getting-started-source.md) |
@@ -45,8 +45,9 @@ methods are ordered from the simplest and most immediate to the most involved.
   Linux wheels
 - The **AppImage** is **Linux x86_64 only**
 - The **Snap** needs `snapd` with `core24` support and is installed with
-  `--classic`; it ships its own runtime (the host's glibc version does not matter)
-  and updates automatically
+  `--classic`; it ships its own runtime (the host's glibc version does not matter).
+  A store install updates automatically once the listing is published; a local
+  `.snap` is updated by replacing the file.
 - The **macOS `.dmg`** is signed ad hoc but **not notarized**: macOS needs a one-time confirmation
   (right-click → Open, or `xattr -dr com.apple.quarantine`)
 - The **Windows** build is **x64 only** and requires Windows 10 (version 1809 or
