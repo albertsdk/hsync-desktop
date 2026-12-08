@@ -13,7 +13,7 @@ A thin Qt (PySide6) front-end over the `hsync` client binary. The GUI owns
 | Engine | `hsync_desktop/engine/process.py::HsyncEngine` | spawn/stop the binary, bridge its event stream to Qt signals |
 | Settings | `hsync_desktop/settings/dialog.py::SettingsDialog` + `config.py` | edit + persist config (QSettings) |
 | Args | `hsync_desktop/settings/cli_args.py::build_hsync_args` | translate persisted config → binary CLI flags |
-| Presentation | `themes.py`, `fonts.py`, `icons.py`, `i18n.py`, `system_tray.py`, `notifications.py` | look, host fonts, localization, tray, OS notifications |
+| Presentation | `themes.py`, `fonts.py`, `icons.py`, `i18n.py`, `system_tray.py`, `notifications.py`, `notification_batch.py` | look, host fonts, localization, tray, OS notifications (coalesced per burst) |
 | Host tools | `hsync_desktop/host_env.py::host_env` | environment for every spawned host binary (`gsettings`): the process env minus the bundled-library overrides (`hsync_desktop/host_env.py::LIBRARY_ENV_KEYS`) |
 | Startup | `autostart.py` | launch-at-login entry (XDG / LaunchAgent / Windows `Run`), toggled from the General tab; `main.py::_handle_early_cli_args` answers `--version`/`--help` before Qt starts (plain stream, or a dialog when the Windows GUI build has no console) |
 
@@ -158,6 +158,13 @@ Workflow credentials and release permissions are documented in the
   assembles a portable `.zip` with `shutil.make_archive` (no external `zip`/`7z`
   assumed). Both artifacts are unsigned (SmartScreen warns on first run); the
   installer is x64-only (`ArchitecturesAllowed=x64compatible`).
+- The installer kills a running instance instead of asking it to close: closing
+  the window only hides it to the tray (`hsync_desktop/main_window/lifecycle.py::LifecycleMixin.closeEvent`),
+  so a Restart Manager request loops on Inno's "file in use" prompt. Hence
+  `CloseApplications=no` plus `KillRunningApp` (taskkill `/F /T /IM`, retried while
+  it reports a kill because a onefile bootloader and its child exit
+  asynchronously) in `packaging/windows/hsync-desktop.iss::CurStepChanged` and
+  `::CurUninstallStepChanged`.
 - Docker is required **only** inside `build_rpi`, `build_deb_all` and
   `build_rpm_all`; the `native`, `deb`, `rpm`, `appimage` and `windows` targets
   never call Docker.

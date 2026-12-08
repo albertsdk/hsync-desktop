@@ -120,7 +120,10 @@ class ActionsMixin:
         self._act_file_copy_path.setEnabled(True)
         self._act_file_copy_path_relative.setEnabled(True)
         self._act_file_rename.setEnabled(single and not any_busy)
-        self._act_file_trash.setEnabled(not any_busy)
+        # A device that keeps deletions never removes anything: the action would
+        # strip the local copy while the peers keep theirs (and the next cycle
+        # would download it back).
+        self._act_file_trash.setEnabled(not any_busy and get_deletion_policy() != "keep")
         self._act_file_properties.setEnabled(single)
         selection_sync = not self._engine.is_running and same_scope
         self._act_file_send.setEnabled(selection_sync)
@@ -279,6 +282,12 @@ class ActionsMixin:
         self._last_scan_preview_at = 0.0
         # A fresh process starts with no comparison behind it and no presence yet.
         self._comparison_in_flight = False
+        self._comparison_kind: str | None = None
+        self._comparison_contaminated = False
+        self._stray_pass_active = False
+        self._comparison_seq = 0
+        self._plan_dialog_open = False
+        self._plan_in_flight = False
         self._comparison_errored = False
         self._pending_verdicts: dict[str, tuple[str, int, int, int, int]] = {}
         # Paths a terminal event settled while the current comparison ran: its
@@ -762,7 +771,13 @@ class ActionsMixin:
             simulation=simulation,
             download_bps=download_bps,
             upload_bps=upload_bps,
-            direction=get_sync_direction(),
+            # A scoped run has its own direction; reporting the persisted one
+            # would mislabel it (Send now is always upload-only).
+            direction=(
+                self._pending_selection_sync[1]
+                if self._pending_selection_sync
+                else get_sync_direction()
+            ),
             deletions_kept=get_deletion_policy() != "propagate",
             scope=scope,
             intent="preview" if preview_intent else "start",
@@ -771,7 +786,37 @@ class ActionsMixin:
         # The plan is on screen: *Apply changes that delete nothing* may skip the
         # next one. Any confirmation teaches, Preview included.
         mark_plan_confirmation_seen()
-        if dlg.exec() == PreviewSummaryDialog.DialogCode.Accepted:
+        # A comparison that starts while the dialog is open makes the plan on
+        # screen stale (its data was reset behind it). Only the plan the dialog
+        # was built from may be applied. The app's own periodic refreshes are
+        # suppressed for the same reason: they are not the user's decision.
+        plan_seq = self._comparison_seq
+        self._plan_dialog_open = True
+        try:
+            answer = dlg.exec()
+        finally:
+            self._plan_dialog_open = False
+        if answer == PreviewSummaryDialog.DialogCode.Accepted:
+            if (
+                self._comparison_seq != plan_seq
+                or self._comparison_contaminated
+                or self._stray_pass_active
+            ):
+                message = tr("notif.engine_err_unknown")
+                self._append_desktop_log(
+                    "ERROR",
+                    "Discarding the confirmed plan: another comparison started while "
+                    f"its dialog was open ({message}).",
+                )
+                if selection:
+                    self._finish_selection_sync("failed")
+                elif self._is_dry_run_preview:
+                    self._stop_preview_run()
+                    self._report_result(message, success=False)
+                else:
+                    self._report_result(message, success=False)
+                self._is_dry_run_preview = False
+                return
             if selection:
                 # Scoped Send/Receive: start the confirmed one-shot for real.
                 args = self._pending_selection_sync

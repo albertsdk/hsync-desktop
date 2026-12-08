@@ -181,7 +181,9 @@ to import files by dragging them into it.
 To sync a single folder without a full run, right-click it (or use
 **Sync → Send now / Receive now**) and choose:
 
-- **Send now** — push it to the other devices.
+- **Send now** — push it to the other devices. It includes the files you deleted
+  in that folder, and the confirmation lists them as deletions on the other
+  devices before anything runs (unless **Never delete files on this device**).
 - **Receive now** — pull it from them.
 
 Both run a one-shot scoped to that folder — or, for a file, to its containing

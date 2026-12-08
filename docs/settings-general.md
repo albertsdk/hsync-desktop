@@ -16,8 +16,10 @@ groups appear: **Appearance**, **Notifications** and **Window & Startup**.
 - **Language** — the interface language. `System default` (the default) follows
   the system locale and names the language it resolves to, so a fresh install
   reads `System default · Italiano` when the host speaks Italian; picking a
-  language pins it, whatever the system says. Either choice is stored and applied
-  the next time the app starts.
+  language pins it, whatever the system says. When the application is started
+  without a session language (at login, from an editor, in a container),
+  `System default` uses the language configured for the whole computer instead
+  of falling back to English.
 - **Theme** — `System default` (follows the desktop and updates live), `Light` or
   `Dark`.
 - **Font size** — `Standard` or `Slightly reduced`, which makes every application
@@ -38,6 +40,11 @@ launch.
   **Connection problems**, **Sync events**, **Devices and role changes**. They are
   greyed out and inert while system notifications are off, and the choice is kept
   for when you turn them back on.
+
+The tray menu can silence them for a while without touching these switches, and
+sync activity is grouped into one notification per batch rather than one per file:
+see [Pausing notifications](warnings.md#pausing-notifications) and
+[How sync notifications are grouped](warnings.md#how-sync-notifications-are-grouped).
 
 What each event looks like in the window is described in
 [Warnings and notifications](warnings.md).
@@ -61,9 +68,10 @@ What each event looks like in the window is described in
   Updates…** works whatever the setting. Nothing is downloaded or installed: the
   update stays with the process your installation already uses.
 - **Show advanced options** — reveal the **Advanced** tab and the advanced rows
-  and groups of the other tabs (shown in place, inside their section). It is off
-  by default, so the standard view stays short; the choice is a preference, so it
-  survives a restart.
+  and groups of the other tabs (shown in place, inside their section). Turning it
+  on stores the choice and leaves the window open, so the newly visible options
+  are right there to set. It is off by default, so the standard view stays short;
+  the choice is a preference, so it survives a restart.
 
 ## Where to go next
 

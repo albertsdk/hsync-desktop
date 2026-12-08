@@ -5,12 +5,12 @@
 System tray integration for HSYNC Desktop.
 
 Provides a tray icon with context menu for quick access to
-Show/Hide, Start/Stop, Preview changes, Settings and Quit.
+Show/Hide, Start/Stop, Preview changes, the notification pause, Settings and Quit.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
@@ -64,6 +64,10 @@ class SystemTray(QSystemTrayIcon):
     # click) through ``messageClicked``; this signal spells out what the window
     # should do with it.
     notification_clicked = Signal()
+    # Silence every system notification for the given number of seconds, or end
+    # that silence now.
+    pause_notifications_requested = Signal(int)
+    resume_notifications_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -121,6 +125,31 @@ class SystemTray(QSystemTrayIcon):
         self._act_preview_changes.setToolTip(tr("tip.preview_changes"))
         self._act_preview_changes.triggered.connect(self.preview_changes_requested.emit)
         menu.addAction(self._act_preview_changes)
+
+        # Muting must not cost a trip to Settings: the pause lives where the
+        # icon is, the way every mainstream sync client offers it.
+        self._menu_notifications = QMenu(tr("tray.notifications"), menu)
+        self._act_pause_30 = QAction(tr("tray.notifications_pause_30"), self._menu_notifications)
+        self._act_pause_30.triggered.connect(
+            lambda: self.pause_notifications_requested.emit(30 * 60)
+        )
+        self._menu_notifications.addAction(self._act_pause_30)
+        self._act_pause_60 = QAction(tr("tray.notifications_pause_60"), self._menu_notifications)
+        self._act_pause_60.triggered.connect(
+            lambda: self.pause_notifications_requested.emit(60 * 60)
+        )
+        self._menu_notifications.addAction(self._act_pause_60)
+        # Only meaningful while a pause runs; the timer below retires it on its
+        # own, so the entry can never outlive the silence it describes.
+        self._act_resume = QAction(tr("tray.notifications_resume"), self._menu_notifications)
+        self._act_resume.setVisible(False)
+        self._act_resume.triggered.connect(self.resume_notifications_requested.emit)
+        self._menu_notifications.addAction(self._act_resume)
+        menu.addMenu(self._menu_notifications)
+        self._notifications_paused = False
+        self._pause_timer = QTimer(self)
+        self._pause_timer.setSingleShot(True)
+        self._pause_timer.timeout.connect(self.clear_notifications_paused)
 
         menu.addSeparator()
         self._act_settings = QAction(tr("tray.settings"), menu)
@@ -247,6 +276,23 @@ class SystemTray(QSystemTrayIcon):
         """
         self._act_start.setEnabled(enabled)
 
+    def show_notifications_paused(self, seconds: int) -> None:
+        """Show the Resume entry for as long as the pause lasts."""
+        self._notifications_paused = True
+        self._act_resume.setVisible(True)
+        self._pause_timer.start(max(int(seconds * 1000), 1))
+
+    def clear_notifications_paused(self) -> None:
+        """Retire the Resume entry: the pause ended, or the user ended it."""
+        self._notifications_paused = False
+        self._pause_timer.stop()
+        self._act_resume.setVisible(False)
+
+    @property
+    def notifications_paused(self) -> bool:
+        """True while the menu offers *Resume notifications*."""
+        return self._notifications_paused
+
     def _apply_translations(self) -> None:
         """Apply i18n translations to menu items."""
         self._act_show.setText(tr("tray.minimize") if self._window_visible else tr("tray.show"))
@@ -256,6 +302,10 @@ class SystemTray(QSystemTrayIcon):
         # Default wording only: the window overwrites it with the state-dependent
         # text (``set_preview_changes_tooltip``).
         self._act_preview_changes.setToolTip(tr("tip.preview_changes"))
+        self._menu_notifications.setTitle(tr("tray.notifications"))
+        self._act_pause_30.setText(tr("tray.notifications_pause_30"))
+        self._act_pause_60.setText(tr("tray.notifications_pause_60"))
+        self._act_resume.setText(tr("tray.notifications_resume"))
         self._act_stop.setText(tr("tray.stop"))
         self._act_settings.setText(tr("tray.settings"))
         self._act_setup_wizard.setText(tr("tray.setup_wizard"))

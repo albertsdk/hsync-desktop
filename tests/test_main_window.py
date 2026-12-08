@@ -837,7 +837,9 @@ class TestConnectionProblemReasons:
     def test_an_offline_host_wins_over_every_other_reason(self, window):
         """With no network nothing else can work, so it is the reason to show."""
         self._live(window)
-        window._problems.record_warning("network", "No network connection", "", reason="offline")
+        window._problems.record_warning(
+            "network", "No network connection", "", reason="network_offline"
+        )
         window._problems.record_warning("master", "No primary", "", reason="")
 
         with _engine_running(window):
@@ -847,7 +849,9 @@ class TestConnectionProblemReasons:
 
     def test_an_untrusted_search_server_is_not_reported_as_unreachable(self, window):
         self._live(window)
-        window._problems.record_warning("rendezvous", "identity changed", "", reason="untrusted")
+        window._problems.record_warning(
+            "rendezvous", "identity changed", "", reason="rendezvous_untrusted"
+        )
 
         with _engine_running(window):
             state = window._derived_connection_badge(True)
@@ -928,6 +932,72 @@ class TestPeerJoinNotification:
         window._on_peers(2, 2)  # and came back
 
         assert notifier.calls == [(2, 2), (2, 2)]
+
+
+class TestSyncNotificationBatching:
+    """A burst of downloads is one notification, and the engine feed reaches it.
+
+    The policy it replaces announced every downloaded file, so a first copy of a
+    folder raised one toast per file; the cycle feed also used to be connected
+    before any notifier existed, which left it in place for nobody.
+    """
+
+    @staticmethod
+    def _attached(window, clock):
+        from unittest.mock import MagicMock
+
+        from PySide6.QtWidgets import QSystemTrayIcon
+
+        from hsync_desktop.notifications import NotificationManager
+
+        tray = MagicMock(spec=QSystemTrayIcon)
+        tray.isVisible.return_value = True
+        notifier = NotificationManager(tray, now=lambda: clock[0])
+        window.attach_notifier(notifier)
+        return notifier, tray
+
+    def test_a_burst_of_downloads_raises_one_notification(self, window):
+        clock = [1000.0]
+        notifier, tray = self._attached(window, clock)
+
+        window._on_file_transferred("↓", "/share/a.bin", 10)
+        window._on_file_transferred("↓", "/share/b.bin", 10)
+        window._on_file_transferred("↓", "/share/c.bin", 10)
+        clock[0] += 3.0
+        notifier.flush()
+
+        assert tray.showMessage.call_count == 1
+        assert "3" in tray.showMessage.call_args[0][1]
+
+    def test_a_single_download_is_still_named(self, window):
+        clock = [1000.0]
+        notifier, tray = self._attached(window, clock)
+
+        window._on_file_transferred("↓", "/share/only.bin", 10)
+        clock[0] += 3.0
+        notifier.flush()
+
+        assert "only.bin" in tray.showMessage.call_args[0][1]
+
+    def test_an_upload_raises_no_notification(self, window):
+        clock = [1000.0]
+        notifier, tray = self._attached(window, clock)
+
+        window._on_file_transferred("↑", "/share/a.bin", 10)
+        clock[0] += 60.0
+        notifier.flush()
+
+        tray.showMessage.assert_not_called()
+
+    def test_the_engine_cycle_reaches_the_attached_notifier(self, window):
+        clock = [1000.0]
+        notifier, tray = self._attached(window, clock)
+
+        window._engine.sync_completed.emit({"downloaded": 4})
+        clock[0] += 3.0
+        notifier.flush()
+
+        assert "4" in tray.showMessage.call_args[0][1]
 
 
 class TestPeerLabelSemantics:
@@ -2239,7 +2309,12 @@ class TestInfoToast:
             "The shared folder needs more watches",
             "watcher",
             False,
-            {"reason": "inotify_watches", "needed": 12000, "limit": 8192},
+            {
+                "reason": "inotify_watches_exceeded",
+                "needed": 12000,
+                "limit": 8192,
+                "path": "/share",
+            },
         )
 
         message = calls[0][0][1]
@@ -2254,7 +2329,12 @@ class TestInfoToast:
             "The shared folder needs more watches",
             "watcher",
             False,
-            {"reason": "inotify_watches", "needed": 3, "limit": 2},
+            {
+                "reason": "inotify_watches_exceeded",
+                "needed": 3,
+                "limit": 2,
+                "path": "/share",
+            },
         )
 
         assert not window._info_banner_link.isHidden()
@@ -2285,7 +2365,7 @@ class TestInfoToast:
             "Rendezvous rdv:443 refused the lease frame: token_required",
             "rendezvous",
             False,
-            {"reason": "token_required"},
+            {"reason": "rendezvous_token_required", "url": "rdv:443", "path": "team"},
         )
 
         message = calls[0][0][1]
@@ -2324,7 +2404,7 @@ class TestInfoToast:
             "UPnP port mapping unavailable: the router did not accept the mapping of TCP 8443",
             "upnp",
             False,
-            {"reason": "refused"},
+            {"reason": "upnp_refused", "port": 8443},
         )
 
         message = calls[0][0][1]
@@ -2346,8 +2426,8 @@ class TestInfoToast:
         window._on_engine_warning(
             "UPnP: no internet gateway device found on this network",
             "upnp",
-            False,
-            {"reason": "no_gateway"},
+            True,
+            {"reason": "upnp_no_gateway"},
         )
 
         assert calls == []
@@ -2367,7 +2447,7 @@ class TestInfoToast:
             "No network connection: this device has no route to any network",
             "network",
             False,
-            {"reason": "offline"},
+            {"reason": "network_offline"},
         )
 
         assert tr("notif.remedy_network_offline") in calls[0][0][1]
@@ -2385,7 +2465,7 @@ class TestInfoToast:
             "Discovery server identity changed",
             "rendezvous",
             False,
-            {"reason": "untrusted"},
+            {"reason": "rendezvous_untrusted", "url": "rdv:443"},
         )
 
         assert tr("notif.remedy_rendezvous_untrusted") in calls[0][0][1]
@@ -2401,8 +2481,8 @@ class TestInfoToast:
         window._on_engine_warning(
             "[P2P QUIC] master … has no punched udp path",
             "p2p_quic",
-            False,
-            {"reason": "direct_unavailable"},
+            True,
+            {"reason": "direct_unavailable", "peer_cid": "master-1"},
         )
 
         assert calls == []
@@ -2446,7 +2526,7 @@ class TestInfoToast:
         window._user_stopped = False
 
         window._on_engine_warning(
-            "Some changes were dropped", "events", True, {"reason": "transient"}
+            "Some changes were dropped", "events", True, {"reason": "events_dropped"}
         )
 
         assert window._info_banner_link.isHidden()
@@ -2664,7 +2744,7 @@ class TestProblemsBadge:
         assert window._problems.warning_count == 1
 
     def test_the_deletion_guard_clears_on_a_quiet_cycle(self, window):
-        window._on_sync_paused("absolute", 5, 100)
+        window._on_sync_paused("absolute", 5, 100, "local")
         window._on_sync_completed({"failed": 0})  # the cycle that paused ends
 
         assert window._problems.warning_count == 1
@@ -2674,7 +2754,7 @@ class TestProblemsBadge:
         assert window._problems_badge.isHidden()
 
     def test_a_cycle_that_paused_keeps_the_guard_problem(self, window):
-        window._on_sync_paused("absolute", 5, 100)
+        window._on_sync_paused("absolute", 5, 100, "local")
 
         window._on_sync_completed({"failed": 0})  # the end of the cycle that paused
 
@@ -2790,6 +2870,103 @@ class TestSettledRowsSurviveStalePlan:
         assert row.status is TransferStatus.TO_UPLOAD
 
 
+class TestAppliedSyncPlan:
+    """An applied cycle's queue lists its rows at plan time (ADR 0061).
+
+    The rows are applied as they arrive, so the user sees the whole queue before
+    the first byte instead of one row per first progress sample; ``sync_plan_end``
+    mirrors the backlog on the bar, and the plan never becomes a comparison.
+    """
+
+    def test_a_plan_row_is_created_before_any_progress(self, window, tmp_path):
+        from hsync_desktop.file_panel.models import TransferStatus
+
+        window._local_path = str(tmp_path)
+        window._file_panel._table.set_base_directory(str(tmp_path))
+        path = str(tmp_path / "big.bin")
+
+        window._on_sync_plan_started()
+        window._on_file_status("to_download", path, 10)
+        window._on_sync_plan_ended()
+
+        row = window._file_panel.table._transfers["big.bin"]
+        assert row.status is TransferStatus.TO_DOWNLOAD
+
+    def test_plan_end_mirrors_the_queued_backlog(self, window, tmp_path):
+        window._local_path = str(tmp_path)
+        window._file_panel._table.set_base_directory(str(tmp_path))
+
+        window._on_sync_plan_started()
+        window._on_file_status("to_download", str(tmp_path / "a.bin"), 10)
+        window._on_file_status("to_upload", str(tmp_path / "b.bin"), 20)
+        window._on_sync_plan_ended()
+
+        assert window._sync_state == ("pending", 1, 1, 0)
+
+    def test_plan_does_not_override_a_running_comparison(self, window, tmp_path):
+        window._local_path = str(tmp_path)
+        window._file_panel._table.set_base_directory(str(tmp_path))
+
+        window._on_preview_started()
+        window._on_sync_plan_started()
+        window._on_file_status("to_download", str(tmp_path / "a.bin"), 10)
+        window._on_sync_plan_ended()
+
+        assert window._sync_state[0] == "checking"
+
+    def test_plan_rows_do_not_feed_the_summary(self, window, tmp_path):
+        window._local_path = str(tmp_path)
+        window._file_panel._table.set_base_directory(str(tmp_path))
+
+        window._on_preview_started()
+        window._on_preview_ended()
+        before = (window._preview_stats.to_download, window._preview_stats.to_upload)
+
+        window._on_sync_plan_started()
+        window._on_file_status("to_download", str(tmp_path / "a.bin"), 10)
+        window._on_file_status("to_upload", str(tmp_path / "b.bin"), 20)
+        window._on_sync_plan_ended()
+
+        assert (window._preview_stats.to_download, window._preview_stats.to_upload) == before
+
+    def test_a_plan_row_without_coverage_keeps_the_rows_coverage(self, window, tmp_path):
+        window._local_path = str(tmp_path)
+        window._file_panel._table.set_base_directory(str(tmp_path))
+        path = str(tmp_path / "a.bin")
+
+        window._on_preview_started()
+        window._on_file_status("to_download", path, 10, holders=2, devices=3)
+        window._on_preview_ended()
+
+        window._on_sync_plan_started()
+        window._on_file_status("to_download", path, 10)  # no per-device view
+        window._on_sync_plan_ended()
+
+        row = window._file_panel.table._transfers["a.bin"]
+        assert (row.holders, row.devices) == (2, 3)
+
+    def test_a_plan_burst_survives_a_preview_start(self, window, tmp_path):
+        """A plan is a different producer: a preview must not reclassify its rows.
+
+        The plan's ``file_status`` rows are applied immediately and stay out of
+        the preview's summary counters; only a fresh engine run resets a lost
+        plan marker.
+        """
+        from hsync_desktop.file_panel.models import TransferStatus
+
+        window._local_path = str(tmp_path)
+        window._file_panel._table.set_base_directory(str(tmp_path))
+
+        window._on_sync_plan_started()
+        window._on_preview_started()
+        window._on_file_status("to_upload", str(tmp_path / "a.bin"), 10)
+        window._on_sync_plan_ended()
+
+        row = window._file_panel.table._transfers["a.bin"]
+        assert row.status is TransferStatus.TO_UPLOAD
+        assert window._preview_stats.to_upload == 0
+
+
 class TestLogViewScrolling:
     """New log lines must not steal the user's scroll position."""
 
@@ -2885,6 +3062,7 @@ class TestInitialReconcile:
             _initial_reconcile_done=False,
             _pending_initial_reconcile=False,
             _awaiting_preview_for_sync=False,
+            _plan_dialog_open=False,
             _preview_stats=PreviewStats(),
             _append_log=lambda *_a, **_k: None,
             _append_desktop_log=lambda *_a, **_k: None,
@@ -2895,7 +3073,12 @@ class TestInitialReconcile:
             _device_stats={},
             _pending_inventory=None,
             _comparison_in_flight=False,
+            _comparison_kind=None,
+            _comparison_contaminated=False,
+            _stray_pass_active=False,
+            _comparison_seq=0,
             _comparison_errored=False,
+            _link_down=False,
             _pending_verdicts={},
             _settled_during_comparison=set(),
             _preview_run_to_stop=False,
@@ -2945,6 +3128,7 @@ class TestInitialReconcile:
         EventsMixin._on_connected_refresh(stub)
         assert stub._engine.sync.call_count == 2
 
+        EventsMixin._on_preview_started(stub)
         EventsMixin._on_preview_ended(stub)
         assert stub._initial_reconcile_done is True
         assert stub._pending_initial_reconcile is False
@@ -3056,6 +3240,7 @@ class TestPostSyncStatusRefresh:
         stub = SimpleNamespace(
             _selection_sync_active=False,
             _selection_sync_phase="run",
+            _plan_dialog_open=False,
             _preview_run_to_stop=False,
             _engine=MagicMock(is_running=True),
             _file_panel=MagicMock(),
@@ -3084,6 +3269,7 @@ class TestScanStatusRefresh:
             "_p2p_enabled": True,
             "_selection_sync_active": False,
             "_last_scan_preview_at": 0.0,
+            "_plan_dialog_open": False,
         }
         values.update(overrides)
         return SimpleNamespace(**values)
@@ -3762,7 +3948,6 @@ class TestPreviewChanges:
         window._local_path = ""
         window._update_menu_state()
         assert not window._act_preview_changes.isEnabled()
-
         window._local_path = str(tmp_path)
         window._update_menu_state()
         assert window._act_preview_changes.isEnabled()
@@ -3843,6 +4028,7 @@ class TestPreviewChanges:
         stub = SimpleNamespace(
             _selection_sync_active=False,
             _selection_sync_phase="run",
+            _plan_dialog_open=False,
             _preview_run_to_stop=True,
             _engine=MagicMock(is_running=True),
             _file_panel=MagicMock(),
@@ -3880,6 +4066,7 @@ class TestPreviewChanges:
         stub = SimpleNamespace(
             _selection_sync_active=False,
             _selection_sync_phase="run",
+            _plan_dialog_open=False,
             _preview_run_to_stop=False,
             _engine=MagicMock(is_running=True),
             _file_panel=MagicMock(),
@@ -4013,6 +4200,7 @@ class TestPreviewChanges:
         window._enter_preparing_plan_ui()
         window._awaiting_preview_for_sync = False
 
+        window._on_preview_started()
         window._on_preview_ended()
 
         assert window._preparing_plan is False
@@ -4069,6 +4257,64 @@ class TestPreviewChanges:
         # Applying must reuse the running session: a restart would re-handshake
         # and could produce a plan different from the confirmed one.
         assert started == []
+
+    def test_a_new_comparison_while_the_dialog_is_open_drops_the_plan(self, window, monkeypatch):
+        """A pass that starts while the modal is open makes the plan stale."""
+        import hsync_desktop.main_window.actions as actions_module
+        from hsync_desktop.preview_summary_dialog import PreviewSummaryDialog
+
+        monkeypatch.setattr(actions_module, "is_simulation_mode", lambda: False)
+        monkeypatch.setattr(actions_module, "is_auto_apply_enabled", lambda: False)
+        sent, stops = self._spy_engine(window, monkeypatch)
+
+        def _exec(_dialog):
+            window._on_status_pass_started()  # the awaited preview is superseded
+            return int(PreviewSummaryDialog.DialogCode.Accepted)
+
+        monkeypatch.setattr(PreviewSummaryDialog, "exec", _exec)
+        window._preview_stats.reset()
+        window._preview_stats.to_upload = 1
+        window._preview_stats.to_delete = 1
+        window._is_dry_run_preview = True
+        window._dry_run_unattended = False
+
+        window._show_preview_summary()
+
+        assert sent == []
+        assert stops == ["stop"]
+        assert window._is_dry_run_preview is False
+        # Close the pass the simulated overlap left open.
+        window._on_status_pass_ended()
+
+    def test_automatic_refreshes_wait_for_the_dialog(self, window, monkeypatch):
+        """The app's own refresh must not supersede the plan on screen."""
+        previews: list[str] = []
+        syncs: list[str] = []
+        monkeypatch.setattr(
+            type(window._engine), "preview", lambda self: previews.append("preview")
+        )
+        monkeypatch.setattr(type(window._engine), "sync", lambda self: syncs.append("sync"))
+        window._connected = True
+        window._p2p_enabled = True
+        window._selection_sync_active = False
+        window._initial_reconcile_done = True
+        window._last_scan_preview_at = 0.0
+        window._plan_dialog_open = True
+        window._engine._running = True
+
+        try:
+            window._on_connected_refresh()
+            window._on_files_added_on_disk()
+            window._on_sync_completed({})
+
+            assert previews == []
+            assert syncs == []
+
+            window._plan_dialog_open = False
+            window._on_files_added_on_disk()
+            assert previews == ["preview"]
+        finally:
+            window._engine._running = False
 
 
 class TestAutomaticPlan:
@@ -5621,6 +5867,7 @@ class TestServingSideClassification:
         window._awaiting_preview_for_sync = True
         window._pending_initial_reconcile = True
 
+        window._on_preview_started()
         window._on_preview_ended()
 
         assert calls == ["summary"]
@@ -5640,6 +5887,114 @@ class TestServingSideClassification:
         window._on_status_pass_ended()
 
         assert window._sync_state_label.text() == tr("sync.state.no_devices")
+
+    def test_a_pass_during_a_preview_discards_the_plan(self, window, monkeypatch):
+        """A serving pass that outlived the yield must never feed the preview.
+
+        The two pairs share one comparison state and carry no producer id, so an
+        overlapped preview cannot be confirmed: a deletion could be lost.
+        """
+        calls: list[str] = []
+        monkeypatch.setattr(window, "_show_preview_summary", lambda: calls.append("summary"))
+        monkeypatch.setattr(window, "_stop_preview_run", lambda: calls.append("stop"))
+        monkeypatch.setattr(window, "_report_result", lambda *_a, **_k: calls.append("report"))
+        window._awaiting_preview_for_sync = True
+        window._is_dry_run_preview = True
+
+        window._on_preview_started()
+        window._on_file_status("to_delete", "/share/gone.txt", 10)
+        window._on_status_pass_started()  # overlap
+        window._on_status_pass_ended()  # its end must not close the preview
+
+        assert window._comparison_in_flight is True
+        assert window._comparison_kind == "preview"
+
+        window._on_preview_ended()
+
+        assert calls == ["stop", "report"]
+        assert window._awaiting_preview_for_sync is False
+        assert window._preview_stats.to_delete == 0
+        assert window._pending_verdicts == {}
+        assert window._comparison_in_flight is False
+
+    def test_a_preview_during_a_pass_discards_the_plan(self, window, monkeypatch):
+        calls: list[str] = []
+        monkeypatch.setattr(window, "_show_preview_summary", lambda: calls.append("summary"))
+        monkeypatch.setattr(window, "_stop_preview_run", lambda: calls.append("stop"))
+        monkeypatch.setattr(window, "_report_result", lambda *_a, **_k: calls.append("report"))
+        window._awaiting_preview_for_sync = True
+        window._is_dry_run_preview = True
+
+        window._on_status_pass_started()
+        window._on_device_status("A" * 21, 0, 3, 0)
+        window._on_preview_started()  # overlap: the preview becomes the awaited burst
+        window._on_status_pass_ended()  # ignored
+        window._on_preview_ended()
+
+        assert calls == ["stop", "report"]
+        assert window._awaiting_preview_for_sync is False
+        assert window._comparison_in_flight is False
+
+    def test_a_stray_pass_contaminates_every_preview_until_it_ends(self, window, monkeypatch):
+        """A pass that starts during a preview keeps emitting after the discard."""
+        calls: list[str] = []
+        monkeypatch.setattr(window, "_show_preview_summary", lambda: calls.append("summary"))
+        monkeypatch.setattr(window, "_stop_preview_run", lambda: calls.append("stop"))
+        monkeypatch.setattr(window, "_report_result", lambda *_a, **_k: calls.append("report"))
+        window._awaiting_preview_for_sync = True
+        window._is_dry_run_preview = True
+
+        window._on_preview_started()
+        window._on_status_pass_started()  # stray producer starts
+        window._on_preview_ended()  # first discard
+        assert window._stray_pass_active is True
+        assert calls == ["stop", "report"]
+
+        window._awaiting_preview_for_sync = True
+        window._on_preview_started()  # still live: this preview is untrustworthy
+        window._on_file_status("to_delete", "/share/gone.txt", 10)
+        window._on_preview_ended()  # second discard
+        assert calls == ["stop", "report", "stop", "report"]
+
+        window._on_status_pass_ended()  # the stray producer ends
+        assert window._stray_pass_active is False
+
+        window._awaiting_preview_for_sync = True
+        window._on_preview_started()
+        window._on_file_status("to_upload", "/share/ok.bin", 10)
+        window._on_preview_ended()
+
+        assert calls[-1] == "summary"
+
+    def test_a_contaminated_running_preview_keeps_the_process(self, window, monkeypatch):
+        calls: list[str] = []
+        monkeypatch.setattr(window, "_stop_preview_run", lambda: calls.append("stop"))
+        monkeypatch.setattr(window, "_report_result", lambda *_a, **_k: calls.append("report"))
+        window._awaiting_preview_for_sync = False
+        window._is_dry_run_preview = False
+        window._selection_sync_active = False
+
+        window._on_preview_started()
+        window._on_status_pass_started()
+        window._on_preview_ended()
+
+        assert calls == ["report"]
+        assert window._comparison_in_flight is False
+
+    def test_a_contaminated_selection_fails_the_scope(self, window, monkeypatch):
+        calls: list[str] = []
+        monkeypatch.setattr(window, "_finish_selection_sync", lambda outcome: calls.append(outcome))
+        monkeypatch.setattr(window, "_stop_preview_run", lambda: calls.append("stop"))
+        window._selection_sync_active = True
+        window._awaiting_preview_for_sync = True
+        window._is_dry_run_preview = False
+
+        window._on_preview_started()
+        window._on_status_pass_started()
+        window._on_preview_ended()
+
+        assert calls == ["failed"]
+        assert window._comparison_in_flight is False
 
 
 class TestDeferredVerdicts:
@@ -6369,6 +6724,17 @@ class TestFileMenuMultiSelection:
         assert not window._act_file_send.isEnabled()
         assert not window._act_file_receive.isEnabled()
 
+    def test_a_keep_policy_disables_the_trash_action(self, window, settings):
+        """Deletions kept by this device: the action cannot remove anything."""
+        settings.setValue("sync/deletion_policy", "keep")
+        table = self._setup(window, "a.bin", "b.bin")
+
+        self._select(table, 0, 1)
+
+        assert not window._act_file_trash.isEnabled()
+        window._refresh_deletion_badge()
+        assert window._act_file_trash.toolTip() == tr("ctx.trash_inert")
+
     def test_an_empty_selection_disables_the_whole_menu(self, window):
         table = self._setup(window, "a.bin")
 
@@ -6918,3 +7284,98 @@ class TestStatusBarLevels:
         window._retranslate_role()
         window._refresh_details_card()
         assert window._details_form.isRowVisible(0) is True
+
+
+class TestTransferPathIdentity:
+    """A transfer event and its status must land on the same relative row."""
+
+    def test_an_absolute_transfer_lands_on_the_relative_row(self, window, tmp_path):
+        from hsync_desktop.file_panel.models import TransferStatus
+
+        base = str(tmp_path)
+        window._local_path = base
+        window._engine.local_root = base
+        # The comparison planned the row under its bucket-relative key.
+        window._on_file_status("to_download", "dir/f.txt", 1)
+
+        # The client reports the finished download with an absolute local path;
+        # on Windows its separators/case need not match ``_local_path``.
+        window._engine._handle_transfer(
+            {"file": os.path.join(base, "dir", "f.txt"), "op": "download", "size": 1}
+        )
+
+        table = window._file_panel.table
+        assert "dir/f.txt" in table._transfers
+        assert table._transfers["dir/f.txt"].status is TransferStatus.SYNCED
+        # No stray absolute-key row: that row would be reconciled as "deleted"
+        # by the consistency pass and flash the deletion marker.
+        assert os.path.join(base, "dir", "f.txt").replace("\\", "/") not in table._transfers
+
+
+class TestRemoteDeletionVerdict:
+    def test_a_remote_removal_feeds_the_remote_counter(self, window):
+        window._on_file_status("to_delete_remote", "gone.bin", 12, synced_at=5)
+
+        stats = window._preview_stats
+        assert (stats.to_delete, stats.to_delete_remote, stats.delete_size) == (1, 1, 12)
+        from hsync_desktop.file_panel.models import TransferStatus
+
+        row = window._file_panel.table._transfers["gone.bin"]
+        assert row.status is TransferStatus.TO_DELETE
+
+    def test_the_confirmation_reports_the_scoped_run_direction(self, window, monkeypatch):
+        from hsync_desktop.main_window import actions as actions_mod
+
+        captured: dict = {}
+
+        class _Stub:
+            class DialogCode:
+                Accepted = 1
+                Rejected = 0
+
+            def __init__(self, *args, **kwargs):
+                captured.update(kwargs)
+
+            def exec(self):
+                return self.DialogCode.Rejected
+
+        monkeypatch.setattr(actions_mod, "PreviewSummaryDialog", _Stub)
+        window._selection_sync_active = True
+        window._selection_sync_phase = "preview"
+        window._pending_selection_sync = ("media", "upload-only")
+        window._preview_stats.to_upload = 1
+
+        window._show_preview_summary()
+
+        # Not the persisted setting: this run is a one-shot Send.
+        assert captured["direction"] == "upload-only"
+
+
+class TestSettingsAppliedRefresh:
+    """A change the Settings dialog stores is re-applied while it is still open.
+
+    The dialog reports the area it wrote (`settings_applied`); the window must
+    follow at once, because how the modal is closed no longer decides anything.
+    """
+
+    def test_a_stored_theme_change_reaches_the_application(self, window, settings, monkeypatch):
+        import hsync_desktop.main_window.start as start_mod
+
+        applied: list[str] = []
+        monkeypatch.setattr(start_mod, "apply_theme", lambda app, theme: applied.append(theme))
+        settings.setValue("appearance/theme", "dark")
+
+        window._on_settings_applied("appearance")
+
+        assert applied == ["dark"]
+
+    def test_a_stored_log_panel_change_reaches_the_window(self, window, settings):
+        settings.setValue("appearance/show_log", True)
+
+        window._on_settings_applied("appearance")
+
+        assert not window._log_pane.isHidden()
+
+        settings.setValue("appearance/show_log", False)
+        window._on_settings_applied("appearance")
+        assert window._log_pane.isHidden()

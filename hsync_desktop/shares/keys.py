@@ -6,8 +6,9 @@
 A saved share stores the values of exactly these keys. The type is required
 because ``QSettings``' INI backend returns strings unless a type is requested:
 ``"false"`` re-read as a bool would be truthy, so a snapshot without the type
-would corrupt booleans and integers. ``settings/dialog.py::SettingsDialog.save``
-is the reference for which keys exist and what they hold.
+would corrupt booleans and integers. ``settings/dialog.py::SettingsDialog._persist``
+(and its per-area writers) is the reference for which keys exist and what they
+hold.
 """
 
 from __future__ import annotations

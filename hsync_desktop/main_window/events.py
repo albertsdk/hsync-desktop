@@ -253,6 +253,10 @@ class EventsMixin:
         (``_on_preview_ended``): a command the client never consumed (e.g. a
         master whose role has no stdin reader) must not burn the one-shot.
         """
+        if self._plan_dialog_open:
+            # The user is deciding on a plan: an automatic refresh behind the
+            # modal would supersede it. The next connect/resync refreshes.
+            return
         if self._p2p_enabled and not self._initial_reconcile_done:
             self._pending_initial_reconcile = True
             self._engine.preview()
@@ -606,7 +610,9 @@ class EventsMixin:
         # Update file panel with actual transfer
         if direction == "↓":
             if self._notifier:
-                self._notifier.download_complete(filename)
+                # Buffered, not announced per file: a burst of downloads leaves
+                # as one notification (``NotificationManager.flush``).
+                self._notifier.file_downloaded(rel_path or filename)
             self._file_panel.update_file_status(
                 rel_path,
                 "synced",
@@ -813,21 +819,24 @@ class EventsMixin:
                 title=tr("notif.error"),
             )
         if self._notifier and first_of_burst:
-            self._notifier.error(tr("notif.error"), f"{rel_path}: {message}")
+            # The per-file cause is the client's technical sentence: it stays in
+            # the log and the badge tooltip, while the interruption itself says
+            # what happened in the user's language.
+            self._notifier.error(
+                tr("notif.error"),
+                tr("notif.transfer_failed_msg").replace("{file}", rel_path),
+            )
 
-    @Slot(str, int, int)
-    def _on_sync_paused(self, reason: str, deletes: int, _local: int) -> None:
+    @Slot(str, int, int, str)
+    def _on_sync_paused(self, reason: str, deletes: int, _local: int, side: str) -> None:
         """Surface the mass-deletion guard pausing the delete phase.
 
         The pause is a state that repeats every cycle until the limits change, so
         it is recorded as a problem (and clears itself on the first cycle that
         completes without pausing) instead of only flashing a toast.
         """
-        msg = (
-            tr("notif.sync_paused_msg")
-            .replace("{deletes}", str(deletes))
-            .replace("{reason}", reason)
-        )
+        key = "notif.sync_paused_remote_msg" if side == "remote" else "notif.sync_paused_msg"
+        msg = tr(key).replace("{deletes}", str(deletes)).replace("{reason}", reason)
         self._guard_paused_this_cycle = True
         self._problems.record_warning("deletion_guard", tr("notif.sync_paused_title"), msg)
         self._notify_warning(tr("notif.sync_paused_title"), msg)
@@ -964,8 +973,10 @@ class EventsMixin:
             # was missed while the link was down (the scan then shows a stale
             # "Local"). Refresh the statuses so a file now present on both sides
             # reads "Synced" again instead of waiting for the next connect/manual
-            # preview.
-            self._engine.preview()
+            # preview. Not while a plan dialog is open: that plan must stay the
+            # one the user is deciding on.
+            if not self._plan_dialog_open:
+                self._engine.preview()
 
     @Slot()
     def _on_files_added_on_disk(self) -> None:
@@ -980,6 +991,10 @@ class EventsMixin:
         call, not one per file. The cooldown caps the extra full scans too: a
         continuous stream of external renames cannot trigger one every 5 s.
         """
+        if self._plan_dialog_open:
+            # Leave the cooldown untouched so a later scan can still refresh once
+            # the user has decided on the plan.
+            return
         if not (
             self._engine.is_running
             and self._connected
@@ -1027,11 +1042,30 @@ class EventsMixin:
     @Slot()
     def _on_preview_started(self) -> None:
         """Handle the start of the preview this window requested."""
-        self._begin_comparison()
+        # The plan burst is a different producer and keeps its own bracket; only a
+        # fresh engine run resets a marker whose end was lost with the process.
+        # A stray serving pass still emitting its rows also makes this preview
+        # untrustworthy, even when it did not open the current comparison.
+        overlapped = self._comparison_in_flight or self._stray_pass_active
+        self._begin_comparison("preview")
+        if overlapped:
+            # A preview and another comparison overlapped: the file_status rows
+            # are not attributable (the bracket carries no producer id), so the
+            # plan this preview produces must never be applied.
+            self._comparison_contaminated = True
+            self._append_desktop_log(
+                "WARNING", "A preview overlapped another comparison; its plan will be discarded."
+            )
 
     @Slot()
     def _on_preview_ended(self) -> None:
         """Handle the end of the preview this window requested."""
+        if self._comparison_kind != "preview":
+            # A stray end from the other producer must not close this comparison.
+            return
+        if self._comparison_contaminated:
+            self._discard_contaminated_comparison()
+            return
         self._append_desktop_log("INFO", "--- File status updated ---")
         self._finish_comparison()
         # The preview answered: it is now safe to credit the one-shot catch-up.
@@ -1056,7 +1090,26 @@ class EventsMixin:
     @Slot()
     def _on_status_pass_started(self) -> None:
         """Handle a serving device's classification pass starting."""
-        self._begin_comparison()
+        if self._stray_pass_active:
+            # A pass that started during an earlier preview has not ended yet:
+            # this is not a new comparison, and any preview it crosses stays
+            # untrustworthy until that pass emits its end.
+            if self._comparison_kind == "preview":
+                self._comparison_contaminated = True
+            return
+        if self._comparison_kind == "preview":
+            # The serving producer outlived the role transition. Its rows cannot
+            # be told apart from the preview's (no producer id in the bracket),
+            # so the preview is no longer a plan the user may confirm. The pass
+            # is not taken over as the comparison: its end is dropped, while the
+            # latch keeps every later preview untrustworthy until it ends.
+            self._comparison_contaminated = True
+            self._stray_pass_active = True
+            self._append_desktop_log(
+                "WARNING", "A serving pass started during the preview; its plan will be discarded."
+            )
+            return
+        self._begin_comparison("pass")
 
     @Slot()
     def _on_status_pass_ended(self) -> None:
@@ -1067,6 +1120,12 @@ class EventsMixin:
         summary, because the device that serves the share has nothing to pull and
         a ``SYNC`` would only re-classify.
         """
+        # This ends the foreign producer even when its start opened no comparison
+        # (it overlapped a preview): every preview from now on can be clean again.
+        self._stray_pass_active = False
+        if self._comparison_kind != "pass":
+            # A stray end must not close the preview it overlapped.
+            return
         self._append_desktop_log("INFO", "--- File status updated ---")
         self._file_panel.mark_verified()
         self._set_sync_state(*self._serving_sync_state())
@@ -1078,6 +1137,33 @@ class EventsMixin:
         # A serving device answers with a pass instead of the plan: the wait for
         # a plan ends here (this window never opens a summary for a pass).
         self._exit_preparing_plan_ui()
+
+    @Slot()
+    def _on_sync_plan_started(self) -> None:
+        """Handle an applied cycle starting to list its transfer queue."""
+        self._plan_in_flight = True
+
+    @Slot()
+    def _on_sync_plan_ended(self) -> None:
+        """Handle the end of an applied cycle's transfer queue.
+
+        The rows were applied immediately by ``_on_file_status`` (the queue is
+        not a comparison, so it never buffers). This only mirrors the announced
+        backlog on the bar: the pending counts come from the table, so the user
+        sees the whole queue before the first byte instead of a count that grows
+        with each transfer. A comparison in flight owns the bar, so it is never
+        overridden here.
+        """
+        self._plan_in_flight = False
+        if self._comparison_in_flight:
+            return
+        downloads, uploads, others = self._pending_from_table()
+        if downloads or uploads:
+            self._set_sync_state("pending", downloads, uploads, others)
+        elif others:
+            self._set_sync_state("pending_other", 0, 0, others)
+        # An empty queue is a cycle with nothing to transfer (a no-op resync):
+        # the bar keeps whatever it showed rather than claim a fresh comparison.
 
     @Slot(str, int, int, int)
     def _on_device_status(
@@ -1105,7 +1191,7 @@ class EventsMixin:
             return ("in_sync", 0, 0, 0)
         return ("pending", pending_here, pending_there, 0)
 
-    def _begin_comparison(self) -> None:
+    def _begin_comparison(self, kind: str = "preview") -> None:
         """Start any comparison: reset the counters and read "checking".
 
         Both marker pairs open one — the preview this window requested and the
@@ -1113,6 +1199,10 @@ class EventsMixin:
         accumulate across comparisons, and the waiting counts of a previous pass
         cannot outlive it. A comparison that runs with the link down (the client
         retries it on its own) keeps saying so instead of reading "checking".
+
+        *kind* records the producer: a burst of the other kind arriving before
+        this one ends means the two overlapped, and the rows cannot be attributed
+        because the bracket carries no producer id.
         """
         self._append_desktop_log("INFO", "--- Updating file status... ---")
         self._preview_stats.reset()
@@ -1121,6 +1211,9 @@ class EventsMixin:
         self._pending_verdicts.clear()
         self._settled_during_comparison.clear()
         self._set_comparison_in_flight(True)
+        self._comparison_kind: str | None = kind
+        self._comparison_contaminated = False
+        self._comparison_seq += 1
         self._comparison_errored = False
         if not self._link_down:
             self._set_sync_state("checking")
@@ -1181,6 +1274,8 @@ class EventsMixin:
         """
         self._flush_verdicts()
         self._set_comparison_in_flight(False)
+        self._comparison_kind = None
+        self._comparison_contaminated = False
         # A pass that classified nothing leaves the label at ``checking`` while
         # the inventory is still missing: that is a wait, not work, and the glyph
         # must stop here instead of animating for the whole wait. Any other state
@@ -1189,6 +1284,40 @@ class EventsMixin:
         if self._sync_state[0] == "checking":
             self._render_sync_state()
         self._update_menu_state()
+
+    def _discard_contaminated_comparison(self) -> None:
+        """Drop a preview a serving pass overlapped; never apply its plan.
+
+        The two producers share one ``file_status`` stream and the bracket has no
+        id, so a row from the pass is indistinguishable from the preview's. The
+        rows are discarded instead of flushing a plan that could hide a deletion;
+        a dry-run or a scoped operation stops, while a running session keeps going
+        and the next comparison answers.
+        """
+        message = tr("notif.engine_err_unknown")
+        self._append_desktop_log(
+            "ERROR", f"Discarding the preview because a serving pass overlapped it: {message}"
+        )
+        self._pending_verdicts.clear()
+        self._preview_stats.reset()
+        self._device_stats.clear()
+        self._pending_inventory = None
+        self._settled_during_comparison.clear()
+        self._comparison_errored = True
+        self._end_comparison()
+        self._exit_preparing_plan_ui()
+        if self._selection_sync_active:
+            self._finish_selection_sync("failed")
+            return
+        if self._awaiting_preview_for_sync:
+            self._awaiting_preview_for_sync = False
+            if self._is_dry_run_preview:
+                self._stop_preview_run()
+            self._report_result(message, success=False)
+            return
+        # A Compare on a running session: the process keeps going and the next
+        # comparison replaces this discarded one.
+        self._report_result(message, success=False)
 
     def _buffer_verdict(self, rel_path: str, verdict: tuple[str, int, int, int, int]) -> None:
         """Record a comparison verdict without letting a stale plan undo a fact.
@@ -1211,6 +1340,17 @@ class EventsMixin:
         the device answered, and leaving the rows untouched would keep a previous
         comparison's claim on screen.
         """
+        # A completed comparison replaces the blocked-row set even when it found
+        # nothing: a path it no longer reports must stop reading "not applied".
+        # An errored or unpaired pass leaves the previous rows alone.
+        if self._comparison_in_flight and not self._comparison_errored:
+            self._file_panel.retain_blocked(
+                {
+                    rel_path
+                    for rel_path, verdict in self._pending_verdicts.items()
+                    if verdict[0] in ("to_download_blocked", "to_upload_blocked")
+                }
+            )
         if not self._pending_verdicts:
             return
         pending = self._pending_verdicts
@@ -1259,10 +1399,7 @@ class EventsMixin:
 
     def _preview_path(self, path: str) -> str:
         """User-facing path: relative to the selected folder when it is below it."""
-        base = self._local_path
-        if base and path.startswith(base):
-            return path[len(base) :].lstrip("/\\")
-        return path
+        return self._rel_path(path)
 
     @Slot(str, str, int, int, int, int)
     def _on_file_status(
@@ -1281,13 +1418,37 @@ class EventsMixin:
         pass ends: a per-event update made the containing folder flip between
         "synced" and "to sync" for as long as the classification ran.
 
+        A status inside an applied cycle's plan (``sync_plan_start`` …
+        ``sync_plan_end``) is not a comparison: its row is applied at once and it
+        never touches the summary counters, which belong to the last comparison
+        the user is about to confirm. It also carries no per-device view, so the
+        row keeps the coverage a previous comparison gave it.
+
         ``synced_at`` is the engine's own record of when this device agreed on
         the path: it rides with the verdict, including through the buffer, so a
         row is never dated with this front-end's clock.
         """
         rel_path = self._preview_path(filepath)
         base_path = self._local_path
-        if self._comparison_in_flight:
+        if self._plan_in_flight:
+            # The applied cycle's queue is not a comparison verdict: the row is
+            # applied at once (``preview=True`` still keeps it from hiding a live
+            # transfer) and it carries no per-device view, so a previously known
+            # coverage survives instead of being blanked until the next pass.
+            if holders < 0 and devices < 0:
+                row = self._file_panel.table._transfers.get(rel_path)
+                if row is not None:
+                    holders, devices = row.holders, row.devices
+            self._file_panel.update_file_status(
+                rel_path,
+                status,
+                size,
+                holders=holders,
+                devices=devices,
+                synced_at=synced_at,
+                preview=True,
+            )
+        elif self._comparison_in_flight:
             self._buffer_verdict(rel_path, (status, size, holders, devices, synced_at))
             if status == "synced":
                 self._settled_during_comparison.add(rel_path)
@@ -1316,6 +1477,9 @@ class EventsMixin:
                 row_status=row.status.value if row else None,
             )
         # Accumulate the plan: counts, sizes and the rows the confirmation lists.
+        # A plan burst is not a comparison and never feeds the summary.
+        if self._plan_in_flight:
+            return
         if status in ("to_download_blocked", "to_upload_blocked"):
             # A direction-blocked transfer is not pending work: count it apart
             # (the summary reports it), and it rides the diagnostic row map via
@@ -1332,6 +1496,8 @@ class EventsMixin:
             self._preview_stats.record_transfer("upload", rel_path, size)
         elif status == "to_delete":
             self._preview_stats.record_delete(rel_path, size)
+        elif status == "to_delete_remote":
+            self._preview_stats.record_delete(rel_path, size, remote=True)
         elif status == "synced":
             self._preview_stats.synced += 1
 
@@ -1351,11 +1517,12 @@ class EventsMixin:
         self._preview_stats.skipped_deletes = count
         self._preview_stats.skipped_delete_size = size
 
-    @Slot(str, int, int)
-    def _on_preview_warning(self, _reason: str, deletes: int, local: int) -> None:
+    @Slot(str, int, int, str)
+    def _on_preview_warning(self, _reason: str, deletes: int, local: int, side: str) -> None:
         """The plan would trip the mass-deletion guard: say so before asking."""
         self._preview_stats.guard_deletes = deletes
         self._preview_stats.guard_local = local
+        self._preview_stats.guard_side = side
 
     @Slot(int, str)
     def _on_startup_failed(self, code: int, tail: str) -> None:
@@ -1443,7 +1610,11 @@ class EventsMixin:
         # A dead process cannot finish its comparison: close the window so the
         # manual check is not left disabled for the next run.
         self._set_comparison_in_flight(False)
+        self._comparison_kind = None
+        self._comparison_contaminated = False
+        self._stray_pass_active = False
         self._comparison_errored = False
+        self._plan_in_flight = False
         # Its buffered verdicts belong to a run that no longer exists.
         self._pending_verdicts.clear()
         self._settled_during_comparison.clear()
@@ -1473,15 +1644,7 @@ class EventsMixin:
         self._file_panel.clear_transient_progress(self._local_path or "")
         self._file_panel.set_connected(False)
         self._peers_label.setText("–")
-        self._btn_start.setEnabled(bool(self._local_path))
-        self._btn_stop.setEnabled(False)
-        if self._tray:
-            self._tray.set_running(False)
-        # The run is over: its outcome stays on screen until its own auto-hide,
-        # and the problems it left are cleared — they described that run.
-        self._clear_run_toast()
-        self._apply_button_styles()
-        self._update_menu_state()
+        self._reset_ui_stopped()
         self._append_desktop_log("INFO", f"--- Process finished ({desc}, exit code {code}) ---")
 
         # Notify only for truly unexpected crashes (not user stop, auth error,

@@ -14,12 +14,14 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
 from hsync_common.constants import HSYNC_VERSION as _EXPECTED_VERSION
 from hsync_common.endpoint import format_authority
+from hsync_common.fs import file_signature
 from hsync_common.protocol.capabilities import (
     CapabilitiesDoc,
     parse_capabilities,
@@ -258,6 +260,23 @@ class TrashListResult:
 
 
 @dataclass(frozen=True)
+class TrashAddResult:
+    """Outcome of ``hsync trash add`` for a batch of paths (ADR-0056).
+
+    The client attempts every path on its own, so one refusal never hides the
+    entries that did move: ``added`` is exactly the rows the table may drop, and
+    ``failed`` carries the client's own wording per path. ``ok`` is False only
+    when the call itself could not run (no binary, timeout, an unparsable
+    report); a batch where every path refused is still a completed call.
+    """
+
+    ok: bool
+    added: tuple[str, ...] = ()
+    failed: tuple[tuple[str, str], ...] = ()
+    message: str = ""
+
+
+@dataclass(frozen=True)
 class TrashActionResult:
     """Outcome of ``hsync trash restore`` / ``hsync trash empty``.
 
@@ -424,27 +443,44 @@ def restore_all_from_trash(
 def trash_add(
     binary: str,
     folder: str,
-    path: str,
+    paths: Sequence[str],
     *,
     trash_dir: str | None = None,
-    timeout: float = 60.0,
-) -> TrashActionResult:
-    """Move one file or folder into the device-local trash (``hsync trash add``).
+    timeout: float = 900.0,
+) -> TrashAddResult:
+    """Move files or folders into the device-local trash (``hsync trash add``).
 
     This is the front-end's delete path (ADR-0056): the client parks the bytes
     and the removal still propagates as a normal deletion, so a path the user
     removed stays restorable from the trash view. A folder is parked file by file
-    and then removed. The path travels as one argv element — no shell, no
+    and then removed. Every path travels as one argv element — no shell, no
     platform helper — so spaces, quotes and non-ASCII names are safe on every
     platform.
+
+    One subprocess for the whole batch: a selection of hundreds of entries would
+    otherwise pay the client's start-up once per file. ``--json`` reports which
+    paths moved and why the others did not, so the caller drops exactly the rows
+    that are gone.
     """
-    args = [*_trash_command("add", folder, trash_dir), path]
+    if not paths:
+        return TrashAddResult(ok=True)
+    args = [*_trash_command("add", folder, trash_dir), *paths, "--json"]
     result = _run_hsync_capture(binary, args, timeout)
     if result is None:
-        return TrashActionResult(ok=False)
-    if result.returncode != 0:
-        return TrashActionResult(ok=False, message=_result_message(result))
-    return TrashActionResult(ok=True, message=(result.stdout or "").strip())
+        return TrashAddResult(ok=False)
+    try:
+        payload = json.loads(result.stdout)
+    except (ValueError, TypeError):
+        return TrashAddResult(ok=False, message=_result_message(result))
+    if not isinstance(payload, dict):
+        return TrashAddResult(ok=False, message=_result_message(result))
+    added = tuple(str(item) for item in payload.get("added") or () if str(item))
+    failed = [
+        (str(item.get("path") or ""), str(item.get("message") or ""))
+        for item in payload.get("failed") or ()
+        if isinstance(item, dict)
+    ]
+    return TrashAddResult(ok=True, added=added, failed=tuple(failed))
 
 
 def empty_trash(
@@ -452,14 +488,15 @@ def empty_trash(
     folder: str,
     *,
     trash_dir: str | None = None,
-    timeout: float = 60.0,
+    timeout: float = 900.0,
 ) -> TrashActionResult:
     """Delete this folder's trashed files for good (``hsync trash empty``).
 
     ``--yes`` because the GUI asked for its own confirmation: the command must
     not prompt a second time on a pipe with no terminal. ``--json`` so the caller
     gets the counts (``removed``/``freed``) instead of the client's English
-    summary line.
+    summary line. The timeout is the batch: a large store deletes hundreds of
+    payloads, and the caller runs the call off the UI thread.
     """
     args = [*_trash_command("empty", folder, trash_dir), "--yes", "--json"]
     result = _run_hsync_capture(binary, args, timeout)
@@ -591,15 +628,6 @@ def _probe_settings() -> QSettings:
     return QSettings(SETTINGS_ORG, SETTINGS_APP)
 
 
-def _binary_stat(path: str) -> tuple[int, int] | None:
-    """Return the ``(size, mtime_ns)`` of *path*, or None if it cannot be stat'd."""
-    try:
-        st = os.stat(path)
-    except OSError:
-        return None
-    return (st.st_size, st.st_mtime_ns)
-
-
 def _read_probe_cache(key: str, path: str) -> str | None:
     """Return the cached raw value for *key* if it still matches *path*.
 
@@ -608,7 +636,7 @@ def _read_probe_cache(key: str, path: str) -> str | None:
     replaced bundled binary can never be served a stale probe result; an entry
     written by an older cache generation is ignored as well.
     """
-    stat = _binary_stat(path)
+    stat = file_signature(path)
     if stat is None:
         return None
     size, mtime_ns = stat
@@ -632,7 +660,7 @@ def _read_probe_cache(key: str, path: str) -> str | None:
 
 def _write_probe_cache(key: str, path: str, value: str) -> None:
     """Persist *value* for *key* together with the current ``(size, mtime_ns)``."""
-    stat = _binary_stat(path)
+    stat = file_signature(path)
     if stat is None:
         return
     size, mtime_ns = stat

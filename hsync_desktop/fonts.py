@@ -38,25 +38,18 @@ _GNOME_SCALE_KEY = "text-scaling-factor"
 _MIN_SCALE = 0.5
 _MAX_SCALE = 3.0
 
-# Dense text (log viewer, license) is one point smaller than the desktop
-# monospace, never below this floor.
+# The license text is one point smaller than the desktop monospace, never below
+# this floor.
 _SMALL_FONT_DELTA = -1.0
 _MIN_SMALL_POINT_SIZE = 8.0
 
-# The log viewer carries the longest lines (timestamp + level + paths), so it
-# goes one point further down than the other dense text.
-_LOG_FONT_DELTA = -2.0
-_MIN_LOG_POINT_SIZE = 7.0
-
-# Windows' fixed font (Consolas) is already small, so the -2 pt reduction lands on
-# the floor there; take a gentler cut. The floor is capped at the base (see
+# The log viewer takes a single point off: that is the step both the GNOME and
+# the Windows type scales allow for dense secondary text, and 9 pt is the
+# smallest size they document as readable. The floor is capped at the base (see
 # ``_point_smaller_monospace``) so the log never outgrows the monospace, e.g.
 # under the Compact font scale where the base drops to 8 pt.
-_LOG_FONT_DELTA_WINDOWS = -1.0
-_MIN_LOG_POINT_SIZE_WINDOWS = 9.0
-
-# Platform gate for the font policy (monkeypatchable in tests).
-_IS_WINDOWS = sys.platform.startswith("win")
+_LOG_FONT_DELTA = -1.0
+_MIN_LOG_POINT_SIZE = 9.0
 
 # Compact appearance: one point smaller across the UI and monospace bases.
 _COMPACT_FONT_DELTA = -1.0
@@ -359,17 +352,14 @@ def small_monospace_font() -> QFont:
 
 
 def log_monospace_font() -> QFont:
-    """Return the log-viewer font: below the desktop monospace by a platform rule.
+    """Return the log-viewer font: one point below the desktop monospace.
 
-    The log lines are long, so the panel spends size for more characters per line
-    without horizontal scrolling. Linux/macOS take two points off (floor 7 pt);
-    Windows' fixed font is already small, so it takes one point off with a 9 pt
-    floor capped at the base. A pixel-sized base is left unchanged (the OS size).
+    The log lines are long, but a single point keeps the panel inside the GNOME
+    and Windows type scales (Windows' Consolas 9 pt stays readable, GNOME's
+    11 pt base becomes 10) without dropping below the 9 pt readable minimum. The
+    floor is capped at the base so the log never outgrows the monospace under
+    the Compact font scale. A pixel-sized base is left unchanged (the OS size).
     Consumers: the main window log panel.
     """
 
-    if _IS_WINDOWS:
-        return _point_smaller_monospace(
-            _LOG_FONT_DELTA_WINDOWS, _MIN_LOG_POINT_SIZE_WINDOWS, cap_floor_at_base=True
-        )
-    return _point_smaller_monospace(_LOG_FONT_DELTA, _MIN_LOG_POINT_SIZE)
+    return _point_smaller_monospace(_LOG_FONT_DELTA, _MIN_LOG_POINT_SIZE, cap_floor_at_base=True)

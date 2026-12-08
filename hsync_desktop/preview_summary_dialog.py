@@ -71,6 +71,8 @@ class PreviewStats:
     to_download: int = 0
     to_upload: int = 0
     to_delete: int = 0
+    #: The subset of ``to_delete`` removed on the other devices, not here.
+    to_delete_remote: int = 0
     to_rename: int = 0
     synced: int = 0
     download_size: int = 0
@@ -83,6 +85,8 @@ class PreviewStats:
     # file count the guard compares them with.
     guard_deletes: int = 0
     guard_local: int = 0
+    #: "local" (deletions held here) or "remote" (deletions this device would send).
+    guard_side: str = "local"
     # Transfers the one-way direction refuses, reported so the summary can say
     # they are not applied instead of counting them as pending work.
     blocked_download: int = 0
@@ -98,6 +102,7 @@ class PreviewStats:
         self.to_download = 0
         self.to_upload = 0
         self.to_delete = 0
+        self.to_delete_remote = 0
         self.to_rename = 0
         self.synced = 0
         self.download_size = 0
@@ -107,6 +112,7 @@ class PreviewStats:
         self.skipped_delete_size = 0
         self.guard_deletes = 0
         self.guard_local = 0
+        self.guard_side = "local"
         self.blocked_download = 0
         self.blocked_upload = 0
         self.blocked_download_size = 0
@@ -131,12 +137,18 @@ class PreviewStats:
     def blocked_count(self) -> int:
         return self.blocked_download + self.blocked_upload
 
-    def record_delete(self, path: str, size: int) -> None:
-        """Count a planned deletion and list it while there is room."""
+    def record_delete(self, path: str, size: int, *, remote: bool = False) -> None:
+        """Count a planned deletion and list it while there is room.
+
+        ``remote`` marks a copy removed on the other side: it still counts as
+        planned work, but the confirmation must not promise this device's trash.
+        """
         self.to_delete += 1
         self.delete_size += size
+        if remote:
+            self.to_delete_remote += 1
         if len(self.deletes) < DETAIL_CAP:
-            self.deletes.append(PreviewItem("delete", path, size))
+            self.deletes.append(PreviewItem("delete_remote" if remote else "delete", path, size))
 
     def record_rename(self, src: str, dst: str) -> None:
         """Count a planned rename and list it while there is room."""
@@ -159,8 +171,10 @@ class PreviewStats:
         elif status == "to_upload":
             self.to_upload = max(self.to_upload - 1, 0)
             self.upload_size = max(self.upload_size - self._take_largest("upload", path, size), 0)
-        elif status == "to_delete":
+        elif status in ("to_delete", "to_delete_remote"):
             self.to_delete = max(self.to_delete - 1, 0)
+            if status == "to_delete_remote":
+                self.to_delete_remote = max(self.to_delete_remote - 1, 0)
             removed = self._take_delete(path)
             self.delete_size = max(self.delete_size - (removed if removed is not None else size), 0)
         elif status == "to_rename":
@@ -321,17 +335,38 @@ class PreviewSummaryDialog(QDialog):
     def _populate_warning(self) -> None:
         """Destructive plan: say so, and say when the guard will pause it."""
         if self._stats.guard_deletes:
-            text = tr("preview_summary.warning_guard").format(
-                deletes=self._stats.guard_deletes, local=self._stats.guard_local
+            key = (
+                "preview_summary.warning_guard_remote"
+                if self._stats.guard_side == "remote"
+                else "preview_summary.warning_guard"
             )
-        elif self._stats.to_delete and self._trash_retention_days > 0:
-            # The trash keeps every applied deletion for the engine's window
-            # (ADR-0056), so "cannot be undone" would be false.
-            text = tr("preview_summary.warning_delete_recoverable").format(
-                count=self._stats.to_delete, days=self._trash_retention_days
-            )
+            if self._stats.guard_side == "remote":
+                text = tr(key).format(deletes=self._stats.guard_deletes)
+            else:
+                text = tr(key).format(
+                    deletes=self._stats.guard_deletes, local=self._stats.guard_local
+                )
         elif self._stats.to_delete:
-            text = tr("preview_summary.warning_delete").format(count=self._stats.to_delete)
+            # Only a removal on this device goes to its trash (ADR-0056); a remote
+            # one is the other side's business, so it gets its own sentence.
+            local_deletes = self._stats.to_delete - self._stats.to_delete_remote
+            parts = []
+            if local_deletes:
+                if self._trash_retention_days > 0:
+                    parts.append(
+                        tr("preview_summary.warning_delete_recoverable").format(
+                            count=local_deletes, days=self._trash_retention_days
+                        )
+                    )
+                else:
+                    parts.append(tr("preview_summary.warning_delete").format(count=local_deletes))
+            if self._stats.to_delete_remote:
+                parts.append(
+                    tr("preview_summary.warning_delete_remote").format(
+                        count=self._stats.to_delete_remote
+                    )
+                )
+            text = " · ".join(parts)
         else:
             self._lbl_warning.clear()
             self._lbl_warning.setVisible(False)
@@ -348,7 +383,18 @@ class PreviewSummaryDialog(QDialog):
             label=tr("preview_summary.deletions"),
             count=stats.to_delete,
             suffix=self._size_suffix(stats.delete_size),
-            rows=[(item.path, item.size) for item in stats.deletes],
+            rows=[
+                (
+                    item.path
+                    + (
+                        " " + tr("preview_summary.on_other_devices")
+                        if item.action == "delete_remote"
+                        else ""
+                    ),
+                    item.size,
+                )
+                for item in stats.deletes
+            ],
             more=stats.truncated_deletes(),
         )
         self._add_group(

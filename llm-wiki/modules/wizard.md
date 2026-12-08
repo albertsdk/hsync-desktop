@@ -11,7 +11,7 @@ the full reference and the only place for advanced options.
 | Menu bar "Setup wizard" | `hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar` (after Settings) |
 | Tray menu "Setup wizard…" | `hsync_desktop/system_tray.py::SystemTray` (`wizard_requested`) |
 | Unconfigured-folder placeholder | `hsync_desktop/main_window/shares.py::SharesMixin._on_share_name_clicked` (empty `_local_path`) |
-| First run (once) | `hsync_desktop/main_window/start.py::StartMixin.maybe_show_setup_wizard`, called by `hsync_desktop/main.py::main` after the first-launch welcome overlay (`splash.finished`) or directly when the overlay is skipped |
+| First run (once) | `hsync_desktop/main_window/start.py::StartMixin.maybe_show_setup_wizard`, called by `hsync_desktop/main.py::main` after the first-launch welcome overlay (`SplashScreen.finished`) or directly when the overlay is skipped. `hsync_desktop/splash_screen.py::SplashScreen.closeEvent` hides the overlay **before** emitting `finished`: the slot opens this modal wizard with `exec()` and blocks there, and the `WindowStaysOnTopHint` overlay would otherwise cover it |
 
 `StartMixin._open_setup_wizard` stops a running sync (with a prompt) before
 opening, keeps a single instance, and after an applied run calls

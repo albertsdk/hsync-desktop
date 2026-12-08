@@ -1104,7 +1104,11 @@ class FilePanel(QWidget):
             # The share root itself is unreadable: abort rather than diff an
             # empty set, which would drop every row.
             return
-        table_files = set(self._table._transfers)
+        # Direction-blocked rows are tracked too: without them the scan would
+        # re-add a download-only local file as a new "Local" row and trigger a
+        # comparison on every tick. A claim the disk contradicts is dropped here.
+        blocked_local = self._table.reconcile_blocked_with_disk(current_files)
+        table_files = set(self._table._transfers) | blocked_local
         new_files = current_files - table_files
         if new_files:
             # Batch the additions: one rebuild instead of one per new path.
@@ -1277,6 +1281,10 @@ class FilePanel(QWidget):
             synced_at=synced_at,
             preview=preview,
         )
+
+    def retain_blocked(self, paths: set[str]) -> None:
+        """Forget the direction-blocked rows a comparison no longer reports."""
+        self._table.retain_blocked(paths)
 
     def mark_deleted(self, filepath: str) -> None:
         self._table.mark_deleted(filepath)

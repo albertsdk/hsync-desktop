@@ -49,7 +49,6 @@ class TestUpdateCheckSetting:
         dlg, store = _dialog(qtbot, monkeypatch, tmp_path)
 
         dlg.update_check.setChecked(True)
-        dlg.save()
 
         # Same key the Help dialog reads, so the preference is one value.
         assert updates.is_enabled() is True
@@ -57,10 +56,9 @@ class TestUpdateCheckSetting:
 
     def test_disabling_it_is_persisted_too(self, qtbot, monkeypatch, tmp_path):
         dlg, store = _dialog(qtbot, monkeypatch, tmp_path)
-        updates.set_enabled(True)
+        dlg.update_check.setChecked(True)
 
         dlg.update_check.setChecked(False)
-        dlg.save()
 
         assert updates.is_enabled() is False
 

@@ -47,32 +47,65 @@ Engine→slot wiring (in `_connect_signals`, `hsync_desktop/main_window/window.p
 and the two comparison marker pairs (`preview_started`/`preview_ended`,
 `status_pass_started`/`status_pass_ended`) → `_on_preview_started` /
 `_on_status_pass_started` and `_on_preview_ended` / `_on_status_pass_ended`.
+
+Both pairs feed **one** comparison state and `file_status` carries no burst id,
+so the window tracks which producer opened the comparison
+(`EventsMixin._begin_comparison(kind)`, `self._comparison_kind`) and treats an
+overlap as untrustworthy (ADR 0062): a start of the other kind marks
+`_comparison_contaminated`, an end of the other kind cannot close the comparison,
+and a pass that starts during a preview is not adopted —
+`self._stray_pass_active` keeps every preview untrustworthy until that pass emits
+its end. `EventsMixin._discard_contaminated_comparison` clears the counters,
+buffered verdicts, device stats and pending inventory without `mark_verified`/
+`stamp_last_check`/`record_cycle_outcome` or a summary. A dry-run or scoped
+operation stops, a running session keeps its process for the next comparison.
+The plan dialog sets `self._plan_dialog_open` around `exec()` and the automatic
+previews (`_on_connected_refresh`, `_on_sync_completed`,
+`_on_files_added_on_disk`) are suppressed while it is open; after the modal the
+plan is applied only if `_comparison_seq` is unchanged, not contaminated and no
+stray pass is active (`ActionsMixin._show_preview_summary`). The client's
+role-transition barrier (ADR 0062) is expected to keep this guard dormant.
+
 `error_occurred` is always routed to `_on_engine_error` (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_error`),
 which stores the message, mirrors it into the log panel and raises an in-app
 error toast through `_notify_error` (an OS notification is sent too, only when a
-notifier exists and the window is out of focus). Its non-fatal counterpart is
+notifier exists and the window is out of focus). A link failure is the one cause
+whose wording already exists: `reason="connection"` carries a
+`ConnectionErrorCode`, and `hsync_desktop/main_window/ui.py::UiBuildMixin._engine_error_text`
+maps it to the badge's `conn.reason.*` text instead of showing the client's
+English exception. Its non-fatal counterpart is
 `warning_occurred → _on_engine_warning` (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_warning`):
 the same pipeline (log panel + banner + OS notification when unfocused) with
 `kind="warning"` and the dedicated `warnings` notification category, never the
-error path — the run continues. The signal's fourth argument carries the
-machine-readable detail the engine emitted (`reason`, plus `needed`/`limit` when
-it measured a bounded resource); `hsync_desktop/warnings.py::remedy_text` turns
-the actionable causes into localized advice and it is appended to the message, so
-the banner and the notification both say what to change. A persistent warning
-also exposes the guide link inside the toast (`hsync_desktop/docs_links.py::TROUBLESHOOTING`,
+error path — the run continues.
+
+**The engine's own sentence never reaches the UI.** `hsync_client` is
+English-only, so the structured event's `message` is a diagnostic line: it goes
+to the log panel and the wording the user reads is built by the desktop from the
+published vocabulary — `source` (`hsync_common/protocol/events.py::WarningSource`)
+plus `reason` (`hsync_common/protocol/events.py::WarningReason`) — with the facts
+the sentence interpolates (`needed`/`limit`, `path`, `count`, `port`, `url`,
+`fingerprint`, `peer_cid`). `hsync_desktop/warnings.py::warning_text` renders the
+condition and `hsync_desktop/warnings.py::remedy_text` the advice for the causes
+the user can act on (a host kernel limit the user must raise, a router port to
+forward); the toast, the OS notification and the badge all use those two, so no
+surface ever mixes languages. An unknown pair falls back to the client's
+sentence, a gap `tests/test_warning_catalogue.py` keeps closed (it also pins the
+placeholder sets across the locales). A persistent warning exposes the guide link
+inside the toast (`hsync_desktop/docs_links.py::TROUBLESHOOTING`,
 `notif.open_guide`): a system notification is not clickable, so the remedy has to
-stay visible in the window. The event's `reason="transient"` instead selects
-the `notice` kind: same warning tone, auto-hidden, never a system
-notification and never a remedy, because a self-healing condition (dropped
-events, an unreadable file recovered by the next scan) is not actionable. The
-same `notice` rendering applies to a **quiet notice**: `hsync_desktop/warnings.py::notice_text`
-maps a `(source, reason)` pair whose condition is a *fact about the path in use*
-rather than a problem — `p2p_quic`/`direct_unavailable` (the devices are reached
-through the data relay) and `upnp`/`no_gateway` (no gateway to open a port on: a
-hotspot, a guest network) — to a localized sentence, so a permanent network
-characteristic (two peers behind carrier-grade NAT, a hotspot without IGD) can
-never park in the badge. A router that *refused* the mapping (`upnp`/`refused`)
-stays a persistent warning whose remedy is a manual port forward.
+stay visible in the window. The event's explicit `transient` flag instead selects
+the `notice` kind: same warning tone, auto-hidden, never a system notification and
+never a remedy, because a self-healing condition (dropped events, an unreadable
+file recovered by the next scan) is not actionable. The same `notice` rendering
+applies to a **quiet notice**: a `(source, reason)` pair whose condition is a
+*fact about the path in use* rather than a problem — `p2p_quic`/`direct_unavailable`
+(the devices are reached through the data relay) and `upnp`/`upnp_no_gateway` (no
+gateway to open a port on: a hotspot, a guest network) — is published with
+`transient=true`, so a permanent network characteristic (two peers behind
+carrier-grade NAT, a hotspot without IGD) can never park in the badge. A router
+that *refused* the mapping (`upnp`/`upnp_refused`) stays a persistent warning
+whose remedy is a manual port forward.
 The client already deduplicates that stream per `(source, message)` window, and a
 warning arriving after an operator stop is logged but not notified. A
 *persistent* warning is a state: it is recorded in the problems registry (see
@@ -100,6 +133,46 @@ The same `_bring_to_front` backs the tray Show/Hide entry, so both entries behav
 identically. Notification-click reporting depends on the platform: Windows
 balloons and macOS notification centre forward it, while some Linux
 notification daemons handle the click themselves and never tell the app.
+
+### Sync activity is coalesced
+
+A running sync reports one `file_transferred` event per file, so announcing each
+one would be a firehose on a first copy. `hsync_desktop/main_window/events.py::EventsMixin._on_file_transferred`
+therefore only *buffers* a download (`NotificationManager.file_downloaded`), and
+`hsync_desktop/main_window/window.py::MainWindow.attach_notifier` feeds the engine's
+`sync_completed` payload into the same batch (`NotificationManager.cycle_finished`):
+a deletion or a rename moves no bytes and raises no per-file event, so the counters
+are the only way they reach the notification.
+
+`hsync_desktop/notification_batch.py::SyncNotificationBatch` keeps that policy as a
+pure state machine (no Qt, no clock of its own): `SYNC_NOTIFY_QUIET_S` is the trailing
+window that ends a burst, `SYNC_NOTIFY_MAX_HOLD_S` a hard ceiling so a stream that
+never goes quiet still reports, and the batch counts two things — the files the event
+stream named, and the work only the counters could account for (`add_unnamed`). The
+second is the *deficit* between the engine's cumulative `downloaded` and the events
+seen, plus `deleted`/`renamed`; computing it as a running difference keeps the merge
+idempotent, so a cycle closing after a mid-stream summary cannot count the same files
+twice. `NotificationManager.flush` emits the batch: a single download is named,
+anything larger is counted through `notif.sync_summary`, a batch that moved nothing is
+dropped (the periodic resync runs idle too, and a heartbeat is not news), and
+`SYNC_NOTIFY_MIN_INTERVAL_S` spaces two summaries so a slow trickle merges instead of
+stacking. Errors keep their immediate path and never enter a batch.
+
+`attach_notifier` is the single wiring point, called from `hsync_desktop/main.py::main`
+once the tray exists: a notifier built inside the window constructor is replaced
+later, and every connection made against it would point at nothing.
+
+### Pausing notifications
+
+`hsync_desktop/system_tray.py::SystemTray` carries a **Notifications** submenu
+(`pause_notifications_requested` / `resume_notifications_requested`) offering a
+30-minute and a 1-hour pause; `SystemTray.show_notifications_paused` reveals the
+*Resume* entry and retires it with its own timer, so the menu never offers a no-op.
+`hsync_desktop/main_window/lifecycle.py::LifecycleMixin._on_pause_notifications`
+forwards the request to `NotificationManager.pause_for`, which drops the buffered batch
+and silences `NotificationManager.notify` — errors included, because a pause is the
+user asking for silence. In-app toasts, the problems badge and the log panel are
+unaffected, so nothing is actually hidden.
 
 ### Menu bar layout
 
@@ -134,7 +207,8 @@ so it follows the link), Show/Minimize, **Open synced folder**
 (`tray.open_folder` → `open_folder_requested` →
 `hsync_desktop/main_window/actions.py::ActionsMixin._open_share_folder`, enabled only
 while the folder exists by `hsync_desktop/main_window/ui.py::UiBuildMixin._update_menu_state`),
-the run controls (Start, Stop, Compare), Settings, Setup wizard, About
+the run controls (Start, Stop, Compare), the **Notifications** pause submenu
+(*Pausing notifications*), Settings, Setup wizard, About
 (`menu.help.about` → `about_requested` → `ActionsMixin._show_about`) and Quit.
 Signals are connected in `hsync_desktop/main.py`; every label is a `tray.*`
 key except About, which reuses the menu-bar string, and
@@ -187,6 +261,13 @@ per-file failure notification to the OS is sent once per burst
 (`_on_transfer_failed` checks the registry was empty), not once per file.
 File-action menu slots: open/open-with/copy-to/rename/trash/
 properties (`hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar`).
+The trash slot is refused while the share keeps deletions
+(`hsync_desktop/settings/cli_args.py::get_deletion_policy`):
+`hsync_desktop/main_window/actions.py::ActionsMixin._refresh_file_actions` greys
+the File-menu action out, the row menu disables its entry with the
+`ctx.trash_inert` tooltip, and `hsync_desktop/file_panel/transfer_table.py::FileTransferTable._trash_many`
+refuses with the same message, because the client would remove only the local
+copy (the peers keep the file and the next cycle downloads it back).
 
 **Startup run** (`sync/auto_sync`, the Sync-tab *Auto-sync on startup* switch) is
 opt-in: the wizard draft starts from `hsync_desktop/config.py::DEFAULT_AUTO_SYNC`
@@ -444,9 +525,12 @@ and the destructive part in the open:
   `settings.sync_direction.*` labels), the Simulation notice, and
   `skipped_deletions` when the policy dropped planned deletions.
 * **Warning line** (`lblWarning`, hidden when empty, red with a ``glyph`` for a
-  non-colour cue): `warning_guard` when the client reported a plan the
-  mass-deletion guard will pause, otherwise `warning_delete` for any planned
-  deletion.
+  non-colour cue): `warning_guard` (`warning_guard_remote` for `guard_side ==
+  "remote"`) when the client reported a plan the mass-deletion guard will pause,
+  otherwise the deletion wording: `warning_delete_recoverable` (with the window)
+  for the removals on this device, `warning_delete` when there is no trash, and
+  `warning_delete_remote` for the copies removed on the other devices — a remote
+  removal is never restorable from this device's trash.
 * **Details** (`treeDetails`, hidden when the plan is empty): one group per
   non-empty category, destructive first (Deletions, Renames, Downloads,
   Uploads). Rows are paths with their size, renames as `src → dst`, transfers
@@ -563,8 +647,12 @@ restore (one entry or all of them) and empty go through
 `hsync_desktop/engine/cli.py::list_trash` / `::restore_from_trash` /
 `::restore_all_from_trash` / `::empty_trash`, i.e.
 `hsync trash list|restore|restore --all|empty`, and the dialog only renders
-the outcome. None of those commands takes the folder lock, so the view opens
-during a run; a restored file is a plain local write that the next cycle
+the outcome. Every one of them is a subprocess, so the dialog runs each call on
+its own `hsync_desktop/engine/async_probe.py::AsyncCall`: emptying or listing a
+large store never blocks the window, the status line shows `app.loading`, and the
+action buttons stay disabled until the answer lands. None of those commands takes
+the folder lock, so the view opens during a run; a restored file is a plain local
+write that the next cycle
 propagates (delete-vs-recreate, ADR-0003). The header summarizes **this share**
 (the count of the listed rows, `trash.summary`), not the whole device store: a
 store-wide figure counted every share and never matched the list.
@@ -599,9 +687,13 @@ unrelated path until the store gains a "park this file" command.
 `hsync_desktop/preview_summary_dialog.py::PreviewSummaryDialog` renders
 `PreviewStats` as the confirmation of a plan. The warning label states, in one
 sentence, the fact the plan cannot: `preview_summary.warning_guard` when the
-mass-deletion guard will pause deletions, `preview_summary.warning_delete` when a
-deletion cannot be undone, and `preview_summary.warning_delete_recoverable`
-(with the window) when the device-local trash keeps the bytes — the window comes
+mass-deletion guard will pause deletions (or `preview_summary.warning_guard_remote`
+when what it holds back is a removal this device would send to the others),
+`preview_summary.warning_delete` when a deletion cannot be undone,
+`preview_summary.warning_delete_recoverable` (with the window) when the
+device-local trash keeps the bytes, and `preview_summary.warning_delete_remote`
+for the copies removed on the other devices (the tree marks those rows with
+`preview_summary.on_other_devices`) — the window comes
 from `hsync_desktop/settings/cli_args.py::trash_retention_days`, which reads the
 same `HSYNC_TRASH_*` the engine honours (ADR-0056), so the promise can never
 drift from the real retention.
@@ -682,7 +774,7 @@ Reasons come from the client's stable code on a connection `error` (`conn.reason
 `hsync_common/protocol/events.py::ConnectionErrorCode`) with precedence over the p2p
 problems already in `ProblemRegistry` (`network` → `conn.p2p.offline` first, because a
 host with no network explains every other symptom; then `master` →
-`conn.p2p.no_master`, `rendezvous` `unreachable`/`token_required`/`untrusted`, `relay`,
+`conn.p2p.no_master`, `rendezvous` `rendezvous_unreachable`/`rendezvous_token_required`/`rendezvous_untrusted`, `relay`,
 and the one-shot `no_peers` override). The tooltip states the localized reason, the
 active **discovery channel** (`EventsMixin._on_rendezvous_changed` stores the client's
 `plan`, rendered as `conn.discovery.*` with the server list) plus the log/menu hint;
@@ -746,8 +838,8 @@ terminal (the client keeps retrying on the mDNS path, so the handlers dedupe):
   The run starts only from the `on_ready` continuation, so a refused host
   abandons it — except for an **unreachable search servers**: `_TrustCheck.kind`
   distinguishes the two, and a rendezvous whose fingerprint cannot be read only
-  warns (log + the client's own `rendezvous`/`unreachable` banner) and continues on
-  the local network (ADR-0045), because that source is optional. The probe never
+  warns (log + the client's own `rendezvous`/`rendezvous_unreachable` banner) and
+  continues on the local network (ADR-0045), because that source is optional. The probe never
   runs on the UI thread, and a progress toast (`common.checking`) covers the
   wait. Pins are written to the shared known-hosts stores (no GUI-only
   fingerprint settings).
@@ -890,7 +982,13 @@ the other side holds: the client reports it as `to_download_blocked` /
 `to_upload_blocked` (`hsync-client/hsync_client/master_status.py::_blocked_state`),
 and `update_file_status` routes it to a second diagnostic map,
 `FileTransferTable._blocked` (never `_transfers`), behind the
-`ui/show_not_applied_items` view option
+`ui/show_not_applied_items` view option. The set lives for one comparison: a
+successful pass replaces it (`::FileTransferTable.retain_blocked`, from
+`hsync_desktop/main_window/events.py::EventsMixin._flush_verdicts`), and the
+consistency pass drops any claim the disk contradicts
+(`::FileTransferTable.reconcile_blocked_with_disk`: an upload-blocked file gone
+from disk, a download-blocked file that appeared, whose surviving local paths
+also stop the scan from re-adding them as "new local" rows)
 (`FileTransferTable._SHOW_NOT_APPLIED_SETTINGS_KEY`,
 `::FileTransferTable.set_show_not_applied`, default off). The rows are greyed with
 `detail.blocked_download` / `detail.blocked_upload`, non-selectable, merged after
@@ -1077,17 +1175,20 @@ row alone, the standard desktop behaviour.
 | Open, Open With…, Open Containing Folder, Rename, Properties | disabled (inherently single-target) |
 
 `FileTransferTable._trash_many` asks one confirmation for the batch (the count,
-not one prompt per item) and parks each entry through
-`hsync_desktop/engine/cli.py::trash_add` — the client's `hsync trash add`, so the
-bytes land in the same device-local store the sync engine uses for its own
-deletions (ADR-0056) with origin `user`; a folder is parked file by file and then
-removed, a symlink only removed. The removal stays a normal deletion: the
-watcher records the marker, the peers converge, and **Sync → Trash…** can restore
-it. One code path for every platform: the client does the moving (no `gio`, no
-AppleScript, no Win32 call), and the path travels as a single argv element, so a
-name with spaces, quotes or non-ASCII characters needs no escaping anywhere. A
-per-entry failure reports the client's own message in one warning, and only the
-rows that moved leave the table.
+not one prompt per item) and parks the whole selection through one
+`hsync_desktop/engine/cli.py::trash_add` — the client's `hsync trash add` over
+several paths, so the bytes land in the same device-local store the sync engine
+uses for its own deletions (ADR-0056) with origin `user`; a folder is parked file
+by file and then removed, a symlink only removed. The call is a subprocess and
+runs on an `hsync_desktop/engine/async_probe.py::AsyncCall`: the window stays
+responsive while a selection of hundreds of files is parked, and only one batch
+runs at a time. The removal stays a normal deletion: the watcher records the
+marker, the peers converge, and **Sync → Trash…** can restore it. One code path
+for every platform: the client does the moving (no `gio`, no AppleScript, no
+Win32 call), and each path travels as its own argv element, so a name with
+spaces, quotes or non-ASCII characters needs no escaping anywhere. The `--json`
+report names the paths that moved and the reason for each refusal, so exactly
+those rows leave the table and one warning reports the rest.
 `_copy_to_many` picks one destination, asks one confirmation and one overwrite
 question for the whole batch, then copies every entry. A partial failure never
 stops the rest: the summary reports how many succeeded. `_remove_files` drops
@@ -1192,9 +1293,12 @@ cannot push the identity column inward. The **data columns are user-resizable**
 `setMinimumSectionSize`, so Qt enforces it on a drag), while **Name** is `Fixed`
 (not user-draggable) and sized to the leftover width by
 `FileTransferTable._stretch_name_column`: it fills the window when there is room
-but never drops below `FileTransferTable.name_floor()`. A double-click on a
-section handle fits that column to its content
-(`FileTransferTable._fit_column_to_contents`).
+but never drops below `FileTransferTable.name_floor()`. Horizontal scrolling is
+per pixel (`FileTransferTable._setup_table`) so the range follows the header: a
+widened last column (Speed, shown last by default) stays reachable through the
+scrollbar, whereas a per-item range is a handful of coarse steps that a section
+resize leaves behind. A double-click on a section handle fits that column to its
+content (`FileTransferTable._fit_column_to_contents`).
 
 The whole layout — widths, visual order and hidden sections — is one
 `QHeaderView` state blob persisted in
@@ -1274,7 +1378,16 @@ its row cannot come from the scan. `update_transfer_progress`
 creates the row on the first `progress` event (direction taken from the event's
 `op`, `size` from the event's total) and the completion handler writes the final
 size (`hsync_desktop/file_panel/models.py::FileTransfer`), so a receive shows its percentage
-and rate while it happens and its real size afterwards. The same events arrive
+and rate while it happens and its real size afterwards. For a transfer that is
+part of an applied cycle the row is already there: the client announces the
+cycle's **transfer queue** (`sync_plan_start` … `sync_plan_end`, ADR-0061) and
+`EventsMixin._on_file_status` applies each `to_download`/`to_upload` row at once
+(no buffering: the queue is not a comparison, and it never feeds the summary
+counters), so the table lists the whole plan before the first byte and
+`update_transfer_progress` only moves the existing row to "Downloading"/
+"Uploading". `EventsMixin._on_sync_plan_ended` mirrors the queued backlog on the
+bar via `_pending_from_table`. A live watcher-driven transfer has no plan and
+still creates its row at its first `progress` sample. The same events arrive
 when this app is the device the others sync from (the p2p master): the client
 reports the files it serves (`op=upload`) and the pushes it receives
 (`op=download`), so the panel shows activity in both roles — the contract lives
@@ -1537,7 +1650,9 @@ lifecycle so its result is surfaced exactly once:
   server mode → *server unreachable*; a launch failure is skipped and reported by
   `_start_engine`), `no_peers_warning → _on_no_peers`,
   `sync_pending → _on_sync_pending`,
-  `sync_completed → _on_sync_completed`, `process_finished → _on_process_finished`
+  `sync_completed → _on_sync_completed` (and, through
+  `hsync_desktop/main_window/window.py::MainWindow.attach_notifier`,
+  `→ NotificationManager.cycle_finished`), `process_finished → _on_process_finished`
   and `stop_timeout → _on_stop_timeout` finalize. `_on_file_transferred` counts real
   transfers during the `run` phase.
 - `reason="share_missing"` (the client's `BucketMissingError`) goes to
@@ -1968,7 +2083,20 @@ line, the latter resolved off the UI thread by
 `hsync_desktop/engine/cli.py::BinaryVersionProbe` and shown as an em dash when
 undeterminable (`hsync_desktop/about_text.py::version_text`) — the tagline
 (`app.tagline`), then the copyright (`about.copyright`) and author (`about.author`)
-with space above. As the startup welcome it is a short, click-dismissible overlay
+with space above.
+
+The brand block itself is **shared with the About window**
+(`hsync_desktop/brand_panel.py`): `bind_brand_labels`
+(`hsync_desktop/brand_panel.py::bind_brand_labels`) resolves the six labels by
+their `.ui` object name, `apply_brand_translations`
+(`hsync_desktop/brand_panel.py::apply_brand_translations`) fills them,
+`set_brand_logo` (`hsync_desktop/brand_panel.py::set_brand_logo`) paints the
+wordmark, and `EngineVersionProbeMixin`
+(`hsync_desktop/brand_panel.py::EngineVersionProbeMixin`) runs the probe and
+writes the em-dash fallback. One implementation, so the two surfaces cannot drift
+on a string or on the version line; each keeps its own layout.
+
+As the startup welcome it is a short, click-dismissible overlay
 (`hsync_desktop/main.py::SPLASH_MS`, 1500 ms): it is shown **only on the first launch**
 (`hsync_desktop/main.py::_should_show_splash`: `ui/splash_shown` absent and
 `path/local` empty, so an upgraded install with a configured folder never sees it
@@ -1990,7 +2118,12 @@ deliberately carries no stylesheet.
 
 `AboutDialog` (`hsync_desktop/about_dialog.py::AboutDialog`) loads
 `ui/about_dialog.ui`: the brand header (logo, app name, `about.version`, tagline)
-above a `QTabWidget` with three tabs and a Close button (`action.close`).
+above a `QTabWidget` with three tabs and a Close button (`action.close`). That
+header is the block shared with the splash
+(`hsync_desktop/brand_panel.py::bind_brand_labels` /
+`hsync_desktop/brand_panel.py::apply_brand_translations` /
+`hsync_desktop/brand_panel.py::EngineVersionProbeMixin`), so both surfaces resolve
+the same six labels, the same translations and the same engine-version line.
 **Information** shows the copyright, the author and the *Project on GitHub* /
 *Documentation* buttons (`hsync_desktop/docs_links.py::open_docs_link`).
 **Credits** renders one titled group per
@@ -2017,8 +2150,8 @@ into extra sections.
 | Form rows | `widgets/forms.py` | `add_row` (`hsync_desktop/widgets/forms.py::add_row`) — the labelled `QFormLayout` row shared by the Settings dialog and the setup wizard: caption in the label column, control in the field column, `setBuddy` for focus/mnemonics, alignment left to the platform style hints |
 | Fonts | `fonts.py` | `resolve_system_fonts` (`hsync_desktop/fonts.py::resolve_system_fonts`), `apply_system_fonts` (`hsync_desktop/fonts.py::apply_system_fonts`), `ui_font` (`hsync_desktop/fonts.py::ui_font`), `monospace_font` (`hsync_desktop/fonts.py::monospace_font`), `table_font` (`hsync_desktop/fonts.py::table_font`), `small_monospace_font` (`hsync_desktop/fonts.py::small_monospace_font`), `log_monospace_font` (`hsync_desktop/fonts.py::log_monospace_font`) — desktop UI/monospace fonts + text scaling |
 | Icons | `icons.py` | themed SVG load `_load_themed_svg` (`hsync_desktop/icons.py::_load_themed_svg`), `icon` (`hsync_desktop/icons.py::icon`)/`themed_icon` (`hsync_desktop/icons.py::themed_icon`), cache `clear_icon_cache` (`hsync_desktop/icons.py::clear_icon_cache`) |
-| Tray | `hsync_desktop/system_tray.py::SystemTray` | tray icon/menu; `_make_icon` (`hsync_desktop/system_tray.py::_make_icon`) |
-| Notifications | `hsync_desktop/notifications.py::NotificationManager` | OS notifications gated by the notifications pref and the tray being visible; suppressed while the main window is in the foreground (`is_foreground` callback wired in `main.py`) and delivered only when out of focus — errors/warnings are then covered by the in-app toast |
+| Tray | `hsync_desktop/system_tray.py::SystemTray` | tray icon/menu, including the **Notifications** pause submenu (`pause_notifications_requested`, `show_notifications_paused`); `_make_icon` (`hsync_desktop/system_tray.py::_make_icon`) |
+| Notifications | `hsync_desktop/notifications.py::NotificationManager` + `hsync_desktop/notification_batch.py::SyncNotificationBatch` | OS notifications gated by the notifications pref, the tray being visible and the tray pause; suppressed while the main window is in the foreground (`is_foreground` callback wired in `main.py`); sync activity leaves as one notification per burst (*Sync activity is coalesced*) |
 | Single instance | `hsync_desktop/single_instance.py::SingleInstance` | reject a 2nd launch |
 | UI loading | `hsync_desktop/ui/loader.py::UiLoader`, `load_ui_widget` (`hsync_desktop/ui/loader.py::load_ui_widget`) | load `.ui` resources |
 | Interface language | `i18n.py` | `tr` (`hsync_desktop/i18n.py::tr`), `init_language` (`hsync_desktop/i18n.py::init_language`), `set_language` (`hsync_desktop/i18n.py::set_language`), `_detect_system_language` (`hsync_desktop/i18n.py::_detect_system_language`), `_install_qt_translator` (`hsync_desktop/i18n.py::_install_qt_translator`) — see *Interface language* below |
@@ -2037,18 +2170,30 @@ preference as given so `auto` stays dynamic on later launches.
    reports `("C", "UTF-8")` (glibc with `LANG=it` or `it_IT@euro`), and reads the
    OS locale directly on Windows/macOS.
 2. Python's `locale.getlocale()`.
-3. `hsync_desktop/i18n.py::_system_wide_locale` — only when the process carries **no** locale
-   variable at all (`LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE` all unset, i.e. a
-   stripped environment: `sudo`, a service, a container, a launcher that drops
-   the environment). It reads `hsync_desktop/i18n.py::_SYSTEM_LOCALE_FILES` (`/etc/locale.conf`,
+3. `hsync_desktop/i18n.py::_system_wide_locale` — only when the process names **no
+   language** (`hsync_desktop/i18n.py::_process_names_a_language`: the effective
+   locale — first non-empty of `hsync_desktop/i18n.py::_LOCALE_PRECEDENCE` — is unset
+   or neutral, i.e. a stripped or `C` environment: `sudo`, a service, a container,
+   OS autostart, an IDE, a snap). It reads `hsync_desktop/i18n.py::_SYSTEM_LOCALE_FILES` (`/etc/locale.conf`,
    `/etc/default/locale`) with the glibc precedence `LC_ALL` > `LC_MESSAGES` >
-   `LANG`. Without this step such a start silently came up in English on a machine
-   configured in another language.
+   `LANG`.
 4. English.
 
-An explicit process locale always wins over step 3 — including `C`, which stays
-English. `hsync_desktop/i18n.py::_language_from_locale` maps a POSIX locale name
+A process locale that names a real language always wins over step 3.
+`hsync_desktop/i18n.py::_is_neutral_locale` treats `C`, `C.UTF-8`, `POSIX` and the
+empty string as *no language*: launchers export `C.UTF-8` as a placeholder, and
+honouring it as a request for English made the same user get a different
+language from a terminal and from autostart ([decisions.md](../decisions.md)).
+`hsync_desktop/i18n.py::_language_from_locale` maps a POSIX locale name
 (`it`, `it_IT`, `it_IT.UTF-8`, `it_IT@euro`) to its supported base code.
+
+`hsync_desktop/i18n.py::set_language` is the **only** writer of
+`appearance/language`; `hsync_desktop/settings/dialog.py::SettingsDialog._persist_appearance`
+calls it only when the combo changed, so no other appearance commit can store the
+preference. `hsync_desktop/i18n.py::language_diagnostics` feeds the
+`language_resolved` event that `hsync_desktop/main.py::main` writes to
+`hsync_desktop/debug_events.py` (stored value, resolved language, locale
+variables) at startup.
 
 The dictionaries above only cover the app's own strings: Qt draws the standard
 dialog buttons (`OK`/`Cancel`/`Close`/`Yes`/`No`) from its own `qtbase_<locale>.qm`
@@ -2077,18 +2222,16 @@ unknown desktop falls back to `QFontDatabase.systemFont`. The `gsettings`
 subprocess runs with the bundled-library overrides removed
 (`hsync_desktop/host_env.py::host_env`) so the host binary does not load the
 bundled GLib. No fonts
-are bundled. All three sizes derive from the same cached monospace font
+are bundled. Both dense sizes derive from the same cached monospace font
 (`hsync_desktop/fonts.py::_point_smaller_monospace`): the license dialog uses
 `small_monospace_font` (`hsync_desktop/fonts.py::small_monospace_font`, one point
 smaller, floor 8 pt) and the log viewer uses `log_monospace_font`
-(`hsync_desktop/fonts.py::log_monospace_font`) because its lines are long: Linux/macOS
-take two points off (floor 7 pt) — at a 9 pt desktop monospace that is 13 visible
-lines and ~22% more characters per line than the 8 pt size — while Windows, whose
-fixed font is already small, takes one point off with a 9 pt floor capped at the
-base (`hsync_desktop/fonts.py` constants `_LOG_FONT_DELTA_WINDOWS` /
-`_MIN_LOG_POINT_SIZE_WINDOWS`, via `_point_smaller_monospace`'s
-`cap_floor_at_base`), so the log never outgrows the monospace (e.g. under `compact`). A
-pixel-sized base is left at the OS size on every platform. `appearance/font_scale` (`standard`
+(`hsync_desktop/fonts.py::log_monospace_font`, one point smaller, floor 9 pt capped
+at the base via `cap_floor_at_base`) because its lines are long. The single-point
+step and the 9 pt floor match the GNOME and Windows type scales, so Windows'
+Consolas fixed font keeps its size while an 11 pt GNOME base becomes 10 pt, and
+the log never outgrows the monospace (e.g. under `compact`, where the base drops
+to 8 pt). A pixel-sized base is left at the OS size on every platform. `appearance/font_scale` (`standard`
 default / `compact`) scales the resolved UI and monospace bases in
 `hsync_desktop/fonts.py::resolve_system_fonts` (`compact` = one point smaller, floor 8 pt), so
 every derived font follows. The file table uses `table_font`

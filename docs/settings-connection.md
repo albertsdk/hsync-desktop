@@ -6,18 +6,21 @@ server** (**Server mode**). A setup uses one of them; switching later keeps ever
 value of the other, so nothing has to be typed again.
 
 Open it with **Settings → Connection**. The page shows the groups of the selected
-mode only, so it is never as tall as the two together, and only the selected mode
-is checked when you press **Apply**: a value left in the other mode is validated
-when you select it, so it never blocks a save you did not ask for. Settings are
-read when a sync starts, and the controls that change the connection are disabled
-while a run is in progress. Every field also has a tooltip.
+mode only, so it is never as tall as the two together, and a value is checked when
+you finish editing it in the mode you selected: one left in the other mode is
+stored as it is and validated when you select that mode, so it never blocks the
+work you are doing. Settings are read when a sync starts, and the controls that
+change the connection are disabled while a run is in progress — except **Time
+servers**, which can be edited at any time and apply at the next start. Every
+field also has a tooltip.
 
 This page follows the tab in the order the groups appear: **Connection mode**,
-then the Direct mode groups — **Group**, **Finding devices**, **Role & security**
-and **Sharing with devices** — or the Server mode groups — **Server** and
+then the Direct mode groups — **Group**, **Clock**, **Finding devices**, **Role &
+security** and **Sharing with devices** — or the Server mode groups — **Server** and
 **Certificates**. Role & security, Sharing with devices and Certificates appear
 only when **Show advanced options** is on in **General**; a few extra rows appear
-*inside* Group, Finding devices and Server when it is on.
+*inside* Group, Finding devices and Server when it is on. **Clock** has its own
+rule, described below.
 
 > Which mode is right for you is a different question:
 > [Choose how your devices connect](choose-connection.md) compares the two in one
@@ -59,8 +62,8 @@ authorises changes in it.
   Generate one with `openssl rand -hex 16` and copy it to every device.
 - A warning appears under the field when a search server is configured: changing
   the password derives a new key, so the server's key file must be updated too
-  (use **Show group key…**). Without that the server refuses the group, and
-  **Apply** asks before going ahead.
+  (use **Show group key…**). Without that the server refuses the group, so
+  saving a changed password asks before going ahead.
 - **Port** (advanced) — the fixed listening port in Direct mode (`0` =
   automatic).
 
@@ -97,14 +100,29 @@ Nothing here carries or stores your files.
   group; see
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
 
+### Direct mode · Clock
+
+The operating system's time service is the normal clock source; this section is
+an explicit override for a device that must use a specific server (an internal
+NTP, an air-gapped network).
+
+- **Time servers** — comma-separated SNTP servers used to measure the clock offset
+  between devices. Empty uses **no public time servers**: the reference is the
+  master (on a slave the trusted master has precedence). Configure this only when
+  you need a specific source; an entry may carry a port (`ntp.local:123`). Spaces
+  around an entry are removed and blank entries are dropped when the field is
+  saved.
+
+The section is always visible while **no search server** is configured, because
+there the NTP list is the only clock anchor. With a search server set, the
+server is the reference and the section moves behind **Show advanced options**.
+The client reads the list when the sync starts, so the field stays editable while
+a sync runs (the only connection field that does): an edit made then leaves a note
+under it saying the list applies at the next restart.
+
 When **Show advanced options** is on, these rows appear here too:
 
 - **Device search timeout** — how long to wait for device discovery.
-- **Time servers** — comma-separated SNTP servers used to measure the clock offset
-  between devices. Empty uses **no public time servers**: the reference is the
-  server/master (on a slave the trusted master has precedence); configure this
-  only when you need a specific source (e.g. an internal NTP). An entry may carry
-  a port (`ntp.local:123`).
 - **Connection to the search server** — `Automatic (recommended)` races the fast
   UDP path and the compatible TCP one; `Fast only (UDP)` and `Compatible only
   (TCP)` pin one transport. Pick `Compatible only (TCP)` when the network filters

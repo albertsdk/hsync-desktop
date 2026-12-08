@@ -12,7 +12,9 @@ The API-key / p2p-key prompts live in credential_dialogs.py and the
 from __future__ import annotations
 
 import ssl
+import weakref
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -27,16 +29,17 @@ from hsync_common.protocol.rdv_tokens import (
     WeakGroupPassphrase,
     validate_group_passphrase,
 )
-from PySide6.QtCore import QSettings, QTimer, Slot
+from PySide6.QtCore import QSettings, QTimer, Signal, Slot
 from PySide6.QtGui import QAction, QKeySequence, QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
-    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QTabWidget,
@@ -136,9 +139,11 @@ from hsync_desktop.engine.server_trust_probe import (
 )
 from hsync_desktop.i18n import (
     AUTO_LANGUAGE,
+    register_language_callback,
     set_language,
     tr,
 )
+from hsync_desktop.icons import icon
 from hsync_desktop.probe_messages import probe_reason_text
 from hsync_desktop.settings.cli_args import (
     _relative_subdir,
@@ -152,6 +157,12 @@ from hsync_desktop.settings.form_helpers import (
     _set_field_tooltip,
 )
 from hsync_desktop.settings.hsyncignore_dialog import HsyncIgnoreEditorDialog
+from hsync_desktop.settings.instant_apply import (
+    EDITING,
+    TYPING,
+    FieldSpec,
+    SettingsApplier,
+)
 from hsync_desktop.settings.reset_state_dialog import ResetStateDialog
 from hsync_desktop.settings.tab_builders import (
     build_advanced_tab,
@@ -178,34 +189,29 @@ from hsync_desktop.settings.tab_layout import (
     reorganize_sync_tab,
 )
 from hsync_desktop.settings.tab_translations import apply_translations
+from hsync_desktop.settings.text_format import format_csv, format_csv_typing, format_text
 from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
 from hsync_desktop.trusted_keys import TrustedKeysDialog
 from hsync_desktop.ui.loader import load_ui_widget
-from hsync_desktop.widgets.dialogs import (
-    build_choice_box,
-    confirm,
-    show_information,
-    show_warning,
-)
+from hsync_desktop.widgets.dialogs import confirm, show_warning
+from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.secret_reveal import refresh_reveal_tooltip
 from hsync_desktop.widgets.text import escape_mnemonics
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
+from hsync_desktop.widgets.validation import InlineError, set_field_error
 
 
-def _populate_combo(
-    combo: QComboBox,
-    options: tuple[tuple[str, str], ...],
-    *,
-    block_signals: bool = False,
-) -> None:
+def _populate_combo(combo: QComboBox, options: tuple[tuple[str, str], ...]) -> None:
     """Rebuild *combo* from ``(value, i18n key)`` options, preserving selection.
 
-    ``block_signals`` suppresses ``currentIndexChanged`` during the rebuild
-    (the intermediate empty, then first-item states): combos whose handler pops
-    a confirmation dialog must not fire it for a selection the user never made.
+    Signals are **always** blocked: a rebuild is not a choice the user made, and
+    it passes through the intermediate empty and first-item states. Every combo
+    here is a live-apply field, so an unblocked rebuild would store those
+    transient values (and a handler would pop its confirmation dialog) on every
+    retranslation of an open window.
     """
     current = combo.currentData()
-    previous = combo.blockSignals(True) if block_signals else False
+    previous = combo.blockSignals(True)
     try:
         combo.clear()
         for value, key in options:
@@ -213,12 +219,41 @@ def _populate_combo(
         index = combo.findData(current)
         combo.setCurrentIndex(max(index, 0))
     finally:
-        if block_signals:
-            combo.blockSignals(previous)
+        combo.blockSignals(previous)
+
+
+# Windows that are open right now. A language change retranslates them, and the
+# weak set means a closed (or garbage-collected) window is simply forgotten: a
+# strong per-dialog i18n callback would keep every dialog ever opened alive and
+# retranslate it on each change.
+_OPEN_DIALOGS: weakref.WeakSet[SettingsDialog] = weakref.WeakSet()
+
+
+def _retranslate_open_dialogs() -> None:
+    """Retranslate every open Settings window (an i18n language-change callback)."""
+    for dialog in list(_OPEN_DIALOGS):
+        try:
+            dialog._apply_translations()
+        except RuntimeError:
+            # The C++ object is already gone (Qt tore it down without ``done``):
+            # the weak set drops it, and the other windows still get their text.
+            continue
 
 
 class SettingsDialog(QDialog):
-    """Modal settings dialog with tabbed sections."""
+    """Modal settings dialog with tabbed sections.
+
+    The window applies every change as soon as its value is complete and valid
+    (``hsync_desktop/settings/instant_apply.py``): it has no OK/Apply pair to
+    press, only the title-bar close button (and Esc), so revealing the advanced
+    options never closes it before they can be set. A value that cannot be
+    applied says so inline, next to its field.
+    """
+
+    #: Emitted after a change was stored, with the area it belongs to, so the
+    #: window re-applies what that area owns (theme and fonts, the path display,
+    #: notifications…). Consumers: ``StartMixin._open_settings``.
+    settings_applied = Signal(str)
 
     def __init__(
         self,
@@ -226,6 +261,8 @@ class SettingsDialog(QDialog):
         *,
         folder_in_use: Callable[[str], bool] | None = None,
         bucket_in_use: Callable[[str], bool] | None = None,
+        engine_running: Callable[[], bool] | None = None,
+        applied_ntp_hosts: Callable[[], str] | None = None,
     ) -> None:
         super().__init__(parent)
         # Optional share validators supplied by the window: a folder is owned by
@@ -233,6 +270,11 @@ class SettingsDialog(QDialog):
         # bucket means "same device" and only warns (non-blocking).
         self._folder_in_use = folder_in_use
         self._bucket_in_use = bucket_in_use
+        # Time servers travel to the client only in the environment the engine is
+        # launched with, so a running sync keeps the list it started with: the
+        # window supplies the state and the applied value for the restart note.
+        self._engine_running = engine_running
+        self._applied_ntp_hosts = applied_ntp_hosts
         # Controls gated off by the binary's capabilities; never re-enabled
         # by the p2p-mode or connection-active state machines.
         self._unsupported_widgets: set[QWidget] = set()
@@ -246,6 +288,29 @@ class SettingsDialog(QDialog):
         # an edited user password from an untouched legacy raw key.
         self._p2p_key_loaded = ""
         self._p2p_key_mode_loaded = "raw"
+        # The stored API key: ``store_secret`` is a credential-store write, so a
+        # commit only writes it when the field's value actually changed.
+        self._api_key_loaded = ""
+        # The stored language preference: only a change re-resolves the locale.
+        self._language_loaded = "auto"
+        # Values of the validated text fields as last applied: the field may show
+        # an unapplied edit (its inline error), and no other commit may store it.
+        self._shared_path_applied = ""
+        self._share_name_applied = ""
+        self._server_url_applied = ""
+        self._rendezvous_applied = ""
+        # Set while a refused autostart write is being rolled back, so the
+        # restore's own ``toggled`` does not re-run the commit, and the state the
+        # OS entry currently reflects (an unchanged switch writes nothing).
+        self._restoring_start_at_login = False
+        self._start_at_login_loaded = False
+        # Set while the window is closing: the close-time flush stores the
+        # pending values, but a share check started then would only be cancelled.
+        self._closing = False
+        # Values whose security question the user already declined: the flush at
+        # close revisits every ``EDITING`` field and must not ask again.
+        self._insecure_api_key_declined = ""
+        self._rdv_key_declined = ""
         # Derived discovery-server key the dialog opened with, for the inline
         # warning and the apply-time reminder when the password changes.
         self._group_key_loaded = ""
@@ -264,19 +329,16 @@ class SettingsDialog(QDialog):
         self._probe = AsyncProbe(self)
         self._probe.done.connect(self._on_probe_done)
         self._probe_target: str | None = None
-        # (base_url, bucket, api_key, trust, timeout) of the bucket check in
-        # flight, so "create the share on the server" can reuse exactly what was
-        # probed instead of re-reading the form.
-        self._bucket_probe_args: tuple[str, str, str, ShareTrust, float] | None = None
-        # The connection fields as the dialog loaded them: a save compares
+        # (base_url, bucket, api_key, trust, timeout) of the share check, so the
+        # explicit "create the share" action reuses exactly what was checked.
+        self._share_check_args: tuple[str, str, str, ShareTrust, float] | None = None
+        # The connection fields as the dialog loaded them: a commit compares
         # against this to tell a connection the user is entering (which the
-        # bucket check gates) from an unrelated preference.
+        # share check verifies) from an unrelated preference.
         self._connection_loaded: tuple[object, ...] | None = None
-        # What to do once a deferred commit (the bucket check) comes back clean:
-        # the caller's continuation, dropped when the check is vetoed.
-        self._commit_continuation: Callable[[], None] | None = None
-        # Label of the OK button while the bucket check borrows it for progress.
-        self._ok_label = ""
+        # One applier owns every field's trigger; it is built after load() and
+        # the capability gates, so the values the dialog opens with never commit.
+        self._applier: SettingsApplier | None = None
 
         self._load_ui()
         self.load()  # Load saved values BEFORE connecting signals
@@ -286,7 +348,17 @@ class SettingsDialog(QDialog):
         # warning follow the loaded value, not just later edits.
         self._refresh_group_key_button()
         self._refresh_rdv_key_warning()
+        self._refresh_clock_group()
+        self._refresh_ntp_restart_note()
         self._setup_help_shortcut()
+        # Every control applies its own change from here on: there is no
+        # OK/Apply button left to confirm anything.
+        self._applier = SettingsApplier(self._build_apply_table(), self)
+        self._applier.applied.connect(self._on_applied)
+        # The loaded values are the baseline: the close-time flush skips them.
+        self._applier.mark_applied()
+        # A live language change retranslates this window while it stays open.
+        self._join_language_callbacks()
 
     # ── Contextual help ───────────────────────────────────────────
 
@@ -321,7 +393,6 @@ class SettingsDialog(QDialog):
         load_ui_widget("settings_dialog", self)
 
         self._tabs: QTabWidget = self.findChild(QTabWidget, "tabWidget")  # type: ignore[assignment]
-        self._button_box: QDialogButtonBox = self.findChild(QDialogButtonBox, "buttonBox")  # type: ignore[assignment]
 
         # Advanced-visibility registries, filled by the reorganizers: whole
         # groups that appear only with the advanced options on, and individual
@@ -340,6 +411,10 @@ class SettingsDialog(QDialog):
         self._apply_translations()
         self._apply_tooltips()
         apply_label_column(self)
+        # The inline error/status rows belong to the rows the reorganizers just
+        # built, so they are inserted last (the label column is already sized:
+        # they span both columns and add no caption).
+        self._build_inline_rows()
 
     # ── Sync tab grouping ─────────────────────────────────────────
 
@@ -390,7 +465,6 @@ class SettingsDialog(QDialog):
                 ("propagate", "settings.deletion_policy_propagate"),
                 ("keep", "settings.deletion_policy_keep"),
             ),
-            block_signals=True,
         )
 
     def _populate_p2p_trust(self) -> None:
@@ -451,6 +525,9 @@ class SettingsDialog(QDialog):
     def _apply_translations(self) -> None:
         """Apply i18n strings (implementation in ``tab_translations.py``)."""
         apply_translations(self)
+        # The restart note is not owned by ``apply_translations``; without this
+        # a pending note keeps the language it was shown in.
+        self._refresh_ntp_restart_note()
         # Longer labels (or a wider system font) can outgrow the fitted
         # width; re-fit so the new text is not clipped.
         self._fit_current_tab()
@@ -682,9 +759,9 @@ class SettingsDialog(QDialog):
         self.btn_reset_state.clicked.connect(self._on_reset_state)
         self.btn_deletion_risk_reset.clicked.connect(self._on_reset_deletion_risk)
         self.resync.valueChanged.connect(self._normalize_resync)
+        # Turning the explanations off must hide them at once, not on reopen.
+        self.tooltips_enabled.toggled.connect(self._on_appearance_changed)
         self._tabs.currentChanged.connect(self._fit_current_tab)
-        self._button_box.accepted.connect(self._on_accept)
-        self._button_box.rejected.connect(self.reject)
         # The changed-password / discovery-server reminder follows either field;
         # the show-group-key row also depends on a configured discovery server.
         self.p2p_key.textChanged.connect(self._refresh_rdv_key_warning)
@@ -693,6 +770,11 @@ class SettingsDialog(QDialog):
         # "Exclude the local network" only applies while a discovery server is
         # configured, so it follows the rendezvous field.
         self.p2p_rendezvous.textChanged.connect(self._refresh_no_mdns_enabled)
+        # The Clock group is always visible while no search server is configured
+        # and joins the advanced rows when one is; the restart note follows the
+        # field and the commits.
+        self.p2p_rendezvous.textChanged.connect(self._refresh_clock_group)
+        self.ntp_hosts.textChanged.connect(self._refresh_ntp_restart_note)
 
     def showEvent(self, event: QShowEvent) -> None:
         """Fit the first visible tab after the initial layout settles."""
@@ -731,6 +813,7 @@ class SettingsDialog(QDialog):
         for widgets in self._advanced_widgets:
             for widget in widgets:
                 widget.setVisible(show)
+        self._refresh_clock_group()
         if not show and self._tabs.currentIndex() == _ADVANCED_TAB_INDEX:
             self._tabs.setCurrentIndex(_GENERAL_TAB_INDEX)
 
@@ -770,7 +853,8 @@ class SettingsDialog(QDialog):
         The dialog never touches the state DB: the window owns the engine (so it
         knows whether a sync is running) and calls the client, which takes the
         folder's instance lock. Accepting closes the dialog so the window can
-        report the outcome in the log.
+        report the outcome in the log; every setting is already applied, so this
+        only carries the request.
         """
         shared = self.shared_path.text().strip()
         if not shared:
@@ -783,15 +867,8 @@ class SettingsDialog(QDialog):
         dialog = ResetStateDialog(self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-
-        # Persist through the same validated path as OK, so closing as Accepted
-        # never silently drops the session's edits; request the reset only once
-        # the settings are really saved.
-        def finish() -> None:
-            self._reset_state_folder = shared
-            self.accept()
-
-        self._commit_then(finish)
+        self._reset_state_folder = shared
+        self.accept()
 
     @property
     def reset_state_folder(self) -> str:
@@ -821,7 +898,12 @@ class SettingsDialog(QDialog):
         self._refresh_dependent_controls()
 
     def _on_browse_shared(self) -> None:
-        """Open a folder browser to select the shared path."""
+        """Open a folder browser and store the picked folder at once.
+
+        The picker returns a complete value, so it is committed here instead of
+        waiting for a focus change the browser never triggers: the window's path
+        display follows immediately, not at close.
+        """
         current = self.shared_path.text() or ""
         folder = QFileDialog.getExistingDirectory(
             self,
@@ -830,6 +912,8 @@ class SettingsDialog(QDialog):
         )
         if folder:
             self.shared_path.setText(folder)
+            if self._applier is not None:
+                self._applier.commit_now(self.shared_path)
 
     def _direct_widgets(self) -> list[QWidget]:
         """The direct-mode controls, in the order the page presents them."""
@@ -897,10 +981,13 @@ class SettingsDialog(QDialog):
         self._direct_section.setVisible(direct)
         self._server_section.setVisible(not direct)
 
+        live = self._live_editable_widgets()
         for widget in self._direct_widgets() + self._server_widgets():
             widget.setEnabled(False)
         for widget in self._direct_widgets() if direct else self._server_widgets():
-            widget.setEnabled(not locked and widget not in self._unsupported_widgets)
+            widget.setEnabled(
+                (not locked or widget in live) and widget not in self._unsupported_widgets
+            )
         for radio in (self.mode_direct, self.mode_server):
             radio.setEnabled(not locked and radio not in self._unsupported_widgets)
 
@@ -909,7 +996,7 @@ class SettingsDialog(QDialog):
         self._set_tab_labels_enabled(
             _CONNECTION_TAB_INDEX,
             not locked,
-            exclude=self._connection_hint_labels(),
+            exclude=(*self._connection_hint_labels(), self._lbl_ntp_hosts, self._lbl_ntp_restart),
         )
 
         # The show-group-key action also needs a configured discovery server and
@@ -922,6 +1009,15 @@ class SettingsDialog(QDialog):
         # The two halves carry different action buttons, so the reading column
         # must re-measure against the one now on screen.
         self._fit_current_tab()
+
+    def _live_editable_widgets(self) -> set[QWidget]:
+        """Direct controls that stay editable while a sync runs.
+
+        The client reads ``HSYNC_NTP_HOSTS`` from the environment the engine is
+        launched with, so a new list cannot disturb the running sync: the restart
+        note under the field is the feedback (see ``_refresh_ntp_restart_note``).
+        """
+        return {self.ntp_hosts}
 
     def _set_tab_labels_enabled(
         self, tab_index: int, enabled: bool, exclude: tuple[QWidget, ...] = ()
@@ -1266,6 +1362,39 @@ class SettingsDialog(QDialog):
         self.btn_show_group_key.setEnabled(usable)
 
     @Slot()
+    def _refresh_clock_group(self) -> None:
+        """Show the Clock group without Advanced while no search server is set.
+
+        With a discovery server configured, the master/rendezvous anchors the
+        clock and SNTP is only an override, so the row stays behind the advanced
+        switch. Without one it is the only anchor: hiding it there would leave
+        the user with no remedy for the unanchored warning.
+        """
+        if not hasattr(self, "_grp_p2p_clock"):
+            return
+        has_rendezvous = bool(str(self.p2p_rendezvous.text()).strip())
+        self._grp_p2p_clock.setVisible(not has_rendezvous or self.show_advanced.isChecked())
+
+    @Slot()
+    def _refresh_ntp_restart_note(self) -> None:
+        """Say that an edited Time-servers list reaches the client on the next start.
+
+        The client reads ``HSYNC_NTP_HOSTS`` from the environment the engine is
+        launched with, so a running sync keeps the list it started with; the note
+        is the honest state until that restart, and disappears once it happened.
+        """
+        if not hasattr(self, "_lbl_ntp_restart"):
+            return
+        pending = (
+            self._engine_running is not None
+            and self._applied_ntp_hosts is not None
+            and self._engine_running()
+            and format_csv(self.ntp_hosts.text()) != format_csv(self._applied_ntp_hosts())
+        )
+        self._lbl_ntp_restart.setText(tr("settings.ntp_hosts_restart") if pending else "")
+        self._lbl_ntp_restart.setVisible(pending)
+
+    @Slot()
     def _refresh_no_mdns_enabled(self) -> None:
         """Enable "exclude the local network" only when it can apply.
 
@@ -1288,8 +1417,9 @@ class SettingsDialog(QDialog):
         the configured discovery server.
 
         Options: "Show group key…" (opens the masked dialog with the new line,
-        then continues and does not re-ask this session), "Apply" (continue)
-        and "Cancel" (abort the save). False aborts ``_commit``.
+        then continues and does not re-ask this session), "Apply" (store the
+        password) and "Cancel" (keep the stored one). False leaves the stored
+        password in place.
         """
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
@@ -1380,15 +1510,18 @@ class SettingsDialog(QDialog):
     def _start_probe(self, target: str, job: Callable[[], ProbeOutcome]) -> None:
         """Run *job* off the UI thread, showing which panel is being tested."""
         self._probe_target = target
+        # Both buttons are inert while one probe runs, so the other one must say
+        # so instead of ignoring a click (``_restore_test_buttons`` reads the
+        # target and only the clicked button then carries the progress label).
+        self._restore_test_buttons()
         button = self._test_button(target)
-        button.setEnabled(False)
         button.setText(tr("common.checking"))
         self._probe.start(job)
 
-    # ── Bucket change check (deferred commit) ────────────────────────────
+    # ── Share check (server mode) ─────────────────────────────────────────
 
     def _connection_signature(self) -> tuple[object, ...]:
-        """The widget values the bucket check depends on, as one comparable tuple."""
+        """The widget values the share check depends on, as one comparable tuple."""
         return (
             self.server_url.text().strip(),
             self.bucket.text().strip(),
@@ -1399,37 +1532,60 @@ class SettingsDialog(QDialog):
         )
 
     def _connection_changed(self) -> bool:
-        """True when this dialog session edited a field the bucket check depends on.
+        """True when this session edited a field the share check depends on.
 
-        A save that changes no connection field (language, theme, sync cadence…)
-        must never depend on the server: a revoked key or an unreachable host
-        would otherwise make the whole Settings dialog unsavable.
+        A change that touches no connection field (theme, sync cadence,
+        language…) must never depend on the server: a revoked key or an
+        unreachable host would otherwise make every preference report a problem.
         """
         return (
             self._connection_loaded is not None
             and self._connection_signature() != self._connection_loaded
         )
 
-    def _bucket_probe_job(self, normalized_server: str | None) -> Callable[[], ProbeOutcome] | None:
-        """The off-thread check for a bucket this session edited, or ``None``.
+    def _commit_connection(self) -> None:
+        """Store the connection, then check a share a server has to confirm.
 
-        The check confirms a connection the user is entering: a save that changes
-        no connection field must not depend on the server. Without that gate a
-        revoked key or an unreachable host made every preference unsavable, and
-        every save paid a round trip (and up to the probe timeout) for it. A
-        bucket the account cannot reach answers 404 exactly like a missing one:
-        this check turns that into a decision instead of a first sync that fails
-        on it.
+        The check is what turns "404 on the first sync" into an answer the user
+        sees while still on the page, and it runs only when the change touched a
+        field it depends on (``_connection_signature``).
         """
-        if self.mode_direct.isChecked() or not normalized_server:
+        changed = self._connection_changed()
+        self._persist("connection")
+        self._connection_loaded = self._connection_signature()
+        if changed:
+            self._start_share_check()
+        else:
+            self._hide_share_status()
+
+    def _commit_share_name(self) -> None:
+        """Record the share name as applied, then store and check the connection.
+
+        The name has no validator, so this commit is what makes it the applied
+        one: another connection field must never carry a name that is still
+        being typed.
+        """
+        self._share_name_applied = self.bucket.text().strip()
+        self._commit_connection()
+
+    def _share_check_job(self) -> Callable[[], ProbeOutcome] | None:
+        """The off-thread check of the configured share, or ``None``.
+
+        Server mode only: the share lives on the server. A missing or
+        unreachable one must be visible here instead of on the first sync, and a
+        share the account cannot reach answers 404 exactly like a missing one.
+        """
+        if self.mode_direct.isChecked():
+            return None
+        try:
+            normalized = self._normalize_server_endpoint()
+        except ValueError:
             return None
         bucket = self.bucket.text().strip()
         api_key = self.api_key.text().strip()
-        if not bucket or not api_key:
+        if not normalized or not bucket or not api_key:
             return None
-        if not self._connection_changed():
-            return None
-        base = normalized_server.rstrip("/")
+        base = normalized.rstrip("/")
         trust = ShareTrust(
             policy=self.server_trust.currentData(),
             insecure=self.insecure.isChecked(),
@@ -1437,147 +1593,111 @@ class SettingsDialog(QDialog):
             binary=find_hsync_binary(),
         )
         timeout = float(max(5, self.http_timeout.value()))
-        self._bucket_probe_args = (base, bucket, api_key, trust, timeout)
+        self._share_check_args = (base, bucket, api_key, trust, timeout)
         return lambda: check_share_access(base, bucket, api_key, trust=trust, timeout=timeout)
 
-    def _start_bucket_probe(self, job: Callable[[], ProbeOutcome]) -> None:
-        """Run the bucket check, gating the OK button instead of the test ones."""
-        self._probe_target = "bucket"
-        self._set_commit_busy(True)
+    def _start_share_check(self) -> None:
+        """Run the share check, reporting its progress on the share row."""
+        if self._closing:
+            return  # the window is going away: a probe would be dropped
+        job = self._share_check_job()
+        if job is None:
+            self._hide_share_status()
+            return
+        self._probe_target = "share"
+        self._restore_test_buttons()
+        self._show_share_hint(tr("common.checking"))
         self._probe.start(job)
 
-    def _set_commit_busy(self, busy: bool) -> None:
-        """Mark the OK button busy while the bucket check runs; Cancel stays live."""
-        ok = self._button_box.button(QDialogButtonBox.StandardButton.Ok)
-        if ok is None:
-            return
-        if busy:
-            self._ok_label = ok.text()
-            ok.setEnabled(False)
-            ok.setText(tr("common.checking"))
-            return
-        ok.setEnabled(True)
-        if self._ok_label:
-            ok.setText(self._ok_label)
-            self._ok_label = ""
+    def _hide_share_status(self) -> None:
+        """Clear the share row (the share is confirmed or not being checked)."""
+        self._share_row.setVisible(False)
+        self._lbl_share_error.show_message("")
+        self._lbl_share_hint.setText("")
+        self.btn_create_share.setVisible(False)
 
-    def _on_bucket_probe_done(self, outcome: ProbeOutcome) -> None:
-        """Finish, confirm or veto a save whose bucket needed the server."""
-        self._set_commit_busy(False)
+    def _show_share_hint(self, text: str) -> None:
+        """Report a neutral share-check state (checking, offline, pinned)."""
+        self._share_row.setVisible(True)
+        self._lbl_share_error.show_message("")
+        self._lbl_share_hint.setText(text)
+        self._lbl_share_hint.setVisible(bool(text))
+        self.btn_create_share.setVisible(False)
+
+    def _show_share_error(self, text: str, *, offer_create: bool = False) -> None:
+        """Report a share problem under the share name, optionally with the fix.
+
+        The share name is already stored: an unreachable server or a missing
+        share is a state of the connection, never a reason to drop the input.
+        """
+        self._share_row.setVisible(True)
+        self._lbl_share_hint.setText("")
+        self._lbl_share_hint.setVisible(False)
+        set_field_error(self.bucket, self._lbl_share_error, text)
+        self.btn_create_share.setVisible(offer_create)
+
+    def _on_share_check_done(self, outcome: ProbeOutcome) -> None:
+        """Render the share check: confirmed, or why the share is not usable."""
         if outcome.ok:
             if outcome.pinned:
-                show_information(
-                    self,
-                    title=tr("settings.bucket_probe.title"),
-                    text=tr("settings.bucket_probe.tofu_saved").replace(
+                self._show_share_hint(
+                    tr("settings.bucket_probe.tofu_saved").replace(
                         "{fingerprint}", outcome.fingerprint
-                    ),
+                    )
                 )
-            self._finish_deferred_commit()
+            else:
+                self._hide_share_status()
             return
         if outcome.reason in (
             REASON_TRUST_MISSING,
             REASON_TRUST_CHANGED,
             REASON_TRUST_PIN_FAILED,
         ):
-            show_warning(
-                self,
-                title=tr("settings.bucket_probe.title"),
-                text=tr(f"settings.bucket_probe.{outcome.reason}").replace(
+            self._show_share_error(
+                tr(f"settings.bucket_probe.{outcome.reason}").replace(
                     "{fingerprint}", outcome.fingerprint
-                ),
+                )
             )
-            self._abandon_deferred_commit()
             return
         if outcome.reason == "share_missing":
             # 404 is ambiguous by design: missing *or* no membership. Creating it
             # is the only way forward when it is missing (the server makes the
             # creator the owner), but a typo would create an empty share, so the
-            # user decides — and may still save without creating.
-            box, buttons = build_choice_box(
-                self,
-                title=tr("settings.bucket_probe.title"),
-                text=tr("settings.bucket_probe.missing"),
-                choices=[
-                    (tr("settings.bucket_probe.create"), "list-add"),
-                    (tr("settings.bucket_probe.save_anyway"), "dialog-ok"),
-                    (tr("action.cancel"), "dialog-cancel"),
-                ],
-                default_index=2,
-            )
-            box.exec()
-            clicked = box.clickedButton()
-            if clicked is buttons[0]:
-                self._create_bucket_then_commit()
-            elif clicked is buttons[1]:
-                self._finish_deferred_commit()
-            else:
-                self._abandon_deferred_commit()
+            # creation stays an explicit action.
+            self._show_share_error(tr("settings.bucket_probe.missing"), offer_create=True)
             return
         if outcome.reason == "create_quota":
             # The account owns as many shares as the server allows: only deleting
             # one (or raising the cap) can help, so name the limit.
-            show_warning(
-                self,
-                title=tr("settings.bucket_probe.title"),
-                text=tr("settings.bucket_probe.quota").replace("{max}", str(outcome.limit or "")),
+            self._show_share_error(
+                tr("settings.bucket_probe.quota").replace("{max}", str(outcome.limit or ""))
             )
-            self._abandon_deferred_commit()
             return
         if outcome.reason == "create_failed":
-            show_warning(
-                self,
-                title=tr("settings.bucket_probe.title"),
-                text=tr("settings.bucket_probe.create_failed"),
-            )
-            self._abandon_deferred_commit()
+            self._show_share_error(tr("settings.bucket_probe.create_failed"))
             return
-        if outcome.reason in ("unreachable", "server_error"):
-            # Offline work must stay possible: the bucket may be fine.
-            if confirm(
-                self,
-                title=tr("settings.bucket_probe.title"),
-                text=tr("settings.bucket_probe.offline"),
-                with_icons=True,
-            ):
-                self._finish_deferred_commit()
-            else:
-                self._abandon_deferred_commit()
-            return
-        # A rejected key or a malformed name: nothing is saved.
-        show_warning(self, title=tr("settings.title"), text=probe_reason_text(outcome.reason))
-        self._abandon_deferred_commit()
+        # A rejected key, a malformed name or an unreachable host: the same
+        # sentence the setup wizard shows for that reason.
+        self._show_share_error(probe_reason_text(outcome.reason))
 
-    def _create_bucket_then_commit(self) -> None:
-        """Create the share on the server, then save once the re-check passes.
+    @Slot()
+    def _on_create_share(self) -> None:
+        """Create the share on the server, then check it again.
 
-        The creation runs off-thread like the probe; its outcome is a fresh
-        ``ProbeOutcome`` so the same handler decides (a 409 "already exists" is a
-        success: the share is there, which is what the user asked for).
+        Runs off-thread like the check; its outcome is a fresh ``ProbeOutcome``
+        so the same handler renders it (a 409 "already exists" is a success: the
+        share is there, which is what the user asked for).
         """
-        args = self._bucket_probe_args
+        args = self._share_check_args
         if args is None:
-            self._abandon_deferred_commit()
             return
         base, bucket, api_key, trust, timeout = args
-        self._start_bucket_probe(
+        self._probe_target = "share"
+        self._restore_test_buttons()
+        self._show_share_hint(tr("common.checking"))
+        self._probe.start(
             lambda: provision_share_bucket(base, bucket, api_key, trust=trust, timeout=timeout)
         )
-
-    def _finish_deferred_commit(self) -> None:
-        """Persist the already-validated settings and run the caller's continuation."""
-        continuation = self._commit_continuation
-        self._commit_continuation = None
-        self.save()
-        if continuation is not None:
-            continuation()
-
-    def _abandon_deferred_commit(self) -> None:
-        """Drop a deferred save and put the cursor back on the bucket field."""
-        self._commit_continuation = None
-        self._set_commit_busy(False)
-        self.bucket.setFocus()
-        self.bucket.selectAll()
 
     @Slot(object)
     def _on_probe_done(self, outcome: object) -> None:
@@ -1585,8 +1705,8 @@ class SettingsDialog(QDialog):
         target = self._end_probe()
         if target is None or not isinstance(outcome, ProbeOutcome):
             return
-        if target == "bucket":
-            self._on_bucket_probe_done(outcome)
+        if target == "share":
+            self._on_share_check_done(outcome)
             return
         if target == "rendezvous":
             # Keyed on the outcome, not on the text: the multi-server report is
@@ -1640,20 +1760,31 @@ class SettingsDialog(QDialog):
         p2p_enabled = self.mode_direct.isChecked()
         self.btn_test_connection.setText(tr("settings.test_connection"))
         self.btn_test_rendezvous.setText(tr("settings.test_connection"))
+        busy = self._probe_target is not None
         self.btn_test_connection.setEnabled(
             not p2p_enabled
+            and not busy
             and not self._connection_active
             and self.btn_test_connection not in self._unsupported_widgets
         )
         self.btn_test_rendezvous.setEnabled(
             p2p_enabled
+            and not busy
             and not self._connection_active
             and self.btn_test_rendezvous not in self._unsupported_widgets
         )
 
     def done(self, result: int) -> None:
-        """Drop a pending probe (and its continuation) when the dialog closes."""
-        self._commit_continuation = None
+        """Apply a value still waiting for its typing pause, then close.
+
+        The window closes through the title bar (or Esc), so a debounced field
+        is committed here: typing a value and closing immediately must not drop
+        it. Any pending probe is dropped with the dialog.
+        """
+        self._closing = True
+        if self._applier is not None:
+            self._applier.flush()
+        _OPEN_DIALOGS.discard(self)
         self._end_probe()
         super().done(result)
 
@@ -1681,8 +1812,8 @@ class SettingsDialog(QDialog):
         """True when an active prefer-master meets a non-bidirectional direction.
 
         `--prefer-master` is only emitted in p2p mode, so the conflict exists
-        only while the p2p toggle is on (consumed by `_on_accept` and by the
-        live direction check).
+        only while the p2p toggle is on (consumed by the live direction and
+        prefer-master checks).
         """
         direction = self.sync_direction_combo.currentData() or DEFAULT_SYNC_DIRECTION
         return (
@@ -1697,8 +1828,7 @@ class SettingsDialog(QDialog):
         The message differs by trigger (direction changed vs prefer-master
         enabled) but the outcome is the same: True when the user accepts the
         proposed fix. ``fmt`` fills the placeholders of the localized message
-        (e.g. the active direction label). Shared by the save gate and both
-        live checks.
+        (e.g. the active direction label). Shared by the two live checks.
         """
         text = tr(msg_key).format(**fmt) if fmt else tr(msg_key)
         return confirm(
@@ -1708,22 +1838,27 @@ class SettingsDialog(QDialog):
             default_yes=True,
         )
 
-    def _on_accept(self) -> None:
-        """Validate and persist the dialog, then close it as Accepted."""
-        self._commit_then(self.accept)
+    # ── Persistence (one writer per area) ────────────────────────────────
 
-    def _commit_then(self, on_done: Callable[[], None]) -> None:
-        """Commit, or run *on_done* once the new bucket's access is confirmed.
+    def _persist(self, area: str) -> None:
+        """Write one area's keys and flush them to disk.
 
-        ``_commit`` can defer the save: a changed bucket in server mode is
-        checked against the server first, and the dialog stays open meanwhile.
+        One writer per area is what lets a single field commit on its own: a
+        secret is a credential-store write, so a bucket edit must not rewrite
+        the API key, and a preference must never depend on the server.
         """
-        if self._probe_target == "bucket":
-            return  # a check is already in flight
-        self._commit_continuation = on_done
-        if self._commit():
-            self._commit_continuation = None
-            on_done()
+        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        writers: dict[str, Callable[[QSettings], None]] = {
+            "connection": self._persist_connection,
+            "sync": self._persist_sync,
+            "advanced": self._persist_advanced,
+            "p2p": self._persist_p2p,
+            "output": self._persist_output,
+            "appearance": self._persist_appearance,
+        }
+        writers[area](s)
+        s.sync()
+        secure_config_file()
 
     def _effective_p2p_key_mode(self) -> str:
         """Persist the input mode the current field value needs.
@@ -1742,180 +1877,42 @@ class SettingsDialog(QDialog):
         stored = "passphrase" if secret != self._p2p_key_loaded else self._p2p_key_mode_loaded
         return p2p_secret_mode(secret, stored)
 
-    def _commit(self) -> bool:
-        """Validate every field and persist; False when a check vetoes.
+    def _store_api_key(self, s: QSettings) -> None:
+        """Write the API key only when it changed (a credential-store write)."""
+        value = self.api_key.text()
+        if value == self._api_key_loaded:
+            return
+        store_secret("connection/api_key", value, settings=s)
+        self._api_key_loaded = value
 
-        Shared by the Apply button and the sync-state reset, so both leave the
-        dialog through the same validated path: neither may close as Accepted
-        (which makes the window re-apply the settings) without saving.
-        """
-        # Validate: the subfolder filter is bucket-relative and never resolved.
-        try:
-            _relative_subdir(self.filter_path.text())
-        except ValueError:
-            QMessageBox.warning(self, tr("settings.title"), tr("settings.invalid_filter_path"))
-            return False
-        # Validate: prefer-master is incompatible with directional sync
-        if self._prefer_master_conflict():
-            if not self._maybe_warn_prefer_master("warn.prefer_master_msg"):
-                return False  # Go back to dialog
-            # Reset to bidirectional and continue saving
-            self.sync_direction_combo.setCurrentIndex(0)
-        # Each mode validates only its own half: the other one is hidden, so a
-        # value left there must never veto a save (it is validated when that mode
-        # is selected). The endpoints are normalized for the same reason.
-        direct = self.mode_direct.isChecked()
-        if not direct and not self._confirm_insecure_api_key():
-            return False  # Go back to dialog
-        endpoints = self._normalize_endpoints(direct)
-        if endpoints is None:
-            return False
-        normalized_server, normalized_rendezvous = endpoints
-        if normalized_server is not None:
-            self.server_url.setText(normalized_server)
-        if normalized_rendezvous is not None:
-            self.p2p_rendezvous.setText(normalized_rendezvous)
-        # Validate: the OS login item must match the toggle before persisting.
-        if not self._apply_start_at_login():
-            return False  # Go back to dialog
-        # Validate a user-typed p2p password (the raw-key path is enforced by
-        # the engine's 32-char floor and stays untouched for legacy installs).
-        if not self._validate_p2p_passphrase():
-            return False
-        # A changed Shared password invalidates the key the configured discovery
-        # server was provisioned with: the server would refuse the group, so ask
-        # once per session (unless the user already saw the new key).
-        if self._rdv_key_mismatch() and not self._rdv_key_reminder_ack:
-            if not self._confirm_rdv_key_update():
-                return False
-        # The local folder must stay unique across shares. Only an edit can claim
-        # another share's folder, so the check is scoped to a changed field.
-        if not self._folder_not_duplicated():
-            return False
-        # A duplicate p2p bucket is allowed but means the same device: warn only.
-        if (
-            self._bucket_in_use is not None
-            and self.mode_direct.isChecked()
-            and self._bucket_in_use(self.bucket.text().strip())
-        ):
-            QMessageBox.warning(self, tr("settings.title"), tr("shares.warn.same_bucket"))
-        # In server mode a new bucket name is checked against the server first: a
-        # 404 (missing **or** no access) would otherwise surface only on the first
-        # sync, after the settings were saved (and the first upload would silently
-        # create an empty bucket under a typo).
-        probe_job = self._bucket_probe_job(normalized_server)
-        if probe_job is not None:
-            self._start_bucket_probe(probe_job)
-            return False  # nothing is persisted: the probe's answer decides
-        self.save()
-        return True
+    def _store_p2p_key(self, s: QSettings) -> None:
+        """Write the Shared password and its input mode when they changed."""
+        secret = self.p2p_key.text().strip()
+        mode = self._effective_p2p_key_mode()
+        if secret == self._p2p_key_loaded and mode == self._p2p_key_mode_loaded:
+            return
+        store_secret("p2p/key", secret, settings=s)
+        s.setValue("p2p/key_mode", mode)
+        self._p2p_key_loaded = secret
+        self._p2p_key_mode_loaded = mode
+        self._group_key_loaded = self._group_key_from_field()
 
-    def _normalize_endpoints(self, direct: bool) -> tuple[str | None, str | None] | None:
-        """Validate/normalize the address of the selected mode; None on failure."""
-        normalized_server = None
-        if not direct:
-            try:
-                normalized_server = self._normalize_server_endpoint()
-            except ValueError:
-                QMessageBox.warning(
-                    self, tr("settings.title"), tr("settings.invalid_server_endpoint")
-                )
-                return None
-        normalized_rendezvous = None
-        if direct:
-            try:
-                normalized_rendezvous = self._normalize_rendezvous_server_endpoints()
-            except ValueError:
-                QMessageBox.warning(
-                    self, tr("settings.title"), tr("settings.invalid_rendezvous_endpoint")
-                )
-                return None
-        return normalized_server, normalized_rendezvous
-
-    def _validate_p2p_passphrase(self) -> bool:
-        """Validate a user-typed p2p passphrase; False when it is too weak."""
-        if not self.mode_direct.isChecked():
-            return True
-        password = self.p2p_key.text().strip()
-        if not password or self._effective_p2p_key_mode() != "passphrase":
-            return True
-        try:
-            validate_group_passphrase(password)
-        except WeakGroupPassphrase as exc:
-            QMessageBox.warning(self, tr("settings.title"), tr(f"p2pauth.error.{exc.code}"))
-            return False
-        return True
-
-    def _folder_not_duplicated(self) -> bool:
-        """True when the folder is unique across shares (or unchanged)."""
-        folder = self.shared_path.text().strip()
-        if (
-            self._folder_in_use is not None
-            and folder != self._folder_loaded
-            and self._folder_in_use(folder)
-        ):
-            QMessageBox.warning(self, tr("settings.title"), tr("shares.error.folder_duplicate"))
-            return False
-        return True
-
-    def _apply_start_at_login(self) -> bool:
-        """Register/unregister the OS login item to match the toggle.
-
-        Returns True when the requested state is applied (or the platform has
-        no autostart mechanism). On failure shows a warning, restores the
-        toggle to the real state, and returns False so the dialog stays open
-        and nothing is persisted.
-        """
-        if not autostart.is_supported():
-            return True
-        desired = self.start_at_login.isChecked()
-        try:
-            autostart.set_enabled(desired)
-        except OSError as exc:
-            QMessageBox.warning(
-                self,
-                tr("settings.title"),
-                tr("warn.start_at_login_failed").format(error=exc),
-            )
-            self.start_at_login.setChecked(autostart.is_enabled())
-            return False
-        return True
-
-    def _confirm_insecure_api_key(self) -> bool:
-        """Warn when the API key would travel over an insecure channel.
-
-        Mirrors the client gate that aborts when an API key is paired with
-        an ``http://`` URL or with SSL verification disabled. Returns True
-        to proceed with saving, False to return to the dialog.
-        """
-        if self.mode_direct.isChecked():
-            return True  # Server-mode settings are unused in p2p mode
-        if not self.api_key.text().strip():
-            return True
-        url = self.server_url.text().strip().lower()
-        insecure_url = url.startswith("http://")
-        if not (insecure_url or self.insecure.isChecked()):
-            return True
-        return confirm(
-            self,
-            title=tr("warn.api_key_insecure_title"),
-            text=tr("warn.api_key_insecure_msg"),
-        )
-
-    def save(self) -> None:
-        """Persist all settings to QSettings."""
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        s.setValue("path/local", self.shared_path.text())
-        self._folder_loaded = self.shared_path.text().strip()
-        s.setValue("connection/server_url", self.server_url.text())
-        store_secret("connection/api_key", self.api_key.text(), settings=s)
+    def _persist_connection(self, s: QSettings) -> None:
+        """Write the local folder, the share name and the server connection."""
+        s.setValue("path/local", self._shared_path_applied)
+        self._folder_loaded = self._shared_path_applied.strip()
+        s.setValue("sync/bucket", self._share_name_applied)
+        s.setValue("connection/server_url", self._server_url_applied)
+        self._store_api_key(s)
         s.setValue("connection/insecure", self.insecure.isChecked())
         s.setValue("connection/ca_cert", self.ca_cert.text())
         s.setValue("connection/server_trust", self.server_trust.currentData())
         s.setValue("connection/http_timeout", self.http_timeout.value())
-        s.setValue("sync/bucket", self.bucket.text().strip())
-        s.setValue("sync/continuous", self.continuous.isChecked())
+
+    def _persist_sync(self, s: QSettings) -> None:
+        """Write the Sync tab (the share name belongs to the connection)."""
         self._normalize_resync()
+        s.setValue("sync/continuous", self.continuous.isChecked())
         s.setValue("sync/resync", self.resync.value())
         s.setValue("sync/retry_delay", self.retry_delay.value())
         s.setValue("sync/stability_delay", self.stability_delay.value())
@@ -1932,13 +1929,15 @@ class SettingsDialog(QDialog):
         s.setValue("sync/dry_run", self.dry_run.isChecked())
         s.setValue("sync/auto_sync", self.auto_sync.isChecked())
         s.setValue("sync/auto_apply", self.auto_apply.isChecked())
-        # From the first save on, the key exists and the GUI's switch/window win
-        # over the environment (``get_trash_enabled`` checks ``contains``).
+        # From the first commit on, the key exists and the GUI's switch/window
+        # win over the environment (``get_trash_enabled`` checks ``contains``).
         s.setValue("sync/trash_enabled", self.trash_enabled.isChecked())
         s.setValue("sync/trash_retention", self.trash_retention.value())
         s.setValue("sync/trash_max_size_gb", self.trash_max_size.value())
-        s.setValue("sync/ignore_patterns", self.ignore_patterns.text())
-        # Advanced tab (engine tuning)
+        s.setValue("sync/ignore_patterns", format_csv(self.ignore_patterns.text()))
+
+    def _persist_advanced(self, s: QSettings) -> None:
+        """Write the Advanced tab (engine tuning)."""
         s.setValue("advanced/autotune", self.autotune.isChecked())
         s.setValue("advanced/max_concurrent_transfers", self.max_concurrent_transfers.value())
         s.setValue("advanced/delta_enabled", self.delta_enabled.isChecked())
@@ -1951,9 +1950,12 @@ class SettingsDialog(QDialog):
             self.bandwidth_upload.value() or None,
             self.bandwidth_download.value() or None,
         )
+
+    def _persist_p2p(self, s: QSettings) -> None:
+        """Write the connection mode and the direct-mode fields."""
         s.setValue("p2p/enabled", self.mode_direct.isChecked())
         s.setValue("p2p/group", self.p2p_group.text().strip())
-        s.setValue("p2p/rendezvous_server_endpoints", self.p2p_rendezvous.text().strip())
+        s.setValue("p2p/rendezvous_server_endpoints", self._rendezvous_applied)
         s.setValue(
             "p2p/rendezvous_server_trust",
             self.p2p_rendezvous_trust.currentData() or DEFAULT_P2P_RENDEZVOUS_TRUST,
@@ -1964,11 +1966,10 @@ class SettingsDialog(QDialog):
         )
         s.setValue("p2p/upnp_enabled", self.p2p_upnp.isChecked())
         s.setValue("p2p/no_mdns", self.no_mdns.isChecked())
-        store_secret("p2p/key", self.p2p_key.text().strip(), settings=s)
-        s.setValue("p2p/key_mode", self._effective_p2p_key_mode())
+        self._store_p2p_key(s)
         s.setValue("p2p/port", self.p2p_port.value())
         s.setValue("p2p/rendezvous_timeout", self.rendezvous_timeout.value())
-        s.setValue("p2p/ntp_hosts", self.ntp_hosts.text())
+        s.setValue("p2p/ntp_hosts", format_csv(self.ntp_hosts.text()))
         s.setValue("p2p/prefer_master", self.prefer_master.isChecked())
         s.setValue("p2p/never_master", self.never_master.isChecked())
         s.setValue("p2p/trust", self.p2p_trust.currentData() or DEFAULT_P2P_TRUST)
@@ -1977,10 +1978,15 @@ class SettingsDialog(QDialog):
         s.setValue("p2p/publish_inventory", self.publish_inventory.isChecked())
         s.setValue("p2p/peer_read_cap", self.peer_read_cap.value())
         s.setValue("p2p/peer_sources_max", self.peer_sources_max.value())
+
+    def _persist_output(self, s: QSettings) -> None:
+        """Write the logging fields."""
         s.setValue("output/verbose", self.verbose.isChecked())
         s.setValue("output/quiet", self.quiet.isChecked())
         s.setValue("output/logfile", self.logfile.text())
-        # Theme preference: "light"/"dark"/"system" (item data).
+
+    def _persist_appearance(self, s: QSettings) -> None:
+        """Write the General tab (appearance, notifications, startup, help)."""
         theme_value = self.theme_combo.currentData()
         if not isinstance(theme_value, str) or not theme_value:
             theme_value = THEME_DARK if self.theme_combo.currentIndex() == 1 else THEME_LIGHT
@@ -1990,11 +1996,14 @@ class SettingsDialog(QDialog):
         s.setValue("appearance/notifications", self.notifications_enabled.isChecked())
         for category, (toggle, _label) in self.notification_toggles.items():
             s.setValue(f"appearance/notifications/{category}", toggle.isChecked())
-        # New fields
         lang_code = self.lang_combo.currentData()
-        if lang_code:
-            s.setValue("appearance/language", lang_code)
+        # ``set_language`` is the only writer of ``appearance/language``, and only
+        # a language change itself calls it: every other appearance commit would
+        # otherwise re-detect the system locale (and retranslate the open window)
+        # for nothing.
+        if lang_code and lang_code != self._language_loaded:
             set_language(lang_code)
+            self._language_loaded = str(lang_code)
         s.setValue("appearance/tooltips", self.tooltips_enabled.isChecked())
         s.setValue("appearance/start_at_login", self.start_at_login.isChecked())
         # The update check owns its own QSettings key (``updates/check_enabled``):
@@ -2004,12 +2013,445 @@ class SettingsDialog(QDialog):
 
         updates.set_enabled(self.update_check.isChecked())
         s.setValue("appearance/show_log", self.show_log_panel.isChecked())
-        # Flush to disk and tighten file permissions (config may be created here
-        # on first run, before the startup hardening runs).
-        s.sync()
-        secure_config_file()
-        # The form is what is stored now: the next save compares against it.
-        self._connection_loaded = self._connection_signature()
+
+    @Slot(str)
+    def _on_applied(self, area: str) -> None:
+        """Forward a stored change, so the window re-applies what it owns.
+
+        An appearance change can resize the text (theme, language, font scale),
+        so the page is re-fitted once the window has applied the new font: the
+        deferred call runs after the window's own slot, and the fit only grows a
+        window that became too small.
+        """
+        if area == "appearance":
+            QTimer.singleShot(0, self._fit_current_tab)
+        self.settings_applied.emit(area)
+
+    # ── Per-field commits and their validation ───────────────────────────
+
+    def _confirm_insecure_api_key(self) -> bool:
+        """Warn when the API key would travel over an insecure channel.
+
+        Mirrors the client gate that aborts when an API key is paired with
+        an ``http://`` URL or with SSL verification disabled. Returns True to
+        store the key, False to keep the stored one.
+        """
+        if self.mode_direct.isChecked():
+            return True  # Server-mode settings are unused in p2p mode
+        if not self.api_key.text().strip():
+            return True
+        url = self.server_url.text().strip().lower()
+        insecure_url = url.startswith("http://")
+        if not (insecure_url or self.insecure.isChecked()):
+            return True
+        return confirm(
+            self,
+            title=tr("warn.api_key_insecure_title"),
+            text=tr("warn.api_key_insecure_msg"),
+        )
+
+    def _commit_api_key(self) -> None:
+        """Store the API key, asking first when it would travel in the clear.
+
+        An unchanged key is skipped, and so is one the user already declined to
+        send in the clear: the close-time ``flush`` commits every ``EDITING``
+        field, and re-asking a security question on every close would be a trap.
+        """
+        value = self.api_key.text()
+        if value in (self._api_key_loaded, self._insecure_api_key_declined):
+            return
+        if not self._confirm_insecure_api_key():
+            self._insecure_api_key_declined = value
+            return
+        self._commit_connection()
+
+    def _commit_p2p_key(self) -> None:
+        """Store the Shared password, asking first when it changes the group key.
+
+        An untouched password never asks again, and neither does one whose group
+        key the user already declined to publish: a declined reminder keeps the
+        field and the mismatch as they are, so the close-time ``flush`` must not
+        repeat the question.
+        """
+        secret = self.p2p_key.text().strip()
+        mode = self._effective_p2p_key_mode()
+        if secret == self._p2p_key_loaded and mode == self._p2p_key_mode_loaded:
+            return
+        if secret == self._rdv_key_declined:
+            return
+        if self._rdv_key_mismatch() and not self._rdv_key_reminder_ack:
+            if not self._confirm_rdv_key_update():
+                self._rdv_key_declined = secret
+                return  # the user kept the stored password
+        self._persist("p2p")
+
+    def _commit_start_at_login(self) -> None:
+        """Register/unregister the OS login item to match the toggle.
+
+        The OS is the source of truth: a refused write puts the toggle back to
+        the real state and nothing is stored, instead of a switch claiming
+        something the platform refused. Restoring the switch emits ``toggled``
+        again (``ToggleSwitch`` paints from that signal, so it cannot be
+        swallowed), and the re-entrant commit is ignored.
+        """
+        if self._restoring_start_at_login:
+            return
+        if autostart.is_supported():
+            if self.start_at_login.isChecked() == self._start_at_login_loaded:
+                # The close-time flush repeats every committed field: an
+                # unchanged switch must not rewrite the OS entry.
+                self._persist("appearance")
+                return
+            try:
+                autostart.set_enabled(self.start_at_login.isChecked())
+                self._start_at_login_loaded = self.start_at_login.isChecked()
+            except OSError as exc:
+                show_warning(
+                    self,
+                    title=tr("settings.title"),
+                    text=tr("warn.start_at_login_failed").format(error=exc),
+                )
+                self._restoring_start_at_login = True
+                try:
+                    self.start_at_login.setChecked(autostart.is_enabled())
+                finally:
+                    self._restoring_start_at_login = False
+                return
+        self._persist("appearance")
+
+    def _validate_shared_path(self) -> str | None:
+        """A folder belongs to exactly one share (one state DB, one lock)."""
+        folder = self.shared_path.text().strip()
+        if (
+            self._folder_in_use is not None
+            and folder != self._folder_loaded
+            and self._folder_in_use(folder)
+        ):
+            return tr("shares.error.folder_duplicate")
+        self._shared_path_applied = self.shared_path.text()
+        return None
+
+    def _validate_filter_path(self) -> str | None:
+        """The subfolder filter is bucket-relative and never resolved."""
+        try:
+            _relative_subdir(self.filter_path.text())
+        except ValueError:
+            return tr("settings.invalid_filter_path")
+        return None
+
+    def _validate_server_url(self) -> str | None:
+        """Canonicalize the server field, or report what is wrong with it."""
+        try:
+            normalized = self._normalize_server_endpoint()
+        except ValueError:
+            return tr("settings.invalid_server_endpoint")
+        self._set_field_text_quietly(self.server_url, normalized)
+        self._server_url_applied = str(normalized or self.server_url.text().strip())
+        return None
+
+    def _validate_rendezvous(self) -> str | None:
+        """Canonicalize the discovery-server field, or report the problem."""
+        try:
+            normalized = self._normalize_rendezvous_server_endpoints()
+        except ValueError:
+            return tr("settings.invalid_rendezvous_endpoint")
+        self._set_field_text_quietly(self.p2p_rendezvous, normalized)
+        self._rendezvous_applied = str(normalized or self.p2p_rendezvous.text().strip())
+        return None
+
+    def _validate_p2p_key(self) -> str | None:
+        """A user-typed Shared password must meet the client's strength rule."""
+        if not self.mode_direct.isChecked():
+            return None
+        password = self.p2p_key.text().strip()
+        if not password or self._effective_p2p_key_mode() != "passphrase":
+            return None
+        try:
+            validate_group_passphrase(password)
+        except WeakGroupPassphrase as exc:
+            return tr(f"p2pauth.error.{exc.code}")
+        return None
+
+    @staticmethod
+    def _set_field_text_quietly(field: QLineEdit, text: str | None) -> None:
+        """Write *text* into *field* without re-triggering its commit.
+
+        The value is already the one being committed (a canonical endpoint, or
+        an untouched stored value put back after a rejected edit), so a second
+        commit for it would only repeat the same write.
+        """
+        if text is None or text == field.text():
+            return
+        previous = field.blockSignals(True)
+        field.setText(text)
+        field.blockSignals(previous)
+
+    # ── The apply table ──────────────────────────────────────────────────
+
+    def _build_apply_table(self) -> list[FieldSpec]:
+        """One spec per field: when it commits, what it writes, how it fails.
+
+        Toggles, combos and spin boxes commit immediately (their value is
+        deliberate when the signal fires); a text field waits for a pause in
+        typing and a secret for the field to be left. A value that cannot be
+        applied is reported under its row and stored no further.
+        """
+        return [
+            # Sync tab: the folder and the share are the connection, and the
+            # share check follows them.
+            # The folder, the share and the server address commit when the field
+            # is left: a half-typed value is never useful, and a pause would
+            # rescan the folder and ask the server about a name being typed.
+            FieldSpec(
+                (self.shared_path,),
+                "connection",
+                self._commit_connection,
+                validate=self._validate_shared_path,
+                error_label=self._err_shared_path,
+                mode=EDITING,
+                current=self.shared_path.text,
+                normalize=format_text,
+            ),
+            FieldSpec(
+                (self.bucket,),
+                "connection",
+                self._commit_share_name,
+                mode=EDITING,
+                current=lambda: self.bucket.text().strip(),
+                normalize=format_text,
+            ),
+            FieldSpec((self.sync_direction_combo,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.continuous,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.resync,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.retry_delay,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.stability_delay,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.max_wait,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.deletion_policy,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.min_free_disk_space,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.max_inbound_size,), "sync", partial(self._persist, "sync")),
+            FieldSpec(
+                (self.filter_path,),
+                "sync",
+                partial(self._persist, "sync"),
+                validate=self._validate_filter_path,
+                error_label=self._err_filter_path,
+                mode=TYPING,
+                current=self.filter_path.text,
+                normalize=format_text,
+            ),
+            FieldSpec((self.compression_enabled,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.dry_run,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.auto_sync,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.auto_apply,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.trash_enabled,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.trash_retention,), "sync", partial(self._persist, "sync")),
+            FieldSpec((self.trash_max_size,), "sync", partial(self._persist, "sync")),
+            FieldSpec(
+                (self.ignore_patterns,),
+                "sync",
+                partial(self._persist, "sync"),
+                mode=TYPING,
+                current=self.ignore_patterns.text,
+                normalize=format_csv_typing,
+            ),
+            # Connection tab, server half.
+            FieldSpec(
+                (self.server_url,),
+                "connection",
+                self._commit_connection,
+                validate=self._validate_server_url,
+                error_label=self._err_server_url,
+                mode=EDITING,
+                current=lambda: self.server_url.text().strip(),
+                normalize=format_text,
+            ),
+            FieldSpec(
+                (self.api_key,),
+                "connection",
+                self._commit_api_key,
+                mode=EDITING,
+                current=self.api_key.text,
+                normalize=format_text,
+            ),
+            FieldSpec((self.insecure,), "connection", self._commit_connection),
+            FieldSpec(
+                (self.ca_cert,),
+                "connection",
+                self._commit_connection,
+                mode=TYPING,
+                current=lambda: self.ca_cert.text().strip(),
+                normalize=format_text,
+            ),
+            FieldSpec((self.server_trust,), "connection", self._commit_connection),
+            FieldSpec((self.http_timeout,), "connection", self._commit_connection),
+            *self._direct_mode_specs(),
+            *self._advanced_specs(),
+            *self._general_specs(),
+        ]
+
+    def _direct_mode_specs(self) -> list[FieldSpec]:
+        """The direct-mode half of the connection page."""
+        persist = partial(self._persist, "p2p")
+        return [
+            FieldSpec((self.mode_direct,), "p2p", persist),
+            FieldSpec(
+                (self.p2p_group,),
+                "p2p",
+                persist,
+                mode=TYPING,
+                current=lambda: self.p2p_group.text().strip(),
+                normalize=format_text,
+            ),
+            FieldSpec(
+                (self.p2p_key,),
+                "p2p",
+                self._commit_p2p_key,
+                validate=self._validate_p2p_key,
+                error_label=self._err_p2p_key,
+                mode=EDITING,
+                current=lambda: (self.p2p_key.text().strip(), self._effective_p2p_key_mode()),
+                normalize=format_text,
+            ),
+            FieldSpec(
+                (self.p2p_rendezvous,),
+                "p2p",
+                persist,
+                validate=self._validate_rendezvous,
+                error_label=self._err_rendezvous,
+                mode=TYPING,
+                current=self.p2p_rendezvous.text,
+                normalize=format_text,
+            ),
+            FieldSpec((self.p2p_rendezvous_trust,), "p2p", persist),
+            FieldSpec((self.p2p_rendezvous_transport,), "p2p", persist),
+            FieldSpec((self.p2p_upnp, self.no_mdns), "p2p", persist),
+            FieldSpec((self.p2p_port, self.rendezvous_timeout), "p2p", persist),
+            FieldSpec(
+                (self.ntp_hosts,),
+                "p2p",
+                persist,
+                mode=TYPING,
+                current=self.ntp_hosts.text,
+                normalize=format_csv_typing,
+            ),
+            FieldSpec((self.prefer_master, self.never_master), "p2p", persist),
+            FieldSpec((self.p2p_trust,), "p2p", persist),
+            FieldSpec(
+                (self.serve_blocks, self.fetch_from_peers, self.publish_inventory), "p2p", persist
+            ),
+            FieldSpec((self.peer_read_cap, self.peer_sources_max), "p2p", persist),
+        ]
+
+    def _advanced_specs(self) -> list[FieldSpec]:
+        """The Advanced tab: engine tuning and logging."""
+        engine = partial(self._persist, "advanced")
+        output = partial(self._persist, "output")
+        return [
+            FieldSpec((self.autotune,), "advanced", engine),
+            FieldSpec((self.max_concurrent_transfers,), "advanced", engine),
+            FieldSpec((self.delta_enabled,), "advanced", engine),
+            FieldSpec((self.delta_min_file_size, self.delta_min_file_size_p2p), "advanced", engine),
+            FieldSpec((self.mass_delete_guard,), "advanced", engine),
+            FieldSpec((self.mass_delete_threshold, self.mass_delete_percent), "advanced", engine),
+            FieldSpec((self.bandwidth_upload, self.bandwidth_download), "advanced", engine),
+            FieldSpec((self.verbose,), "output", output),
+            FieldSpec((self.quiet,), "output", output),
+            FieldSpec(
+                (self.logfile,),
+                "output",
+                output,
+                mode=TYPING,
+                current=self.logfile.text,
+                normalize=format_text,
+            ),
+        ]
+
+    def _general_specs(self) -> list[FieldSpec]:
+        """The General tab: appearance, notifications, startup and help."""
+        appearance = partial(self._persist, "appearance")
+        specs = [
+            FieldSpec((self.lang_combo,), "appearance", appearance),
+            FieldSpec((self.theme_combo,), "appearance", appearance),
+            FieldSpec((self.font_scale_combo,), "appearance", appearance),
+            FieldSpec((self.notifications_enabled,), "appearance", appearance),
+            FieldSpec((self.tooltips_enabled,), "appearance", appearance),
+            FieldSpec((self.show_log_panel,), "appearance", appearance),
+            FieldSpec((self.update_check,), "appearance", appearance),
+            FieldSpec((self.show_advanced,), "appearance", appearance),
+            # The OS login item is written first, so a refused write never
+            # reaches the preferences.
+            FieldSpec((self.start_at_login,), "appearance", self._commit_start_at_login),
+        ]
+        specs.extend(
+            FieldSpec((toggle,), "appearance", appearance)
+            for toggle, _label in self.notification_toggles.values()
+        )
+        return specs
+
+    def _build_inline_rows(self) -> None:
+        """Add the inline error rows and the share status row.
+
+        A rejected value has no modal dialog to explain it, so each validating
+        field carries a hidden row right below it; the share row also hosts the
+        explicit *create the share* action.
+        """
+        self._err_shared_path = self._add_inline_error(self.shared_path)
+        self._err_filter_path = self._add_inline_error(self.filter_path)
+        self._err_server_url = self._add_inline_error(self.server_url)
+        self._err_rendezvous = self._add_inline_error(self.p2p_rendezvous)
+        self._err_p2p_key = self._add_inline_error(self.p2p_key)
+        self._add_share_status_row()
+
+    def _add_inline_error(self, anchor: QWidget) -> InlineError:
+        """Create a hidden error label as a spanning row under *anchor*'s row."""
+        error = InlineError(self)
+        self._insert_spanning_row(anchor, error)
+        return error
+
+    def _add_share_status_row(self) -> None:
+        """Build the share row: a hint or error line plus the create action."""
+        self._share_row = QWidget(self)
+        row = QHBoxLayout(self._share_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        self._lbl_share_error = InlineError(self._share_row)
+        self._lbl_share_hint = muted_label()
+        self.btn_create_share = QPushButton(tr("settings.bucket_probe.create"), self._share_row)
+        self.btn_create_share.setIcon(icon("list-add"))
+        self.btn_create_share.setVisible(False)
+        self.btn_create_share.clicked.connect(self._on_create_share)
+        row.addWidget(self._lbl_share_error, 1)
+        row.addWidget(self._lbl_share_hint, 1)
+        row.addWidget(self.btn_create_share)
+        self._share_row.setVisible(False)
+        self._insert_spanning_row(self.bucket, self._share_row)
+
+    @staticmethod
+    def _insert_spanning_row(anchor: QWidget, row: QWidget) -> None:
+        """Insert *row* across both columns, right below *anchor*'s form row."""
+        parent = anchor.parent()
+        layout = parent.layout() if isinstance(parent, QWidget) else None
+        if not isinstance(layout, QFormLayout):
+            return
+        for index in range(layout.rowCount()):
+            item = layout.itemAt(index, QFormLayout.ItemRole.FieldRole)
+            if item is not None and item.widget() is anchor:
+                layout.insertRow(index + 1, row)
+                return
+
+    @Slot()
+    def _on_appearance_changed(self) -> None:
+        """Apply a General-tab change that must be seen at once (tooltips)."""
+        self._apply_tooltips()
+
+    def _join_language_callbacks(self) -> None:
+        """Take part in live language changes without keeping this window alive.
+
+        ``register_language_callback`` ignores a callback it already holds, so
+        registering per window is what re-arms the hook after a caller clears
+        the list (the tests do, between cases).
+        """
+        _OPEN_DIALOGS.add(self)
+        register_language_callback(_retranslate_open_dialogs)
 
     def load(self) -> None:
         """Restore settings from QSettings."""
@@ -2029,11 +2471,20 @@ class SettingsDialog(QDialog):
         self._connection_loaded = self._connection_signature()
 
     def _load_connection(self, s: QSettings) -> None:
-        """Restore the local folder and the server-connection fields."""
+        """Restore the local folder, the share name and the server fields.
+
+        The share name is loaded here because the connection is what a server
+        confirms: the folder, the share and the API key are one unit.
+        """
         self.shared_path.setText(str(s.value("path/local", "", str)))
-        self._folder_loaded = self.shared_path.text().strip()
+        self._shared_path_applied = self.shared_path.text()
+        self._folder_loaded = self._shared_path_applied.strip()
+        self.bucket.setText(str(s.value("sync/bucket", DEFAULT_BUCKET, str)))
+        self._share_name_applied = self.bucket.text().strip()
         self.server_url.setText(str(s.value("connection/server_url", "", str)))
+        self._server_url_applied = self.server_url.text().strip()
         self.api_key.setText(load_secret("connection/api_key", settings=s))
+        self._api_key_loaded = self.api_key.text()
         self.insecure.setChecked(bool(s.value("connection/insecure", DEFAULT_INSECURE, bool)))
         self.ca_cert.setText(str(s.value("connection/ca_cert", DEFAULT_CA_CERT, str)))
         trust_index = self.server_trust.findData(
@@ -2045,8 +2496,7 @@ class SettingsDialog(QDialog):
         )
 
     def _load_sync(self, s: QSettings) -> None:
-        """Restore the Sync tab fields."""
-        self.bucket.setText(str(s.value("sync/bucket", DEFAULT_BUCKET, str)))
+        """Restore the Sync tab fields (the share name is a connection field)."""
         self.continuous.setChecked(bool(s.value("sync/continuous", DEFAULT_CONTINUOUS, bool)))
         self.resync.setValue(cast(int, s.value("sync/resync", DEFAULT_RESYNC_INTERVAL, int)))
         self.retry_delay.setValue(cast(int, s.value("sync/retry_delay", DEFAULT_RETRY_DELAY, int)))
@@ -2158,6 +2608,7 @@ class SettingsDialog(QDialog):
         self.p2p_rendezvous.setText(
             str(s.value("p2p/rendezvous_server_endpoints", DEFAULT_P2P_RENDEZVOUS, str))
         )
+        self._rendezvous_applied = self.p2p_rendezvous.text().strip()
         index = self.p2p_rendezvous_trust.findData(
             str(s.value("p2p/rendezvous_server_trust", DEFAULT_P2P_RENDEZVOUS_TRUST, str))
         )
@@ -2183,6 +2634,8 @@ class SettingsDialog(QDialog):
             cast(int, s.value("p2p/rendezvous_timeout", DEFAULT_RENDEZVOUS_TIMEOUT, int))
         )
         self.ntp_hosts.setText(str(s.value("p2p/ntp_hosts", DEFAULT_NTP_HOSTS, str)))
+        self._refresh_clock_group()
+        self._refresh_ntp_restart_note()
         self.prefer_master.setChecked(
             bool(s.value("p2p/prefer_master", DEFAULT_PREFER_MASTER, bool))
         )
@@ -2232,6 +2685,7 @@ class SettingsDialog(QDialog):
         self._set_notification_categories_enabled(self.notifications_enabled.isChecked())
         # Language
         saved_lang = str(s.value("appearance/language", AUTO_LANGUAGE, str))
+        self._language_loaded = saved_lang
         for i in range(self.lang_combo.count()):
             if self.lang_combo.itemData(i) == saved_lang:
                 self.lang_combo.setCurrentIndex(i)
@@ -2261,6 +2715,8 @@ class SettingsDialog(QDialog):
         self.show_log_panel.setChecked(
             bool(s.value("appearance/show_log", DEFAULT_SHOW_LOG_PANEL, bool))
         )
+        # The OS entry the dialog opened with: an unchanged switch writes nothing.
+        self._start_at_login_loaded = self.start_at_login.isChecked()
 
     # ── Connection-active state management ────────────────────────────────
 
@@ -2298,8 +2754,10 @@ class SettingsDialog(QDialog):
         # enable state (mode, this lock and the capability gates) is composed in
         # one place; here it only needs the reason it is locked.
         if active:
+            live = self._live_editable_widgets()
             for widget in (*self._server_widgets(), *self._direct_widgets()):
-                _set_field_tooltip(widget, disabled_tip)
+                if widget not in live:
+                    _set_field_tooltip(widget, disabled_tip)
         self._apply_connection_mode()
 
         # Sync tab - all settings affect sync behavior

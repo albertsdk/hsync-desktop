@@ -35,7 +35,10 @@ emitted subcommand always agree.
 
 | Symbol | Location | Role |
 | ------ | -------- | ---- |
-| `SettingsDialog` | `hsync_desktop/settings/dialog.py::SettingsDialog` | settings tabs (sync, connection, general, advanced); load/save QSettings |
+| `SettingsDialog` | `hsync_desktop/settings/dialog.py::SettingsDialog` | settings tabs (sync, connection, general, advanced); loads QSettings, and stores each field through one area writer (`_persist_connection`/`_persist_sync`/`_persist_advanced`/`_persist_p2p`/`_persist_output`/`_persist_appearance`) as soon as it is edited |
+| per-field commits | `hsync_desktop/settings/instant_apply.py::SettingsApplier`, `hsync_desktop/settings/instant_apply.py::FieldSpec`, `hsync_desktop/settings/dialog.py::SettingsDialog._build_apply_table` | the one table of triggers: which widget commits when (`IMMEDIATE`/`EDITING`/`TYPING`), what it writes and how a rejected value is reported; no OK/Apply pair exists |
+| text formatting | `hsync_desktop/settings/text_format.py::format_text`, `hsync_desktop/settings/text_format.py::format_csv`, `hsync_desktop/settings/text_format.py::format_csv_typing` | canonical form applied by `SettingsApplier` before validation and storage: outer whitespace is trimmed and comma-separated lists (NTP hosts, ignore patterns) have each entry trimmed with blank entries dropped; the widget is rewritten to match the saved value except for the live list variant, which keeps one trailing comma while the user is still adding an entry |
+| inline validation | `hsync_desktop/widgets/validation.py::InlineError`, `hsync_desktop/widgets/validation.py::set_field_error` | the error label and the field border a rejected value gets, shared with the setup wizard (re-exported by `hsync_desktop/wizard/widgets.py`) |
 | tab builders | `hsync_desktop/settings/tab_builders.py::build_sync_tab`, `hsync_desktop/settings/tab_builders.py::build_connection_tab`, `hsync_desktop/settings/tab_builders.py::_build_server_fields`, `hsync_desktop/settings/tab_builders.py::_build_direct_fields`, `hsync_desktop/settings/tab_builders.py::build_advanced_tab`, `hsync_desktop/settings/tab_builders.py::build_general_tab`, `hsync_desktop/settings/tab_builders.py::setup_language_combo` (+ banner/icons/size helpers) | build each tab's widgets on the dialog; `_load_ui` only orchestrates them |
 | tab indices | `hsync_desktop/settings/tab_indices.py::_CONNECTION_TAB_INDEX` | sync/connection tab positions (shared by dialog + builders + layout) |
 | tab layout | `hsync_desktop/settings/tab_layout.py::reorganize_sync_tab`, `hsync_desktop/settings/tab_layout.py::reorganize_connection_tab`, `hsync_desktop/settings/tab_layout.py::_scrollable_page`, `hsync_desktop/settings/tab_layout.py::_group_box`, `hsync_desktop/settings/tab_layout.py::_mode_line` | regroup the Sync and Connection tabs into `QGroupBox` sections inside the scrolling page |
@@ -46,23 +49,67 @@ emitted subcommand always agree.
 | `HsyncIgnoreEditorDialog` | `hsync_desktop/settings/hsyncignore_dialog.py::HsyncIgnoreEditorDialog` | edit `.hsyncignore` patterns in a `hsync_desktop/widgets/code_editor.py::LineNumberedPlainTextEdit` (non-editable line-number gutter, numbered by logical block), and preview what they exclude (`_on_preview` → the exclusion report over the unsaved text); reads/writes through `hsync_desktop/settings/ignore_rules.py::read_rules`/`::write_rules` (one atomic serializer), and refuses to save over a file it could not read (read-only editor, Save disabled). Its entry button (`btn_edit_hsyncignore`) sits in `SettingsDialog.set_connection_active`'s `sync_widgets`, so it is disabled — with the banner and `tip.disabled_during_sync` — while a sync runs |
 | reset sync state | `hsync_desktop/settings/dialog.py::SettingsDialog._on_reset_state` → `hsync_desktop/settings/reset_state_dialog.py::ResetStateDialog` → `SettingsDialog.reset_state_folder` → `hsync_desktop/main_window/start.py::StartMixin._reset_sync_state` | **Settings → Advanced → Maintenance → "Reset sync state…"**: a custom dialog rather than `QMessageBox` — the Qt-owned details toggle has no bundled translation and the standard buttons carry no app icon — with a translated details toggle and themed Reset/Cancel icons. It only confirms and closes (setting `reset_state_folder`); the window runs `hsync_desktop/engine/cli.py::reset_sync_state` and logs the outcome. Cancel is the destructive default, so a stray Enter never resets. Gated on `supports_subcommand(doc, "state")` in `_apply_capabilities` and disabled while the sync runs (`set_connection_active`). Never touches files/settings/secrets/identity — see the client's `hsync state reset` |
 
-The settings dialog is a **modal Apply/Cancel** pair: the primary button is
-labelled with `settings.apply` (not "Save" — it applies preferences, it does
-not store a document) via `hsync_desktop/settings/tab_translations.py::apply_translations` →
-`hsync_desktop/icons.py::style_ok_cancel_button_box(accept_text_key="settings.apply", accept_icon_key="dialog-ok")`.
-The icon follows the action: Apply carries the confirm check (`dialog-ok`), not
-the floppy (`document-save`, which means *save to disk*). The same helper keeps
-**Save** — label `settings.save` and the floppy — for the credential prompts,
-the trusted-keys Add dialogs and the `.hsyncignore` editor, where persisting an
-entry is the operation. The dialog closes on Apply (the window re-applies live
-after `hsync_desktop/main_window/start.py::StartMixin._open_settings`); there is no stay-open
-Apply button.
+The settings dialog **applies every change as it is made**: it has no
+OK/Apply/Cancel pair, only the window's own close button (and Esc, both through
+`hsync_desktop/settings/dialog.py::SettingsDialog.done`), like the platform
+preferences windows. `hsync_desktop/settings/instant_apply.py::SettingsApplier`
+owns the one table of triggers (`SettingsDialog._build_apply_table`): a toggle,
+combo or spin box commits on its own signal; a free-text field either after a
+`hsync_desktop/settings/instant_apply.py::TEXT_DEBOUNCE_MS` pause in typing
+(`TYPING`: ignore patterns, search server, NTP hosts, log file, CA file) or when
+it is left (`EDITING`: the folder, the share name, the server address), because a
+half-typed one of those would rescan a folder or ask a server about a name being
+typed. A secret commits only on `EDITING` — every commit of an API/p2p key is a
+credential-store write. `SettingsDialog.done` calls `SettingsApplier.flush`
+first, which commits a paused value *and* the `EDITING` fields (the title bar
+destroys the widgets without an `editingFinished`), so nothing typed is lost.
+
+The `EDITING` fields skipped by a close are only the ones still edited: each
+`FieldSpec.current` reports the value now, and `SettingsApplier._unchanged`
+compares it against the value recorded after the last successful commit (seeded
+once by `SettingsApplier.mark_applied` from the loaded state). `flush` skips an
+unchanged `EDITING` field outright and `_commit` skips its write, so closing an
+untouched window costs no persistence write and no credential-store round-trip
+(the `current` callables are wired in `SettingsDialog._build_apply_table`).
+
+Before a text field is validated and stored, `SettingsApplier._format_triggers`
+applies the spec's `normalize` callable in place, with signals blocked. A
+single value uses `hsync_desktop/settings/text_format.py::format_text`; a
+comma-separated list uses
+`hsync_desktop/settings/text_format.py::format_csv_typing` while editing, which
+keeps one trailing comma so the next entry the user types is not joined to the
+previous one. The area writer stores
+`hsync_desktop/settings/text_format.py::format_csv`, which drops the trailing
+comma together with every other blank entry. The canonical text therefore
+reaches the validator and the persisted value, while the live field keeps only
+the trailing separator needed to continue typing.
+
+A value that cannot be applied is **never stored** and is reported inline, under
+its row (`hsync_desktop/widgets/validation.py::set_field_error`, the
+`QLineEdit[error="true"]` border plus an `#inlineError` label); the field keeps
+what the user typed so they can finish it. There is no modal veto: the checks
+that used to block a save are the field's `validate` callable
+(`_validate_server_url`, `_validate_rendezvous`, `_validate_filter_path`,
+`_validate_shared_path`, `_validate_p2p_key`).
+
+Every stored change emits `SettingsDialog.settings_applied` with its **area**
+(`connection`/`sync`/`advanced`/`p2p`/`output`/`appearance`), and
+`hsync_desktop/main_window/start.py::StartMixin._on_settings_applied` re-runs
+`hsync_desktop/main_window/start.py::StartMixin._apply_settings_changes` while
+the modal is still open — the theme, fonts, language, notifications and log
+panel change live, and closing the window no longer decides anything.
+
+The **Save** idiom (label `settings.save`, the `document-save` floppy, via
+`hsync_desktop/icons.py::style_ok_cancel_button_box`) stays where persisting an
+entry *is* the operation: the credential prompts, the trusted-keys Add dialogs
+and the `.hsyncignore` editor.
 
 **Tab sections** (`_reorganize_sync_tab` / `_reorganize_connection_tab`):
 the sync tab groups Share & Path, Sync Mode, What to sync, Trash and — advanced
 only — Timing & Intervals and Transfers; the connection tab groups the choice
 itself (Connection mode) and then, per selected mode, the direct boxes (Group,
-Finding devices and — advanced only — Role & security and Sharing with devices)
+Clock, Finding devices and — advanced only — Role & security and Sharing with
+devices)
 or the server ones (Server: URL, API key, server identity check and the
 manage/test action row plus the advanced request-timeout row in place;
 Certificates: skip-certificate check, CA file — advanced only). Advanced options
@@ -124,10 +171,12 @@ changed-password warning, which all depend on the direct half. The choice is
 persisted as `p2p/enabled` (`mode_direct` on = direct mode; the fresh-install
 default is direct) and `ui/settings_dialog.ui` owns the four pages, with both
 modes' fields on `tabConnection`.
-Validation follows the selection: `_commit` normalizes the server endpoint, asks
-about an API key over plain HTTP and runs the share probe only in server mode, and
-validates the shared password plus the discovery-server key reminder only in
-direct mode — a value left in the hidden half never blocks a save.
+Validation follows the selection, per field: the server address normalizes on its
+own edit (`_validate_server_url`, server mode only) and the API-key commit asks
+about a plain-HTTP transport (`_confirm_insecure_api_key`), while the shared
+password (`_validate_p2p_key`), the share check and the discovery-server key
+reminder belong to the direct half. A value in the hidden half is stored as it is
+and validated when that mode is selected.
 Without the `p2p` subcommand the direct option is disabled with the
 capability tooltip and the server option is selected. There is no cross-tab banner
 about a disabled tab: the page it used to gray no longer exists.
@@ -189,8 +238,11 @@ Sharing with devices, Certificates) and the advanced rows revealed **in place**
 inside an always-visible group (`SettingsDialog._advanced_widgets`, registered by
 `hsync_desktop/settings/form_helpers.py::add_advanced_row`: the Sync Mode
 `auto_apply`/`dry_run` rows, the Direct `p2p_port` row, the Finding-devices
-`rendezvous_timeout`/`ntp_hosts`/`p2p_upnp`/`no_mdns`/transport rows, and the
-Server `http_timeout` row). There is no per-tab "Advanced Options" box.
+`rendezvous_timeout`/`p2p_upnp`/`no_mdns`/transport rows, and the Server
+`http_timeout` row). There is no per-tab "Advanced Options" box. The Clock group
+is the one conditional section: `SettingsDialog._refresh_clock_group` shows it
+without the switch while no search server is configured, and only with the switch
+when one is.
 `set_current_tab` (`hsync_desktop/settings/dialog.py::SettingsDialog.set_current_tab`) falls
 back to the first visible tab so a hidden target never shows a blank page. The
 advanced values themselves are preserved; the toggle only changes visibility.
@@ -326,7 +378,10 @@ restart). The connection page's enable state is composed in one place,
 capability gates; `_set_tab_labels_enabled`
 (`hsync_desktop/settings/dialog.py::SettingsDialog._set_tab_labels_enabled`) grays the
 field labels, skipping the banner, the tab description and the connection page's
-explanatory lines.
+explanatory lines. One exception: `SettingsDialog._live_editable_widgets` (`hsync_desktop/settings/dialog.py::SettingsDialog._live_editable_widgets`) keeps
+`ntp_hosts` enabled while a sync runs (the client reads `HSYNC_NTP_HOSTS` from
+the launch environment, so an edit cannot disturb the run; the restart note is
+the feedback), and its caption and note are excluded from the label graying.
 
 **Controls an option makes inert**: `SettingsDialog._refresh_dependent_controls`
 (`hsync_desktop/settings/dialog.py::SettingsDialog._refresh_dependent_controls`)
@@ -357,11 +412,9 @@ direction combo != `bidirectional`, `mode_direct` on, `prefer_master` on.
 `SettingsDialog._maybe_warn_prefer_master` (`hsync_desktop/settings/dialog.py::SettingsDialog._maybe_warn_prefer_master`)
 shows a Yes/No prompt whose message depends on the trigger (`**fmt` fills the
 localized message placeholders, e.g. the active direction label) and returns
-True on "Yes". Three consumers:
+True on "Yes". Two live consumers (there is no save-time gate: every field
+commits on its own trigger):
 
-* Save gate `SettingsDialog._on_accept` (`hsync_desktop/settings/dialog.py::SettingsDialog._on_accept`):
-  `warn.prefer_master_msg`, "Yes" resets the direction to `bidirectional` and
-  continues saving.
 * Live direction check `SettingsDialog._on_sync_direction_changed`
   (`hsync_desktop/settings/dialog.py::SettingsDialog._on_sync_direction_changed`, connected in
   `_connect_signals` to `sync_direction_combo.currentIndexChanged` **after**
@@ -375,79 +428,52 @@ True on "Yes". Three consumers:
   and offers returning to bidirectional, "Yes" resets the direction combo and
   jumps to the sync tab (`_SYNC_TAB_INDEX`).
 
-On "No" from either live check the selection is kept and only the save gate can
-prompt again.
+On "No" from either live check the selection is kept, and the field keeps its
+value.
 
-### Deferred commit — the bucket-check
+### Share check (server mode, inline)
 
-`SettingsDialog._commit` returns `False` for two different reasons: a validation
-veto, or a **deferred** save. `SettingsDialog._commit` (`hsync_desktop/settings/dialog.py::SettingsDialog._commit`)
-ends by asking `_bucket_probe_job` (`hsync_desktop/settings/dialog.py::SettingsDialog._bucket_probe_job`)
-for a job: in **server mode** a bucket is verified against the server before
-anything is written (`hsync_desktop/engine/probes.py::probe_server_bucket_access`,
-on `AsyncProbe`) when the field differs from the persisted `sync/bucket` **or**
-when that bucket was never confirmed (`sync/bucket_verified` does not name it).
-The second case is what a share created by the selector needs: it already holds
-its fresh bucket name in the flat keys, so an equality test alone would skip the
-check and the first listing answered 404. Renaming a *share* never reaches this
-path — `ShareStore.rename` keeps the bucket.
+A share a server has to confirm is checked **after** its name is stored, never
+instead of storing it: the answer is a state of the row, not a veto on the
+input. `SettingsDialog._commit_connection`
+(`hsync_desktop/settings/dialog.py::SettingsDialog._commit_connection`) persists
+the connection area, then calls `SettingsDialog._start_share_check` only when the
+change touched a field the check depends on —
+`SettingsDialog._connection_signature` (server URL, share name, API key, trust
+policy, insecure flag, CA certificate) compared against the values loaded or
+last committed by `SettingsDialog._connection_changed`. Any other preference
+(theme, cadence, language) therefore never touches the network.
 
-The authenticated check resolves the connection trust before sending the API key
+The job comes from `SettingsDialog._share_check_job`
+(`hsync_desktop/engine/probes.py`'s `check_share_access` on `AsyncProbe`, off the
+UI thread) and only in server mode with a server, a name and a key. The
+authenticated call resolves the connection trust before sending the API key
 (`hsync_desktop/engine/server_trust_probe.py::resolve_bucket_trust`): `none`/
 `insecure` use the unverified context only because the user asked for it, a
 trusted chain uses standard validation, and a self-signed/pinned server uses a
-context anchored to its certificate. `auto` resolves an untrusted first sighting
-to a certificate-confined context and reports `needs_pin`; `ask`/`strict` require
-a saved pin and refuse otherwise; a changed fingerprint is always refused.
+context anchored to its certificate. `auto` resolves an untrusted first
+sighting to a certificate-confined context and reports `needs_pin`; `ask`/
+`strict` require a saved pin and refuse otherwise; a changed fingerprint is
+always refused. A pin is written only after the check passed, so a failed one
+leaves no stored identity behind.
 
-The resolver never writes the trust store. `SettingsDialog._bucket_probe_outcome`
-pins a first sighting only after the bucket check passed
-(`hsync_desktop/engine/server_trust_probe.py::pin_observed_fingerprint`), so a check
-that fails (`404`, rejected key, unreachable) leaves no stored identity behind;
-only a successful one reports `pinned` and shows `settings.bucket_probe.tofu_saved`
-with the fingerprint that was just written.
+`SettingsDialog._on_share_check_done` renders the answer under the share name
+(`_lbl_share_hint` for a neutral state, `_lbl_share_error` for a problem):
 
-The callers (`SettingsDialog._on_accept` and the reset-state flow) go through
-`SettingsDialog._commit_then` (`hsync_desktop/settings/dialog.py::SettingsDialog._commit_then`):
-they hand over a **continuation** (`_commit_continuation`) that runs only once the
-answer is in. `_on_probe_done` routes a `probe_target="bucket"` outcome to
-`_on_bucket_probe_done` (`hsync_desktop/settings/dialog.py::SettingsDialog._on_bucket_probe_done`):
-
-| Outcome | Action |
+| Outcome | Rendering |
 | --- | --- |
-| 200 | `_mark_bucket_verified` → `_finish_deferred_commit` → `save()` + continuation |
-| 404 `share_missing` | three-choice box (`hsync_desktop/widgets/dialogs.py::build_choice_box`): **create the share on the server** (`SettingsDialog._create_bucket_then_commit` → `hsync_desktop/engine/probes.py::create_server_bucket`, then a re-check; 409 counts as success), **save without creating**, or cancel |
-| `create_failed` | warning (`settings.bucket_probe.create_failed`) and the save is dropped — for a connection the user edited in this session (see below) |
-| `create_quota` | warning (`settings.bucket_probe.quota`, the server's `max_buckets_per_account` in `{max}`) and the save is dropped — the account owns as many shares as the server allows (edited connection only) |
-| `unreachable` / `server_error` | localized confirm (`settings.bucket_probe.offline`): offline work stays possible (edited connection; an unrelated save goes through without a prompt) |
-| `unauthorized` / `bad_share` | warning (`hsync_desktop/probe_messages.py::probe_reason_text`) and the save is dropped (edited connection; an unrelated save goes through) |
+| 200 | the row clears; a `pinned` answer shows `settings.bucket_probe.tofu_saved` with the fingerprint that was just written |
+| 404 `share_missing` | `settings.bucket_probe.missing` plus the **create the share on the server** action (`btn_create_share` → `SettingsDialog._on_create_share` → `hsync_desktop/engine/share_access.py::provision_share_bucket`, a 409 counting as success) |
+| `create_failed` / `create_quota` | the message (`settings.bucket_probe.create_failed`, or `settings.bucket_probe.quota` with the server's `max_buckets_per_account` in `{max}`) |
+| `unreachable` / `server_error` / `unauthorized` / `bad_share` | `hsync_desktop/probe_messages.py::probe_reason_text` — the same sentence the setup wizard shows for that reason |
 
-The check never traps the dialog. `SettingsDialog._connection_changed`
-(`hsync_desktop/settings/dialog.py::SettingsDialog._connection_changed`) compares
-`SettingsDialog._connection_signature`
-(`hsync_desktop/settings/dialog.py::SettingsDialog._connection_signature`) — server
-URL, bucket, API key, trust policy, insecure flag and CA certificate — with the
-values the dialog loaded and last saved. `SettingsDialog._bucket_probe_job`
-(`hsync_desktop/settings/dialog.py::SettingsDialog._bucket_probe_job`) returns no
-job for an unchanged connection, so `SettingsDialog._commit` saves straight away
-and only an edited connection is probed (then warned about and dropped through
-`SettingsDialog._on_bucket_probe_done`). A save that changes none of those
-fields (language, theme, sync cadence, …) must not depend on the server: it goes
-through and leaves the bucket unverified for the next connection edit. Without
-that split a revoked key or an unreachable host made every preference unsavable,
-because an unverified bucket was probed on every OK press.
-
-A share is never created implicitly: the client's first listing answers 404 for a
-missing bucket, so the upload that would create it never runs. The creation is
+A share is never created implicitly: the client's first listing answers 404 for
+a missing bucket, so the upload that would create it never runs. The creation is
 explicit and the user decides (a typo would create an empty share).
 
-`sync/bucket_verified` is a `SHARE_KEYS` entry, so it travels with the share
-record and is written by `SettingsDialog.save`: it holds the bucket the server
-confirmed and is emptied as soon as the field names another one (an offline
-"save anyway" leaves an unverified name, which the next save checks again).
-
-The OK button is the progress surface (`common.checking`), Cancel stays usable and
-closing the dialog drops the continuation (`SettingsDialog.done`).
+`SettingsDialog._on_probe_done` routes `probe_target="share"` here and keeps the
+two Test Connection targets unchanged. Closing the window drops a pending probe
+(`SettingsDialog.done` → `SettingsDialog._end_probe`).
 
 All the programmatic `setChecked` fixes above (and the mutual exclusion in
 `_on_prefer_master_toggled` / `_on_never_master_toggled`, and the
@@ -459,13 +485,25 @@ re-triggers the prompt in a loop. Covered by
 `tests/test_settings_dialog_warnings.py::TestPreferMasterLiveWarning` and
 `tests/test_settings_dialog_warnings.py::TestDeletionPolicyWarning`.
 
-**NTP hosts (ADR-0023)**: `ntp_hosts` (`hsync_desktop/settings/dialog.py::SettingsDialog`, dynamic widget injected
-after the rendezvous-timeout row) + `_lbl_ntp_hosts`; save/load under the
-`p2p/ntp_hosts` QSettings key (`hsync_desktop/settings/dialog.py::SettingsDialog`); the label comes from
-`settings.ntp_hosts` and the tooltip from `tip.ntp_hosts` (all locales). It is
+**NTP hosts (ADR-0023)**: `ntp_hosts` (`hsync_desktop/settings/dialog.py::SettingsDialog`, in the
+`settings.group.p2p_clock` Clock group built by
+`hsync_desktop/settings/tab_layout.py::reorganize_connection_tab`) + `_lbl_ntp_hosts`;
+save/load under the `p2p/ntp_hosts` QSettings key
+(`hsync_desktop/settings/dialog.py::SettingsDialog`); the label comes from
+`settings.ntp_hosts` and the tooltip from `tip.ntp_hosts` (all locales). The
+live field is committed through
+`hsync_desktop/settings/text_format.py::format_csv_typing` and the stored value
+through `hsync_desktop/settings/text_format.py::format_csv`: each entry is
+trimmed, blank entries are dropped and the saved list is the canonical
+`", "`-separated form (a trailing comma is kept only while editing). It is
 an env-driven setting (no client CLI flag), so `settings/cli_args.py` deliberately does
 NOT handle it: the engine injects it as ``HSYNC_NTP_HOSTS`` via
-`apply_settings_env` (`hsync_desktop/engine/process.py::apply_settings_env`, called from `hsync_desktop/engine/process.py::HsyncEngine.start`). Empty = **no public time servers**: the server/master is the reference (a slave prefers the trusted master); the field is an opt-in deployment override.
+`apply_settings_env` (`hsync_desktop/engine/process.py::apply_settings_env`, called from `hsync_desktop/engine/process.py::HsyncEngine.start`). Empty = **no public time servers**: the server/master is the reference (a slave prefers the trusted master); the field is an opt-in deployment override. Because the child reads it from its launch environment only, a running sync keeps the list it started with: `HsyncEngine.start` records it in `HsyncEngine.ntp_hosts_applied`, and
+`SettingsDialog._refresh_ntp_restart_note` shows `settings.ntp_hosts_restart` under
+the field while the running engine's value differs from the edited one;
+`SettingsDialog._apply_translations` refreshes that note so a live language
+change retranslates it, and `SettingsDialog._live_editable_widgets` keeps the
+field editable during a sync.
 
 **Rendezvous node** (user-facing label **Search server**, translated in every
 locale — `Server di individuazione`, `Erkennungsserver`, `Serveur de
@@ -493,12 +531,14 @@ saved/loaded under
 `tip.manage_trusted_keys` / `tip.p2p_upnp` / `tip.p2p_no_mdns` / `tip.test_rendezvous`, shown per the
 `tooltips` preference. These rows are grouped (like the sync tab) into
 `QGroupBox` sections by `reorganize_connection_tab`, inside the direct-mode half of
-the page: Group (`settings.group.p2p_group`), Finding devices
-(`settings.group.p2p_rendezvous`), and — advanced only — Role & security
+the page: Group (`settings.group.p2p_group`), Clock (`settings.group.p2p_clock`), Finding
+devices (`settings.group.p2p_rendezvous`), and — advanced only — Role & security
 (`settings.group.p2p_role`) and Sharing with devices (`settings.group.sharing`).
-The Direct advanced knobs (`p2p_port`, `rendezvous_timeout`, `ntp_hosts`,
-`p2p_upnp`, `no_mdns`, the transport combo) are rows revealed **in place** inside
-Group / Finding devices when "Show advanced options" is on.
+The Direct advanced knobs (`p2p_port`, `rendezvous_timeout`, `p2p_upnp`,
+`no_mdns`, the transport combo) are rows revealed **in place** inside Group /
+Finding devices when "Show advanced options" is on. Clock follows its own rule:
+visible without the switch while no search server is set (SNTP is then the only
+anchor), advanced-only when one is.
 Like NTP hosts this is
 env-driven (the client positional exists, but `HSYNC_RENDEZVOUS_SERVER_ENDPOINTS` is the documented
 equivalent needing no argument plumbing): `apply_settings_env` inserts
@@ -618,9 +658,10 @@ Validators for dialog fields: `settings/validators.py` — `_validate_path` (`hs
 `appearance/start_at_login` is the General-tab toggle `start_at_login` (built by
 `hsync_desktop/settings/tab_builders.py::build_general_tab`, placed in the General form,
 label `settings.start_at_login`, tip `tip.start_at_login`), a desktop-only
-preference (no client CLI flag, so `settings/cli_args.py` is not involved). On accept,
-`SettingsDialog._apply_start_at_login` (`hsync_desktop/settings/dialog.py::SettingsDialog._apply_start_at_login`)
-reconciles the OS login item through `autostart.py` — `autostart.is_supported`,
+preference (no client CLI flag, so `settings/cli_args.py` is not involved). Its
+`FieldSpec` commits through `SettingsDialog._commit_start_at_login`
+(`hsync_desktop/settings/dialog.py::SettingsDialog._commit_start_at_login`),
+which reconciles the OS login item through `autostart.py` — `autostart.is_supported`,
 `autostart.is_enabled`, `autostart.set_enabled`: a freedesktop XDG entry
 (`~/.config/autostart/hsync-desktop.desktop`), a macOS LaunchAgent
 (`~/Library/LaunchAgents/io.hsync.desktop.plist`), or the Windows
@@ -720,8 +761,8 @@ without a group matches only other peers without a group; it is not a wildcard).
 Only a **missing** key falls back to `DEFAULT_GROUP` (`my-group`, the value the
 dialog seeds on a fresh install), so deleting the name is honoured instead of
 being silently re-applied; an invalid non-empty value also falls back to
-`DEFAULT_GROUP`. The dialog strips the field on save
-(`hsync_desktop/settings/dialog.py::SettingsDialog.save`).
+`DEFAULT_GROUP`. The dialog strips the field when it persists it
+(`hsync_desktop/settings/dialog.py::SettingsDialog._persist_p2p`).
 
 > Any new flag here must mirror an option the client actually exposes
 > (`hsync-client` [cli-config.md](../../../hsync-client/llm-wiki/modules/cli-config.md))
@@ -791,10 +832,10 @@ key, so the desktop derives it from the Shared password (`hsync_desktop/settings
   warning row appears under the password
   (`hsync_desktop/settings/dialog.py::SettingsDialog._rdv_key_mismatch` /
   `_refresh_rdv_key_warning`, key `settings.p2p_key_rdv_warning`), and
-  `_commit` asks once per session before saving
-  (`hsync_desktop/settings/dialog.py::SettingsDialog._confirm_rdv_key_update`): **Show group
+  `SettingsDialog._commit_p2p_key` asks once per session when the password
+  changes (`hsync_desktop/settings/dialog.py::SettingsDialog._confirm_rdv_key_update`): **Show group
   key…** (opens the masked dialog with the new line, then continues), **Apply**
-  (continue) or **Cancel** (abort). The `P2PKeyDialog` credential prompt shows
+  (store the password) or **Cancel** (keep the stored one). The `P2PKeyDialog` credential prompt shows
   the same informational reminder after saving a changed password when a
   search server is configured (`hsync_desktop/settings/credential_dialogs.py::P2PKeyDialog._maybe_remind_rdv_key_update`),
   and the setup wizard's success page offers the derived line too
@@ -812,7 +853,10 @@ every launch; a supported code pins that language; an absent/unsupported value a
 follows the system locale. `_detect_system_language` (`hsync_desktop/i18n.py::_detect_system_language`) resolves the
 OS locale **Qt-first** (`QLocale.system()`, which works without a `QApplication` and still
 resolves `LANG=it` / `it_IT@euro` / ISO-8859-1 values that glibc reports as `("C","UTF-8")`),
-falls back to Python's `locale`, then English. Every user-facing
+falls back to Python's `locale`, then the machine-wide locale files when the process
+names no language (`C`/`POSIX` count as none), then English — see
+[ui.md](ui.md) *Interface language*. `set_language` is the only writer of
+`appearance/language`. Every user-facing
 string **must** exist in all `hsync_desktop/locales/*.py`.
 
 The language combo is built by
@@ -827,7 +871,9 @@ one helper so the built and re-translated labels cannot drift. Round trip:
 persists the same key and fires the retranslation callbacks); the next launch
 runs `init_language` before any widget exists, so a pinned code wins over the
 host locale and `auto` follows it again. Guarded by
-`tests/test_language_preference.py`.
+`tests/test_i18n.py::TestAutoLanguage`,
+`tests/test_i18n.py::TestAutomaticEntryLabel` and
+`tests/test_settings_dialog.py::TestLanguageAutoDefault`.
 
 ## Shared endpoint/probe helpers (Settings + wizard)
 
@@ -840,7 +886,9 @@ and the setup wizard agree:
   the same rule the client's `HSYNC_RENDEZVOUS_SERVER_ENDPOINTS` validator applies) and
   `build_probe_ssl_context`; `SettingsDialog._normalize_server_endpoint` /
   `_normalize_rendezvous_server_endpoints` / `_test_connection_ssl_context` delegate to them.
-`_on_accept` still normalizes the fields before `save()`. The server probe
+The validating commit writes the canonical form back into the field
+(`SettingsDialog._validate_server_url` / `_validate_rendezvous` →
+`_set_field_text_quietly`). The server probe
 (`SettingsDialog._server_probe_outcome`) also tries the shared 443 fallback
 (`hsync_common/endpoint.py::server_fallback_url`) so the test agrees with the
 client's startup port resolution, and under `auto` retries
@@ -917,8 +965,8 @@ shares** and swaps the projection on switch.
   (`hsync_client/state_backend.py::resolve_bucket_folder`). Every entry point
   refuses a claimed folder: `hsync_desktop/main_window/shares.py::SharesMixin._create_share`,
   `hsync_desktop/main_window/shares.py::SharesMixin._duplicate_share`, the folder edit
-  in `hsync_desktop/settings/dialog.py::SettingsDialog._commit` (scoped to a changed
-  field, so a claim that predates the dialog can never block a save) and the
+  in `hsync_desktop/settings/dialog.py::SettingsDialog._validate_shared_path` (scoped to a
+  changed field, so a claim that predates the dialog can never be refused) and the
   folder step of the wizard (`hsync_desktop/wizard/validation.py::validate_folder`,
   issue code `folder_in_use`, wired by
   `hsync_desktop/main_window/start.py::StartMixin._open_setup_wizard` and re-checked by

@@ -10,7 +10,10 @@ owns the `QProcess`, the secret/event transport and the event→signal translati
 
 | Symbol | Location | Role |
 | ------ | -------- | ---- |
-| `AsyncProbe` | `hsync_desktop/engine/async_probe.py::AsyncProbe` | run one blocking probe on a `QThread`; a new `start` supersedes, `cancel` drops the result |
+| `_ThreadedRunner` | `hsync_desktop/engine/async_probe.py::_ThreadedRunner` | the one-at-a-time lifecycle both runners share: generation counter (an abandoned job's result is never delivered), the `_PENDING` reference that keeps a cancelled thread alive, and `cancel` |
+| `_JobWorker` | `hsync_desktop/engine/async_probe.py::_JobWorker` | the `QThread`-moved worker; a failed job yields the runner's `on_error` value |
+| `AsyncProbe` | `hsync_desktop/engine/async_probe.py::AsyncProbe` | `_ThreadedRunner` whose failure value is `ProbeOutcome(False, reason="error")`: one blocking probe, a new `start` supersedes, `cancel` drops the result |
+| `AsyncCall` | `hsync_desktop/engine/async_probe.py::AsyncCall` | `_ThreadedRunner` whose failure value is `None`: one arbitrary off-thread call (e.g. the trash count subprocess) |
 | `ProbeOutcome` | `hsync_desktop/engine/async_probe.py::ProbeOutcome` | probe result (`ok`, `status`, `fingerprint`, `reason`) |
 | `_PENDING` | `hsync_desktop/engine/async_probe.py::_PENDING` | registry keeping a cancelled probe's thread and worker alive until the blocking call returns |
 
@@ -163,13 +166,13 @@ detail and the startup tail:
 | `activity` | `activity_changed(state)` — the data-movement phase (`syncing`/`idle`), never the link state |
 | `bucket` / `group` / `session` / `server` | `bucket_detected` / `group_detected` / … / `server` ip |
 | `rendezvous` | `rendezvous_changed(plan, rendezvous)` — the active plan (mdns/rendezvous) at startup |
-| `transfer` / `rename` / `dir_created` | `file_transferred(direction, file, size)` / `file_renamed(old, new)` / `directory_created(path)` |
+| `transfer` / `rename` / `dir_created` | `file_transferred(direction, file, size)` / `file_renamed(old, new)` / `directory_created(path)` — every path is bucket-relative via `HsyncEngine._relative_key`, so it lands on the same key as the `dir_status`/`file_status` verdicts |
 | `dir_status` | `directory_status(path, state)` — an empty directory’s own verdict; its `.hsynckeep` sentinel never becomes a file row |
-| `progress` | `file_progress(file, transferred, total, op)` — `op` gives the direction of a file that has no local row yet |
+| `progress` | `file_progress(file, transferred, total, op)` — `op` gives the direction of a file that has no local row yet; `file` is bucket-relative (same `_relative_key`)
 | `sync_complete` / `transfer_failed` / `sync_paused` | `sync_completed(dict)` (the cycle counters) / `transfer_failed` / `sync_paused` |
 | `security_rejected` | `security_rejected(op, path, message)` — unsafe remote path refused by the inbound guards |
 | `error` / `auth_error` / `auth_required` / `path_not_found` | `error_occurred` / `auth_error_occurred` / `auth_required_occurred` / `path_not_found` |
-| `warning` | `warning_occurred(message, source, transient, details)` — a non-fatal condition the run continues through (degraded watcher, unreachable rendezvous, low disk space, a vanished shared folder); `source` is the client's stable subsystem id, `transient` (from `reason="transient"`) means it heals itself and gets an auto-hiding toast instead of a persistent banner, and `details` carries `reason` plus `needed`/`limit` when the client measured a bounded resource (the UI turns them into a localized remedy) |
+| `warning` | `warning_occurred(message, source, transient, details)` — a non-fatal condition the run continues through (degraded watcher, unreachable rendezvous, low disk space, a vanished shared folder); `source` is the client's `WarningSource`, `transient` is the event's explicit flag (a condition that heals itself gets an auto-hiding toast instead of a persistent banner), and `details` carries `reason` (a `WarningReason`) plus the facts the localized sentence interpolates (`needed`/`limit`, `path`, `count`, `port`, `url`, `fingerprint`, `peer_cid`). `message` is the client's English diagnostic: it is logged, never shown |
 | `ready` | *(no signal)* — ends the startup phase; see the startup-failure note below |
 | `master_conflict` / `no_master` / `no_peers` | `master_conflict` / `no_master_warning` / `no_peers_warning` |
 | `sync_pending` | `sync_pending(reason, devices, expected)` — `no_device`, or `awaiting_inventory` with the published/expected inventory counts |
@@ -177,6 +180,7 @@ detail and the startup tail:
 | `pairing_needed` / `fingerprint_changed` | `pairing_needed(scope, peer_cid, peer_address, fingerprint)` / `fingerprint_changed(scope, peer_cid, peer_address, fingerprint)` |
 | `preview_start` / `preview_end` | `preview_started` / `preview_ended` — the comparison this window requested |
 | `status_pass_start` / `status_pass_end` | `status_pass_started` / `status_pass_ended` — the classification pass of a serving device |
+| `sync_plan_start` / `sync_plan_end` | `sync_plan_started` / `sync_plan_ended` — the transfer queue of an applied cycle (periodic resync, reconnect catch-up, one-shot); a third bracket pair that is not a comparison and never confirms a sync (ADR-0061) |
 | `device_status` | `device_status(cid, pending_here, pending_there, held)` — one row per live device inside a serving pass |
 | `preview_skipped` / `preview_warning` | `preview_skipped(reason, count, size)` — deletions the policy dropped — / `preview_warning(reason, deletes, local)` — a plan the mass-deletion guard will pause |
 | `file_status` / `rename_status` | `file_status(status, filepath, size, holders, devices, synced_at)` / `file_rename_status(old, new, size)` — `synced_at` is the engine's record of when this device last agreed on the path (epoch s, 0 = none); the row is dated with it, never with this process's clock (ADR-0060) |
@@ -234,7 +238,12 @@ on accept; events arriving while the prompt is open are ignored.
 counted twice — an untracked source is a no-op); `bytes_sent` / `bytes_received`
 sum every content transfer, repeats included. The identity key is bucket-relative
 via `HsyncEngine._relative_key`, using `HsyncEngine.local_root` fed from the
-selected path.
+selected path. The same normalizer runs on **every path-bearing UI signal**
+(`file_transferred`, `file_progress`, `transfer_failed`, `file_renamed`,
+`directory_created`) before it is emitted: the client may report an absolute
+path whose separator/case differs from `local_root` (the Windows form), and
+without this the panel would open a second row keyed by the absolute path — the
+consistency pass then reconciled that stray row as a deleted file.
 
 ## Trust (known-hosts / known-peers) helpers
 

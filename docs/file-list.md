@@ -47,6 +47,12 @@ device removed and puts a file back, which returns it to every device at the nex
 sync. A row the sync is transferring at that moment is skipped: deleting it would
 resurrect the file at the next cycle.
 
+With **Deletions** set to *Never delete files on this device* the action is
+disabled and explains why: nothing is ever deleted here, so moving a file to the
+trash would remove only the local copy while the other devices kept it — and the
+next sync would bring it back. Switch the policy to *Apply deletions* to delete on
+every device.
+
 ## Columns
 
 Each row starts with an icon that carries the file type and, when the row has an
@@ -82,6 +88,13 @@ Files show their precise planned action, while a folder shows a neutral aggregat
 at all cannot aggregate anything, so it reports its own state instead: **Synced**
 once every device holds it, **To upload** / **To download** while one side is
 still missing it.
+
+When a sync starts, the whole list of files it is going to transfer shows up as
+**To download** / **To upload** right away, before the first byte moves, and each
+row moves to **Syncing** (with its progress bar) when its transfer begins. The
+**Pending** count in the bar reflects that list from the start instead of growing
+file by file. Files changed by the live watcher of a running share appear directly
+as **Syncing**, since there is no plan to wait for.
 
 ## Pending items
 
@@ -149,6 +162,10 @@ header menu lists them anyway, greyed out and marked **Not applied**, and the
 summary counts them apart ("N not applied") instead of adding them to the plan.
 Like excluded rows they are information only — not selectable, and they never
 change a folder's size, item count or status.
+
+The list belongs to one comparison: the next check replaces it, so an entry goes
+away as soon as the file is deleted, reclassified as transferable, or no longer
+reported — it never lingers as a stale "Not applied".
 
 ### Excluding a row, and taking it back
 

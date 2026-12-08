@@ -49,12 +49,20 @@ class ProbeOutcome:
     pinned: bool = False
 
 
-class _Worker(QObject):
+class _JobWorker(QObject):
+    """Runs one blocking job off the UI thread and emits its result.
+
+    One worker for both runners: they differ only in what a failed job yields
+    (a probe reports an error outcome, a generic call yields ``None``), which the
+    ``on_error`` factory supplies.
+    """
+
     finished = Signal(object)
 
-    def __init__(self, job: Callable[[], ProbeOutcome]) -> None:
+    def __init__(self, job: Callable[[], object], *, on_error: Callable[[], object]) -> None:
         super().__init__()
         self._job = job
+        self._on_error = on_error
         self.cancelled = False
         self.generation = 0
 
@@ -64,33 +72,39 @@ class _Worker(QObject):
     @Slot()
     def run(self) -> None:
         try:
-            outcome = self._job()
-        except Exception:  # pragma: no cover - probe jobs must never crash the UI
-            outcome = ProbeOutcome(False, reason="error")
+            result = self._job()
+        except Exception:  # pragma: no cover - jobs must never crash the UI
+            result = self._on_error()
         if not self.cancelled:
-            self.finished.emit(outcome)
+            self.finished.emit(result)
 
 
-class AsyncProbe(QObject):
-    """Runs one probe at a time; a new ``start`` (or ``cancel``) drops the old result."""
+class _ThreadedRunner(QObject):
+    """Runs one job at a time; a new ``start`` (or ``cancel``) drops the old result.
 
-    done = Signal(object)  # ProbeOutcome
+    Owns the parts that must never diverge between the two runners: the generation
+    counter (an abandoned job's result is never delivered), the ``_PENDING``
+    reference that keeps a cancelled thread alive until its blocking call returns,
+    and the cancel path.
+    """
+
+    done = Signal(object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._thread: QThread | None = None
-        self._worker: _Worker | None = None
+        self._worker: _JobWorker | None = None
         self._generation = 0
 
-    def start(self, job: Callable[[], ProbeOutcome]) -> None:
+    def _start_job(self, job: Callable[[], object], on_error: Callable[[], object]) -> None:
         self.cancel()
         self._generation += 1
         thread = QThread()
-        worker = _Worker(job)
+        worker = _JobWorker(job, on_error=on_error)
         worker.generation = self._generation
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
-        worker.finished.connect(self._on_worker_finished)
+        worker.finished.connect(self._deliver)
         worker.finished.connect(thread.quit)
         thread.finished.connect(lambda retired=thread: _PENDING.pop(retired, None))
         self._thread = thread
@@ -108,35 +122,20 @@ class AsyncProbe(QObject):
         self._worker = None
 
     @Slot(object)
-    def _on_worker_finished(self, result: Any) -> None:
-        worker = cast(_Worker | None, self.sender())
+    def _deliver(self, result: Any) -> None:
+        worker = cast(_JobWorker | None, self.sender())
         if worker is not None and worker.generation == self._generation:
             self.done.emit(result)
 
 
-class _CallWorker(QObject):
-    finished = Signal(object)
+class AsyncProbe(_ThreadedRunner):
+    """Runs one probe at a time; a new ``start`` (or ``cancel``) drops the old result."""
 
-    def __init__(self, job: Callable[[], object]) -> None:
-        super().__init__()
-        self._job = job
-        self.cancelled = False
-        self.generation = 0
-
-    def cancel(self) -> None:
-        self.cancelled = True
-
-    @Slot()
-    def run(self) -> None:
-        try:
-            result: object = self._job()
-        except Exception:  # pragma: no cover - jobs must never crash the UI
-            result = None
-        if not self.cancelled:
-            self.finished.emit(result)
+    def start(self, job: Callable[[], ProbeOutcome]) -> None:
+        self._start_job(job, lambda: ProbeOutcome(False, reason="error"))
 
 
-class AsyncCall(QObject):
+class AsyncCall(_ThreadedRunner):
     """Runs one off-thread job at a time; a new ``start`` (or ``cancel``) drops the old result.
 
     Generic sibling of ``AsyncProbe`` for a blocking call that returns an
@@ -145,41 +144,5 @@ class AsyncCall(QObject):
     destroyed keeps its thread referenced until the call returns.
     """
 
-    done = Signal(object)
-
-    def __init__(self, parent: QObject | None = None) -> None:
-        super().__init__(parent)
-        self._thread: QThread | None = None
-        self._worker: _CallWorker | None = None
-        self._generation = 0
-
     def start(self, job: Callable[[], object]) -> None:
-        self.cancel()
-        self._generation += 1
-        thread = QThread()
-        worker = _CallWorker(job)
-        worker.generation = self._generation
-        worker.moveToThread(thread)
-        thread.started.connect(worker.run)
-        worker.finished.connect(self._on_finished)
-        worker.finished.connect(thread.quit)
-        thread.finished.connect(lambda retired=thread: _PENDING.pop(retired, None))
-        self._thread = thread
-        self._worker = worker
-        _PENDING[thread] = worker
-        thread.start()
-
-    def cancel(self) -> None:
-        self._generation += 1
-        if self._worker is not None:
-            self._worker.cancel()
-        if self._thread is not None:
-            self._thread.quit()
-        self._thread = None
-        self._worker = None
-
-    @Slot(object)
-    def _on_finished(self, result: Any) -> None:
-        worker = cast(_CallWorker | None, self.sender())
-        if worker is not None and worker.generation == self._generation:
-            self.done.emit(result)
+        self._start_job(job, lambda: None)

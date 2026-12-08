@@ -33,7 +33,9 @@ On first launch open **Settings** and configure a connection — see
 
 ## Update and remove
 
-Download and run the newer installer; it upgrades in place. To remove it, go to
+Download and run the newer installer; it upgrades in place. Setup stops a running
+HSYNC Desktop — including one hidden in the tray — before replacing the files, so
+an in-progress transfer is interrupted without warning. To remove it, go to
 **Settings → Apps → HSYNC Desktop**: the uninstaller also clears the login item
 that **Start at login** registers.
 

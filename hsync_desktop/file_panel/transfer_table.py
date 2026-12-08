@@ -30,6 +30,7 @@ from PySide6.QtCore import (
     QTimer,
     QUrl,
     Signal,
+    Slot,
 )
 from PySide6.QtGui import (
     QAction,
@@ -61,7 +62,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
-from hsync_desktop.engine import find_hsync_binary, trash_add
+from hsync_desktop.engine import AsyncCall, TrashAddResult, find_hsync_binary, trash_add
 from hsync_desktop.file_panel.delegates import ProgressBarDelegate
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
 from hsync_desktop.file_panel.exclusions import rule_label
@@ -94,6 +95,7 @@ from hsync_desktop.file_panel.utils import (
 )
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon as get_icon
+from hsync_desktop.settings.cli_args import get_deletion_policy
 from hsync_desktop.subprocess_utils import no_console_kwargs
 from hsync_desktop.widgets.name_dialog import ask_name
 
@@ -851,6 +853,10 @@ class FileTransferTable(QTableView):
         # transient empty state Qt reports must not reach the window.
         self._restoring_selection: bool = False
         self._base_directory: str = ""
+        # The trash batch in flight, keyed by the absolute path the client echoes
+        # back, so each result drops exactly its own row.
+        self._trash_batch: dict[str, str] = {}
+        self._trash_call: AsyncCall | None = None
         self._sync_active: bool = False  # A sync is running: Send/Receive disabled
         self._connected: bool = False  # A connection is active: "Local" rows are grey
         self._drop_enabled: bool = True  # Drops accepted (off while importing)
@@ -1025,6 +1031,11 @@ class FileTransferTable(QTableView):
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.setAlternatingRowColors(True)
+        # Per-pixel horizontal scrolling, not Qt's per-item default: a per-item
+        # range is a handful of coarse steps that does not follow a section
+        # resize, so a widened last column (Speed, shown last by default) lands
+        # past the viewport with no scroll able to reach its resize handle again.
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.verticalHeader().setVisible(False)
         self.refresh_fonts()
 
@@ -1450,6 +1461,54 @@ class FileTransferTable(QTableView):
             self._blocked.clear()
         self._cached_items = None
         self.refresh_view()
+
+    def retain_blocked(self, paths: set[str]) -> None:
+        """Forget direction-blocked rows a completed comparison no longer reports.
+
+        A blocked row is a verdict about one comparison: a later one that does
+        not report the path means the file moved, was deleted remotely or is now
+        transferable, so keeping the row would show a stale "not applied" entry
+        forever.
+        """
+        with QMutexLocker(self._transfers_mutex):
+            stale = [path for path in self._blocked if path not in paths]
+            for path in stale:
+                del self._blocked[path]
+        if stale:
+            self._cached_items = None
+            self._schedule_refresh()
+
+    def reconcile_blocked_with_disk(self, current_files: set[str]) -> set[str]:
+        """Drop blocked claims the disk contradicts; return the surviving local ones.
+
+        ``TO_UPLOAD_BLOCKED`` claims the file exists locally and is not sent:
+        once it is gone from disk the claim is stale. ``TO_DOWNLOAD_BLOCKED``
+        claims it is peer-only: once it exists on disk the claim is stale (the
+        next comparison classifies it again). The survivors are the local paths
+        the consistency pass must treat as tracked, or it would re-add every
+        blocked file as a "new local" row and trigger another comparison.
+        """
+        with QMutexLocker(self._transfers_mutex):
+            stale = [
+                path
+                for path, transfer in self._blocked.items()
+                if (
+                    transfer.status is TransferStatus.TO_UPLOAD_BLOCKED
+                    and path not in current_files
+                )
+                or (transfer.status is TransferStatus.TO_DOWNLOAD_BLOCKED and path in current_files)
+            ]
+            for path in stale:
+                del self._blocked[path]
+            surviving = {
+                path
+                for path, transfer in self._blocked.items()
+                if transfer.status is TransferStatus.TO_UPLOAD_BLOCKED
+            }
+        if stale:
+            self._cached_items = None
+            self._schedule_refresh()
+        return surviving
 
     def _store_blocked(
         self,
@@ -1989,11 +2048,11 @@ class FileTransferTable(QTableView):
             else:
                 items[folder_name] = (None, folder_data)
 
-        # Excluded rows come last and never touch ``folder_files``: they are not
-        # part of what a folder will transfer, so its size, status and counts
-        # stay those of the synchronised children.
-        self._merge_excluded_items(items, prefix)
-        self._merge_blocked_items(items, prefix)
+        # Side rows come last and never touch ``folder_files``: they are not part
+        # of what a folder will transfer, so its size, status and counts stay
+        # those of the synchronised children.
+        self._merge_side_items(items, prefix, source=self._excluded, visible=self._show_excluded)
+        self._merge_side_items(items, prefix, source=self._blocked, visible=self._show_not_applied)
 
         def sort_key(item: tuple[str, tuple[FileTransfer | None, dict]]) -> tuple[int, str]:
             name, (transfer, _folder_data) = item
@@ -2003,18 +2062,23 @@ class FileTransferTable(QTableView):
         sorted_items = sorted(items.items(), key=sort_key)
         return [(name, t, fd) for name, (t, fd) in sorted_items]
 
-    def _merge_excluded_items(
-        self, items: dict[str, tuple[FileTransfer | None, dict]], prefix: str
+    def _merge_side_items(
+        self,
+        items: dict[str, tuple[FileTransfer | None, dict]],
+        prefix: str,
+        *,
+        source: dict[str, FileTransfer],
+        visible: bool,
     ) -> None:
-        """Add this level's excluded rows, once the real ones are in.
+        """Add this level's side rows (excluded, or direction-blocked).
 
-        Kept out of ``_aggregate_folder`` on purpose: an excluded child is not
-        part of what its parent will transfer, so it must not move the parent's
-        size, count or status.
+        The two side lists have the same shape and the same rule, so they share
+        one implementation: a side row is not part of what its parent transfers,
+        so it must never move the parent's size, count or status.
         """
-        if not self._show_excluded:
+        if not visible:
             return
-        for path, transfer in self._excluded.items():
+        for path, transfer in source.items():
             if prefix and not path.startswith(prefix):
                 continue
             remainder = path[len(prefix) :].rstrip("/")
@@ -2022,28 +2086,8 @@ class FileTransferTable(QTableView):
                 continue
             if not self._show_hidden and remainder.startswith("."):
                 continue
-            # A path is either synchronised or excluded, never both, so this
+            # A path is either synchronised or side-listed, never both, so this
             # cannot overwrite a real row.
-            items.setdefault(remainder, (transfer, {}))
-
-    def _merge_blocked_items(
-        self, items: dict[str, tuple[FileTransfer | None, dict]], prefix: str
-    ) -> None:
-        """Add this level's direction-blocked rows, behind the view option.
-
-        Like excluded rows they are not part of what a folder will transfer, so
-        they never move its size, count or status.
-        """
-        if not self._show_not_applied:
-            return
-        for path, transfer in self._blocked.items():
-            if prefix and not path.startswith(prefix):
-                continue
-            remainder = path[len(prefix) :].rstrip("/")
-            if not remainder or "/" in remainder:
-                continue
-            if not self._show_hidden and remainder.startswith("."):
-                continue
             items.setdefault(remainder, (transfer, {}))
 
     def _aggregate_folder(
@@ -2539,7 +2583,13 @@ class FileTransferTable(QTableView):
         rename_action.setEnabled(single and not any_busy and not any_excluded)
         menu.addSeparator()
         trash_action = menu.addAction(tr("ctx.trash"), lambda: self._trash_many(targets))
-        trash_action.setEnabled(not any_busy and not any_excluded)
+        # A device that keeps deletions never removes anything: offering the
+        # action would strip the local copy while the peers keep theirs (and the
+        # next cycle would download it back).
+        keep_deletions = get_deletion_policy() == "keep"
+        trash_action.setEnabled(not any_busy and not any_excluded and not keep_deletions)
+        if keep_deletions:
+            trash_action.setToolTip(tr("ctx.trash_inert"))
         menu.addSeparator()
         properties_action = menu.addAction(
             tr("ctx.properties"), lambda: self._ctx_properties(primary)
@@ -2813,18 +2863,31 @@ class FileTransferTable(QTableView):
         """Move every entry into the app's trash behind ONE confirmation.
 
         The bytes go to the device-local store the sync engine uses for its own
-        deletions (ADR-0056), through ``hsync trash add``: the removal stays a
-        normal deletion — recorded with origin ``user``, restorable from
-        **Sync → Trash…** — and the client does the moving, so there is no
-        platform helper here (no ``gio``, no AppleScript, no Win32 call) and
-        spaces, quotes or non-ASCII names cannot be mangled.
+        deletions (ADR-0056), through one ``hsync trash add`` for the whole
+        selection: the removal stays a normal deletion — recorded with origin
+        ``user``, restorable from **Sync → Trash…** — and the client does the
+        moving, so there is no platform helper here (no ``gio``, no AppleScript,
+        no Win32 call) and spaces, quotes or non-ASCII names cannot be mangled.
 
         No-op for the entries the engine owns: trashing a file with a transfer
         in flight resurrects it at the next commit, and deleting a folder with
         transfers inside would orphan the in-flight rows. The busy ones are
         skipped, and the confirmation states how many entries are actually moved
         so the user is never asked to confirm more than will happen.
+
+        Refused outright on a device that keeps deletions (`ctx.trash_inert`):
+        the removal would leave only the other devices holding the file, and the
+        next cycle would bring it back.
+
+        The call is a subprocess and runs off the UI thread (``AsyncCall``): a
+        selection of hundreds of files must not freeze the window while the
+        client parks them. One call is in flight at a time.
         """
+        if self._trash_batch:
+            return
+        if get_deletion_policy() == "keep":
+            QMessageBox.warning(self, tr("ctx.error_title"), tr("ctx.trash_inert"))
+            return
         allowed = [transfer for transfer in transfers if not self._entry_is_busy(transfer)]
         if not allowed:
             return
@@ -2845,23 +2908,37 @@ class FileTransferTable(QTableView):
             )
             return
 
-        trashed: list[FileTransfer] = []
-        failures: list[str] = []
-        for transfer in allowed:
-            result = trash_add(binary, folder, self._absolute_path(transfer))
-            if result.ok:
-                trashed.append(transfer)
-            else:
-                failures.append(result.message or transfer.filepath)
+        self._trash_batch = {
+            self._absolute_path(transfer): transfer.filepath for transfer in allowed
+        }
+        paths = list(self._trash_batch)
+        if self._trash_call is None:
+            self._trash_call = AsyncCall(self)
+            self._trash_call.done.connect(self._on_trash_added)
+        self._trash_call.start(lambda: trash_add(binary, folder, paths))
 
-        if trashed:
-            self._remove_files([transfer.filepath for transfer in trashed])
-        if failures:
-            if len(allowed) == 1:
-                message = tr("ctx.error_trash").format(error=failures[0])
-            else:
-                message = tr("ctx.trash_many_failed").format(count=len(failures))
+    @Slot(object)
+    def _on_trash_added(self, result: object) -> None:
+        """Drop the rows the client parked and report the refusals."""
+        batch, self._trash_batch = self._trash_batch, {}
+        if not isinstance(result, TrashAddResult) or not result.ok:
+            message = result.message if isinstance(result, TrashAddResult) else ""
+            if not message:
+                message = tr("ctx.trash_many_failed").format(count=len(batch))
             QMessageBox.warning(self, tr("ctx.error_title"), message)
+            return
+        trashed = [batch[path] for path in result.added if path in batch]
+        if trashed:
+            self._remove_files(trashed)
+        if not result.failed:
+            return
+        if len(batch) == 1:
+            message = tr("ctx.error_trash").format(
+                error=result.failed[0][1] or next(iter(batch.values()), "")
+            )
+        else:
+            message = tr("ctx.trash_many_failed").format(count=len(result.failed))
+        QMessageBox.warning(self, tr("ctx.error_title"), message)
 
     def _ctx_properties(self, transfer: FileTransfer) -> None:
         """Open the properties panel."""
@@ -2993,6 +3070,7 @@ class FileTransferTable(QTableView):
             "to_download": TransferStatus.TO_DOWNLOAD,
             "to_upload": TransferStatus.TO_UPLOAD,
             "to_delete": TransferStatus.TO_DELETE,
+            "to_delete_remote": TransferStatus.TO_DELETE,
             "to_rename": TransferStatus.TO_RENAME,
             "to_download_blocked": TransferStatus.TO_DOWNLOAD_BLOCKED,
             "to_upload_blocked": TransferStatus.TO_UPLOAD_BLOCKED,

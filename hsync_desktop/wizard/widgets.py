@@ -3,11 +3,15 @@
 
 """Reusable widgets for the setup wizard.
 
-Small, focused helpers (inline errors, a selectable mode card, a masked secret
-field, a label+switch row) shared by the wizard pages. They deliberately mirror
+Small, focused helpers (a selectable mode card, a masked secret field, a
+label+switch row) shared by the wizard pages. They deliberately mirror
 existing patterns (``settings/form_helpers`` labels, the ``#primaryButton``
 style, the Settings ``ToggleSwitch``) instead of inventing a second visual
 language.
+
+``InlineError``/``set_field_error`` are re-exported from
+``hsync_desktop/widgets/validation.py``, which the settings dialog's
+instant-apply commits use too: one implementation for both consumers.
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ from PySide6.QtWidgets import (
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon
 from hsync_desktop.widgets.labels import muted_label
+from hsync_desktop.widgets.validation import InlineError, set_field_error
 
 __all__ = [
     "InlineError",
@@ -48,28 +53,6 @@ def char_class_validator(allowed: str) -> QRegularExpressionValidator:
     validation; this only stops disallowed characters from being typed.
     """
     return QRegularExpressionValidator(QRegularExpression(rf"^[{allowed}]*$"))
-
-
-class InlineError(QLabel):
-    """An inline error label tied to one field (hidden when empty)."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("inlineError")
-        self.setWordWrap(True)
-        self.setVisible(False)
-
-    def show_message(self, message: str) -> None:
-        self.setText(message)
-        self.setVisible(bool(message))
-
-
-def set_field_error(field: QWidget, error: InlineError, message: str) -> None:
-    """Mark *field* invalid and render *message* (empty clears the state)."""
-    field.setProperty("error", bool(message))
-    field.style().unpolish(field)
-    field.style().polish(field)
-    error.show_message(message)
 
 
 class PrimaryButton(QPushButton):

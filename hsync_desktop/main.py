@@ -205,12 +205,10 @@ def main(argv: list[str] | None = None) -> int:
     from hsync_desktop.engine import BinaryVersionProbe, HsyncEngine, is_binary_version_compatible
     from hsync_desktop.fonts import apply_system_fonts
     from hsync_desktop.foreground import app_in_foreground
-    from hsync_desktop.i18n import init_language, tr
+    from hsync_desktop.i18n import init_language, language_diagnostics, tr
     from hsync_desktop.main_window import MainWindow
     from hsync_desktop.notifications import NotificationManager
     from hsync_desktop.settings import (
-        are_notifications_enabled,
-        get_enabled_notification_categories,
         get_saved_font_scale,
         get_saved_theme,
         secure_config_file,
@@ -259,6 +257,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Initialize i18n (must be done before any widget creation)
     init_language()
+    debug_events.log("language_resolved", **language_diagnostics())
 
     # Apply saved theme
     theme = get_saved_theme()
@@ -284,18 +283,22 @@ def main(argv: list[str] | None = None) -> int:
     tray.about_requested.connect(window._show_about)
     tray.open_folder_requested.connect(window._open_share_folder)
     tray.quit_requested.connect(window._quit)
+    tray.pause_notifications_requested.connect(window._on_pause_notifications)
+    tray.resume_notifications_requested.connect(window._on_resume_notifications)
     # Create the notifier now that tray is available. Routine notifications are
-    # suppressed while the main window is in the foreground.
-    window._notifier = NotificationManager(
-        tray,
-        # The app counts as "in front" while one of its own dialogs holds the
-        # focus, not only when the main window is the active one: otherwise a
-        # modal (preview summary, settings, a warning box) made the window look
-        # backgrounded and the same message was also pushed to the system tray.
-        is_foreground=lambda: app_in_foreground(window),
+    # suppressed while the main window is in the foreground. The window adopts it
+    # (``attach_notifier``): that is the one wiring point, so the engine's cycle
+    # feed and the tray pause reach the object that actually emits.
+    window.attach_notifier(
+        NotificationManager(
+            tray,
+            # The app counts as "in front" while one of its own dialogs holds the
+            # focus, not only when the main window is the active one: otherwise a
+            # modal (preview summary, settings, a warning box) made the window look
+            # backgrounded and the same message was also pushed to the system tray.
+            is_foreground=lambda: app_in_foreground(window),
+        )
     )
-    window._notifier.enabled = are_notifications_enabled()
-    window._notifier.categories = get_enabled_notification_categories()
     # The window built its actions with no tray attached, so its enablement rules
     # never reached the tray menu: hand the real state over now, or the tray
     # advertises entries the window would refuse.

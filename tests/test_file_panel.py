@@ -1361,6 +1361,49 @@ class TestColumnResizing:
 
         assert header.sectionSize(tt.COL_STATUS) == tt._MIN_COLUMN_WIDTH
 
+    def test_a_widened_last_column_stays_reachable(self, qtbot, tmp_path, monkeypatch):
+        """The horizontal range follows the header, so the final column can be
+        resized again.
+
+        Regression: with Qt's per-item scroll default the range keeps one step,
+        so once the scrollbar sat at its end, widening the last column (Speed,
+        shown last by default) left the added width past the viewport with no
+        scroll able to reach it: the resize handle went out of reach and the
+        column could not be narrowed again.
+        """
+        from PySide6.QtCore import QSettings
+
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        table = self._table(qtbot)
+        table.resize(700, 400)
+        table.show()
+        qtbot.waitExposed(table)
+        table.add_transfer(
+            FileTransfer(filepath="a.bin", direction="↓", size=10, status=TransferStatus.LOCAL)
+        )
+        table._toggle_column(tt.COL_SPEED, True)
+        header = table.horizontalHeader()
+        # Name at its floor and a wide data set: the header overflows the
+        # viewport, which is what puts Speed at the far right.
+        for col in (tt.COL_SIZE, tt.COL_MODIFIED, tt.COL_PROGRESS, tt.COL_STATUS):
+            header.resizeSection(col, 120)
+        assert header.sectionSize(tt.COL_NAME) == table.name_floor()
+        assert header.length() > table.viewport().width(), "the layout must overflow"
+
+        bar = table.horizontalScrollBar()
+        bar.setValue(bar.maximum())  # the user is at the far right to reach Speed
+        header.resizeSection(tt.COL_SPEED, header.sectionSize(tt.COL_SPEED) + 120)
+        qtbot.wait(10)  # let Qt recompute the scroll range from the new length
+        bar.setValue(bar.maximum())
+
+        left = header.sectionViewportPosition(header.visualIndex(tt.COL_SPEED))
+        assert left + header.sectionSize(tt.COL_SPEED) <= table.viewport().width(), (
+            "the widened column cannot be scrolled into view"
+        )
+
     def test_a_window_resize_does_not_persist_a_layout(self, qtbot, tmp_path, monkeypatch):
         """The stretch column follows the window: that is not the user's layout."""
         from PySide6.QtCore import QSettings
@@ -4094,26 +4137,32 @@ class TestMultiSelection:
         assert self._action(menu, "action.receive_now").isEnabled()
 
     def _trashing_table(self, qtbot, monkeypatch, *paths, ok=True, message=""):
-        """A table whose deletes go through a recorded ``hsync trash add``."""
-        from types import SimpleNamespace
-
+        """A table whose deletes go through one recorded ``hsync trash add``."""
         import hsync_desktop.file_panel.transfer_table as tt
+        from hsync_desktop.engine import TrashAddResult
 
         table = self._table(qtbot, *paths)
         table.set_base_directory("/share")
-        calls: list[tuple[str, str, str]] = []
+        calls: list[tuple[str, str, tuple[str, ...]]] = []
+
+        def fake_trash_add(binary, folder, batch):
+            batches = tuple(batch)
+            calls.append((binary, folder, batches))
+            if ok:
+                return TrashAddResult(ok=True, added=batches)
+            return TrashAddResult(ok=True, failed=tuple((path, message) for path in batches))
+
         monkeypatch.setattr(tt, "find_hsync_binary", lambda: "/usr/bin/hsync")
-        monkeypatch.setattr(
-            tt,
-            "trash_add",
-            lambda binary, folder, path: (
-                calls.append((binary, folder, path)) or SimpleNamespace(ok=ok, message=message)
-            ),
-        )
+        monkeypatch.setattr(tt, "trash_add", fake_trash_add)
         monkeypatch.setattr(tt, "_confirm_dialog", lambda *a, **k: True)
         return table, calls, tt
 
-    def test_trash_many_parks_every_entry_through_the_client(self, qtbot, monkeypatch):
+    @staticmethod
+    def _settle_trash(qtbot, table):
+        qtbot.waitUntil(lambda: not table._trash_batch, timeout=5000)
+
+    def test_trash_many_parks_every_entry_in_one_client_call(self, qtbot, monkeypatch):
+        """The whole selection travels in one process, off the UI thread."""
         table, calls, _tt = self._trashing_table(qtbot, monkeypatch, "a.bin", "b.bin")
 
         table._trash_many(list(table.selected_transfers()) or [])
@@ -4121,11 +4170,37 @@ class TestMultiSelection:
 
         self._select(table, 0, 1)
         table._trash_many(table.selected_transfers())
+        self._settle_trash(qtbot, table)
 
-        assert [os.path.basename(path) for _binary, _folder, path in calls] == ["a.bin", "b.bin"]
-        assert {binary for binary, _folder, _path in calls} == {"/usr/bin/hsync"}
-        assert {folder for _binary, folder, _path in calls} == {"/share"}
+        assert len(calls) == 1
+        _binary, folder, batch = calls[0]
+        assert [os.path.basename(path) for path in batch] == ["a.bin", "b.bin"]
+        assert folder == "/share"
         assert table.model().rowCount() == 0
+
+    def test_trash_many_drops_only_the_entries_that_moved(self, qtbot, monkeypatch):
+        """A partial refusal keeps the rows the client could not park."""
+        from hsync_desktop.engine import TrashAddResult
+
+        table, calls, tt = self._trashing_table(qtbot, monkeypatch, "a.bin", "b.bin")
+
+        def partial(binary, folder, batch):
+            paths = tuple(batch)
+            calls.append((binary, folder, paths))
+            return TrashAddResult(
+                ok=True, added=(paths[0],), failed=((paths[1], "Cannot move it: boom."),)
+            )
+
+        monkeypatch.setattr(tt, "trash_add", partial)
+        shown: list[str] = []
+        monkeypatch.setattr(tt.QMessageBox, "warning", lambda *a, **k: shown.append(a[2]))
+
+        self._select(table, 0, 1)
+        table._trash_many(table.selected_transfers())
+        self._settle_trash(qtbot, table)
+
+        assert table.model().rowCount() == 1
+        assert shown == [tr("ctx.trash_many_failed").format(count=1)]
 
     def test_a_cancelled_confirmation_moves_nothing(self, qtbot, monkeypatch):
         table, calls, tt = self._trashing_table(qtbot, monkeypatch, "a.bin")
@@ -4146,6 +4221,7 @@ class TestMultiSelection:
 
         self._select(table, 0)
         table._trash_many(table.selected_transfers())
+        self._settle_trash(qtbot, table)
 
         assert shown == [tr("ctx.error_trash").format(error="Cannot move it: boom")]
         # The row survives: nothing was moved.
@@ -4163,6 +4239,37 @@ class TestMultiSelection:
         assert calls == []
         assert shown == [tr("ctx.trash_many_failed").format(count=1)]
         assert table.model().rowCount() == 1
+
+    def test_trash_many_is_refused_while_deletions_are_kept(self, qtbot, monkeypatch):
+        """A device that keeps deletions never removes the local copy."""
+        table, calls, tt = self._trashing_table(qtbot, monkeypatch, "a.bin")
+        monkeypatch.setattr(tt, "get_deletion_policy", lambda: "keep")
+        shown: list[str] = []
+        monkeypatch.setattr(tt.QMessageBox, "warning", lambda *a, **k: shown.append(a[2]))
+
+        self._select(table, 0)
+        table._trash_many(table.selected_transfers())
+
+        # No client call and no removed row: the peers would keep their copy and
+        # the next sync would download the file back.
+        assert calls == []
+        assert table.model().rowCount() == 1
+        assert shown == [tr("ctx.trash_inert")]
+
+    def test_the_context_menu_explains_a_disabled_trash(self, qtbot, monkeypatch):
+        """With deletions kept the trash action is greyed out and names the reason."""
+        import hsync_desktop.file_panel.transfer_table as tt
+
+        table = self._table(qtbot, "a.bin")
+        monkeypatch.setattr(tt, "get_deletion_policy", lambda: "keep")
+        self._select(table, 0)
+
+        menu = table._build_file_context_menu(table.visualRect(table.model().index(0, 0)).center())
+
+        assert menu is not None
+        trash = self._action(menu, "ctx.trash")
+        assert not trash.isEnabled()
+        assert trash.toolTip() == tr("ctx.trash_inert")
 
     def test_copy_many_copies_every_entry(self, qtbot, tmp_path, monkeypatch):
         import hsync_desktop.file_panel.transfer_table as tt
@@ -5332,3 +5439,59 @@ class TestNameFidelity:
         displayed = {model.display_name(row) for row in range(model.rowCount())}
 
         assert displayed == set(names)
+
+
+class TestBlockedRowLifecycle:
+    """A "not applied" row is a per-comparison claim, never a permanent one."""
+
+    @staticmethod
+    def _table(qtbot):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = tt.FileTransferTable()
+        qtbot.addWidget(table)
+        return table
+
+    def test_a_comparison_replaces_the_blocked_set(self, qtbot):
+        table = self._table(qtbot)
+        table.update_file_status("a", "to_download_blocked")
+        table.update_file_status("b", "to_upload_blocked")
+
+        table.retain_blocked({"a"})
+
+        assert set(table._blocked) == {"a"}
+
+    def test_an_empty_comparison_clears_every_blocked_row(self, qtbot):
+        table = self._table(qtbot)
+        table.update_file_status("a", "to_download_blocked")
+
+        table.retain_blocked(set())
+
+        assert table._blocked == {}
+
+    def test_a_vanished_upload_blocked_claim_is_dropped(self, qtbot):
+        table = self._table(qtbot)
+        table.update_file_status("gone", "to_upload_blocked")
+        table.update_file_status("kept", "to_upload_blocked")
+
+        surviving = table.reconcile_blocked_with_disk({"kept"})
+
+        assert surviving == {"kept"}
+        assert set(table._blocked) == {"kept"}
+
+    def test_a_download_blocked_path_that_appears_is_dropped(self, qtbot):
+        table = self._table(qtbot)
+        table.update_file_status("arrived", "to_download_blocked")
+
+        surviving = table.reconcile_blocked_with_disk({"arrived"})
+
+        assert surviving == set()
+        assert table._blocked == {}
+
+    def test_a_remote_deletion_keeps_the_delete_row(self, qtbot):
+        table = self._table(qtbot)
+
+        table.update_file_status("gone.bin", "to_delete_remote")
+
+        transfer = table._transfers["gone.bin"]
+        assert transfer.status is TransferStatus.TO_DELETE

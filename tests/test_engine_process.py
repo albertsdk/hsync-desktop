@@ -233,11 +233,17 @@ class TestStartupPhase:
                 UiEventName.warning,
                 message="Rendezvous node:443 unreachable",
                 source="rendezvous",
+                reason="rendezvous_unreachable",
             )
         )
 
         assert warnings == [
-            ("Rendezvous node:443 unreachable", "rendezvous", False, {"reason": ""})
+            (
+                "Rendezvous node:443 unreachable",
+                "rendezvous",
+                False,
+                {"reason": "rendezvous_unreachable"},
+            )
         ]
         assert errors == []
 
@@ -259,12 +265,18 @@ class TestStartupPhase:
                 UiEventName.warning,
                 message="Some real-time changes were dropped",
                 source="events",
-                reason="transient",
+                reason="events_dropped",
+                transient=True,
             )
         )
 
         assert warnings == [
-            ("Some real-time changes were dropped", "events", True, {"reason": "transient"})
+            (
+                "Some real-time changes were dropped",
+                "events",
+                True,
+                {"reason": "events_dropped"},
+            )
         ]
 
     def test_a_warning_carries_the_measured_numbers(self):
@@ -277,9 +289,10 @@ class TestStartupPhase:
                 UiEventName.warning,
                 message="The shared folder needs more watches",
                 source="watcher",
-                reason="inotify_watches",
+                reason="inotify_watches_exceeded",
                 needed=12000,
                 limit=8192,
+                path="/share",
             )
         )
 
@@ -288,7 +301,12 @@ class TestStartupPhase:
                 "The shared folder needs more watches",
                 "watcher",
                 False,
-                {"reason": "inotify_watches", "needed": 12000, "limit": 8192},
+                {
+                    "reason": "inotify_watches_exceeded",
+                    "needed": 12000,
+                    "limit": 8192,
+                    "path": "/share",
+                },
             )
         ]
 
@@ -652,6 +670,9 @@ class _TpEnv:
     def remove(self, key):
         self.vars.pop(key, None)
 
+    def value(self, key, default=""):
+        return self.vars.get(key, default)
+
 
 class _TpSettings:
     """Minimal QSettings stand-in backed by a dict."""
@@ -849,6 +870,21 @@ class TestHandleEvent:
         assert pass_started == [()]
         assert pass_ended == [()]
 
+    def test_the_applied_plan_pair_maps_to_its_signals(self, engine):
+        """The applied cycle's queue is its own pair, not the preview's."""
+        started = _capture(engine.preview_started)
+        ended = _capture(engine.preview_ended)
+        plan_started = _capture(engine.sync_plan_started)
+        plan_ended = _capture(engine.sync_plan_ended)
+
+        engine._handle_event(build_event(UiEventName.sync_plan_start))
+        engine._handle_event(build_event(UiEventName.sync_plan_end))
+
+        assert plan_started == [()]
+        assert plan_ended == [()]
+        assert started == []
+        assert ended == []
+
     def test_rendezvous_event(self, engine):
         out = _capture(engine.rendezvous_changed)
         engine._handle_event(
@@ -951,6 +987,64 @@ class TestHandleEvent:
         )
         assert engine.stats.files_received == 1
 
+    def test_transfer_emits_a_bucket_relative_path(self, engine):
+        """The UI gets the relative key, not the client's absolute path."""
+        engine.local_root = "/bucket"
+        out = _capture(engine.file_transferred)
+        engine._handle_event(
+            build_event(UiEventName.transfer, op="download", file="/bucket/dir/f.txt", size=1)
+        )
+        assert out == [("↓", "dir/f.txt", 1)]
+
+    def test_windows_absolute_path_is_relativized(self, engine):
+        """A forward-slash absolute path under a backslash root still collapses."""
+        engine.local_root = "C:\\Users\\x\\hsync"
+        out = _capture(engine.file_transferred)
+        engine._handle_event(
+            build_event(
+                UiEventName.transfer,
+                op="upload",
+                file="C:/Users/x/hsync/sub/f.txt",
+                size=1,
+            )
+        )
+        assert out == [("↑", "sub/f.txt", 1)]
+
+    def test_progress_emits_a_bucket_relative_path(self, engine):
+        engine.local_root = "/bucket"
+        out = _capture(engine.file_progress)
+        engine._handle_event(
+            build_event(
+                UiEventName.progress,
+                file="/bucket/dir/f.txt",
+                transferred=1,
+                total=2,
+                op="download",
+            )
+        )
+        assert out == [("dir/f.txt", 1, 2, "download")]
+
+    def test_rename_emits_bucket_relative_paths(self, engine):
+        engine.local_root = "/bucket"
+        out = _capture(engine.file_renamed)
+        engine._handle_event(
+            build_event(UiEventName.rename, src="/bucket/old.txt", dst="/bucket/new.txt")
+        )
+        assert out == [("old.txt", "new.txt")]
+
+    def test_transfer_failed_emits_a_bucket_relative_path(self, engine):
+        engine.local_root = "/bucket"
+        out = _capture(engine.transfer_failed)
+        engine._handle_event(
+            build_event(
+                UiEventName.transfer_failed,
+                op="download",
+                file="/bucket/dir/f.txt",
+                message="boom",
+            )
+        )
+        assert out == [("download", "dir/f.txt", "boom")]
+
     def test_dir_created_event(self, engine):
         out = _capture(engine.directory_created)
         engine._handle_event(build_event(UiEventName.dir_created, path="newdir/"))
@@ -1052,9 +1146,10 @@ class TestHandleEvent:
                 reason="master exposes an empty bucket",
                 deletes=42,
                 local=100,
+                side="local",
             )
         )
-        assert out == [("master exposes an empty bucket", 42, 100)]
+        assert out == [("master exposes an empty bucket", 42, 100, "local")]
 
     def test_path_not_found_event(self, engine):
         paths = _capture(engine.path_not_found)

@@ -3,7 +3,8 @@
 The **Advanced** tab collects the engine-level tuning: performance, changed parts
 only, deletion protection, bandwidth, logging and the maintenance actions. It is
 hidden until **Show advanced options** is on in **General** — the same switch
-reveals the advanced rows and groups of the other tabs, in place.
+reveals the advanced rows and groups of the other tabs, in place, and it never
+closes the window: the fields it reveals are right there to set.
 
 Open it with **Settings → Advanced**. Changes apply at the next sync start, not
 while a run is in progress. This page follows the tab in the order the groups

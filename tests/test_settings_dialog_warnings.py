@@ -243,10 +243,9 @@ class TestPreferMasterLiveWarning:
         dialog.sync_direction_combo.setCurrentIndex(0)  # back to bidirectional
         assert calls == []
 
-    def test_load_does_not_trigger_warning(self, qtbot, monkeypatch):
-        from PySide6.QtCore import QSettings
-
-        from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+    def test_load_does_not_trigger_warning(self, qtbot, monkeypatch, tmp_path):
+        import hsync_desktop.settings.dialog as dialog_mod
+        from tests._helpers import _settings
 
         calls = []
 
@@ -255,63 +254,15 @@ class TestPreferMasterLiveWarning:
             return QMessageBox.StandardButton.Yes
 
         monkeypatch.setattr(QMessageBox, "exec", fake_exec)
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        saved = {k: s.value(k) for k in ("sync/direction", "p2p/enabled", "p2p/prefer_master")}
-        try:
-            s.setValue("sync/direction", "upload-only")
-            s.setValue("p2p/enabled", True)
-            s.setValue("p2p/prefer_master", True)
-            s.sync()
-            dlg = SettingsDialog()
-            qtbot.addWidget(dlg)
-            assert calls == []
-        finally:
-            for key, value in saved.items():
-                if value is None:
-                    s.remove(key)
-                else:
-                    s.setValue(key, value)
-            s.sync()
+        s = _settings(tmp_path)
+        s.setValue("sync/direction", "upload-only")
+        s.setValue("p2p/prefer_master", True)
+        monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: s)
 
-    def test_accept_gate_resets_direction_on_yes(self, dialog, monkeypatch):
-        monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.No)
-        self._reset_conflict_state(dialog)
-        saved = []
-        msg_keys = []
-        monkeypatch.setattr(dialog, "save", lambda: saved.append(True))
-        monkeypatch.setattr(dialog, "accept", lambda: None)
-        monkeypatch.setattr(
-            dialog,
-            "_maybe_warn_prefer_master",
-            lambda msg_key, **fmt: msg_keys.append(msg_key) or True,
-        )
-        self._arm_conflict_silently(dialog)
-        dialog.server_url.setText("")
-        dialog.p2p_rendezvous.setText("")
-        dialog._on_accept()
-        assert msg_keys == ["warn.prefer_master_msg"]  # save-gate message
-        assert dialog.sync_direction_combo.currentData() == "bidirectional"
-        assert saved == [True]
+        dlg = SettingsDialog()
+        qtbot.addWidget(dlg)
 
-    def test_accept_gate_cancel_skips_save(self, dialog, monkeypatch):
-        monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.No)
-        self._reset_conflict_state(dialog)
-        saved = []
-        msg_keys = []
-        monkeypatch.setattr(dialog, "save", lambda: saved.append(True))
-        monkeypatch.setattr(dialog, "accept", lambda: None)
-        monkeypatch.setattr(
-            dialog,
-            "_maybe_warn_prefer_master",
-            lambda msg_key, **fmt: msg_keys.append(msg_key) or False,
-        )
-        self._arm_conflict_silently(dialog)
-        dialog.server_url.setText("")
-        dialog.p2p_rendezvous.setText("")
-        dialog._on_accept()
-        assert msg_keys == ["warn.prefer_master_msg"]  # save-gate message
-        assert dialog.sync_direction_combo.currentData() == "upload-only"
-        assert saved == []
+        assert calls == []
 
 
 class TestDeletionPolicyWarning:

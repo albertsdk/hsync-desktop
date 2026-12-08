@@ -99,13 +99,13 @@ class TestPersistence:
         assert dlg.peer_read_cap.value() == 5
         assert dlg.peer_sources_max.value() == 2
 
-        dlg.max_concurrent_transfers.setValue(6)
-        # save() also persists bandwidth via cli_args' own QSettings; stub it so
-        # the test never touches the real user store.
+        # The change is stored on its own (no Apply); save() also persists
+        # bandwidth via cli_args' own QSettings, so stub it to keep the test off
+        # the real user store.
         import hsync_desktop.settings.dialog as dialog_mod
 
         monkeypatch.setattr(dialog_mod, "save_bandwidth_limits", lambda *a, **k: None)
-        dlg.save()
+        dlg.max_concurrent_transfers.setValue(6)
         assert store.value("advanced/max_concurrent_transfers", 0, int) == 6
 
 
@@ -251,10 +251,6 @@ class TestAdvancedToggle:
         assert dlg._tabs.isTabVisible(_ADVANCED_TAB_INDEX)
 
         dlg.show_advanced.setChecked(False)
-        import hsync_desktop.settings.dialog as dialog_mod
-
-        monkeypatch.setattr(dialog_mod, "save_bandwidth_limits", lambda *a, **k: None)
-        dlg.save()
         assert store.value("ui/show_advanced", True, bool) is False
 
     def test_a_hidden_tab_falls_back_to_a_visible_one(self, qtbot, monkeypatch, tmp_path):
@@ -289,11 +285,8 @@ class TestThemeSystem:
     def test_saving_stores_the_item_data(self, qtbot, monkeypatch, tmp_path):
         dlg, store = _make_dialog(qtbot, monkeypatch, tmp_path, {"appearance/theme": "light"})
 
+        # Picking a theme stores it at once: no Apply button confirms it.
         dlg.theme_combo.setCurrentIndex(2)  # system
-        import hsync_desktop.settings.dialog as dialog_mod
-
-        monkeypatch.setattr(dialog_mod, "save_bandwidth_limits", lambda *a, **k: None)
-        dlg.save()
 
         assert store.value("appearance/theme", "", str) == "system"
 

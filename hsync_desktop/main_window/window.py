@@ -15,6 +15,8 @@ UI is loaded from ui/main_window.ui (Qt Designer).
 
 from __future__ import annotations
 
+from contextlib import suppress
+
 from PySide6.QtCore import QSettings, QTimer, Slot
 from PySide6.QtGui import (
     QGuiApplication,
@@ -28,7 +30,6 @@ from PySide6.QtWidgets import (
 from hsync_desktop.engine import (
     HsyncEngine,
 )
-from hsync_desktop.foreground import app_in_foreground
 from hsync_desktop.main_window.actions import ActionsMixin
 from hsync_desktop.main_window.events import EventsMixin
 from hsync_desktop.main_window.lifecycle import LifecycleMixin
@@ -80,17 +81,13 @@ class MainWindow(
 
         self._engine = engine
         self._tray = tray
-        # The foreground policy is the shared one, so a tray passed in here
-        # behaves exactly like the one main() builds (a notifier that never
-        # suppresses would duplicate every toast while the window is in front).
-        self._notifier = (
-            NotificationManager(tray, is_foreground=lambda: app_in_foreground(self))
-            if tray
-            else None
-        )
-        if self._notifier:
-            self._notifier.enabled = are_notifications_enabled()
-            self._notifier.categories = get_enabled_notification_categories()
+        # Built by ``main()`` once the tray exists and handed over through
+        # ``attach_notifier``: a notifier created here would be replaced later,
+        # leaving every connection made against it pointing at nothing.
+        self._notifier: NotificationManager | None = None
+        # The notifier the cycle feed is connected to, so a later
+        # ``attach_notifier`` replaces the connection instead of stacking one.
+        self._cycle_notifier: NotificationManager | None = None
         self._user_stopped = False  # track if stop was user-initiated
         # Connection badge next to the endpoint: the client's stable transport
         # code on a connection error, a transient override (``no_peers``), and
@@ -140,6 +137,7 @@ class MainWindow(
         # Last "waiting for the inventory" counts of a serving pass.
         self._pending_inventory: tuple[int, int] | None = None
         self._awaiting_preview_for_sync = False  # True when waiting for preview before sync
+        self._plan_in_flight = False  # True while an applied cycle lists its queue
         self._pending_sync_path: str = ""  # Path saved for actual sync after preview
         self._is_dry_run_preview = False  # True when running in dry-run mode for initial preview
         # Which action started that dry-run: "start" (confirm, then apply) or
@@ -167,6 +165,20 @@ class MainWindow(
         # stays disabled until its end marker clears it, so a click can never
         # queue a second full re-hash behind the running one.
         self._comparison_in_flight = False
+        # Which marker pair opened the comparison (``preview`` or ``pass``). A
+        # mismatch means two producers overlapped; the plan is then untrustworthy
+        # because the event pair carries no producer id.
+        self._comparison_kind: str | None = None
+        self._comparison_contaminated = False
+        # A foreign serving pass started during a preview and has not ended yet:
+        # its rows keep arriving, so every preview until its end is untrustworthy.
+        self._stray_pass_active = False
+        # Bumped by every comparison start: a modal plan is applied only if no
+        # other comparison began while it was open.
+        self._comparison_seq = 0
+        # True while the plan dialog runs its nested event loop: automatic
+        # previews are suppressed so they cannot invalidate the plan on screen.
+        self._plan_dialog_open = False
         # The engine reported an error while that comparison ran: a failed preview
         # still emits its end marker, so only a clean one may claim a last check.
         self._comparison_errored = False
@@ -311,6 +323,26 @@ class MainWindow(
             self.resize(target, self.height())
         self._table_width_fitted = True
 
+    # ── Notifications ─────────────────────────────────────────────────────
+
+    def attach_notifier(self, notifier: NotificationManager) -> None:
+        """Adopt the app's notifier and feed it the engine's cycles.
+
+        The one wiring point. The notifier needs the tray, which exists only
+        after the window is built, and the cycle feed is what turns the engine's
+        per-cycle counters into a single summary per burst instead of one toast
+        per file (see ``hsync_desktop/notifications.py::NotificationManager.flush``).
+        """
+        previous = self._cycle_notifier
+        if previous is not None:
+            with suppress(RuntimeError, TypeError):
+                self._engine.sync_completed.disconnect(previous.cycle_finished)
+        self._notifier = notifier
+        notifier.enabled = are_notifications_enabled()
+        notifier.categories = get_enabled_notification_categories()
+        self._engine.sync_completed.connect(notifier.cycle_finished)
+        self._cycle_notifier = notifier
+
     # ── UI loading from .ui file ─────────────────────────────────────────
 
     def _connect_signals(self) -> None:
@@ -339,9 +371,6 @@ class MainWindow(
         e.file_renamed.connect(self._on_file_renamed)
         e.directory_created.connect(self._on_directory_created)
         e.directory_status.connect(self._on_directory_status)
-        if self._notifier:
-            notifier = self._notifier
-            e.sync_completed.connect(lambda _counters: notifier.sync_complete())
         # A completed cycle finishes a scoped Send/Receive with its counts.
         e.sync_completed.connect(self._on_sync_completed)
         e.folder_size_changed.connect(self._on_folder_size)
@@ -385,6 +414,8 @@ class MainWindow(
         e.preview_ended.connect(self._on_preview_ended)
         e.status_pass_started.connect(self._on_status_pass_started)
         e.status_pass_ended.connect(self._on_status_pass_ended)
+        e.sync_plan_started.connect(self._on_sync_plan_started)
+        e.sync_plan_ended.connect(self._on_sync_plan_ended)
         e.device_status.connect(self._on_device_status)
         e.preview_skipped.connect(self._on_preview_skipped)
         e.preview_warning.connect(self._on_preview_warning)

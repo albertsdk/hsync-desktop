@@ -19,6 +19,15 @@ Errors and warnings always appear **in the app window**, whatever your
 notification preference; the preference only controls the operating-system
 notifications.
 
+Everything you read there — toasts, the problems badge, desktop notifications — is
+written in the language chosen under
+[Settings → General → Appearance](settings-general.md#appearance), including the
+advice a warning carries: the app phrases the condition the sync engine reports, so
+a message never mixes two languages. The **log panel** is the exception: it is the
+technical record and keeps the engine's own wording, which is what to attach to a
+bug report or look up in [Troubleshooting](troubleshooting.md) when a toast is not
+enough.
+
 A third, quieter kind exists: a **notice**. It reports a fact about how the
 session is running — for example that the devices are reached through the data
 relay instead of a direct path — so it appears as a toast and never becomes a
@@ -105,7 +114,20 @@ A **warning** is something the sync keeps running through, for example:
   [Troubleshooting → The search server refuses the shared password](troubleshooting.md#the-search-server-refuses-the-shared-password-token_required);
 - free disk space fell below the configured reserve;
 - the shared folder is no longer accessible (drive unplugged, network mount
-  dropped).
+  dropped);
+- no time source vouched for the group's clock, so conflicting edits are
+  resolved by content instead of by modification time (see below).
+
+### Conflicts are resolved by content, not by time (`clock`)
+
+The most recent edit keeps the original name only when the group's clock was
+measured against a time source. A LAN group has one clock basis: the device that
+serves as primary. When that device cannot vouch for its clock — no SNTP source
+configured and no search server reachable — the app resolves conflicting edits by
+content instead (nothing is lost: the losing version is kept as a
+`_conflicted_copy_`), logs `[CLOCK DEGRADED]` and raises this warning. The remedy
+names the fix: give the serving device a time source. See
+[Troubleshooting → Conflicts are resolved by content, not by time](troubleshooting.md#conflicts-are-resolved-by-content-not-by-time).
 
 ### The data relay could not be paired (`relay_unavailable`)
 
@@ -187,6 +209,17 @@ what to do:
   Those deletions were skipped and the sync kept running; a later cycle retries
   them. If the removal is expected, raise the limits in *Settings → Advanced*;
   otherwise check the primary device or the source first.
+- **Deletion protection stopped this cycle** — this device's own folder emptied
+  itself: it still tracks files but the disk holds none, which is what an
+  unmounted drive looks like. The cycle stopped before changing anything and
+  nothing was sent to the other devices. Reconnect the drive; if the removals
+  are intended, the settings above let the next cycle through.
+- **The sync folder has no `.hsyncfolder` marker** — a folder that still has sync
+  history lost its hidden marker file, so the app stops synchronising it whole
+  rather than writing the marker into what may be an empty mount point (which
+  would be read as "every file was deleted"). Reconnect the drive or share, and
+  it resumes by itself. If the folder was replaced on purpose, use **Reset sync
+  state** (it also records the marker again).
 - **No shared password** — with an empty shared password the app confirms before
   starting, because reads are open to anyone who can reach this device. Set the
   password in the Connection tab to stop the prompt; see [Secrets](secrets.md).
@@ -248,6 +281,28 @@ entirely, and choose which events raise one: **Errors**, **Warnings**,
 **Connection problems**, **Synchronisation events**, **Devices and role changes**.
 The switches are greyed out while system notifications are off. In-app toasts and
 banners are not affected.
+
+## How sync notifications are grouped
+
+A desktop notification is an interruption, so the app never raises one per file.
+Files that arrive together — a first copy of a folder, a batch of edits, a whole
+rename — leave as **one** notification carrying their number; a single file that
+arrives on its own is named, because that file is the whole news. A cycle that
+moved nothing says nothing: the periodic check keeps running in the background and
+stays silent. Two summaries are never closer than about a minute, so a slow trickle
+of files cannot turn into a toast every few seconds either.
+
+The per-file detail is not lost: every transfer is in the file list, and every
+message is in the log panel.
+
+## Pausing notifications
+
+The tray menu has a **Notifications** entry with **Pause for 30 minutes**,
+**Pause for 1 hour** and, while a pause runs, **Resume notifications**. A pause
+silences every desktop notification for that long — errors included — because it is
+you asking for quiet. Nothing is hidden: warnings and errors still appear in the
+window, stay in the problems badge while the condition holds, and are written to
+the log panel.
 
 ## Related
 

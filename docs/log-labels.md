@@ -49,8 +49,11 @@ appears in them as `MASTER`, so `[NO MASTER]` means no primary device.
 friendly tone so nothing vanishes on either background; it is re-rendered when you
 switch theme.
 
-The security/warning labels in particular drive an in-app warning toast and a
-desktop notification (the latter only while the window is in the background):
+These labels are the *engine's* wording for conditions the app also reports to you
+as an in-app warning toast and a desktop notification (the latter only while the
+window is in the background). The text of that toast is phrased by the app, so it
+follows your interface language; the label below stays the reference for what the
+log line means:
 
 | Label | Desktop behavior |
 |-------|------------------|

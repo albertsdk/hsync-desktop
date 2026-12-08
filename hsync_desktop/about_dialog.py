@@ -14,8 +14,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Slot
-from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -27,12 +25,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop import __version__
-from hsync_desktop.about_text import version_text
-from hsync_desktop.branding import LOGO_PATH, LOGO_WIDTH
+from hsync_desktop.brand_panel import (
+    EngineVersionProbeMixin,
+    apply_brand_translations,
+    bind_brand_labels,
+    set_brand_logo,
+)
 from hsync_desktop.credits import CREDIT_SECTIONS, person_label
 from hsync_desktop.docs_links import CONTRIBUTORS, DOCS_INDEX, GITHUB_REPO, open_docs_link
-from hsync_desktop.engine import BinaryVersionProbe
 from hsync_desktop.fonts import small_monospace_font
 from hsync_desktop.i18n import tr
 from hsync_desktop.ui.loader import load_ui_widget
@@ -67,7 +67,7 @@ def license_text() -> str:
         return ""
 
 
-class AboutDialog(QDialog):
+class AboutDialog(QDialog, EngineVersionProbeMixin):
     """Application information, credits and license in one tabbed window."""
 
     def __init__(self, parent: QWidget | None = None, initial_tab: int = TAB_INFO) -> None:
@@ -84,12 +84,7 @@ class AboutDialog(QDialog):
         load_ui_widget("about_dialog", self)
 
         self.setWindowTitle(tr("menu.help.about"))
-        self._lbl_logo: QLabel = self.findChild(QLabel, "lblLogo")  # type: ignore[assignment]
-        self._lbl_app_name: QLabel = self.findChild(QLabel, "lblAppName")  # type: ignore[assignment]
-        self._lbl_version: QLabel = self.findChild(QLabel, "lblVersion")  # type: ignore[assignment]
-        self._lbl_tagline: QLabel = self.findChild(QLabel, "lblTagline")  # type: ignore[assignment]
-        self._lbl_copyright: QLabel = self.findChild(QLabel, "lblCopyright")  # type: ignore[assignment]
-        self._lbl_author: QLabel = self.findChild(QLabel, "lblAuthor")  # type: ignore[assignment]
+        self._brand = bind_brand_labels(self)
         self._tabs: QTabWidget = self.findChild(QTabWidget, "tabWidget")  # type: ignore[assignment]
         self._txt_license: QPlainTextEdit = self.findChild(QPlainTextEdit, "txtLicense")  # type: ignore[assignment]
         self._btn_github: QPushButton = self.findChild(QPushButton, "btnGithub")  # type: ignore[assignment]
@@ -109,16 +104,11 @@ class AboutDialog(QDialog):
         self._btn_full_list.clicked.connect(self._open_contributors)
         self._button_box.rejected.connect(self.reject)
 
-        if LOGO_PATH.is_file():
-            self._lbl_logo.setPixmap(QIcon(str(LOGO_PATH)).pixmap(QSize(LOGO_WIDTH, LOGO_WIDTH)))
+        set_brand_logo(self._brand)
 
     def _apply_translations(self) -> None:
         """Apply i18n translations to labels, tabs and buttons."""
-        self._lbl_app_name.setText(tr("app.name"))
-        self._lbl_version.setText(version_text(__version__, "…"))
-        self._lbl_tagline.setText(tr("app.tagline"))
-        self._lbl_copyright.setText(tr("about.copyright"))
-        self._lbl_author.setText(tr("about.author"))
+        apply_brand_translations(self._brand)
         self._tabs.setTabText(TAB_INFO, tr("about.tab.info"))
         self._tabs.setTabText(TAB_CREDITS, tr("about.tab.credits"))
         self._tabs.setTabText(TAB_LICENSE, tr("about.tab.license"))
@@ -148,17 +138,6 @@ class AboutDialog(QDialog):
         self._txt_license.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self._txt_license.setFont(small_monospace_font())
         self._txt_license.setPlainText(license_text() or tr("license.unavailable"))
-
-    def _start_engine_version_probe(self) -> None:
-        """Resolve the bundled engine version off the UI thread."""
-        self._engine_probe = BinaryVersionProbe(None, self)
-        self._engine_probe.finished.connect(self._apply_engine_version)
-        self._engine_probe.start()
-
-    @Slot(str)
-    def _apply_engine_version(self, version: str) -> None:
-        """Fill the engine part of the version line, or an em dash when unknown."""
-        self._lbl_version.setText(version_text(__version__, version or "—"))
 
     def _open_github(self) -> None:
         """Open the project page on GitHub."""

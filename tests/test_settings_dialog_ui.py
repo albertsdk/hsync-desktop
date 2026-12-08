@@ -393,6 +393,7 @@ class TestConnectionSections:
         assert set(self._groups(dialog)) == {
             escape_mnemonics(tr("settings.group.connection_mode")),
             escape_mnemonics(tr("settings.group.p2p_group")),
+            escape_mnemonics(tr("settings.group.p2p_clock")),
             escape_mnemonics(tr("settings.group.p2p_rendezvous")),
             escape_mnemonics(tr("settings.group.p2p_role")),
             escape_mnemonics(tr("settings.group.sharing")),
@@ -403,6 +404,7 @@ class TestConnectionSections:
     def test_fields_are_in_the_expected_section(self, dialog):
         groups = self._groups(dialog)
         mode = groups[escape_mnemonics(tr("settings.group.p2p_group"))]
+        clock = groups[escape_mnemonics(tr("settings.group.p2p_clock"))]
         rendezvous = groups[escape_mnemonics(tr("settings.group.p2p_rendezvous"))]
         role = groups[escape_mnemonics(tr("settings.group.p2p_role"))]
         sharing = groups[escape_mnemonics(tr("settings.group.sharing"))]
@@ -415,13 +417,97 @@ class TestConnectionSections:
         assert dialog.p2p_rendezvous_trust.parent() is rendezvous
         assert dialog.p2p_rendezvous_transport.parent() is rendezvous
         assert dialog.rendezvous_timeout.parent() is rendezvous
-        assert dialog.ntp_hosts.parent() is rendezvous
+        assert dialog.ntp_hosts.parent() is clock
         assert dialog.p2p_upnp.parent() is rendezvous
         assert dialog.no_mdns.parent() is rendezvous
         assert dialog.prefer_master.parent() is role
         assert dialog.p2p_trust.parent() is role
         assert dialog.serve_blocks.parent() is sharing
         assert dialog.peer_sources_max.parent() is sharing
+
+
+class TestClockGroup:
+    """SNTP is an override: it is reachable exactly where it is the only anchor."""
+
+    def test_it_is_visible_without_a_search_server(self, dialog):
+        dialog.show_advanced.setChecked(False)
+        dialog.p2p_rendezvous.setText("")
+        dialog._refresh_clock_group()
+        assert dialog._grp_p2p_clock.isHidden() is False
+
+    def test_it_follows_the_search_server_and_the_advanced_switch(self, dialog):
+        dialog.show_advanced.setChecked(False)
+        dialog.p2p_rendezvous.setText("rdv.example:443")
+        dialog._refresh_clock_group()
+        assert dialog._grp_p2p_clock.isHidden() is True
+
+        dialog.show_advanced.setChecked(True)
+        dialog._refresh_clock_group()
+        assert dialog._grp_p2p_clock.isHidden() is False
+
+    def test_the_restart_note_names_an_edit_the_running_sync_has_not_seen(self, dialog):
+        dialog._engine_running = lambda: True
+        dialog._applied_ntp_hosts = lambda: "old.example"
+        dialog.ntp_hosts.setText("new.example")
+
+        dialog._refresh_ntp_restart_note()
+
+        assert dialog._lbl_ntp_restart.isHidden() is False
+        assert dialog._lbl_ntp_restart.text() == tr("settings.ntp_hosts_restart")
+
+        # The comparison is canonical: a trailing comma is still being typed.
+        dialog._applied_ntp_hosts = lambda: "new.example"
+        dialog.ntp_hosts.setText("new.example,")
+        dialog._refresh_ntp_restart_note()
+        assert dialog._lbl_ntp_restart.isHidden() is True
+
+    def test_no_note_while_the_sync_is_stopped(self, dialog):
+        dialog._engine_running = lambda: False
+        dialog._applied_ntp_hosts = lambda: "old.example"
+        dialog.ntp_hosts.setText("new.example")
+
+        dialog._refresh_ntp_restart_note()
+
+        assert dialog._lbl_ntp_restart.isHidden() is True
+
+    def test_time_servers_stay_editable_while_a_sync_runs(self, dialog):
+        """The client reads the list at start, so locking it only hides the remedy."""
+        dialog.set_connection_active(True)
+
+        assert dialog.ntp_hosts.isEnabled()
+        assert dialog._lbl_ntp_hosts.isEnabled()
+        assert dialog.ntp_hosts.toolTip() == tr("tip.ntp_hosts")
+        assert not dialog.p2p_rendezvous.isEnabled()
+        assert dialog.p2p_rendezvous.toolTip() == tr("tip.disabled_during_sync")
+
+        dialog.set_connection_active(False)
+        assert dialog.ntp_hosts.isEnabled()
+
+    def test_the_restart_note_is_reachable_during_a_sync(self, dialog):
+        dialog.set_connection_active(True)
+        dialog._engine_running = lambda: True
+        dialog._applied_ntp_hosts = lambda: "old.example"
+
+        dialog.ntp_hosts.setText("new.example")
+        dialog._refresh_ntp_restart_note()
+
+        assert dialog.ntp_hosts.isEnabled()
+        assert dialog._lbl_ntp_restart.isHidden() is False
+
+    def test_the_restart_note_is_retranslated(self, dialog, monkeypatch):
+        import hsync_desktop.settings.dialog as dialog_mod
+
+        dialog._engine_running = lambda: True
+        dialog._applied_ntp_hosts = lambda: "old.example"
+        dialog.ntp_hosts.setText("new.example")
+        dialog._refresh_ntp_restart_note()
+        assert dialog._lbl_ntp_restart.isHidden() is False
+
+        monkeypatch.setattr(dialog_mod, "tr", lambda key: f"<{key}>")
+        dialog._apply_translations()
+
+        assert dialog._lbl_ntp_restart.isHidden() is False
+        assert dialog._lbl_ntp_restart.text() == "<settings.ntp_hosts_restart>"
 
 
 class TestShareNameLabel:
@@ -522,22 +608,25 @@ class TestLabelTooltips:
             assert label.toolTip() == "", label_name
 
 
-class TestDialogButtonIcons:
-    """Apply/Cancel use the bundled app icons, not the platform theme ones."""
+class TestNoApplyCancelPair:
+    """The window applies every change as it is made: no button can confirm it.
 
-    def test_apply_and_cancel_use_app_icons(self, dialog):
+    An OK/Apply pair would be a lie (there is nothing pending to confirm) and a
+    Cancel button would promise a rollback the window cannot do, so the modal is
+    closed with its title bar (or Esc) like the platform's own preferences.
+    """
+
+    def test_the_dialog_carries_no_button_box(self, dialog):
         from PySide6.QtWidgets import QDialogButtonBox
 
-        from hsync_desktop.icons import icon
+        assert dialog.findChild(QDialogButtonBox) is None
 
-        ok = dialog._button_box.button(QDialogButtonBox.StandardButton.Ok)
-        cancel = dialog._button_box.button(QDialogButtonBox.StandardButton.Cancel)
-        assert ok is not None and cancel is not None
-        assert ok.text() == tr("settings.apply")
-        assert cancel.text() == tr("settings.cancel")
-        # Apply carries the confirm check, not the floppy (which means Save).
-        assert ok.icon().cacheKey() == icon("dialog-ok").cacheKey()
-        assert cancel.icon().cacheKey() == icon("dialog-cancel").cacheKey()
+    def test_closing_keeps_what_was_applied(self, dialog, settings):
+        dialog.show_log_panel.setChecked(not settings.value("appearance/show_log", False, bool))
+        expected = dialog.show_log_panel.isChecked()
+        dialog.done(dialog.DialogCode.Rejected)  # the title-bar X / Esc path
+        settings.sync()
+        assert settings.value("appearance/show_log", None, bool) is expected
 
 
 class TestConnectionModeSwitch:
@@ -569,25 +658,30 @@ class TestConnectionModeSwitch:
 
     def test_the_saved_mode_follows_the_selection(self, dialog, settings):
         dialog.mode_server.setChecked(True)
-        assert dialog._commit() is True
         assert settings.value("p2p/enabled", True, bool) is False
 
         dialog.mode_direct.setChecked(True)
-        assert dialog._commit() is True
         assert settings.value("p2p/enabled", False, bool) is True
 
-    def test_only_the_selected_modes_endpoint_is_validated(self, dialog, monkeypatch):
-        shown: list = []
-        monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: shown.append(a))
+    def test_an_invalid_endpoint_is_reported_inline(self, dialog, settings):
+        """The server address validates on its own edit, with no modal veto."""
+        stored = settings.value("connection/server_url", "", str)
         dialog.server_url.setText("ftp://example.com")
+        assert dialog._applier is not None
+        dialog._applier.flush()  # a text field commits after its typing pause
+        assert dialog._err_server_url.text() == tr("settings.invalid_server_endpoint")
+        assert settings.value("connection/server_url", "", str) == stored
 
-        dialog.mode_direct.setChecked(True)
-        assert dialog._commit() is True
-        assert shown == []
+    def test_a_valid_endpoint_is_canonical_and_stored_at_once(self, dialog, settings):
+        from hsync_desktop.engine import normalize_server_endpoint
 
-        dialog.mode_server.setChecked(True)
-        assert dialog._commit() is False
-        assert shown
+        dialog.server_url.setText("server.example.com")
+        assert dialog._applier is not None
+        dialog._applier.flush()
+        expected = normalize_server_endpoint("server.example.com")
+        assert dialog._err_server_url.text() == ""
+        assert dialog.server_url.text() == expected
+        assert settings.value("connection/server_url", "", str) == expected
 
     def test_the_choice_is_locked_during_a_sync(self, dialog):
         dialog.set_connection_active(True)
@@ -629,7 +723,7 @@ class TestTabOrderAndDefaultMode:
         assert dlg.p2p_rendezvous_transport.currentData() == "auto"
 
     def test_transport_selector_is_persisted(self, qtbot, monkeypatch, tmp_path):
-        """The chosen transport survives a save/reopen round-trip via QSettings."""
+        """The chosen transport is stored on the change and survives a reopen."""
         from PySide6.QtCore import QSettings
 
         import hsync_desktop.settings.dialog as dialog_mod
@@ -640,7 +734,6 @@ class TestTabOrderAndDefaultMode:
         qtbot.addWidget(dlg)
         idx = dlg.p2p_rendezvous_transport.findData("tcp")
         dlg.p2p_rendezvous_transport.setCurrentIndex(max(idx, 0))
-        dlg.save()
         assert s.value("p2p/rendezvous_transport") == "tcp"
 
         dlg2 = dialog_mod.SettingsDialog()
@@ -722,7 +815,17 @@ class TestDisabledDuringSyncVisual:
         ]
 
     def _p2p_labels(self, dialog) -> list[QLabel]:
-        return self._labels(dialog, _CONNECTION_TAB_INDEX, exclude=dialog._connection_hint_labels())
+        # Time servers stay editable while a sync runs, so their caption (and the
+        # restart note beside it) follow the field, not the lock.
+        return self._labels(
+            dialog,
+            _CONNECTION_TAB_INDEX,
+            exclude=(
+                *dialog._connection_hint_labels(),
+                dialog._lbl_ntp_hosts,
+                dialog._lbl_ntp_restart,
+            ),
+        )
 
     def test_labels_are_grayed_while_sync_is_active(self, dialog):
         dialog.mode_direct.setChecked(True)
@@ -732,6 +835,7 @@ class TestDisabledDuringSyncVisual:
         assert sync_labels and p2p_labels
         assert all(not lbl.isEnabled() for lbl in sync_labels)
         assert all(not lbl.isEnabled() for lbl in p2p_labels)
+        assert dialog._lbl_ntp_hosts.isEnabled()
 
     def test_labels_are_restored_when_sync_stops(self, dialog):
         dialog.mode_direct.setChecked(True)

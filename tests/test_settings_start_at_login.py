@@ -39,10 +39,9 @@ class TestToggle:
 
 
 class TestPersistence:
-    def test_save_persists_the_preference(self, qtbot, monkeypatch, tmp_path):
+    def test_the_toggle_persists_itself(self, qtbot, monkeypatch, tmp_path):
         dlg, store = _dialog(qtbot, monkeypatch, tmp_path)
         dlg.start_at_login.setChecked(True)
-        dlg.save()
         assert store.value("appearance/start_at_login", False, bool) is True
 
     def test_load_reflects_the_os_entry(self, qtbot, monkeypatch, tmp_path, fake_autostart):
@@ -51,37 +50,54 @@ class TestPersistence:
         assert dlg.start_at_login.isChecked()
 
 
-class TestApply:
-    def test_enable_writes_the_login_item(self, dialog, fake_autostart):
+class TestCommit:
+    """The OS login item is written on the change, before the preference."""
+
+    def test_enable_writes_the_login_item(self, dialog, fake_autostart, monkeypatch):
+        import hsync_desktop.settings.dialog as dialog_mod
+
+        monkeypatch.setattr(dialog_mod, "show_warning", lambda *_a, **_k: None)
         dialog.start_at_login.setChecked(True)
-        assert dialog._apply_start_at_login() is True
         assert fake_autostart.calls == [True]
         assert fake_autostart.enabled is True
 
-    def test_disable_removes_the_login_item(self, dialog, fake_autostart):
+    def test_disable_removes_the_login_item(self, dialog, fake_autostart, monkeypatch):
+        import hsync_desktop.settings.dialog as dialog_mod
+
+        monkeypatch.setattr(dialog_mod, "show_warning", lambda *_a, **_k: None)
         fake_autostart.enabled = True
+        dialog.start_at_login.setChecked(True)
         dialog.start_at_login.setChecked(False)
-        assert dialog._apply_start_at_login() is True
-        assert fake_autostart.calls == [False]
+        assert fake_autostart.calls == [True, False]
         assert fake_autostart.enabled is False
 
     def test_failure_warns_and_restores_the_toggle(self, dialog, fake_autostart, monkeypatch):
-        from PySide6.QtWidgets import QMessageBox
+        import hsync_desktop.settings.dialog as dialog_mod
 
         warned: list[str] = []
-        monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a: warned.append(a[2])))
+        monkeypatch.setattr(dialog_mod, "show_warning", lambda *_a, **kw: warned.append(kw["text"]))
         fake_autostart.fail = True
         fake_autostart.enabled = False
+
         dialog.start_at_login.setChecked(True)
 
-        assert dialog._apply_start_at_login() is False
         assert warned == [tr("warn.start_at_login_failed").format(error="denied")]
+        # The OS refused, so the switch must not claim otherwise.
         assert dialog.start_at_login.isChecked() is False
+
+    def test_failure_stores_nothing(self, dialog, fake_autostart, monkeypatch, settings):
+        import hsync_desktop.settings.dialog as dialog_mod
+
+        monkeypatch.setattr(dialog_mod, "show_warning", lambda *_a, **_k: None)
+        fake_autostart.fail = True
+
+        dialog.start_at_login.setChecked(True)
+
+        assert settings.value("appearance/start_at_login", False, bool) is False
 
     def test_unsupported_platform_never_calls_the_backend(self, dialog, fake_autostart):
         fake_autostart.supported = False
         dialog.start_at_login.setChecked(True)
-        assert dialog._apply_start_at_login() is True
         assert fake_autostart.calls == []
 
     def test_unsupported_platform_disables_the_toggle(self, qtbot, monkeypatch, tmp_path):

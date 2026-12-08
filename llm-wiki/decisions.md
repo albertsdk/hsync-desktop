@@ -15,6 +15,7 @@ Ecosystem ADRs are SSOT in `hsync-common`
 | [0041 serving-side-status-pass-events](../../hsync-common/docs/internal/adr/0041-serving-side-status-pass-events.md) | `status_pass_started`/`status_pass_ended` signals (`hsync_desktop/engine/process.py::HsyncEngine`) → `EventsMixin._on_status_pass_started`/`_on_status_pass_ended`, distinct from the preview pair that confirms a sync ([ui.md](modules/ui.md)) |
 | [0042 per-device-serving-status](../../hsync-common/docs/internal/adr/0042-per-device-serving-status.md) | `device_status` → `EventsMixin._on_device_status` + `EventsMixin._serving_sync_state` (worst device, never a union), per-file `holders`/`devices` → `FileTransferModel._row_status` ([ui.md](modules/ui.md)) |
 | [0043 preview-confirmation-contract](../../hsync-common/docs/internal/adr/0043-preview-confirmation-contract.md) | `preview_skipped`/`preview_warning` → `PreviewStats.skipped_deletes`/`guard_deletes`; the dialog renders the plan, the estimates come from `get_bandwidth_limits` ([ui.md](modules/ui.md)) |
+| [0061 applied-sync-plan-events](../../hsync-common/docs/internal/adr/0061-applied-sync-plan-events.md) | `sync_plan_started`/`sync_plan_ended` signals (`hsync_desktop/engine/process.py::HsyncEngine`) → `EventsMixin._on_sync_plan_started`/`_on_sync_plan_ended`; a plan row is applied at once by `EventsMixin._on_file_status` and never feeds the summary, so an applied cycle lists its queue before the first byte ([ui.md](modules/ui.md)) |
 | [0056 sync-trash-causal-restore](../../hsync-common/docs/internal/adr/0056-sync-trash-causal-restore.md) | `Sync → Trash…` → `hsync_desktop/main_window/actions.py::ActionsMixin._show_trash_dialog` → `hsync_desktop/trash_dialog.py::TrashDialog`, over `hsync_desktop/engine/cli.py::list_trash`/`::restore_from_trash`/`::empty_trash` (the client's `hsync trash` commands; the GUI never reads the store itself) ([ui.md](modules/ui.md)) |
 | [0050 one-fact-per-event](../../hsync-common/docs/internal/adr/0050-one-fact-per-event.md) | `activity` → `activity_changed` (`hsync_desktop/engine/process.py::HsyncEngine._on_activity_event`) → `EventsMixin._on_activity`, an axis of its own next to the link state ([ui.md](modules/ui.md)) |
 | [0046 one-log-line-grammar](../../hsync-common/docs/internal/adr/0046-one-log-line-grammar.md) | the panel writes one shape for both producers: `_append_desktop_log` (`hsync_desktop/main_window/ui.py::UiBuildMixin._append_desktop_log`) renders `hsync_common.logger.format_log_line`, `hsync_desktop/log_style.py::_fallback_runs` locates the level with `LOG_LINE_RE`, `hsync_desktop/engine/process.py::HsyncEngine._on_stdout` harvests client errors with it ([ui.md](modules/ui.md)) |
@@ -25,6 +26,7 @@ disable unsupported controls) is realized in
 ([settings.md](modules/settings.md)).
 | [0048 desktop-update-check](../../hsync-common/docs/internal/adr/0048-desktop-update-check.md) | `updates.py` resolves the newest tag from the pinned `releases/latest` redirect (never a download or an install); opt-in via `updates/check_enabled`, driven by `ActionsMixin.maybe_check_updates_on_startup`/`_check_for_updates` on `AsyncProbe` ([ui.md](modules/ui.md)) |
 | [0058 exclusion-reporting](../../hsync-common/docs/internal/adr/0058-exclusion-reporting.md) | rule provenance in the matcher (`hsync_common/ignore.py::IgnoreMatcher.explain`) → the report walk (`hsync_desktop/file_panel/exclusions.py::scan_exclusions`), the greyed `EXCLUDED` rows (`FileTransferTable.set_show_excluded`/`::set_excluded_entries`, `ui/show_excluded_items`) and the editor preview (`IgnoreMatcher(..., ignore_text=…)`); the row action writes one anchored rule through `settings/ignore_rules.py::update_rules`, gated by `FileTransferTable._ignore_action_state` ([ui.md](modules/ui.md)) |
+| [0062 role-transition-drain](../../hsync-common/docs/internal/adr/0062-role-transition-drain.md) | `EventsMixin._begin_comparison(kind)` tracks the producer; `_on_status_pass_started`/`_on_preview_started` mark `_comparison_contaminated`, stray ends are ignored, `_discard_contaminated_comparison` clears the plan without applying it, and `_show_preview_summary` revalidates `_comparison_seq` after the modal ([ui.md](modules/ui.md)) |
 
 ## Desktop-only rules
 
@@ -355,17 +357,18 @@ disable unsupported controls) is realized in
   string to the menu, the icon-only button and
   `hsync_desktop/system_tray.py::SystemTray.set_preview_changes_tooltip`. Guarded
   by `tests/test_main_window.py` and `tests/test_system_tray.py`.
-- **Windows log font**: Windows' fixed font (Consolas) is already small, so the log
-  viewer's flat `-2 pt` reduction (`_LOG_FONT_DELTA`) landed on the 7 pt floor and
-  read too small. `log_monospace_font`
-  (`hsync_desktop/fonts.py::log_monospace_font`) now follows a platform rule:
-  Windows takes one point off with a 9 pt floor capped at the base
-  (`_LOG_FONT_DELTA_WINDOWS`, `_MIN_LOG_POINT_SIZE_WINDOWS`, via
-  `_point_smaller_monospace`'s `cap_floor_at_base`), so the log never outgrows the
-  monospace (e.g. under `compact`); Linux/macOS keep `-2 pt`/floor 7. A pixel-sized
-  base stays at the OS size. Rejected: a user-facing log-size setting (an extra
-  knob) and matching the system font exactly (a bigger jump than requested).
-  Guarded by `tests/test_fonts.py`.
+- **Log viewer font**: the log panel takes a single point off the desktop
+  monospace with a 9 pt floor capped at the base
+  (`hsync_desktop/fonts.py::log_monospace_font`, via
+  `_point_smaller_monospace`'s `cap_floor_at_base`). One point is the step both
+  the GNOME and Windows type scales allow for dense secondary text, so Windows'
+  Consolas fixed font keeps its size while an 11 pt GNOME base becomes 10 pt; the
+  9 pt floor is the smallest size both scales document as readable, and the cap
+  keeps the log from outgrowing the monospace under `compact` (base 8 pt). A
+  pixel-sized base stays at the OS size. Rejected: a platform-specific rule (the
+  same one-point step fits both), a deeper cut with a 7 pt floor (below the
+  readable minimum) and a user-facing log-size setting (an extra knob). Guarded
+  by `tests/test_fonts.py`.
 - **Platform differences that affect sync**: two desktop-side gaps fixed.
   1. The persisted subfolder filter (`sync/filter_path`) was resolved to an
      absolute path before becoming `--subdir`, but the engine treats `--subdir`
@@ -403,12 +406,30 @@ disable unsupported controls) is realized in
   setup uses one or the other) — the page then stays as tall as one mode instead of
   the two, and every field the choice governs stays on the page that makes the
   choice. `SettingsDialog._apply_connection_mode` composes the page's enable axes
-  (the selected mode, `_connection_active`, `_unsupported_widgets`), and `_commit`
-  validates only the selected mode, so a stale value in the hidden half never blocks
-  a save. Persisted as `p2p/enabled`: the key already is the mode, so nothing needed
-  to move.
+  (the selected mode, `_connection_active`, `_unsupported_widgets`), and a field
+  validates on its own edit, so a stale value in the hidden half is stored as it is
+  and checked when that mode is selected. Persisted as `p2p/enabled`: the key
+  already is the mode, so nothing needed to move.
 
-- **A silent link is a suspicion; a master at rest is not a loss**: the "connection
+- **Preferences apply as they are made; nothing confirms a form**: the Settings
+  window has no OK/Apply/Cancel pair. Every control commits on its own trigger
+  (`hsync_desktop/settings/instant_apply.py::SettingsApplier`, one table built by
+  `hsync_desktop/settings/dialog.py::SettingsDialog._build_apply_table`), a text field after a
+  typing pause (`SettingsApplier.flush` on close catches the last one) and a secret
+  only on `editingFinished`, because `hsync_desktop/crypto.py::store_secret` is a
+  credential-store write. Rationale: with a form nobody confirms, a change that
+  reveals more options (the General tab's *Show advanced options*) closed the
+  window before the user could set them — the reported complaint — and a value
+  that cannot be applied must say so **next to its field**, not in a modal that
+  blocks the rest of the page. Rejected: keeping Apply as a "commit and stay"
+  button (a second, ambiguous state for the same form), and reverting a rejected
+  value automatically (it deletes what the user is still typing). The window
+  therefore closes through its title bar or Esc
+  (`SettingsDialog.done`), and `MainWindow` follows each commit live through
+  `SettingsDialog.settings_applied` → `StartMixin._on_settings_applied`. Guarded by
+  `tests/test_settings_instant_apply.py`, `tests/test_settings_share_check.py` and
+  `tests/test_settings_dialog_ui.py::TestNoApplyCancelPair`.
+
   lost" toast never fires on the transition that made the link silent.
   `EventsMixin._start_link_loss_confirm` arms one shot of
   `hsync_desktop/main_window/events.py::LINK_LOSS_CONFIRM_MS` (three missed presence
@@ -451,3 +472,86 @@ disable unsupported controls) is realized in
      `hsync_desktop/main_window/start.py::StartMixin._build_run_args`, which warns
      with `settings.invalid_filter_path` instead of raising out of the callback.
   Guarded by `tests/test_main.py`.
+
+- **A sync notification is a burst, not a file**: `file_transferred` fires once per
+  file, so the per-download notification it used to raise was a firehose on a first
+  copy of a share. `hsync_desktop/notification_batch.py::SyncNotificationBatch`
+  coalesces the activity and
+  `hsync_desktop/notifications.py::NotificationManager.flush` emits it once: a lone
+  download is named, a larger batch is counted, and a batch that moved nothing is
+  dropped — the periodic resync runs idle too, so a notification per `sync_complete`
+  was a heartbeat every `hsync_common/defaults.py::RESYNC_DEFAULT` telling nothing.
+  Rationale: it is the industry pattern for a sync agent (Syncthing announces folder
+  completion and never a file, Dropbox/Drive raise one toast per batch and keep the
+  detail in their activity list), and a notification is an interruption only news
+  deserves. The engine's counters — not the event stream — are the authoritative
+  total (a delete or a rename moves no bytes and raises no event), so the batch keeps
+  both: names for the single-file wording, and the *deficit* between the cumulative
+  reported downloads and the events seen for the number, computed as a running
+  difference so a cycle closing after a mid-burst summary cannot count the same files
+  twice.
+  `SYNC_NOTIFY_MIN_INTERVAL_S` spaces two summaries, because without it a slow trickle
+  is still one toast per file, just a few seconds apart. The feed is connected in
+  `hsync_desktop/main_window/window.py::MainWindow.attach_notifier`, called once the
+  tray exists: the old connection lived in `_connect_signals` behind
+  `if self._notifier`, and `main()` builds the window before the notifier, so it never
+  ran in the real app. Rejected: a leading-edge toast for a burst's first file (two
+  toasts for one burst, and the first announced the wrong count), and batching inside
+  `hsync-client` (a new event in the protocol SSOT for information the front-end
+  already has). Guarded by `tests/test_notifications.py` and
+  `tests/test_main_window.py`.
+
+- **A pause is the user's silence, and the tray is where it belongs**:
+  `hsync_desktop/system_tray.py::SystemTray` offers 30 minutes / 1 hour plus a *Resume*
+  entry,
+  `hsync_desktop/notifications.py::NotificationManager.pause_for` drops the buffered
+  batch instead of deferring it (a "12 changes synced" half an hour late is noise) and
+  silences errors too — the request is silence, not a filter. The problems badge, the
+  log panel and the in-app toasts keep every fact, and
+  `SystemTray.show_notifications_paused` retires *Resume* on its own timer so the menu
+  can never offer a no-op. Rationale: the master switch belongs to Settings, but
+  muting a sync agent for an hour is a momentary intent, and every mainstream client
+  exposes exactly that (Dropbox's *Pause notifications*). Rejected: honoring the pause
+  by clearing the notifications preference — a temporary silence must not rewrite a
+  choice the user made. Guarded by `tests/test_system_tray.py`.
+
+- **A warning is worded here, from the engine's vocabulary — never echoed**: the
+  client is English-only, so a `warning_occurred` `message` is a diagnostic sentence.
+  The toast, the OS notification and the problems badge render the condition from the
+  published `source`/`reason` pair (`hsync_common/protocol/events.py::WarningSource` /
+  `::WarningReason`, required and validated on the wire) plus the facts the sentence
+  interpolates (`needed`/`limit`, `path`, `count`, `port`, `url`, `fingerprint`,
+  `peer_cid`), through `hsync_desktop/warnings.py::warning_text` and
+  `hsync_desktop/warnings.py::remedy_text`. Before this, `_on_engine_warning` composed
+  `f"{message}\n{remedy}"`: the title and the remedy were translated while the body
+  stayed English, so an Italian user read both languages in one toast. The cause also
+  had to stop doubling as a presentation flag — `reason="transient"` named three
+  different conditions and drove the auto-hide — hence the explicit `transient`
+  boolean, one enum member per cause (`inotify_watches` split into
+  `_exceeded`/`_near`), and the same treatment for the engine's own literals
+  (`notif.engine_*`) and for a link failure (`ui.py::UiBuildMixin._engine_error_text`,
+  which reuses `conn.reason.*`). Rejected: translating the client with gettext
+  (hundreds of CLI/`hsync-common` strings, and the log is diagnostic English by
+  design), and dropping the sentence entirely (the user would lose *what* happened).
+  An unknown pair still falls back to the client's sentence, which
+  `tests/test_warning_catalogue.py` keeps from happening by pinning the vocabulary
+  against the desktop catalogue and the localised placeholder sets.
+
+- **A `C`/`POSIX` process locale is no language choice**: the interface language `auto`
+  (`hsync_desktop/i18n.py::AUTO_LANGUAGE`) used to treat any locale variable as the
+  process being "told its locale", `C.UTF-8` included, so a launcher that exports it as
+  a placeholder (OS autostart, an IDE, a container, a snap) opened in English while the
+  same user got Italian from a terminal. `hsync_desktop/i18n.py::_is_neutral_locale`
+  now excludes `C`/`POSIX`/empty from `hsync_desktop/i18n.py::_process_names_a_language`,
+  so the machine-wide locale files are consulted. Rejected: keeping `C` as an explicit
+  request for English (a user who wants English picks it in Settings, which pins it),
+  and propagating the session locale into the autostart entry (it cannot cover an IDE
+  or a container). `appearance/language` has a single writer,
+  `hsync_desktop/i18n.py::set_language`, so no other appearance commit can store it.
+  Guarded by `tests/test_i18n.py::TestSystemWideLocaleFallback` and
+  `tests/test_settings_dialog.py::TestLanguageAutoDefault`; the suite keeps the app's
+  store in a sandbox by replacing the `QSettings` name held by every `hsync_desktop`
+  module (`tests/conftest.py::_install_settings_sandbox`, also for the modules a test
+  imports mid-run, via `tests/conftest.py::_SandboxingFinder`), because the native
+  backend that `QSettings(org, app)` resolves to on macOS and Windows ignores `setPath`
+  (guarded by `tests/test_i18n.py::TestSettingsSandbox`).
