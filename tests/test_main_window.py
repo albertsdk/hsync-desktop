@@ -2453,6 +2453,45 @@ class TestInfoToast:
         assert tr("notif.remedy_network_offline") in calls[0][0][1]
         assert calls[0][1]["help_url"] == TROUBLESHOOTING
 
+    def test_a_clock_step_is_reported_without_a_remedy(self, window, monkeypatch):
+        """The run re-anchored its own timestamps: the toast must not prescribe one."""
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            window, "_notify_warning", lambda *a, **k: calls.append((a, k)), raising=False
+        )
+        window._user_stopped = False
+
+        window._on_engine_warning(
+            "The system clock changed during the run; timestamps are re-anchored",
+            "clock",
+            False,
+            {"reason": "clock_skew"},
+        )
+
+        assert calls[0][0][1] == tr("notif.warn_clock_skew")
+        assert window._problems.warnings[0].detail == ""
+
+    def test_an_unanchored_group_toast_carries_the_remedy(self, window, monkeypatch):
+        """The condition states the fact and the remedy names the action, once each."""
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            window, "_notify_warning", lambda *a, **k: calls.append((a, k)), raising=False
+        )
+        window._user_stopped = False
+
+        window._on_engine_warning(
+            "The group clock is not anchored",
+            "clock",
+            False,
+            {"reason": "clock_unanchored"},
+        )
+
+        message = calls[0][0][1]
+        assert (
+            message == f"{tr('notif.warn_clock_unanchored')}\n{tr('notif.remedy_clock_unanchored')}"
+        )
+        assert message.count("resolve by content") == 1
+
     def test_an_untrusted_search_server_warning_carries_the_remedy(self, window, monkeypatch):
         """An identity refusal points at the trust list, never at the network."""
         calls: list[tuple] = []

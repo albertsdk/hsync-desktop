@@ -129,6 +129,10 @@ content instead (nothing is lost: the losing version is kept as a
 names the fix: give the serving device a time source. See
 [Troubleshooting → Conflicts are resolved by content, not by time](troubleshooting.md#conflicts-are-resolved-by-content-not-by-time).
 
+A **clock step** — this device's system clock changing during a run — appears as a
+clock warning too, but it carries no remedy: the app re-anchors the timestamps to
+the group's reference on the spot.
+
 ### The data relay could not be paired (`relay_unavailable`)
 
 Only with a search server. Two devices that no port map can reach directly

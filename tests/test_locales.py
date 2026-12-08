@@ -155,6 +155,9 @@ class TestTerminologyConsistency:
         "wizard.error.rendezvous_server_invalid",
         "wizard.connection.rendezvous_server_unreachable",
         "wizard.tip.rendezvous_server",
+        # The clock remedy offers a search server as the alternative anchor, so it
+        # names it like every other surface instead of calling it a rendezvous node.
+        "notif.remedy_clock_unanchored",
     )
 
     def test_prefer_role_warning_quotes_the_visible_label(self):

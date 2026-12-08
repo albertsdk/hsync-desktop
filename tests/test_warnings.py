@@ -168,6 +168,17 @@ class TestRemedyText:
             "notif.remedy_clock_unanchored"
         )
 
+    def test_a_clock_step_needs_no_remedy(self):
+        """The run re-anchored itself: prescribing an SNTP server would be wrong."""
+        assert remedy_text("clock", {"reason": "clock_skew"}) == ""
+
+    def test_the_clock_remedy_names_only_the_action(self):
+        """The toast prints the remedy under the condition, so it must not restate it."""
+        remedy = remedy_text("clock", {"reason": "clock_unanchored"})
+
+        assert "resolve by content" not in remedy
+        assert "SNTP" in remedy
+
     def test_an_untrusted_search_server_has_a_remedy(self):
         """An identity refusal must point at the trust list, not at the network."""
         assert remedy_text("rendezvous", {"reason": "rendezvous_untrusted"}) == tr(

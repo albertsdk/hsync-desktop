@@ -19,6 +19,11 @@ Two texts belong to one warning and they answer different questions:
   on: a degraded file watcher keeps synchronising (in polling mode) but the
   host-wide limit outlives the run and will hit again on the next start.
 
+Both are shown one under the other (``_on_engine_warning`` composes
+``f"{text}\\n{remedy}"``), so a remedy names only the action: it never restates
+the condition, and a cause the user cannot act on (a clock step already re-anchored
+the run) has none.
+
 An unknown pair returns ``""`` and the caller falls back to the client's
 sentence: a cause the desktop does not know yet is a gap to close here (the parity
 test, `tests/test_warning_catalogue.py`, guards the coverage), never a reason to
@@ -119,7 +124,8 @@ _UPNP_REFUSED_REMEDY_KEY = "notif.remedy_upnp_unavailable"
 # The group has no clock anchor: no reference vouched for the time behind the
 # corrected timestamps, so conflicts resolve by content. The fix is operational
 # (give the serving device a time source), never a client setting that would
-# silently override the group reference.
+# silently override the group reference. Only this cause has a remedy: a clock
+# step (`clock_skew`) re-anchored the run by itself, so it has nothing to fix.
 _CLOCK_UNANCHORED_REMEDY_KEY = "notif.remedy_clock_unanchored"
 
 # This host has no network at all: no route exists, so discovery and sync are
@@ -202,7 +208,7 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
         return tr(_RENDEZVOUS_UNTRUSTED_REMEDY_KEY)
     if source == "network" and reason == "network_offline":
         return tr(_NETWORK_OFFLINE_REMEDY_KEY)
-    if source == "clock":
+    if source == "clock" and reason == "clock_unanchored":
         return tr(_CLOCK_UNANCHORED_REMEDY_KEY)
     if source == "relay" and reason == "relay_unavailable":
         return tr(_RELAY_UNAVAILABLE_REMEDY_KEY)

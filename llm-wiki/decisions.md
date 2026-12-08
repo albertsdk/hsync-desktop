@@ -537,6 +537,19 @@ disable unsupported controls) is realized in
   `tests/test_warning_catalogue.py` keeps from happening by pinning the vocabulary
   against the desktop catalogue and the localised placeholder sets.
 
+- **A remedy names only the action, never the condition printed above it**: the toast
+  prints the two texts one under the other (`f"{text}\n{remedy}"`), and the clock
+  remedy used to open by paraphrasing its own condition ("no source vouched for the
+  clock, so conflicts resolve by content"), turning `clock_unanchored` into a
+  ~400-character paragraph that stated the same consequence twice. The
+  `(source, reason)` pair is also what decides *whether* a cause has a remedy:
+  `remedy_text` matches `clock`/`clock_unanchored` and not the whole `clock` source,
+  because a clock step (`clock_skew`) re-anchored the timestamps by itself and
+  prescribing an SNTP server there contradicted the sentence it sat under. The clock
+  remedy offers a *search server* as the alternative anchor, the same vocabulary as
+  every other surface (`tests/test_locales.py` pins it). Guarded by
+  `tests/test_warnings.py` and `tests/test_main_window.py`.
+
 - **A `C`/`POSIX` process locale is no language choice**: the interface language `auto`
   (`hsync_desktop/i18n.py::AUTO_LANGUAGE`) used to treat any locale variable as the
   process being "told its locale", `C.UTF-8` included, so a launcher that exports it as

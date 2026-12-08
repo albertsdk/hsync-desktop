@@ -89,12 +89,18 @@ the sentence interpolates (`needed`/`limit`, `path`, `count`, `port`, `url`,
 condition and `hsync_desktop/warnings.py::remedy_text` the advice for the causes
 the user can act on (a host kernel limit the user must raise, a router port to
 forward); the toast, the OS notification and the badge all use those two, so no
-surface ever mixes languages. An unknown pair falls back to the client's
-sentence, a gap `tests/test_warning_catalogue.py` keeps closed (it also pins the
-placeholder sets across the locales). A persistent warning exposes the guide link
-inside the toast (`hsync_desktop/docs_links.py::TROUBLESHOOTING`,
-`notif.open_guide`): a system notification is not clickable, so the remedy has to
-stay visible in the window. The event's explicit `transient` flag instead selects
+surface ever mixes languages. The two are printed one under the other
+(`f"{text}\n{remedy}"` in
+`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_warning`), so a remedy
+names only the action and never restates the condition it sits under, and a cause
+that needs no action has none (`clock`/`clock_skew`: the run re-anchored its own
+timestamps). An unknown pair
+falls back to the client's sentence, a gap `tests/test_warning_catalogue.py`
+keeps closed (it also pins the placeholder sets across the locales). A persistent
+warning exposes the guide link inside the toast
+(`hsync_desktop/docs_links.py::TROUBLESHOOTING`, `notif.open_guide`): a system
+notification is not clickable, so the remedy has to stay visible in the window.
+The event's explicit `transient` flag instead selects
 the `notice` kind: same warning tone, auto-hidden, never a system notification and
 never a remedy, because a self-healing condition (dropped events, an unreadable
 file recovered by the next scan) is not actionable. The same `notice` rendering
