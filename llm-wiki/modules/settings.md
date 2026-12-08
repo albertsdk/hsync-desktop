@@ -861,17 +861,18 @@ string **must** exist in all `hsync_desktop/locales/*.py`.
 
 The language combo is built by
 `hsync_desktop/settings/tab_builders.py::setup_language_combo` and re-labelled by
-`hsync_desktop/settings/tab_translations.py`; its first entry (data `auto`) reads
-`hsync_desktop/i18n.py::auto_entry_label` — the localized "System default" plus
-the endonym `hsync_desktop/i18n.py::system_language_name` resolves the host to,
-so a fresh install shows which language it is actually speaking. Both come from
-one helper so the built and re-translated labels cannot drift. Round trip:
-`hsync_desktop/settings/dialog.py::SettingsDialog.save` writes
-`appearance/language` and calls `hsync_desktop/i18n.py::set_language` (which
-persists the same key and fires the retranslation callbacks); the next launch
-runs `init_language` before any widget exists, so a pinned code wins over the
-host locale and `auto` follows it again. Guarded by
-`tests/test_i18n.py::TestAutoLanguage`,
+`hsync_desktop/settings/tab_translations.py::apply_translations`; its first entry
+(data `auto`) reads `hsync_desktop/i18n.py::auto_entry_label` — the localized
+"System default" plus the endonym
+`hsync_desktop/i18n.py::system_language_name` resolves the host to, so a fresh
+install shows which language it is actually speaking. Both come from one helper
+so the built and re-labelled labels cannot drift. Round trip:
+`hsync_desktop/settings/dialog.py::SettingsDialog._persist_appearance` hands a
+changed combo code to `hsync_desktop/i18n.py::set_language`, the only writer of
+`appearance/language`, which persists it and fires the retranslation callbacks;
+the next launch runs `hsync_desktop/i18n.py::init_language` before any widget
+exists, so a pinned code wins over the host locale and `auto` follows it again.
+Guarded by `tests/test_i18n.py::TestAutoLanguage`,
 `tests/test_i18n.py::TestAutomaticEntryLabel` and
 `tests/test_settings_dialog.py::TestLanguageAutoDefault`.
 
