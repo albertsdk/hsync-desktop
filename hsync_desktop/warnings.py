@@ -49,6 +49,7 @@ _WARNING_KEYS: dict[tuple[str, str], str] = {
     ("watcher", "fd_exhaustion"): "notif.warn_fd_exhaustion",
     # ── Clock ───────────────────────────────────────────────────────────
     ("clock", "clock_unanchored"): "notif.warn_clock_unanchored",
+    ("clock", "clock_mismatch"): "notif.warn_clock_mismatch",
     ("clock", "clock_skew"): "notif.warn_clock_skew",
     # ── Rendezvous ──────────────────────────────────────────────────────
     ("rendezvous", "rendezvous_unreachable"): "notif.warn_rendezvous_unreachable",
@@ -127,6 +128,12 @@ _UPNP_REFUSED_REMEDY_KEY = "notif.remedy_upnp_unavailable"
 # silently override the group reference. Only this cause has a remedy: a clock
 # step (`clock_skew`) re-anchored the run by itself, so it has nothing to fix.
 _CLOCK_UNANCHORED_REMEDY_KEY = "notif.remedy_clock_unanchored"
+
+# The serving device declared its local basis, but this host's round trip put
+# the two clocks outside the conflict-resolution tolerance. The group keeps one
+# basis, so this host publishes no corrected timestamps until they agree. The
+# fix is operational: give the serving device a time source, or fix this clock.
+_CLOCK_MISMATCH_REMEDY_KEY = "notif.remedy_clock_mismatch"
 
 # This host has no network at all: no route exists, so discovery and sync are
 # paused. The device itself is the only thing the user can check.
@@ -208,6 +215,8 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
         return tr(_RENDEZVOUS_UNTRUSTED_REMEDY_KEY)
     if source == "network" and reason == "network_offline":
         return tr(_NETWORK_OFFLINE_REMEDY_KEY)
+    if source == "clock" and reason == "clock_mismatch":
+        return tr(_CLOCK_MISMATCH_REMEDY_KEY)
     if source == "clock" and reason == "clock_unanchored":
         return tr(_CLOCK_UNANCHORED_REMEDY_KEY)
     if source == "relay" and reason == "relay_unavailable":

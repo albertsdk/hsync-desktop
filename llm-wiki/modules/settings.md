@@ -499,7 +499,7 @@ trimmed, blank entries are dropped and the saved list is the canonical
 `", "`-separated form (a trailing comma is kept only while editing). It is
 an env-driven setting (no client CLI flag), so `settings/cli_args.py` deliberately does
 NOT handle it: the engine injects it as ``HSYNC_NTP_HOSTS`` via
-`apply_settings_env` (`hsync_desktop/engine/process.py::apply_settings_env`, called from `hsync_desktop/engine/process.py::HsyncEngine.start`). Empty = **no public time servers**: the server/master is the reference (a slave prefers the trusted master); the field is an opt-in deployment override. Because the child reads it from its launch environment only, a running sync keeps the list it started with: `HsyncEngine.start` records it in `HsyncEngine.ntp_hosts_applied`, and
+`apply_settings_env` (`hsync_desktop/engine/process.py::apply_settings_env`, called from `hsync_desktop/engine/process.py::HsyncEngine.start`). Empty = **no public time servers**: the server is the reference, and a p2p master uses its own clock as the group basis (a slave verifies the alignment); the field is an opt-in deployment override. Because the child reads it from its launch environment only, a running sync keeps the list it started with: `HsyncEngine.start` records it in `HsyncEngine.ntp_hosts_applied`, and
 `SettingsDialog._refresh_ntp_restart_note` shows `settings.ntp_hosts_restart` under
 the field while the running engine's value differs from the edited one;
 `SettingsDialog._apply_translations` refreshes that note so a live language
@@ -538,8 +538,9 @@ devices (`settings.group.p2p_rendezvous`), and — advanced only — Role & secu
 The Direct advanced knobs (`p2p_port`, `rendezvous_timeout`, `p2p_upnp`,
 `no_mdns`, the transport combo) are rows revealed **in place** inside Group /
 Finding devices when "Show advanced options" is on. Clock follows its own rule:
-visible without the switch while no search server is set (SNTP is then the only
-anchor), advanced-only when one is.
+visible without the switch while no search server is set (the serving device's
+local clock is then the basis and SNTP is the optional external anchor),
+advanced-only when one is.
 Like NTP hosts this is
 env-driven (the client positional exists, but `HSYNC_RENDEZVOUS_SERVER_ENDPOINTS` is the documented
 equivalent needing no argument plumbing): `apply_settings_env` inserts

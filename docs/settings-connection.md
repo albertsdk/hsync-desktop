@@ -107,15 +107,18 @@ an explicit override for a device that must use a specific server (an internal
 NTP, an air-gapped network).
 
 - **Time servers** — comma-separated SNTP servers used to measure the clock offset
-  between devices. Empty uses **no public time servers**: the reference is the
-  master (on a slave the trusted master has precedence). Configure this only when
-  you need a specific source; an entry may carry a port (`ntp.local:123`). Spaces
+  between devices. Empty uses **no public time servers**: the serving device's own
+  clock is the group basis and a slave adopts it only within the tie-break
+  resolution. Configure this only when you need an externally measured source; an
+  entry may carry a port (`ntp.local:123`). Spaces
   around an entry are removed and blank entries are dropped when the field is
   saved.
 
 The section is always visible while **no search server** is configured, because
-there the NTP list is the only clock anchor. With a search server set, the
-server is the reference and the section moves behind **Show advanced options**.
+there the NTP list is the only externally measured clock anchor; without it the
+serving device's own clock is the group basis and each slave verifies the
+alignment. With a search server set, the server is the reference and the section
+moves behind **Show advanced options**.
 The client reads the list when the sync starts, so the field stays editable while
 a sync runs (the only connection field that does): an edit made then leaves a note
 under it saying the list applies at the next restart.

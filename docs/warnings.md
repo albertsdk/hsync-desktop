@@ -115,23 +115,34 @@ A **warning** is something the sync keeps running through, for example:
 - free disk space fell below the configured reserve;
 - the shared folder is no longer accessible (drive unplugged, network mount
   dropped);
-- no time source vouched for the group's clock, so conflicting edits are
-  resolved by content instead of by modification time (see below).
+- the group clock has no usable basis, or this device's clock is not aligned
+  with the serving device, so conflicting edits are resolved by content instead
+  of by modification time (see below).
 
 ### Conflicts are resolved by content, not by time (`clock`)
 
-The most recent edit keeps the original name only when the group's clock was
-measured against a time source. A LAN group has one clock basis: the device that
-serves as primary. When that device cannot vouch for its clock — no SNTP source
-configured and no search server reachable — the app resolves conflicting edits by
-content instead (nothing is lost: the losing version is kept as a
-`_conflicted_copy_`), logs `[CLOCK DEGRADED]` and raises this warning. The remedy
-names the fix: give the serving device a time source. See
+The most recent edit keeps the original name only when the group's clock has a
+basis this device can use. A LAN group has one basis: the device that serves as
+primary. With no SNTP source and no search server that device declares its own
+clock the basis (`local`); a slave measures the round trip and adopts it only
+when the two clocks agree within the conflict-resolution tolerance. The app
+raises two clock warnings:
+
+- **`clock_unanchored`** — no basis is reachable at all. The app logs
+  `[CLOCK DEGRADED]` and resolves conflicting edits by content (nothing is lost:
+  the losing version is kept as a `_conflicted_copy_`).
+- **`clock_mismatch`** — the serving device's local basis is reachable, but this
+  device's clock is outside the tolerance. The app logs `[CLOCK MISMATCH]` and
+  publishes no corrected timestamp rather than mixing a second clock into the
+  group.
+
+Both disappear by themselves when a usable basis is adopted again. The remedy
+names the fix: align the clocks, or give the serving device an SNTP source. See
 [Troubleshooting → Conflicts are resolved by content, not by time](troubleshooting.md#conflicts-are-resolved-by-content-not-by-time).
 
 A **clock step** — this device's system clock changing during a run — appears as a
-clock warning too, but it carries no remedy: the app re-anchors the timestamps to
-the group's reference on the spot.
+clock warning too, but it carries no remedy: the app re-establishes the local
+basis (or re-anchors to the group's measured reference) on the spot.
 
 ### The data relay could not be paired (`relay_unavailable`)
 

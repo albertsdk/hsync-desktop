@@ -538,16 +538,14 @@ disable unsupported controls) is realized in
   against the desktop catalogue and the localised placeholder sets.
 
 - **A remedy names only the action, never the condition printed above it**: the toast
-  prints the two texts one under the other (`f"{text}\n{remedy}"`), and the clock
-  remedy used to open by paraphrasing its own condition ("no source vouched for the
-  clock, so conflicts resolve by content"), turning `clock_unanchored` into a
-  ~400-character paragraph that stated the same consequence twice. The
-  `(source, reason)` pair is also what decides *whether* a cause has a remedy:
-  `remedy_text` matches `clock`/`clock_unanchored` and not the whole `clock` source,
-  because a clock step (`clock_skew`) re-anchored the timestamps by itself and
-  prescribing an SNTP server there contradicted the sentence it sat under. The clock
-  remedy offers a *search server* as the alternative anchor, the same vocabulary as
-  every other surface (`tests/test_locales.py` pins it). Guarded by
+  prints the two texts one under the other (`f"{text}\n{remedy}"`). The
+  `(source, reason)` pair is what decides *whether* a cause has a remedy:
+  `remedy_text` matches `clock`/`clock_unanchored` and `clock`/`clock_mismatch`,
+  never the whole `clock` source, because a clock step (`clock_skew`) re-anchors
+  the timestamps by itself and prescribing an SNTP server there would contradict
+  the sentence it sits under. The clock remedies offer a *search server* or an
+  SNTP source on the serving device as the alternative anchor, the same
+  vocabulary as every other surface (`tests/test_locales.py` pins it). Guarded by
   `tests/test_warnings.py` and `tests/test_main_window.py`.
 
 - **A `C`/`POSIX` process locale is no language choice**: the interface language `auto`

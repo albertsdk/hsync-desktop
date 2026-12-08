@@ -162,22 +162,27 @@ See [Secrets](secrets.md).
 ## Conflicts are resolved by content, not by time
 
 Two devices edited the same file while apart, and the version that kept the
-original name is not the one edited later. The log contains `[CLOCK DEGRADED]`
-and the window shows a **clock** warning.
+original name is not the one edited later. The log contains `[CLOCK MISMATCH]`
+or `[CLOCK DEGRADED]` and the window shows a **clock** warning.
 
-The most recent edit wins only when the group's clock was measured against a
-time source; otherwise the deterministic content tie-break decides. A LAN group
-uses one clock basis — the device that serves as primary — and that device needs
-an anchor: an SNTP source in **Clock → Time servers** (`HSYNC_NTP_HOSTS`, off by
-default), or a reachable search server, whose answer carries a coarse clock
-reference. The **Clock** section is always visible while no search server is
-configured, and moves behind **Show advanced options** once one is. Set the time
-source on the device that serves the group (or on every device that may become
-primary); nothing needs to be configured on the other devices. The client reads
-the list when the sync starts, so a change made while it runs shows a note under
-the field and applies at the next restart. The warning appears once per
-unanchored episode, disappears by itself as soon as a reference answers, and
-`[CLOCK SYNC]` in the log names the anchor, the measured offset and its error.
+The most recent edit wins only when the group's clock has a basis this device can
+use; otherwise the deterministic content tie-break decides. A LAN group uses one
+basis — the device that serves as primary. With no SNTP source and no search
+server, that device declares its own clock the basis; each slave measures the
+round trip and adopts it only within the conflict-resolution tolerance. If the
+clocks agree, nothing needs to be configured. If this device reports
+`clock_mismatch`, align its clock with the serving device; for an externally
+measured basis, set an SNTP source in **Clock → Time servers**
+(`HSYNC_NTP_HOSTS`, off by default), or reach a search server, whose answer
+carries a coarse clock reference. The **Clock** section is always visible while
+no search server is configured, and moves behind **Show advanced options** once
+one is. Set the time source on the device that serves the group (or on every
+device that may become primary); nothing needs to be configured on the other
+devices. The client reads the list when the sync starts, so a change made while
+it runs shows a note under the field and applies at the next restart. Each
+warning appears once per episode, disappears by itself when a usable basis is
+adopted again, and `[CLOCK SYNC]` in the log names the anchor, the measured
+offset and its error.
 
 ## The search server refuses the shared password (`token_required`)
 
