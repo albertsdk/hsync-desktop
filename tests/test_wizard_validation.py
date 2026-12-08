@@ -312,3 +312,14 @@ class TestSystemDirectoryProtection:
         result = validators.validate_sync_folder(str(tmp_path))
 
         assert (result.level, result.code) == ("warning", "system")
+
+
+def test_group_name_uses_the_shared_rule():
+    """The GUI accepts exactly what the client CLI accepts for --group."""
+    from hsync_desktop.settings.validators import _validate_group_name
+
+    assert _validate_group_name("home-1.eu") == "home-1.eu"
+    assert _validate_group_name("home group") is None
+    assert _validate_group_name("home/1") is None
+    assert _validate_group_name("-home") is None
+    assert _validate_group_name("") is None

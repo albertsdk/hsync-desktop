@@ -299,7 +299,7 @@ class TestP2PKeyDialogRendezvousReminder:
 
         dlg = P2PKeyDialog()
         qtbot.addWidget(dlg)
-        dlg._p2p_key_edit.setText("a-brand-new-password-1234")
+        dlg._secret_edit.setText("a-brand-new-password-1234")
 
         shown: list[tuple[str, str]] = []
         monkeypatch.setattr(cred_mod, "QMessageBox", _FakeMessageBox)
@@ -328,7 +328,7 @@ class TestP2PKeyDialogRendezvousReminder:
 
         dlg = P2PKeyDialog()
         qtbot.addWidget(dlg)
-        dlg._p2p_key_edit.setText("a-brand-new-password-1234")
+        dlg._secret_edit.setText("a-brand-new-password-1234")
 
         shown: list[tuple[str, str]] = []
         monkeypatch.setattr(cred_mod, "QMessageBox", _FakeMessageBox)

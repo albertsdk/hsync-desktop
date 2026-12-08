@@ -870,3 +870,91 @@ def test_trash_add_is_a_failure_when_the_client_prints_no_report(monkeypatch):
     result = engine_cli.trash_add("hsync", "/share", ["/share/a.txt"])
 
     assert (result.ok, result.message) == (False, "boom")
+
+
+class TestSharedCliReports:
+    """The desktop parses the client's --json reports through the shared models.
+
+    These payloads are produced by ``hsync_common.protocol.cli_report`` (the
+    client serialises the same classes), so a field rename in one side fails
+    here instead of drifting silently between the two processes.
+    """
+
+    @staticmethod
+    def _ok(stdout: str):
+        return _FakeCompleted(stdout=stdout, returncode=0)
+
+    def test_state_reset_reads_the_shared_report(self, monkeypatch):
+        from dataclasses import asdict
+
+        from hsync_common.protocol.cli_report import ResetReport
+
+        from hsync_desktop.engine.cli import reset_sync_state
+
+        report = ResetReport(folder="/data", found=True, versions_deleted=7, tombstones_deleted=2)
+        monkeypatch.setattr(
+            "hsync_desktop.engine.cli.subprocess.run",
+            lambda *a, **k: self._ok(json.dumps(asdict(report))),
+        )
+
+        result = reset_sync_state("/bin/hsync", "/data")
+
+        assert (result.ok, result.found, result.versions, result.tombstones) == (
+            True,
+            True,
+            7,
+            2,
+        )
+
+    def test_trash_list_reads_the_shared_rows(self, monkeypatch):
+        from hsync_common.protocol.cli_report import TrashListRow
+
+        from hsync_desktop.engine.cli import list_trash
+
+        rows = [
+            TrashListRow(entry_id="e1", path="a.txt", size=3, deleted_at=10).to_payload(),
+            TrashListRow(entry_id="e2", path="b.txt", payload_present=False).to_payload(),
+        ]
+        monkeypatch.setattr(
+            "hsync_desktop.engine.cli.subprocess.run",
+            lambda *a, **k: self._ok(json.dumps(rows)),
+        )
+
+        result = list_trash("/bin/hsync", "/data")
+
+        assert result.ok is True
+        assert [row.path for row in result.entries] == ["a.txt", "b.txt"]
+        assert result.entries[1].payload_present is False
+
+    def test_trash_add_reads_the_shared_report(self, monkeypatch):
+        from hsync_common.protocol.cli_report import TrashAddReport
+
+        from hsync_desktop.engine.cli import trash_add
+
+        payload = TrashAddReport(added=("a.txt",), failed=(("b.txt", "denied"),)).to_payload()
+        monkeypatch.setattr(
+            "hsync_desktop.engine.cli.subprocess.run",
+            lambda *a, **k: self._ok(json.dumps(payload)),
+        )
+
+        result = trash_add("/bin/hsync", "/data", ["a.txt", "b.txt"])
+
+        assert result.ok is True
+        assert result.added == ("a.txt",)
+        assert result.failed == (("b.txt", "denied"),)
+
+    def test_empty_trash_reads_the_shared_report(self, monkeypatch):
+        from dataclasses import asdict
+
+        from hsync_common.protocol.cli_report import EmptyReport
+
+        from hsync_desktop.engine.cli import empty_trash
+
+        monkeypatch.setattr(
+            "hsync_desktop.engine.cli.subprocess.run",
+            lambda *a, **k: self._ok(json.dumps(asdict(EmptyReport(removed=4, freed=2048)))),
+        )
+
+        result = empty_trash("/bin/hsync", "/data")
+
+        assert (result.ok, result.removed, result.freed) == (True, 4, 2048)

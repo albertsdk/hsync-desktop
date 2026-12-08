@@ -27,6 +27,13 @@ from hsync_common.protocol.capabilities import (
     parse_capabilities,
     supports_subcommand,
 )
+from hsync_common.protocol.cli_report import (
+    EmptyReport,
+    ResetReport,
+    RestoreAllReport,
+    TrashAddReport,
+    TrashListRow,
+)
 from hsync_common.runtime import platform_tag
 from PySide6.QtCore import QObject, QProcess, QSettings, QTimer, Signal, Slot
 
@@ -221,33 +228,18 @@ def reset_sync_state(binary: str, folder: str, timeout: float = 60.0) -> ResetSt
         return ResetStateResult(ok=False, message=_result_message(result))
     try:
         payload = json.loads(result.stdout)
-        if not isinstance(payload, dict):
-            return ResetStateResult(ok=False)
-        return ResetStateResult(
-            ok=True,
-            found=bool(payload.get("found", False)),
-            versions=int(payload.get("versions_deleted", 0) or 0),
-            tombstones=int(payload.get("tombstones_deleted", 0) or 0),
-            quarantined=bool(str(payload.get("quarantined", "") or "").strip()),
-        )
     except (ValueError, TypeError):
         return ResetStateResult(ok=False)
-
-
-@dataclass(frozen=True)
-class TrashEntrySummary:
-    """One restorable file, as ``hsync trash list --json`` reports it.
-
-    ``payload_present`` is False when the store kept the record but not the
-    bytes (a crash or a hand-edit): the row is listed and cannot be restored.
-    """
-
-    path: str
-    size: int = 0
-    deleted_at: int = 0
-    origin: str = "sync"
-    entry_id: str = ""
-    payload_present: bool = True
+    report = ResetReport.from_payload(payload)
+    if report is None:
+        return ResetStateResult(ok=False)
+    return ResetStateResult(
+        ok=True,
+        found=report.found,
+        versions=report.versions_deleted,
+        tombstones=report.tombstones_deleted,
+        quarantined=bool(report.quarantined),
+    )
 
 
 @dataclass(frozen=True)
@@ -255,7 +247,7 @@ class TrashListResult:
     """Outcome of ``hsync trash list`` (ADR-0056)."""
 
     ok: bool
-    entries: tuple[TrashEntrySummary, ...] = ()
+    entries: tuple[TrashListRow, ...] = ()
     message: str = ""
 
 
@@ -350,26 +342,8 @@ def list_trash(
         return TrashListResult(ok=False)
     if not isinstance(payload, list):
         return TrashListResult(ok=False)
-    entries: list[TrashEntrySummary] = []
-    for item in payload:
-        if not isinstance(item, dict):
-            continue
-        path = str(item.get("path") or "").strip()
-        if not path:
-            continue
-        entries.append(
-            TrashEntrySummary(
-                path=path,
-                size=int(item.get("size") or 0),
-                deleted_at=int(item.get("deleted_at") or 0),
-                origin=str(item.get("origin") or "sync"),
-                entry_id=str(item.get("entry_id") or ""),
-                # Absent in a client that predates the field: assume the bytes are
-                # there, and let the restore itself report a missing copy.
-                payload_present=bool(item.get("payload_present", True)),
-            )
-        )
-    return TrashListResult(ok=True, entries=tuple(entries))
+    entries = tuple(row for item in payload if (row := TrashListRow.from_payload(item)) is not None)
+    return TrashListResult(ok=True, entries=entries)
 
 
 def restore_from_trash(
@@ -427,17 +401,15 @@ def restore_all_from_trash(
         payload = json.loads(result.stdout)
     except (ValueError, TypeError):
         return TrashRestoreAllResult(ok=False, message=_result_message(result))
-    if not isinstance(payload, dict):
+    report = RestoreAllReport.from_payload(payload)
+    if report is None:
         return TrashRestoreAllResult(ok=False)
-    try:
-        return TrashRestoreAllResult(
-            ok=result.returncode == 0,
-            restored=int(payload.get("restored") or 0),
-            skipped=int(payload.get("skipped") or 0),
-            failed=int(payload.get("failed") or 0),
-        )
-    except (TypeError, ValueError):
-        return TrashRestoreAllResult(ok=False)
+    return TrashRestoreAllResult(
+        ok=result.returncode == 0,
+        restored=report.restored,
+        skipped=report.skipped,
+        failed=report.failed,
+    )
 
 
 def trash_add(
@@ -472,15 +444,10 @@ def trash_add(
         payload = json.loads(result.stdout)
     except (ValueError, TypeError):
         return TrashAddResult(ok=False, message=_result_message(result))
-    if not isinstance(payload, dict):
+    report = TrashAddReport.from_payload(payload)
+    if report is None:
         return TrashAddResult(ok=False, message=_result_message(result))
-    added = tuple(str(item) for item in payload.get("added") or () if str(item))
-    failed = [
-        (str(item.get("path") or ""), str(item.get("message") or ""))
-        for item in payload.get("failed") or ()
-        if isinstance(item, dict)
-    ]
-    return TrashAddResult(ok=True, added=added, failed=tuple(failed))
+    return TrashAddResult(ok=True, added=report.added, failed=report.failed)
 
 
 def empty_trash(
@@ -508,13 +475,10 @@ def empty_trash(
         payload = json.loads(result.stdout)
     except (ValueError, TypeError):
         return TrashActionResult(ok=True)
-    if not isinstance(payload, dict):
+    report = EmptyReport.from_payload(payload)
+    if report is None:
         return TrashActionResult(ok=True)
-    return TrashActionResult(
-        ok=True,
-        removed=int(payload.get("removed") or 0),
-        freed=int(payload.get("freed") or 0),
-    )
+    return TrashActionResult(ok=True, removed=report.removed, freed=report.freed)
 
 
 def find_hsync_binary() -> str | None:

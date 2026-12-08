@@ -13,11 +13,11 @@ from __future__ import annotations
 
 import pytest
 from hsync_common.format import format_bytes
+from hsync_common.protocol.cli_report import TrashListRow
 from PySide6.QtWidgets import QMessageBox
 
 from hsync_desktop.engine import (
     TrashActionResult,
-    TrashEntrySummary,
     TrashListResult,
     TrashRestoreAllResult,
 )
@@ -66,7 +66,8 @@ def _entries(*paths: str, missing_copy: tuple[str, ...] = ()) -> TrashListResult
     return TrashListResult(
         ok=True,
         entries=tuple(
-            TrashEntrySummary(
+            TrashListRow(
+                entry_id="",
                 path=path,
                 size=1024,
                 deleted_at=1_700_000_000,

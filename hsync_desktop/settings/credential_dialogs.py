@@ -35,147 +35,141 @@ from hsync_desktop.widgets.secret_reveal import add_reveal_toggle
 from hsync_desktop.widgets.text import escape_mnemonics
 
 
-class ApiKeyDialog(QDialog):
-    """Dialog to prompt for API key when authentication fails."""
+class _SecretDialog(QDialog):
+    """Base for the "type a secret" prompts (API key, p2p shared password).
+
+    Both dialogs are the same surface — a prompt, an error line, one masked
+    input and a Save/Cancel box loaded from a ``.ui`` resource — so the layout,
+    the text wiring, the secret loading and the button plumbing live here once.
+    A subclass names its resource, translation prefix and secret setting, and
+    supplies the acceptance rule; it never repeats the widget wiring.
+    """
+
+    #: ``.ui`` resource name passed to ``load_ui_widget``.
+    _UI_NAME: str = ""
+    #: Translation namespace, e.g. ``apikey`` for ``apikey.title``.
+    _TR_PREFIX: str = ""
+    #: ``QSettings`` key the secret is stored under.
+    _SECRET_SETTING: str = ""
+    #: ``objectName`` of the secret ``QLineEdit`` inside the ``.ui`` resource.
+    _FIELD_NAME: str = ""
+    #: ``QSettings`` key recording how the secret was entered (subclass-specific).
+    _MODE_SETTING: str | None = None
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._load_ui()
         self._populate()
 
+    def _tr(self, key: str) -> str:
+        """Translate *key* inside this dialog's namespace."""
+        return tr(f"{self._TR_PREFIX}.{key}")
+
     def _load_ui(self) -> None:
-        """Load UI from .ui file and setup widget references."""
-        load_ui_widget("api_key_dialog", self)
+        """Load the ``.ui`` resource and bind its widgets."""
+        load_ui_widget(self._UI_NAME, self)
+        self.setWindowTitle(self._tr("title"))
 
-        self.setWindowTitle(tr("apikey.title"))
-
-        # Get widget references from .ui
         self._lbl_error: QLabel = self.findChild(QLabel, "lblError")  # type: ignore[assignment]
         self._lbl_prompt: QLabel = self.findChild(QLabel, "lblPrompt")  # type: ignore[assignment]
         self._lbl_key_label: QLabel = self.findChild(QLabel, "lblKeyLabel")  # type: ignore[assignment]
-        self._api_key_edit: QLineEdit = self.findChild(QLineEdit, "editApiKey")  # type: ignore[assignment]
-        self._button_box: QDialogButtonBox = self.findChild(QDialogButtonBox, "buttonBox")  # type: ignore[assignment]
+        self._secret_edit: QLineEdit = self.findChild(  # type: ignore[assignment]
+            QLineEdit, self._FIELD_NAME
+        )
+        self._button_box: QDialogButtonBox = self.findChild(  # type: ignore[assignment]
+            QDialogButtonBox, "buttonBox"
+        )
 
     def _populate(self) -> None:
-        """Populate labels with translated text and load current values."""
-        self._lbl_error.setText(tr("apikey.error_message"))
-        self._lbl_prompt.setText(tr("apikey.prompt"))
-        self._lbl_key_label.setText(tr("apikey.label"))
-        self._api_key_edit.setPlaceholderText(tr("apikey.label"))
+        """Translate the labels, load the stored secret and build the buttons."""
+        self._lbl_error.setText(self._tr("error_message"))
+        self._lbl_prompt.setText(self._tr("prompt"))
+        self._lbl_key_label.setText(self._tr("label"))
+        self._secret_edit.setPlaceholderText(self._tr("label"))
 
-        # Load current API key if any
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        current_key = load_secret("connection/api_key", settings=s)
-        self._api_key_edit.setText(current_key)
+        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        self._loaded_secret = load_secret(self._SECRET_SETTING, settings=settings)
+        self._secret_edit.setText(self._loaded_secret)
 
-        # Buttons
         self._button_box.addButton(
-            escape_mnemonics(tr("apikey.save")), QDialogButtonBox.ButtonRole.AcceptRole
+            escape_mnemonics(self._tr("save")), QDialogButtonBox.ButtonRole.AcceptRole
         )
         self._cancel_btn = self._button_box.addButton(
-            tr("apikey.cancel"), QDialogButtonBox.ButtonRole.RejectRole
+            self._tr("cancel"), QDialogButtonBox.ButtonRole.RejectRole
         )
         self._button_box.accepted.connect(self._on_save)
         self._button_box.rejected.connect(self.reject)
         insert_help_link_above(self._button_box, "help.open_guide", SECRETS)
 
-        # Focus on input
-        self._api_key_edit.setFocus()
+        self._secret_edit.setFocus()
+
+    def _validate_secret(self, secret: str) -> str | None:
+        """Return a translated warning for an unacceptable *secret*, else None.
+
+        The default rejects an empty value; a subclass adds its own rule.
+        """
+        return None if secret else self._tr("prompt")
+
+    def _store_secret(self, secret: str) -> None:
+        """Persist an accepted *secret* (subclass responsibility)."""
+        raise NotImplementedError
 
     def _on_save(self) -> None:
-        """Save the API key and accept the dialog."""
-        api_key = self._api_key_edit.text().strip()
-        if api_key:
-            s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-            store_secret("connection/api_key", api_key, settings=s)
-            self.accept()
-        else:
-            # Show warning if empty
-            QMessageBox.warning(
-                self,
-                tr("apikey.title"),
-                tr("apikey.prompt"),
-            )
+        """Validate the input and store it, or warn and keep the dialog open."""
+        secret = self._secret_edit.text().strip()
+        warning = self._validate_secret(secret)
+        if warning is not None:
+            QMessageBox.warning(self, self._tr("title"), warning)
+            return
+        self._store_secret(secret)
+        self.accept()
+
+
+class ApiKeyDialog(_SecretDialog):
+    """Dialog to prompt for API key when authentication fails."""
+
+    _UI_NAME = "api_key_dialog"
+    _TR_PREFIX = "apikey"
+    _SECRET_SETTING = "connection/api_key"
+    _FIELD_NAME = "editApiKey"
+
+    def _store_secret(self, secret: str) -> None:
+        """Save the API key."""
+        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        store_secret(self._SECRET_SETTING, secret, settings=settings)
 
 
 # ─── p2p Key Dialog ─────────────────────────────────────────────────────────
 
 
-class P2PKeyDialog(QDialog):
+class P2PKeyDialog(_SecretDialog):
     """Dialog to prompt for p2p key when p2p authentication fails."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._load_ui()
-        self._populate()
+    _UI_NAME = "p2p_key_dialog"
+    _TR_PREFIX = "p2pauth"
+    _SECRET_SETTING = "p2p/key"
+    _FIELD_NAME = "editP2PKey"
+    _MODE_SETTING = "p2p/key_mode"
 
-    def _load_ui(self) -> None:
-        """Load UI from .ui file and setup widget references."""
-        load_ui_widget("p2p_key_dialog", self)
-
-        self.setWindowTitle(tr("p2pauth.title"))
-
-        # Get widget references from .ui
-        self._lbl_error: QLabel = self.findChild(QLabel, "lblError")  # type: ignore[assignment]
-        self._lbl_prompt: QLabel = self.findChild(QLabel, "lblPrompt")  # type: ignore[assignment]
-        self._lbl_key_label: QLabel = self.findChild(QLabel, "lblKeyLabel")  # type: ignore[assignment]
-        self._p2p_key_edit: QLineEdit = self.findChild(QLineEdit, "editP2PKey")  # type: ignore[assignment]
-        self._button_box: QDialogButtonBox = self.findChild(QDialogButtonBox, "buttonBox")  # type: ignore[assignment]
-
-    def _populate(self) -> None:
-        """Populate labels with translated text and load current values."""
-        self._lbl_error.setText(tr("p2pauth.error_message"))
-        self._lbl_prompt.setText(tr("p2pauth.prompt"))
-        self._lbl_key_label.setText(tr("p2pauth.label"))
-        self._p2p_key_edit.setPlaceholderText(tr("p2pauth.label"))
-
-        # Load current p2p key if any
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        current_key = load_secret("p2p/key", settings=s)
-        self._loaded_key = current_key
-        self._p2p_key_edit.setText(current_key)
-
-        # Buttons
-        self._button_box.addButton(
-            escape_mnemonics(tr("p2pauth.save")), QDialogButtonBox.ButtonRole.AcceptRole
-        )
-        self._cancel_btn = self._button_box.addButton(
-            tr("p2pauth.cancel"), QDialogButtonBox.ButtonRole.RejectRole
-        )
-        self._button_box.accepted.connect(self._on_save)
-        self._button_box.rejected.connect(self.reject)
-        insert_help_link_above(self._button_box, "help.open_guide", SECRETS)
-
-        # Focus on input
-        self._p2p_key_edit.setFocus()
-
-    def _on_save(self) -> None:
-        """Save the p2p key and accept the dialog."""
-        p2p_key = self._p2p_key_edit.text().strip()
-        if not p2p_key:
-            QMessageBox.warning(
-                self,
-                tr("p2pauth.title"),
-                tr("p2pauth.prompt"),
-            )
-            return
+    def _validate_secret(self, secret: str) -> str | None:
+        """Reject an empty value and a password below the client's strength floor."""
+        if not secret:
+            return self._tr("prompt")
         try:
-            validate_group_passphrase(p2p_key)
+            validate_group_passphrase(secret)
         except WeakGroupPassphrase as exc:
-            QMessageBox.warning(
-                self,
-                tr("p2pauth.title"),
-                tr(f"p2pauth.error.{exc.code}"),
-            )
-            return
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        store_secret("p2p/key", p2p_key, settings=s)
-        s.setValue("p2p/key_mode", "passphrase")
+            return self._tr(f"error.{exc.code}")
+        return None
+
+    def _store_secret(self, secret: str) -> None:
+        """Save the password, remember it is a passphrase and remind about the key."""
+        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        store_secret(self._SECRET_SETTING, secret, settings=settings)
+        settings.setValue(self._MODE_SETTING or "p2p/key_mode", "passphrase")
         # A changed password invalidates the key a configured discovery server
         # was provisioned with; point the user at the new line before closing.
-        if p2p_key != self._loaded_key:
-            self._maybe_remind_rdv_key_update(p2p_key)
-        self.accept()
+        if secret != self._loaded_secret:
+            self._maybe_remind_rdv_key_update(secret)
 
     def _maybe_remind_rdv_key_update(self, p2p_key: str) -> None:
         """After a password change, remind about the discovery-server key.

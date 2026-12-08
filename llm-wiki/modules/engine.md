@@ -259,7 +259,22 @@ The GUI edits the client's three SSH-style trust stores through subprocess helpe
 | `list_peer_pins` / `add_peer_pin` / `remove_peer_pin` | `hsync_desktop/engine/cli.py::list_peer_pins` / `hsync_desktop/engine/cli.py::add_peer_pin` / `hsync_desktop/engine/cli.py::remove_peer_pin` | `hsync trust peer {list --json,add,remove}` |
 | `supports_peer_trust` | `hsync_desktop/engine/cli.py::supports_peer_trust` | True when the binary advertises the `trust` subcommand; permissive (True) on an unknown `CapabilitiesDoc` |
 | `_run_hsync_capture` | `hsync_desktop/engine/cli.py::_run_hsync_capture` | the single `subprocess.run` entry point; returns the `CompletedProcess` (stdout/stderr/exit code) or None when the binary cannot run. The three helpers above are thin wrappers |
-| `reset_sync_state` | `hsync_desktop/engine/cli.py::reset_sync_state` | `hsync state reset --folder DIR --quarantine --json` → `ResetStateResult` (`ok`, `found`, `versions`, `tombstones`, `quarantined`, `message`), parsed from the client's `versions_deleted`/`tombstones_deleted`; an unreadable DB is moved aside (`--quarantine`) so `quarantined` carries the new path; a non-zero exit carries the client's own text (e.g. the instance-lock holder). 60 s timeout: the command takes the folder lock and rewrites a SQLite file |
+| `reset_sync_state` | `hsync_desktop/engine/cli.py::reset_sync_state` | `hsync state reset --folder DIR --quarantine --json` → `ResetStateResult` (`ok`, `found`, `versions`, `tombstones`, `quarantined`, `message`); the payload is parsed by `hsync-common/hsync_common/protocol/cli_report.py::ResetReport.from_payload`, so the desktop never re-declares the client's fields; an unreadable DB is moved aside (`--quarantine`) so `quarantined` carries the new path; a non-zero exit carries the client's own text (e.g. the instance-lock holder). 60 s timeout: the command takes the folder lock and rewrites a SQLite file |
+
+## Trash helpers (`hsync trash …`)
+
+The trash view in `hsync_desktop/trash_dialog.py` consumes the client's JSON
+reports through the shared models (`hsync-common/hsync_common/protocol/cli_report.py`),
+which the client also serialises, so a renamed field fails the parity tests in
+`tests/test_engine_cli.py` instead of drifting.
+
+| Symbol | Location | Role |
+| ------ | -------- | ---- |
+| `list_trash` | `hsync_desktop/engine/cli.py::list_trash` | `hsync trash list --json` → `TrashListResult.entries`, each row a `hsync-common/hsync_common/protocol/cli_report.py::TrashListRow` (`from_payload`); a row without a path is dropped |
+| `trash_add` | `hsync_desktop/engine/cli.py::trash_add` | `hsync trash add PATH… --json` (one subprocess per batch) → `TrashAddResult` from `hsync-common/hsync_common/protocol/cli_report.py::TrashAddReport`, so the caller drops exactly the rows that moved |
+| `restore_from_trash` | `hsync_desktop/engine/cli.py::restore_from_trash` | `hsync trash restore PATH` (no `--json`: the UI shows the client's own text) |
+| `restore_all_from_trash` | `hsync_desktop/engine/cli.py::restore_all_from_trash` | `hsync trash restore --all|--prefix --json` → `TrashRestoreAllResult` from `hsync-common/hsync_common/protocol/cli_report.py::RestoreAllReport` (counts survive a non-zero exit) |
+| `empty_trash` | `hsync_desktop/engine/cli.py::empty_trash` | `hsync trash empty --yes --json` → counts from `hsync-common/hsync_common/protocol/cli_report.py::EmptyReport` |
 
 ## Delta transfer compatibility
 

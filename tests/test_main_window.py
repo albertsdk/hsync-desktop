@@ -5663,9 +5663,9 @@ class TestTrashMenuCount:
 
     @staticmethod
     def _entries(count: int):
-        from hsync_desktop.engine.cli import TrashEntrySummary
+        from hsync_common.protocol.cli_report import TrashListRow
 
-        return tuple(TrashEntrySummary(path=f"f{i}.txt") for i in range(count))
+        return tuple(TrashListRow(entry_id=f"e{i}", path=f"f{i}.txt") for i in range(count))
 
     def test_it_shows_the_count_when_the_trash_has_files(self, window, qtbot, monkeypatch):
         from hsync_desktop.engine.cli import TrashListResult

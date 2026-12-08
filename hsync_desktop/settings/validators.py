@@ -10,7 +10,6 @@ Contains validators for paths, URLs, bucket names, and group names.
 from __future__ import annotations
 
 import os
-import re
 import shutil
 import sys
 from collections.abc import Mapping
@@ -18,7 +17,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hsync_common.disk import BYTES_PER_MB, check_free_space
-from hsync_common.path_validation import is_valid_bucket_name, safe_resolve_path
+from hsync_common.path_validation import (
+    is_valid_bucket_name,
+    is_valid_group_name,
+    safe_resolve_path,
+)
 
 # POSIX system directories that must never be the sync root; a broad warning is
 # raised for them (and for the user's home) so the wizard can require an explicit
@@ -198,18 +201,14 @@ def _validate_bucket(bucket: str) -> str | None:
 
 
 def _validate_group_name(group: str) -> str | None:
-    """Validate a p2p group name.
+    """Validate a p2p group name with the shared rule.
 
-    Group names should be alphanumeric with limited special characters.
+    The pattern lives in ``hsync_common.path_validation.is_valid_group_name`` so
+    the GUI and the client CLI (``--group`` / ``HSYNC_P2P_GROUP``) accept exactly
+    the same strings; this wrapper only maps the result onto the settings
+    dialog's ``str | None`` contract.
     """
     if not group:
         return None
-
-    # Remove null bytes
-    group = group.replace("\x00", "")
-
-    # Allow alphanumeric, dashes, underscores, and limited punctuation
-    if re.match(r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$", group):
-        return group
-
-    return None
+    name = group.replace("\x00", "").strip()
+    return name if is_valid_group_name(name) else None

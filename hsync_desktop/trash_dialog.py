@@ -20,6 +20,7 @@ import time
 from collections.abc import Callable
 
 from hsync_common.format import format_bytes
+from hsync_common.protocol.cli_report import TrashListRow
 from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -39,7 +40,6 @@ from PySide6.QtWidgets import (
 from hsync_desktop.engine import (
     AsyncCall,
     TrashActionResult,
-    TrashEntrySummary,
     TrashListResult,
     TrashRestoreAllResult,
 )
@@ -216,7 +216,7 @@ class TrashDialog(QDialog):
         self._status_after_reload = ""
         self._sync_buttons()
 
-    def _render_summary(self, entries: tuple[TrashEntrySummary, ...]) -> None:
+    def _render_summary(self, entries: tuple[TrashListRow, ...]) -> None:
         """Count the files *this share's* trash holds (the rows shown)."""
         self._lbl_summary.setText(
             "" if not entries else tr("trash.summary").format(count=len(entries))
