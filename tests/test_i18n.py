@@ -565,6 +565,22 @@ class TestAutoLanguage:
         assert data["appearance/language"] == "fr"
 
 
+class TestAutomaticEntryLabel:
+    """The automatic language entry names the language it resolves to."""
+
+    def test_it_names_the_language_the_host_speaks(self, monkeypatch):
+        monkeypatch.setattr(i18n, "_detect_system_language", lambda: "it")
+
+        assert i18n.auto_entry_label() == (
+            f"{i18n.tr('settings.language_system')} · {i18n.SUPPORTED_LANGUAGES['it']}"
+        )
+
+    def test_a_host_language_the_app_lacks_names_english(self, monkeypatch):
+        monkeypatch.setattr(i18n, "_detect_system_language", lambda: "sv")
+
+        assert i18n.system_language_name() == i18n.SUPPORTED_LANGUAGES[i18n.P2PG_EN]
+
+
 class TestQtTranslator:
     """Qt's own catalogues localize the standard dialog buttons.
 

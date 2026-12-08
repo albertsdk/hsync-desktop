@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QLabel
 
-from hsync_desktop.i18n import tr
+from hsync_desktop.i18n import auto_entry_label, tr
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
@@ -202,7 +202,7 @@ def apply_translations(dlg: SettingsDialog) -> None:
     dlg.font_scale_combo.setItemText(1, tr("settings.font_size_compact"))
     # The first language entry ("System default") is localized; the endonyms are not.
     if dlg.lang_combo.count():
-        dlg.lang_combo.setItemText(0, tr("settings.language_system"))
+        dlg.lang_combo.setItemText(0, auto_entry_label())
     dlg._grp_general_appearance.setTitle(escape_mnemonics(tr("settings.group.appearance")))
     dlg._grp_general_notifications.setTitle(escape_mnemonics(tr("settings.group.notifications")))
     dlg._grp_general_window.setTitle(escape_mnemonics(tr("settings.group.window")))

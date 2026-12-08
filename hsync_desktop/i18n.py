@@ -301,6 +301,22 @@ def get_language() -> str:
     return _current_lang
 
 
+def system_language_name() -> str:
+    """Endonym of the language the automatic preference resolves to.
+
+    Consumers: the settings language combo
+    (`hsync_desktop/settings/tab_builders.py::setup_language_combo`,
+    `hsync_desktop/settings/tab_translations.py`), so a fresh install reads which
+    language the host asked for instead of an opaque "System default".
+    """
+    return SUPPORTED_LANGUAGES.get(_detect_system_language(), SUPPORTED_LANGUAGES[P2PG_EN])
+
+
+def auto_entry_label() -> str:
+    """Localized label of the automatic entry, naming the language it resolves to."""
+    return f"{tr('settings.language_system')} · {system_language_name()}"
+
+
 def register_language_callback(callback: Callable[[], None]) -> None:
     """Register a callback to be called when the language changes."""
     if callback not in _language_change_callbacks:

@@ -641,6 +641,20 @@ class TestLanguageAutoDefault:
 
         assert dlg.lang_combo.currentData() == AUTO_LANGUAGE
 
+    def test_the_automatic_entry_names_the_language_it_resolves_to(
+        self, qtbot, monkeypatch, tmp_path
+    ):
+        """A fresh install reads which language "System default" resolves to."""
+        import hsync_desktop.i18n as i18n_mod
+
+        monkeypatch.setattr(i18n_mod, "_detect_system_language", lambda: "it")
+
+        dlg, _store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
+
+        assert dlg.lang_combo.currentData() == i18n_mod.AUTO_LANGUAGE
+        assert dlg.lang_combo.itemText(0) == i18n_mod.auto_entry_label()
+        assert dlg.lang_combo.itemText(0).endswith(i18n_mod.SUPPORTED_LANGUAGES["it"])
+
     def test_an_unrelated_appearance_change_does_not_write_the_language(
         self, qtbot, monkeypatch, tmp_path
     ):
