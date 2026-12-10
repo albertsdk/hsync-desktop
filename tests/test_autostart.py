@@ -24,6 +24,11 @@ def linux_home(tmp_path, monkeypatch):
     monkeypatch.setattr(autostart, "_platform", lambda: "linux")
     monkeypatch.setattr(autostart, "_home_dir", lambda: tmp_path)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    # The XDG entry is validated with POSIX path rules, so the platform and the
+    # launcher it describes stay in agreement on a POSIX and on a Windows runner.
+    monkeypatch.setattr(
+        autostart, "_launch_command", lambda: ["/usr/bin/hsync-desktop", "--minimized"]
+    )
     return tmp_path
 
 
@@ -32,6 +37,9 @@ def macos_home(tmp_path, monkeypatch):
     """A macOS platform rooted at a temp home directory."""
     monkeypatch.setattr(autostart, "_platform", lambda: "darwin")
     monkeypatch.setattr(autostart, "_home_dir", lambda: tmp_path)
+    # See `linux_home`: the LaunchAgent also holds a POSIX launcher path.
+    command = ["/Applications/HSYNC.app/Contents/MacOS/hsync-desktop", "--minimized"]
+    monkeypatch.setattr(autostart, "_launch_command", lambda: command)
     return tmp_path
 
 
@@ -65,13 +73,6 @@ class TestExecFieldQuote:
 
 
 class TestCommandValidation:
-    @pytest.fixture
-    def linux_home(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(autostart, "_platform", lambda: "linux")
-        monkeypatch.setattr(autostart, "_home_dir", lambda: tmp_path)
-        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-        return tmp_path
-
     def test_relative_command_is_rejected(self, linux_home, monkeypatch):
         monkeypatch.setattr(
             autostart, "_launch_command", lambda: ["relative/hsync-desktop", "--minimized"]
@@ -86,6 +87,17 @@ class TestCommandValidation:
             autostart.set_enabled(True)
         assert not autostart.is_enabled()
 
+    def test_a_posix_command_is_accepted_on_a_windows_host(self, linux_home):
+        """`os.path` on Windows calls `/usr/bin/...` relative; the XDG entry is POSIX."""
+        assert autostart._autostart_command() == ["/usr/bin/hsync-desktop", "--minimized"]
+
+    def test_a_windows_command_is_accepted_on_a_posix_host(self, monkeypatch):
+        """The Run value holds a Windows path, which a POSIX host calls relative."""
+        monkeypatch.setattr(autostart, "_platform", lambda: "win32")
+        command = ["C:\\Program Files\\HSYNC\\hsync-desktop.exe", "--minimized"]
+        monkeypatch.setattr(autostart, "_launch_command", lambda: command)
+        assert autostart._autostart_command() == command
+
     def test_relative_xdg_config_home_falls_back_to_home(self, linux_home, monkeypatch):
         monkeypatch.setenv("XDG_CONFIG_HOME", "relative/config")
         autostart.set_enabled(True)
@@ -93,10 +105,6 @@ class TestCommandValidation:
 
 
 class TestLinuxEntry:
-    @pytest.mark.skipif(
-        sys.platform == "win32",
-        reason="Linux Exec uses a POSIX absolute path",
-    )
     def test_write_read_remove(self, linux_home, monkeypatch):
         monkeypatch.setattr(
             autostart,
@@ -128,10 +136,6 @@ class TestLinuxEntry:
 
 
 class TestMacosEntry:
-    @pytest.mark.skipif(
-        sys.platform == "win32",
-        reason="LaunchAgent uses a POSIX absolute path",
-    )
     def test_launch_agent_plist(self, macos_home, monkeypatch):
         command = ["/Applications/HSYNC.app/Contents/MacOS/hsync-desktop", "--minimized"]
         monkeypatch.setattr(autostart, "_launch_command", lambda: command)
@@ -312,9 +316,6 @@ class TestStaleEntry:
         registry = _FakeWinreg()
         monkeypatch.setitem(sys.modules, "winreg", registry)
         monkeypatch.setattr(autostart, "_platform", lambda: "win32")
-        # A POSIX host cannot tell that ``C:\…`` is absolute; this is what the
-        # Windows build sees.
-        monkeypatch.setattr(autostart.os.path, "isabs", lambda _path: True)
         monkeypatch.setattr(
             autostart, "_launch_command", lambda: [r"C:\Old\hsync-desktop.exe", "--minimized"]
         )

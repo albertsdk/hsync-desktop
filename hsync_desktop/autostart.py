@@ -21,7 +21,9 @@ Appearance toggle); nothing else imports it.
 from __future__ import annotations
 
 import importlib
+import ntpath
 import os
+import posixpath
 import shutil
 import subprocess
 import sys
@@ -49,6 +51,14 @@ def _platform() -> str:
 def _home_dir() -> Path:
     """The current user's home directory (a seam for tests)."""
     return Path.home()
+
+
+def _path_flavour() -> Any:
+    """The absolute-path rules of the platform the entry is written for (a seam for tests)."""
+    # The writer is chosen by ``_platform``, so validation must follow the same
+    # seam: a test describes a Linux or macOS login item while running on Windows,
+    # where ``os.path`` would call the POSIX launcher path relative.
+    return ntpath if _platform() == "win32" else posixpath
 
 
 def is_supported() -> bool:
@@ -133,13 +143,14 @@ def _autostart_command() -> list[str]:
     """The launch command, validated for a login-time autostart entry.
 
     The entry runs at login with the user's privileges, so the program must be
-    an absolute path and must not carry control characters: a newline would
-    break the line-oriented `.desktop`/registry formats and could inject extra
-    keys. Raises ``OSError`` so the caller surfaces the failure.
+    an absolute path *for the platform being written* and must not carry control
+    characters: a newline would break the line-oriented `.desktop`/registry
+    formats and could inject extra keys. Raises ``OSError`` so the caller
+    surfaces the failure.
     """
     command = _launch_command()
     program = command[0]
-    if not os.path.isabs(program) or any(ord(char) < 0x20 for char in program):
+    if not _path_flavour().isabs(program) or any(ord(char) < 0x20 for char in program):
         raise OSError(f"unsafe autostart command: {program!r}")
     return command
 
