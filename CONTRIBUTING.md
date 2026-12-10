@@ -97,6 +97,8 @@ GUI tests use pytest-qt and need a display: always set
 
 ```bash
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest \
+    --cov=hsync_desktop --cov-report=term-missing
 .venv/bin/python -m mypy hsync_desktop
 ```
 
