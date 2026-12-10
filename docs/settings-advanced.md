@@ -56,7 +56,12 @@ retries the deletions.
 - **Max deletions percent** — the share of local files whose deletion trips it;
   `0` disables this rule.
 
-Set both rules to `0` to disable the guard entirely. The guard and its two rules
+Set both rules to `0` to stop tripping on a count or a percentage. The folder
+that loses **every** file it tracks is still stopped, whatever the rules say —
+that case is settled by an explicit confirmation, not by a limit, and the
+window's ⚠ problems badge carries it (see
+[Deletion protection stopped the sync](troubleshooting.md#deletion-protection-stopped-the-sync-after-a-folder-emptied)).
+The guard and its two rules
 are greyed out when they can have no effect: while **Simulation Mode** is on (Sync
 tab, no plan is applied) and while **Deletions** is *Never delete files on this
 device* (nothing is deleted here). Their saved values are kept.

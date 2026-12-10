@@ -44,6 +44,12 @@ badge** at the right of the status bar. It is hidden while nothing is wrong.
 - Its tooltip and its menu **name every one** — a failed transfer lists the file
   and the reason, so you never have to guess which file it was.
 - Choosing a problem **selects the log line** that reported it.
+- Some problems are **settled from the menu**. When deletion protection stops a
+  cycle because the folder lost every file it tracked (an unmounted drive looks
+  the same as a wipe), the menu offers **Delete the files on the other
+  devices…**: it shows what would be removed, asks once, and then lets the sync
+  propagate that removal for a single cycle. Every device keeps its copy in its
+  own trash, and a second incident asks again.
 - When a problem carries a remedy (a kernel limit to raise, a setting to change),
   the menu offers **Open guide**, so the advice is still there after the toast has
   gone.
@@ -227,8 +233,9 @@ what to do:
 - **Deletion protection stopped this cycle** — this device's own folder emptied
   itself: it still tracks files but the disk holds none, which is what an
   unmounted drive looks like. The cycle stopped before changing anything and
-  nothing was sent to the other devices. Reconnect the drive; if the removals
-  are intended, the settings above let the next cycle through.
+  nothing was sent to the other devices. Reconnect the drive; if you did remove
+  everything on purpose, confirm it from the ⚠ problems badge (*Delete the files
+  on the other devices…*) — the limits above do **not** unlock this case.
 - **The sync folder has no `.hsyncfolder` marker** — a folder that still has sync
   history lost its hidden marker file, so the app stops synchronising it whole
   rather than writing the marker into what may be an empty mount point (which

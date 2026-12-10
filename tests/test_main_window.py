@@ -29,7 +29,7 @@ from hsync_desktop.fonts import ui_font
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings import InvalidSubdirFilter, SettingsDialog
 from hsync_desktop.sync_stamp import SyncStamp
-from tests._helpers import _patch_all, _settings
+from tests._helpers import _patch_all, _resolve_dialog, _settings
 
 
 def _stop_the_deferred_timer(monkeypatch) -> None:
@@ -2798,6 +2798,69 @@ class TestProblemsBadge:
         window._on_sync_completed({"failed": 0})  # the end of the cycle that paused
 
         assert window._problems.warning_count == 1
+
+    def test_an_emptied_folder_pause_offers_the_confirmation(self, window):
+        """The outgoing side is the one the operator can settle from the window."""
+        window._on_sync_paused(
+            "the local folder is empty while it still tracks files", 3, 3, "remote"
+        )
+
+        assert [p.key for p in window._problems.warnings] == ["deletion_guard_outgoing"]
+        labels = [action.text() for action in window._problems_menu.actions()]
+        assert tr("guard.override_action") in labels
+        assert window._guard_pause_deletes == 3
+
+    def test_an_incoming_pause_offers_no_confirmation(self, window):
+        """Raising the limits, not a confirmation, is that side's remedy."""
+        window._on_sync_paused("absolute", 5, 100, "local")
+
+        assert [p.key for p in window._problems.warnings] == ["deletion_guard"]
+        labels = [action.text() for action in window._problems_menu.actions()]
+        assert tr("guard.override_action") not in labels
+        assert window._guard_pause_deletes == 0
+
+    def test_an_emptied_folder_problem_clears_on_a_quiet_cycle(self, window):
+        window._on_sync_paused("empty", 2, 2, "remote")
+
+        window._on_sync_completed({"failed": 0})  # the cycle that paused
+        assert window._problems.warning_count == 1
+
+        window._on_sync_completed({"failed": 0})  # the next, quiet cycle
+        assert window._problems_badge.isHidden()
+
+    def test_confirming_the_deletion_sends_the_one_shot_command(self, window, monkeypatch):
+        sent: list[int] = []
+        window._engine._running = True
+        monkeypatch.setattr(window._engine, "allow_empty_folder_deletion", lambda: sent.append(1))
+        _resolve_dialog(monkeypatch, tr("guard.override_apply"))
+        window._on_sync_paused("empty", 2, 2, "remote")
+
+        window._confirm_empty_folder_deletion()
+
+        assert sent == [1]
+
+    def test_keeping_the_files_sends_nothing(self, window, monkeypatch):
+        sent: list[int] = []
+        window._engine._running = True
+        monkeypatch.setattr(window._engine, "allow_empty_folder_deletion", lambda: sent.append(1))
+        _resolve_dialog(monkeypatch, tr("guard.override_keep"))
+        window._on_sync_paused("empty", 2, 2, "remote")
+
+        window._confirm_empty_folder_deletion()
+
+        assert sent == []
+
+    def test_the_confirmation_needs_a_running_sync(self, window, monkeypatch):
+        window._engine._running = False
+        monkeypatch.setattr(
+            window._engine,
+            "allow_empty_folder_deletion",
+            lambda: pytest.fail("a stopped engine has no cycle to confirm"),
+        )
+
+        window._confirm_empty_folder_deletion()
+
+        assert tr("guard.override_needs_run") in window._info_banner_label.text()
 
 
 class TestInFlightRowsSurviveStatusFlap:

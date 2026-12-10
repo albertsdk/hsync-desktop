@@ -932,6 +932,17 @@ class HsyncEngine(QObject):
         """
         self._send_command({"cmd": "SET_SYNC_DIRECTION", "direction": direction})
 
+    def allow_empty_folder_deletion(self) -> None:
+        """Confirm, once, the deletion of a folder that emptied itself.
+
+        The client refuses to propagate an offline removal when every tracked
+        file vanished (an unmounted drive looks identical, ADR-0015) and cannot
+        be unlocked by thresholds. This command supplies the one fact the disk
+        cannot — the operator's intent — for the next pass only, so a second
+        incident asks again.
+        """
+        self._send_command({"cmd": "ALLOW_EMPTY_FOLDER_DELETION"})
+
     def set_bandwidth(self, upload: int | None, download: int | None) -> None:
         """Change bandwidth limits at runtime via stdin command.
 
