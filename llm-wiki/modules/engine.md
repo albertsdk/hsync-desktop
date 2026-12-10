@@ -176,13 +176,13 @@ detail and the startup tail:
 | `warning` | `warning_occurred(message, source, transient, details)` — a non-fatal condition the run continues through (degraded watcher, unreachable rendezvous, low disk space, a vanished shared folder); `source` is the client's `WarningSource`, `transient` is the event's explicit flag (a condition that heals itself gets an auto-hiding toast instead of a persistent banner), and `details` carries `reason` (a `WarningReason`) plus the facts the localized sentence interpolates (`needed`/`limit`, `path`, `count`, `port`, `url`, `fingerprint`, `peer_cid`). `message` is the client's English diagnostic: it is logged, never shown |
 | `ready` | *(no signal)* — ends the startup phase; see the startup-failure note below |
 | `master_conflict` / `no_master` / `no_peers` | `master_conflict` / `no_master_warning` / `no_peers_warning` |
-| `sync_pending` | `sync_pending(reason, devices, expected)` — `no_device`, or `awaiting_inventory` with the published/expected inventory counts |
+| `comparison_end` | the `status_pass_ended`/`preview_ended` payload (`outcome`, `published`, `expected`, `missing_cids`, `authority_instance`, `group_generation`) — the desktop reads `awaiting_inventory` counts and the serving stint from it |
 | `duplicate_identity` | `duplicate_identity(peer_cid, peer_address)` |
 | `pairing_needed` / `fingerprint_changed` | `pairing_needed(scope, peer_cid, peer_address, fingerprint)` / `fingerprint_changed(scope, peer_cid, peer_address, fingerprint)` |
-| `preview_start` / `preview_end` | `preview_started` / `preview_ended` — the comparison this window requested |
-| `status_pass_start` / `status_pass_end` | `status_pass_started` / `status_pass_ended` — the classification pass of a serving device |
+| `comparison_start` / `comparison_end` | `preview_started` / `preview_ended` — the comparison this window requested |
+| `comparison_start` / `comparison_end` | `status_pass_started` / `status_pass_ended` — the classification pass of a serving device |
 | `sync_plan_start` / `sync_plan_end` | `sync_plan_started` / `sync_plan_ended` — the transfer queue of an applied cycle (periodic resync, reconnect catch-up, one-shot); a third bracket pair that is not a comparison and never confirms a sync (ADR-0061) |
-| `device_status` | `device_status(cid, pending_here, pending_there, held)` — one row per live device inside a serving pass |
+| `device_status` | `device_status(cid, pending_here, pending_there, held, comparison_id)` — one row per live device inside a serving pass, tagged with its producing comparison |
 | `preview_skipped` / `preview_warning` | `preview_skipped(reason, count, size)` — deletions the policy dropped — / `preview_warning(reason, deletes, local)` — a plan the mass-deletion guard will pause |
 | `file_status` / `rename_status` | `file_status(status, filepath, size, holders, devices, synced_at)` / `file_rename_status(old, new, size)` — `synced_at` is the engine's record of when this device last agreed on the path (epoch s, 0 = none); the row is dated with it, never with this process's clock (ADR-0060) |
 

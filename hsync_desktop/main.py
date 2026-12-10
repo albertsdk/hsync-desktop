@@ -205,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     from hsync_desktop.engine import BinaryVersionProbe, HsyncEngine, is_binary_version_compatible
     from hsync_desktop.fonts import apply_system_fonts
     from hsync_desktop.foreground import app_in_foreground
-    from hsync_desktop.i18n import init_language, language_diagnostics, tr
+    from hsync_desktop.i18n import init_language, tr
     from hsync_desktop.main_window import MainWindow
     from hsync_desktop.notifications import NotificationManager
     from hsync_desktop.settings import (
@@ -237,19 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     single_instance = SingleInstance(app)
     if not single_instance.try_start():
         # Another instance is already running - we signaled it to activate
-        from hsync_desktop import debug_events
-
-        debug_events.log("app_start_secondary", pid=os.getpid())
         return 0
-
-    from hsync_desktop import debug_events
-
-    debug_events.log(
-        "app_start",
-        pid=os.getpid(),
-        debug_file=debug_events.output_path(),
-        argv=sys.argv,
-    )
 
     # Tighten permissions on the QSettings config file (owner-only) in case a
     # previous run created it world-readable.
@@ -257,7 +245,6 @@ def main(argv: list[str] | None = None) -> int:
 
     # Initialize i18n (must be done before any widget creation)
     init_language()
-    debug_events.log("language_resolved", **language_diagnostics())
 
     # Apply saved theme
     theme = get_saved_theme()

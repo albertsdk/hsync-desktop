@@ -96,6 +96,38 @@ row moves to **Syncing** (with its progress bar) when its transfer begins. The
 file by file. Files changed by the live watcher of a running share appear directly
 as **Syncing**, since there is no plan to wait for.
 
+## Group status and verification
+
+In a p2p group the serving device is the source of truth for the device roster.
+The status area summarises the roster (for example **3 connected · 1 syncing**);
+hovering it lists each device — by name where it has one, with a short ID when
+two names collide — with its state (connected, syncing, indexing, offline, up to
+date) and its current activity. The device you are running is marked *this
+device* and the one serving the group is marked *serving*. A large group shows
+the first devices and an "and N more" line. An idle device stays listed as
+connected; a device that leaves becomes explicitly offline instead of silently
+changing the total. A device reads *up to date* only when a completed comparison
+found no backlog on either side; a connected link or a published index alone is
+not a verdict.
+
+A serving comparison can be **waiting for a device to publish its index**, for
+example a device that just joined after the last comparison. When that happens
+the last verified rows stay visible but the list shows a stale banner with the
+last verification time and the device that is still indexing, and the status
+area reports how many devices have published (for example **Devices: 2/3**); the
+rows are not presented as freshly verified. The banner clears when a complete
+comparison updates the verified snapshot.
+
+If the group switches to a new serving device (an election handed the role to
+another device), the last verified rows are marked stale with a banner until the
+new device has compared the group; this keeps a handoff from showing an outdated
+"all synced".
+
+While bytes are moving, a folder-independent activity line above the table shows
+how many files are active and the aggregate local rate. Per-file progress, speed
+and time left remain available in the columns and in the row detail, even if the
+current folder does not contain the file being transferred.
+
 ## Pending items
 
 **Pending** in the list bar lists every file that still has work to do anywhere in

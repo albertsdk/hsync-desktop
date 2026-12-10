@@ -31,6 +31,14 @@ primary** removes the device from the election; the role appears in the status
 bar's **Details ▾** popover once it is decided. (The engine's own log lines still
 say "master" for this role.)
 
+The serving device is also the authority for the group's view of who is connected
+and how far each device is behind. When the role moves to another device, the
+previous device's view is no longer current: the file list is marked stale until
+the new serving device has compared the group, so a handoff never leaves an
+outdated "all synced" on screen. See
+[Group status and verification](file-list.md#group-status-and-verification) for
+how that appears in the window.
+
 ## Search server
 
 An optional helper (an **HSYNC Rendezvous**) that only lets devices on different

@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
-from hsync_desktop import debug_events
 from hsync_desktop.config import (
     DEFAULT_P2P_ENABLED,
 )
@@ -47,6 +46,28 @@ _SCAN_PREVIEW_COOLDOWN_S = 15.0
 LINK_LOSS_CONFIRM_MS = 15_000
 
 
+# Upper bound on the roster rows a single tooltip lists. A large group must not
+# produce an unwieldy tooltip; the summary's counts stay exact. "This device"
+# and the serving device are always kept visible.
+ROSTER_DISPLAY_CAP = 12
+
+
+# Characters that would let an untrusted peer label add rich-text markup to a Qt
+# tooltip; stripped before display. The CID suffix disambiguates anyway.
+_LABEL_STRIP = str.maketrans(dict.fromkeys('<>&"'))
+
+
+def _clean_label(raw: object) -> str:
+    """Sanitize an untrusted peer label to plain display text.
+
+    Labels travel in the roster from the serving device, so they are not this
+    front-end's text: drop the markup characters and control characters and keep
+    the length bounded (peers are identified by ``cid``, never by label).
+    """
+    text = "".join(ch for ch in str(raw or "") if ch.isprintable())
+    return text.translate(_LABEL_STRIP).strip()[:40]
+
+
 # Counters the engine reports for actions it actually applied. A rename or a
 # delete moves no bytes, so counting `file_transferred` events reported a run
 # that renamed a file as "already synced".
@@ -71,6 +92,17 @@ class EventsMixin:
     # inventory" counts (published, expected).
     _device_stats: dict[str, tuple[int, int, int]]
     _pending_inventory: tuple[int, int] | None
+    # Authoritative roster keyed by CID, and the local observer's sidebar CID.
+    _group_devices: dict[str, dict]
+    _self_cid: str
+    # The serving stint the current roster belongs to, its membership generation
+    # and the CID that won the election: a serving pass from a different stint
+    # (or a roster change) invalidates the last verified group view.
+    _presence_authority_cid: str
+    _presence_authority_instance: str
+    _presence_generation: int
+    # The previous roster's membership, to detect a staleness-triggering change.
+    _roster_fingerprint: frozenset[str] | None
     # Comparison window and its outcome (see MainWindow.__init__).
     _comparison_in_flight: bool
     _comparison_errored: bool
@@ -103,6 +135,7 @@ class EventsMixin:
     # Data-movement phase reported by the engine (``syncing``/``idle``): an
     # axis of its own, so a busy link keeps reading ``connected``.
     _activity: str | None
+    _activity_entries: dict[str, dict[str, object]]
 
     @Slot(str)
     def _on_bucket_detected(self, bucket: str) -> None:
@@ -217,13 +250,6 @@ class EventsMixin:
                     self._hide_info_banner()
                 if self._engine.is_running:
                     self._on_connected_refresh()
-        if debug_events.enabled():
-            debug_events.log(
-                "status_applied",
-                status=status,
-                connected=self._connected,
-                rows=len(self._file_panel.table._transfers),
-            )
 
     @Slot(str)
     def _on_activity(self, activity: str) -> None:
@@ -325,15 +351,76 @@ class EventsMixin:
 
         The bar answers "is every device converged?" with the device furthest
         behind, so the detail names the devices instead of hiding them behind a
-        union count.
+        union count. Labels are resolved through the roster (self/serving marks,
+        duplicate disambiguation) and bounded by ``ROSTER_DISPLAY_CAP``.
         """
         lines = [tr("tip.sync_state")]
         if self._pending_inventory is not None:
             published, expected = self._pending_inventory
             lines.append(f"{tr('label.peers')} {published}/{expected}")
-        for cid, (here, there, _held) in sorted(self._device_stats.items()):
-            lines.append(f"{cid[:8]}  ↓ {here} · ↑ {there}")
+        if self._device_stats:
+            stats = dict(self._device_stats)
+            ordered = sorted(stats, key=lambda cid: (-(stats[cid][0] + stats[cid][1]), cid))
+            shown, hidden = self._cap_roster_rows(ordered, stats)
+            names = self._roster_names()
+            for cid in shown:
+                here, there, _held = stats[cid]
+                name = names.get(cid) or _clean_label(cid[:8])
+                lines.append(f"{name}  ↓ {here} · ↑ {there}")
+            if hidden:
+                lines.append(tr("roster.more").replace("{count}", str(hidden)))
         return "\n".join(lines)
+
+    def _roster_names(self) -> dict[str, str]:
+        """Resolve every roster device's display label for the tooltips."""
+        devices = self._group_devices
+        counts: dict[str, int] = {}
+        for device in devices.values():
+            raw = str(device.get("label") or device.get("cid") or "")
+            counts[raw] = counts.get(raw, 0) + 1
+        names: dict[str, str] = {}
+        for cid, device in devices.items():
+            base = _clean_label(device.get("label")) or cid[:8]
+            if counts.get(str(device.get("label") or device.get("cid") or ""), 0) > 1:
+                base = f"{base} · {cid[:8]}"
+            marks = []
+            if cid == self._self_cid:
+                marks.append(tr("state.this_device"))
+            if cid == self._presence_authority_cid:
+                marks.append(tr("state.serving"))
+            if marks:
+                base = f"{base} ({', '.join(marks)})"
+            names[cid] = base
+        return names
+
+    def _cap_roster_rows(
+        self, ordered: list[str], stats: dict[str, tuple[int, int, int]]
+    ) -> tuple[list[str], int]:
+        """Apply ``ROSTER_DISPLAY_CAP`` while keeping self and serving visible."""
+        if len(ordered) <= ROSTER_DISPLAY_CAP:
+            return ordered, 0
+        keep = ordered[:ROSTER_DISPLAY_CAP]
+        for protected in (self._self_cid, self._presence_authority_cid):
+            if protected and protected in stats and protected not in keep:
+                keep[-1] = protected
+        keep = sorted(set(keep), key=ordered.index)
+        return keep, len(ordered) - len(keep)
+
+    def _roster_ordered(self) -> list[str]:
+        """Order roster CIDs: self, serving, connected, discovered, offline."""
+        connection_rank = {"connected": 0, "discovered": 2, "offline": 3}
+
+        def key(cid: str) -> tuple[int, str, str]:
+            if cid == self._self_cid:
+                rank = -2
+            elif cid == self._presence_authority_cid:
+                rank = -1
+            else:
+                rank = connection_rank.get(str(self._group_devices[cid].get("connection")), 1)
+            label = _clean_label(self._group_devices[cid].get("label")) or cid[:8]
+            return (rank, label.casefold(), cid)
+
+        return sorted(self._group_devices, key=key)
 
     def _sync_state_after_preview(self) -> tuple[str, int, int, int]:
         """Derive the file-set state from the comparison counters just collected.
@@ -398,6 +485,106 @@ class EventsMixin:
                 auto_hide_ms=0,
                 kind="progress",
             )
+
+    @Slot(dict, str)
+    def _on_group_presence(self, presence: dict, self_cid: str = "") -> None:
+        """Render the authoritative P2P roster (server mode keeps peers_changed).
+
+        The roster is the serving device's view of the group, so it is also the
+        authority for "which serving stint is current": a new stint (an election
+        re-elected someone) invalidates the last verified group view, and a
+        membership change re-derives the waiting bar so a device admitted after
+        the last pass keeps the group out of "in sync" until a new one confirms.
+        """
+        raw = presence.get("devices")
+        if not isinstance(raw, list):
+            return
+        if self_cid:
+            self._self_cid = self_cid
+        devices: dict[str, dict] = {}
+        for device in raw:
+            if isinstance(device, dict) and device.get("cid"):
+                devices[str(device["cid"])] = device
+        self._group_devices = devices
+        connected = sum(1 for device in devices.values() if device.get("connection") == "connected")
+        known = len(devices)
+
+        authority_instance = str(presence.get("authority_instance") or "")
+        previous_instance = getattr(self, "_presence_authority_instance", "")
+        stint_changed = bool(previous_instance) and authority_instance != previous_instance
+        # Always refresh the fingerprint (an ``or`` would skip it on a stint
+        # change and fake a membership change on the next snapshot).
+        membership_changed = self._roster_fingerprint_changed(devices)
+        generation_changed = stint_changed or membership_changed
+        self._presence_authority_cid = str(presence.get("authority_cid") or "")
+        self._presence_authority_instance = authority_instance
+        try:
+            self._presence_generation = int(presence.get("generation") or 0)
+        except (TypeError, ValueError):
+            self._presence_generation = 0
+
+        if stint_changed:
+            # The previous serving stint's rows and verdicts no longer describe
+            # this group; the new authority's pass must re-establish them.
+            self._clear_serving_verdicts()
+            self._file_panel.mark_stale(tr("file.stale_authority"))
+        elif membership_changed:
+            # Same authority, different membership: its per-device rows are stale
+            # until it re-classifies, but this is not an authority change.
+            self._clear_serving_verdicts()
+
+        self._on_peers(connected, known)
+        if generation_changed:
+            self._derive_roster_bar()
+        elif not self._comparison_in_flight and not self._link_down and self._roster_has_pending():
+            # A peer can go back to publishing its inventory without changing the
+            # membership (e.g. it reconnected), so the wait is re-asserted on
+            # every snapshot, not only when the group changed.
+            self._set_sync_state("waiting_inventory")
+
+        names = self._roster_names()
+        ordered = self._roster_ordered()
+        shown, hidden = self._cap_roster_rows(ordered, dict.fromkeys(ordered, (0, 0, 0)))
+        rows = [f"{names[cid]} · {_device_state_label(devices[cid])}" for cid in shown]
+        if hidden:
+            rows.append(tr("roster.more").replace("{count}", str(hidden)))
+        if rows:
+            self._peers_label.setToolTip("\n".join(rows))
+
+    def _roster_fingerprint_changed(self, devices: dict[str, dict]) -> bool:
+        """Whether the roster membership changed since the last snapshot."""
+        previous = getattr(self, "_roster_fingerprint", None)
+        current = frozenset(devices)
+        self._roster_fingerprint = current
+        return previous is not None and previous != current
+
+    def _clear_serving_verdicts(self) -> None:
+        """Forget the previous authority's per-device rows and waiting counts."""
+        self._device_stats.clear()
+        self._pending_inventory = None
+
+    def _roster_has_pending(self) -> bool:
+        """Whether a connected device still owes the roster its inventory."""
+        return any(
+            device.get("connection") == "connected"
+            and str(device.get("inventory") or "") == "pending"
+            for device in self._group_devices.values()
+        )
+
+    def _derive_roster_bar(self) -> None:
+        """Re-derive the bar from the current roster outside a comparison.
+
+        A pass in flight owns the bar, and a down link shows its own state. A
+        device still publishing its inventory is a wait, not a verdict; anything
+        else that the change invalidated is honestly "checking" until the next
+        completed pass confirms it.
+        """
+        if self._comparison_in_flight or self._link_down:
+            return
+        if self._peers_total <= 1:
+            self._set_sync_state("no_devices")
+            return
+        self._set_sync_state("waiting_inventory" if self._roster_has_pending() else "checking")
 
     def _notify_peer_joined(self, connected: int, total: int) -> None:
         """Announce a device appearing in the group, at most once per join.
@@ -583,6 +770,47 @@ class EventsMixin:
         )
         return downloads, uploads, others
 
+    def _update_activity_summary(self) -> None:
+        """Show aggregate live traffic and per-file rows above the table."""
+        entries = getattr(self, "_activity_entries", {})
+        panel = getattr(self, "_file_panel", None)
+        if panel is None:
+            return
+        active = [entry for entry in entries.values() if entry.get("direction")]
+        if not active:
+            panel.set_activity(None, None)
+            return
+        speed = sum(float(entry.get("rate") or 0.0) for entry in active)
+        summary = tr("file.activity_summary").format(
+            files=len(active), speed=f"{format_bytes(speed)}/s"
+        )
+        rows: list[str] = []
+        for entry in active:
+            total = int(entry.get("total") or 0)
+            done = int(entry.get("transferred") or 0)
+            percent = f"{min(100, int(done * 100 / total))}%" if total > 0 else "…"
+            arrow = "↓" if entry.get("op") == "download" else "↑"
+            peer = str(entry.get("peer") or "local")[:8]
+            row_rate = float(entry.get("rate") or 0.0)
+            rows.append(
+                f"{arrow} {entry.get('path') or '?'} · {percent} · "
+                f"{format_bytes(row_rate)}/s · {peer}"
+            )
+        panel.set_activity(summary, rows)
+
+    def _drop_transfer_sample(self, rel_path: str) -> None:
+        samples = getattr(self, "_transfer_samples", None)
+        rates = getattr(self, "_transfer_rates", None)
+        entries = getattr(self, "_activity_entries", None)
+        if samples is not None:
+            samples.pop(rel_path, None)
+        if rates is not None:
+            rates.pop(rel_path, None)
+        if entries is not None:
+            for key in [k for k, v in entries.items() if v.get("path") == rel_path]:
+                entries.pop(key, None)
+        self._update_activity_summary()
+
     def _rel_path(self, path: str) -> str:
         """Map a client-reported absolute path onto the table's relative key."""
         base = self._local_path
@@ -594,6 +822,7 @@ class EventsMixin:
     def _on_file_transferred(self, direction: str, filename: str, size: int) -> None:
         self._refresh_transfer_labels()
         rel_path = self._rel_path(filename)
+        self._drop_transfer_sample(rel_path)
         # A success on this path settles whatever failed on it: the problem is a
         # state, and the state no longer holds.
         self._problems.resolve_failure(rel_path)
@@ -636,36 +865,43 @@ class EventsMixin:
         # The row above is already settled, so the live backlog the label derives
         # never counts the file that just completed.
         self._note_transfer_progress(direction)
-        if debug_events.enabled():
-            row = self._file_panel.table._transfers.get(rel_path)
-            stats = self._engine.stats
-            debug_events.log(
-                "transfer_applied",
-                file=rel_path,
-                direction=direction,
-                size=size,
-                row_status=row.status.value if row else None,
-                bytes_received=stats.bytes_received,
-                bytes_sent=stats.bytes_sent,
-            )
 
-    @Slot(str, int, int, str)
+    @Slot(str, int, int, str, str, str)
     def _on_file_progress(
-        self, filepath: str, bytes_transferred: int, total_bytes: int, op: str
+        self,
+        filepath: str,
+        bytes_transferred: int,
+        total_bytes: int,
+        op: str,
+        peer_cid: str = "",
+        transfer_id: str = "",
     ) -> None:
         """Handle real-time file transfer progress updates."""
         rel = self._rel_path(filepath)
+        now = time.monotonic()
+        samples: dict[str, tuple[int, float]] = getattr(self, "_transfer_samples", None) or {}
+        rates: dict[str, float] = getattr(self, "_transfer_rates", None) or {}
+        self._transfer_samples = samples
+        self._transfer_rates = rates
+        previous = samples.get(rel)
+        if previous is not None and now > previous[1] and bytes_transferred >= previous[0]:
+            rates[rel] = (bytes_transferred - previous[0]) / (now - previous[1])
+        samples[rel] = (bytes_transferred, now)
+        entries = getattr(self, "_activity_entries", None)
+        if entries is None:
+            entries = self._activity_entries = {}
+        key = transfer_id or f"{peer_cid}|{rel}|{op}"
+        entries[key] = {
+            "path": rel,
+            "op": op,
+            "direction": op,
+            "peer": peer_cid,
+            "transferred": bytes_transferred,
+            "total": total_bytes,
+            "rate": rates.get(rel, 0.0),
+        }
         self._file_panel.update_transfer_progress(rel, bytes_transferred, total_bytes, op)
-        if debug_events.enabled():
-            row = self._file_panel.table._transfers.get(rel)
-            debug_events.log(
-                "progress_applied",
-                file=rel,
-                op=op,
-                transferred=bytes_transferred,
-                total=total_bytes,
-                row_status=row.status.value if row else None,
-            )
+        self._update_activity_summary()
 
     @Slot(str, str)
     def _on_file_renamed(self, old_path: str, new_path: str) -> None:
@@ -694,14 +930,6 @@ class EventsMixin:
             new_rel,
             mtime=mtime,
         )
-        if debug_events.enabled():
-            row = self._file_panel.table._transfers.get(new_rel)
-            debug_events.log(
-                "file_renamed_applied",
-                old=old_rel,
-                new=new_rel,
-                row_status=row.status.value if row else None,
-            )
         # A rename can merge two tracked paths into one, changing the distinct
         # file count even though no bytes moved.
         self._refresh_transfer_labels()
@@ -803,6 +1031,7 @@ class EventsMixin:
         self._append_desktop_log("ERROR", f"{arrow} {filepath}: {message}")
         # The row would otherwise keep showing an in-flight progress bar.
         rel_path = self._rel_path(filepath)
+        self._drop_transfer_sample(rel_path)
         self._file_panel.mark_failed(rel_path)
         # A failed row leaves the in-flight set just like a completed one, so it
         # may be the last one: apply the link facts held back during the transfer.
@@ -883,37 +1112,6 @@ class EventsMixin:
         self._problems.record_warning("master", tr("notif.no_master_title"), msg)
         self._notify_warning(tr("notif.no_master_title"), msg)
         self._append_desktop_log("WARNING", msg)
-
-    @Slot(str)
-    @Slot(str)
-    @Slot(str, int, int)
-    def _on_sync_pending(self, reason: str, devices: int = 0, expected: int = 0) -> None:
-        """The master cannot classify the share yet: show a waiting state.
-
-        ``reason`` is ``awaiting_inventory`` (a connected device has not
-        published what it holds — ``devices`` of ``expected`` did) or
-        ``no_device`` (nothing to compare against). Neither is a verdict on the
-        files: never "all synced", and never "no device found" while a device
-        is connected.
-        """
-        self._pending_inventory = (devices, expected) if expected else None
-        if reason == "awaiting_inventory":
-            self._set_sync_state("waiting_inventory")
-            return
-        self._set_sync_state("no_devices")
-        # A device that just started elects itself before discovery answers, so
-        # this state is *transient* at the beginning of a run. A scoped Send/
-        # Receive reports its own outcome (the preview verdict, then
-        # ``sync_complete``/``process_finished``); aborting it here turned a
-        # second of "alone so far" into a fake "no device found" and left the
-        # engine running with the selection already closed. Only a run that is
-        # really over may be finalized by this state.
-        if (
-            self._selection_sync_active
-            and self._selection_sync_phase != "confirm"
-            and not self._engine.is_running
-        ):
-            self._finish_selection_sync("no_devices")
 
     def _on_no_peers(self, _message: str) -> None:
         """A p2p one-shot aborted with no peer: the scoped op has no target."""
@@ -1058,104 +1256,82 @@ class EventsMixin:
 
     # ── Trust refusal dialogs (SSH-style, no terminal) ──────────────────────
 
-    @Slot()
-    def _on_preview_started(self) -> None:
+    @Slot(dict)
+    def _on_preview_started(self, meta: dict | None = None) -> None:
         """Handle the start of the preview this window requested."""
-        # The plan burst is a different producer and keeps its own bracket; only a
-        # fresh engine run resets a marker whose end was lost with the process.
-        # A stray serving pass still emitting its rows also makes this preview
-        # untrustworthy, even when it did not open the current comparison.
-        overlapped = self._comparison_in_flight or self._stray_pass_active
-        self._begin_comparison("preview")
-        if overlapped:
-            # A preview and another comparison overlapped: the file_status rows
-            # are not attributable (the bracket carries no producer id), so the
-            # plan this preview produces must never be applied.
-            self._comparison_contaminated = True
-            self._append_desktop_log(
-                "WARNING", "A preview overlapped another comparison; its plan will be discarded."
-            )
+        self._begin_comparison("preview", meta)
 
-    @Slot()
-    def _on_preview_ended(self) -> None:
+    @Slot(dict)
+    def _on_preview_ended(self, meta: dict | None = None) -> None:
         """Handle the end of the preview this window requested."""
-        if self._comparison_kind != "preview":
-            # A stray end from the other producer must not close this comparison.
-            return
-        if self._comparison_contaminated:
-            self._discard_contaminated_comparison()
+        if not _comparison_matches(self, meta, "preview"):
             return
         self._append_desktop_log("INFO", "--- File status updated ---")
         self._finish_comparison()
         # The preview answered: it is now safe to credit the one-shot catch-up.
-        # A failed preview is not an answer, so the next connect still asks for it.
         if self._pending_initial_reconcile and not self._comparison_errored:
             self._pending_initial_reconcile = False
             self._initial_reconcile_done = True
-        # Show summary dialog if awaiting sync confirmation. A failed comparison
-        # already surfaced its error: never follow it with a "nothing to sync"
-        # plan that was never computed. The initial dry-run still reaches
-        # ``_show_preview_summary`` (its stats are what the two intents read),
-        # and that function ends the run instead of reporting an empty plan.
         if self._awaiting_preview_for_sync:
             self._awaiting_preview_for_sync = False
             if not self._comparison_errored or self._is_dry_run_preview:
                 self._show_preview_summary()
         else:
-            # A preview that does not carry the awaited plan still ends the wait:
-            # leaving the toast up would let it outlive the dry-run phase.
             self._exit_preparing_plan_ui()
 
-    @Slot()
-    def _on_status_pass_started(self) -> None:
+    @Slot(dict)
+    def _on_status_pass_started(self, meta: dict | None = None) -> None:
         """Handle a serving device's classification pass starting."""
-        if self._stray_pass_active:
-            # A pass that started during an earlier preview has not ended yet:
-            # this is not a new comparison, and any preview it crosses stays
-            # untrustworthy until that pass emits its end.
-            if self._comparison_kind == "preview":
-                self._comparison_contaminated = True
-            return
-        if self._comparison_kind == "preview":
-            # The serving producer outlived the role transition. Its rows cannot
-            # be told apart from the preview's (no producer id in the bracket),
-            # so the preview is no longer a plan the user may confirm. The pass
-            # is not taken over as the comparison: its end is dropped, while the
-            # latch keeps every later preview untrustworthy until it ends.
-            self._comparison_contaminated = True
-            self._stray_pass_active = True
-            self._append_desktop_log(
-                "WARNING", "A serving pass started during the preview; its plan will be discarded."
-            )
-            return
-        self._begin_comparison("pass")
+        self._begin_comparison("pass", meta)
 
-    @Slot()
-    def _on_status_pass_ended(self) -> None:
-        """Handle a serving device's classification pass ending.
-
-        A pass is the primary node's counterpart of ``preview_end``: it renders
-        the rows and the per-device state but never opens the confirmation
-        summary, because the device that serves the share has nothing to pull and
-        a ``SYNC`` would only re-classify.
-        """
-        # This ends the foreign producer even when its start opened no comparison
-        # (it overlapped a preview): every preview from now on can be clean again.
-        self._stray_pass_active = False
-        if self._comparison_kind != "pass":
-            # A stray end must not close the preview it overlapped.
+    @Slot(dict)
+    def _on_status_pass_ended(self, meta: dict | None = None) -> None:
+        """Close the serving pass, verifying only a current, complete pass."""
+        if not _comparison_matches(self, meta, "pass"):
+            return
+        # Direct callers (and the pre-comparison tests) do not pass metadata;
+        # the engine always provides the outcome. Treat a bare end as complete.
+        if meta is None:
+            meta = {"outcome": "complete"}
+        # A pass from a serving stint that the roster has since superseded cannot
+        # vouch for the share now: flush the rows it produced, but do not verify.
+        if self._pass_from_superseded_stint():
+            self._end_comparison()
+            self._derive_roster_bar()
+            return
+        outcome = str(meta.get("outcome") or "")
+        if outcome != "complete":
+            missing = [str(cid) for cid in (meta or {}).get("missing_cids", []) if cid]
+            if outcome == "awaiting_inventory":
+                self._pending_inventory = _inventory_counts(meta)
+                self._set_sync_state("waiting_inventory")
+                self._file_panel.mark_stale(
+                    tr("file.stale_waiting").replace(
+                        "{devices}", ", ".join(cid[:8] for cid in missing) or "?"
+                    )
+                )
+            elif outcome == "no_comparable_devices":
+                self._set_sync_state("no_devices")
+                self._file_panel.mark_stale(tr("file.stale_no_comparable"))
+            else:
+                self._set_sync_state("no_devices")
+                self._file_panel.mark_stale(tr("file.stale_failed"))
+            self._end_comparison()
+            self._exit_preparing_plan_ui()
             return
         self._append_desktop_log("INFO", "--- File status updated ---")
         self._file_panel.mark_verified()
         self._set_sync_state(*self._serving_sync_state())
         self._stamp_last_check()
-        # The serving master's reconciliation; without it a pure sender would
-        # never show a last-sync time (it does not run apply cycles).
         self._record_cycle_outcome(failed=0)
         self._end_comparison()
-        # A serving device answers with a pass instead of the plan: the wait for
-        # a plan ends here (this window never opens a summary for a pass).
         self._exit_preparing_plan_ui()
+
+    def _pass_from_superseded_stint(self) -> bool:
+        """Whether the pass in flight belongs to a stint the roster replaced."""
+        pass_stint = self._comparison_authority_instance
+        current = getattr(self, "_presence_authority_instance", "")
+        return bool(pass_stint) and bool(current) and pass_stint != current
 
     @Slot()
     def _on_sync_plan_started(self) -> None:
@@ -1184,13 +1360,28 @@ class EventsMixin:
         # An empty queue is a cycle with nothing to transfer (a no-op resync):
         # the bar keeps whatever it showed rather than claim a fresh comparison.
 
+    @Slot(str, int, int, int, str)
     @Slot(str, int, int, int)
     def _on_device_status(
-        self, peer_cid: str, pending_here: int, pending_there: int, held: int
+        self,
+        peer_cid: str,
+        pending_here: int,
+        pending_there: int,
+        held: int,
+        comparison_id: str = "",
     ) -> None:
-        """Record one device's backlog reported by the serving pass."""
-        if peer_cid:
-            self._device_stats[peer_cid] = (pending_here, pending_there, held)
+        """Record one device's backlog reported by the serving pass.
+
+        A row tagged with a comparison id other than the active one belongs to a
+        superseded pass and is discarded; an untagged row (older client or a
+        direct caller) is accepted as before.
+        """
+        if not peer_cid:
+            return
+        active = self._comparison_id
+        if comparison_id and active is not None and comparison_id != active:
+            return
+        self._device_stats[peer_cid] = (pending_here, pending_there, held)
 
     def _serving_sync_state(self) -> tuple[str, int, int, int]:
         """Derive the file-set state from the per-device rows of a serving pass.
@@ -1210,7 +1401,7 @@ class EventsMixin:
             return ("in_sync", 0, 0, 0)
         return ("pending", pending_here, pending_there, 0)
 
-    def _begin_comparison(self, kind: str = "preview") -> None:
+    def _begin_comparison(self, kind: str = "preview", meta: dict | None = None) -> None:
         """Start any comparison: reset the counters and read "checking".
 
         Both marker pairs open one — the preview this window requested and the
@@ -1231,6 +1422,11 @@ class EventsMixin:
         self._settled_during_comparison.clear()
         self._set_comparison_in_flight(True)
         self._comparison_kind: str | None = kind
+        self._comparison_id = (meta or {}).get("comparison_id")
+        self._comparison_generation = (meta or {}).get("group_generation")
+        # The serving stint this pass belongs to (serving passes only; a preview
+        # start carries none), so verification can reject a superseded authority.
+        self._comparison_authority_instance = (meta or {}).get("authority_instance")
         self._comparison_contaminated = False
         self._comparison_seq += 1
         self._comparison_errored = False
@@ -1294,6 +1490,9 @@ class EventsMixin:
         self._flush_verdicts()
         self._set_comparison_in_flight(False)
         self._comparison_kind = None
+        self._comparison_id = None
+        self._comparison_generation = None
+        self._comparison_authority_instance = None
         self._comparison_contaminated = False
         # A pass that classified nothing leaves the label at ``checking`` while
         # the inventory is still missing: that is a wait, not work, and the glyph
@@ -1448,7 +1647,6 @@ class EventsMixin:
         row is never dated with this front-end's clock.
         """
         rel_path = self._preview_path(filepath)
-        base_path = self._local_path
         if self._plan_in_flight:
             # The applied cycle's queue is not a comparison verdict: the row is
             # applied at once (``preview=True`` still keeps it from hiding a live
@@ -1480,20 +1678,6 @@ class EventsMixin:
                 devices=devices,
                 synced_at=synced_at,
                 preview=True,
-            )
-        if debug_events.enabled():
-            row = self._file_panel.table._transfers.get(rel_path)
-            debug_events.log(
-                "preview_file_status",
-                file=rel_path,
-                raw=filepath,
-                base=base_path,
-                status=status,
-                size=size,
-                # While a comparison runs the row keeps its previous state until
-                # the pass ends, so the trace says which of the two it is.
-                deferred=self._comparison_in_flight,
-                row_status=row.status.value if row else None,
             )
         # Accumulate the plan: counts, sizes and the rows the confirmation lists.
         # A plan burst is not a comparison and never feeds the summary.
@@ -1648,6 +1832,10 @@ class EventsMixin:
         # next one stop after the first pass.
         self._preview_run_to_stop = False
         self._peers_total = 0
+        getattr(self, "_transfer_samples", {}).clear()
+        getattr(self, "_transfer_rates", {}).clear()
+        getattr(self, "_activity_entries", {}).clear()
+        self._update_activity_summary()
         # The sync-set total belongs to the engine session; keep the scan local.
         self._share_total_bytes = -1
         self._retranslate_role()
@@ -1702,3 +1890,44 @@ class EventsMixin:
         msg.setDefaultButton(QMessageBox.StandardButton.Open)
         if msg.exec() == QMessageBox.StandardButton.Open:
             self._open_settings(initial_tab=0)
+
+
+def _inventory_counts(meta: dict | None) -> tuple[int, int] | None:
+    """The (published, expected) counts of an awaiting serving pass, or None.
+
+    ``comparison_end`` carries the authoritative counts from the pass's own
+    classification; a pass that reported none leaves the tooltip without a line.
+    """
+    expected = int((meta or {}).get("expected") or 0)
+    if expected <= 0:
+        return None
+    return (int((meta or {}).get("published") or 0), expected)
+
+
+def _device_state_label(device: dict) -> str:
+    """Derive the display state from the orthogonal presence axes."""
+    connection = str(device.get("connection") or "unknown")
+    if connection == "offline":
+        return tr("state.offline")
+    if connection != "connected":
+        return tr("state.discovered")
+    if str(device.get("activity") or "") == "transferring":
+        return tr("state.syncing")
+    if str(device.get("inventory") or "") == "pending":
+        return tr("state.indexing")
+    backlog = device.get("backlog")
+    if isinstance(backlog, dict) and all(
+        int(backlog.get(key) or 0) == 0 for key in ("pending_here", "pending_there")
+    ):
+        return tr("state.up_to_date")
+    return tr("state.connected")
+
+
+def _comparison_matches(owner: object, meta: dict | None, kind: str) -> bool:
+    """Whether an end marker belongs to the active comparison (stub-safe)."""
+    if getattr(owner, "_comparison_kind", None) != kind:
+        return False
+    if meta is None:
+        return True
+    active = getattr(owner, "_comparison_id", None)
+    return active is None or meta.get("comparison_id") == active

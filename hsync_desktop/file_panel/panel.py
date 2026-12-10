@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMenu,
     QMessageBox,
     QSplitter,
@@ -256,6 +257,19 @@ class FilePanel(QWidget):
         nav_layout.addWidget(self._btn_search)
 
         table_layout.addWidget(nav_bar)
+        self._activity_label = QLabel(self._table_container)
+        self._activity_label.setStyleSheet("padding: 2px 6px;")
+        self._activity_label.hide()
+        table_layout.addWidget(self._activity_label)
+        self._activity_list = QListWidget(self._table_container)
+        self._activity_list.setMaximumHeight(96)
+        self._activity_list.hide()
+        table_layout.addWidget(self._activity_list)
+        self._stale_banner = QLabel(self._table_container)
+        self._stale_banner.setWordWrap(True)
+        self._stale_banner.setStyleSheet("padding: 4px 6px;")
+        self._stale_banner.hide()
+        table_layout.addWidget(self._stale_banner)
         table_layout.addWidget(self._table)
 
         ui_table.setParent(None)
@@ -1113,16 +1127,12 @@ class FilePanel(QWidget):
         if new_files:
             # Batch the additions: one rebuild instead of one per new path.
             self._table.add_transfers_batch(self._scanned_transfers(base, new_files))
-        removed = self._remove_vanished_rows(table_files - current_files)
+        self._remove_vanished_rows(table_files - current_files)
         if new_files:
             # A path appeared on disk that the event flow never reported (e.g. a
             # rename destination whose live event was lost). Let the window
             # refresh the statuses so it stops reading as a stale "Local".
             self.scan_found_new_files.emit()
-        if new_files or removed:
-            from hsync_desktop import debug_events
-
-            debug_events.log("consistency", added=sorted(new_files), removed=removed)
         self._request_status_for_stalled_rows()
 
     def _scan_current_files(self, base: str) -> set[str] | None:
@@ -1254,9 +1264,6 @@ class FilePanel(QWidget):
             return
         self._stall_reported = stalled
         self._stall_asked_at = now
-        from hsync_desktop import debug_events
-
-        debug_events.log("in_flight_stalled", files=sorted(stalled))
         self.scan_found_new_files.emit()
 
     def update_file_status(
@@ -1473,6 +1480,38 @@ class FilePanel(QWidget):
     def mark_verified(self) -> None:
         """Record that the rows were compared with the remote just now."""
         self._table.mark_verified()
+        banner = getattr(self, "_stale_banner", None)
+        if banner is not None:
+            banner.hide()
+
+    def mark_stale(self, message: str) -> None:
+        """Keep the rows visible but mark the last verified snapshot stale."""
+        banner = getattr(self, "_stale_banner", None)
+        if banner is not None:
+            banner.setText(message)
+            banner.show()
+
+    def set_activity(self, summary: str | None, rows: list[str] | None = None) -> None:
+        """Show folder-independent live activity: a summary and per-file rows."""
+        label = getattr(self, "_activity_label", None)
+        listing = getattr(self, "_activity_list", None)
+        if label is None or listing is None:
+            return
+        if summary:
+            label.setText(summary)
+            label.show()
+        else:
+            label.hide()
+        listing.clear()
+        if rows:
+            listing.addItems(rows)
+            listing.show()
+        else:
+            listing.hide()
+
+    def set_activity_summary(self, text: str | None) -> None:
+        """Backward-compatible summary-only entry point."""
+        self.set_activity(text, None)
 
     def refresh_icons_for_theme(self) -> None:
         self._btn_back.setIcon(get_icon("go-previous"))

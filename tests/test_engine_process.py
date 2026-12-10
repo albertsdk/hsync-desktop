@@ -860,15 +860,57 @@ class TestHandleEvent:
         pass_started = _capture(engine.status_pass_started)
         pass_ended = _capture(engine.status_pass_ended)
 
-        engine._handle_event(build_event(UiEventName.preview_start))
-        engine._handle_event(build_event(UiEventName.preview_end))
-        engine._handle_event(build_event(UiEventName.status_pass_start))
-        engine._handle_event(build_event(UiEventName.status_pass_end))
+        engine._handle_event(
+            build_event(
+                UiEventName.comparison_start,
+                comparison_id="p1",
+                producer="preview",
+            )
+        )
+        engine._handle_event(
+            build_event(
+                UiEventName.comparison_end,
+                comparison_id="p1",
+                producer="preview",
+                outcome="complete",
+            )
+        )
+        engine._handle_event(
+            build_event(
+                UiEventName.comparison_start,
+                comparison_id="s1",
+                producer="serving",
+            )
+        )
+        engine._handle_event(
+            build_event(
+                UiEventName.comparison_end,
+                comparison_id="s1",
+                producer="serving",
+                outcome="complete",
+            )
+        )
 
-        assert started == [()]
-        assert ended == [()]
-        assert pass_started == [()]
-        assert pass_ended == [()]
+        assert started[0][0]["producer"] == "preview"
+        assert ended[0][0]["producer"] == "preview"
+        assert pass_started[0][0]["producer"] == "serving"
+        assert pass_ended[0][0]["producer"] == "serving"
+
+    def test_a_device_status_row_carries_its_comparison_id(self, engine):
+        """The desktop must be able to drop a row from a superseded pass."""
+        out = _capture(engine.device_status)
+        engine._handle_event(
+            build_event(
+                UiEventName.device_status,
+                peer_cid="A" * 21,
+                pending_here=2,
+                pending_there=1,
+                held=5,
+                comparison_id="p1",
+            )
+        )
+
+        assert out == [("A" * 21, 2, 1, 5, "p1")]
 
     def test_the_applied_plan_pair_maps_to_its_signals(self, engine):
         """The applied cycle's queue is its own pair, not the preview's."""
@@ -1022,7 +1064,7 @@ class TestHandleEvent:
                 op="download",
             )
         )
-        assert out == [("dir/f.txt", 1, 2, "download")]
+        assert out == [("dir/f.txt", 1, 2, "download", "", "")]
 
     def test_rename_emits_bucket_relative_paths(self, engine):
         engine.local_root = "/bucket"
@@ -1065,7 +1107,7 @@ class TestHandleEvent:
         engine._handle_event(
             build_event(UiEventName.progress, file="f.txt", transferred=10, total=100)
         )
-        assert out == [("f.txt", 10, 100, "")]
+        assert out == [("f.txt", 10, 100, "", "", "")]
 
     def test_sync_complete_event(self, engine):
         """The cycle counters reach the window, so it reports what the engine did."""

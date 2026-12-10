@@ -436,7 +436,9 @@ class HsyncEngine(QObject):
     directory_status = Signal(str, str)  # directory path, state
     # filepath, transferred, total, op ("download"|"upload") — a download has
     # no local row yet, so the panel needs the direction to create one.
-    file_progress = Signal(str, int, int, str)  # bucket-relative path, transferred, total, op
+    file_progress = Signal(
+        str, int, int, str, str, str
+    )  # path, transferred, total, op, peer_cid, transfer_id
     sync_completed = Signal(dict)  # a full sync cycle finished, with its counters
     folder_size_changed = Signal(int, int)  # (local_bytes, total_bytes)
     transfer_failed = Signal(
@@ -481,8 +483,6 @@ class HsyncEngine(QObject):
     master_conflict = Signal(str, str, str)  # conflict_type, peer_cid, peer_address
     no_master_warning = Signal(str, str)  # detail, reason (no_peers|no_eligible)
     no_peers_warning = Signal(str)  # a p2p one-shot found no peer to sync with
-    # classification not possible yet: reason, published devices, expected ones
-    sync_pending = Signal(str, int, int)
     conflict_resolved = Signal(str, str)  # filepath, conflict_copy path
     duplicate_identity = Signal(str, str)  # peer_cid, peer_address (cloned device ID)
     # Trust refusal events (SSH-style): the GUI must answer instead of the
@@ -490,14 +490,16 @@ class HsyncEngine(QObject):
     pairing_needed = Signal(str, str, str, str)  # scope, peer_cid, peer_address, fingerprint
     fingerprint_changed = Signal(str, str, str, str)  # scope, peer_cid, peer_address, fingerprint
 
-    # Preview signals (emitted during dry-run preview)
-    preview_started = Signal()  # preview scan started
-    preview_ended = Signal()  # preview scan ended
-    # The serving device's classification pass (a p2p primary answering
-    # PREVIEW/SYNC and re-classifying on every inventory change): the counterpart
-    # of the preview pair above, which only the previews this window requests use.
-    status_pass_started = Signal()  # classification pass started
-    status_pass_ended = Signal()  # classification pass ended
+    # Comparison signals. The client tags each burst with a comparison id and a
+    # producer; a front-end routes preview and serving bursts through these two
+    # signals so an obsolete burst can never settle another one.
+    preview_started = Signal(dict)
+    preview_ended = Signal(dict)
+    status_pass_started = Signal(dict)
+    status_pass_ended = Signal(dict)
+    # Authoritative p2p roster snapshot (server mode keeps peers_changed) and the
+    # local observer's sidebar CID, so the window can mark "this device".
+    group_presence = Signal(dict, str)
     # The transfer queue of an applied cycle (periodic resync, reconnect catch-up,
     # one-shot): bracketed like the two pairs above, so the table lists the whole
     # queue at plan time instead of one row per first progress sample. It never
@@ -510,9 +512,9 @@ class HsyncEngine(QObject):
     preview_skipped = Signal(str, int, int)
     preview_warning = Signal(str, int, int, str)
     # One row per live device inside a serving pass: cid, its identities the
-    # share lacks (pending_here), the share identities it lacks (pending_there)
-    # and how many identities it published (held).
-    device_status = Signal(str, int, int, int)
+    # share lacks (pending_here), the share identities it lacks (pending_there),
+    # how many identities it published (held), and the producing comparison id.
+    device_status = Signal(str, int, int, int, str)
     # status, filepath, size, live devices holding it, live devices compared
     # (-1/-1 when the pass has no per-device view, e.g. a requester-side preview),
     # and the moment this device last agreed on the shared version (epoch s, 0 =
@@ -740,9 +742,6 @@ class HsyncEngine(QObject):
         args = [*args, *pipe_args]
 
         proc.start(self._binary, args)
-        from hsync_desktop import debug_events
-
-        debug_events.log("engine_start", binary=self._binary)
         if not proc.waitForStarted(5000):
             # Failed to start - close every parent-side fd we opened.
             for fd in (*pipe_fds, events_read_fd, events_write_fd):
@@ -982,9 +981,6 @@ class HsyncEngine(QObject):
         if not self._process:
             return
         data = bytes(self._process.readAllStandardOutput().data()).decode("utf-8", errors="replace")
-        from hsync_desktop import debug_events
-
-        debug_enabled = debug_events.enabled()
         lines = [line for line in (raw.rstrip() for raw in data.splitlines()) if line]
         # One signal for the whole read, not one per line: a burst (a preview
         # over thousands of files) would otherwise cost one document edit per
@@ -995,8 +991,6 @@ class HsyncEngine(QObject):
             self.log_received.emit("\n".join(lines))
         for line in lines:
             self._capture_output_line(line)
-            if debug_enabled:
-                debug_events.log("client_log", line=line)
 
     def _capture_output_line(self, line: str) -> None:
         """Capture one client output line for failure reporting.
@@ -1184,24 +1178,8 @@ class HsyncEngine(QObject):
             # The window presents this structured reason; the exit-time safety
             # net must not report the same failure again.
             self._startup_error_event = True
-        from hsync_desktop import debug_events
-
         # The kwargs dict is built by the call expression; skip it entirely when
         # the diagnostic capture is disabled (the production default).
-        if debug_events.enabled():
-            debug_events.log(
-                "engine_event",
-                name=str(name),
-                file=event.get("file"),
-                op=event.get("op"),
-                transferred=event.get("transferred"),
-                total=event.get("total"),
-                size=event.get("size"),
-                state=event.get("state"),
-                status=event.get("status"),
-                is_master=event.get("is_master"),
-                connected=event.get("connected"),
-            )
         try:
             self._dispatch_event(name, event)
         except Exception:
@@ -1225,6 +1203,8 @@ class HsyncEngine(QObject):
             int(event.get("transferred", 0)),
             int(event.get("total", 0)),
             str(event.get("op", "")),
+            str(event.get("peer_cid") or ""),
+            str(event.get("transfer_id") or ""),
         )
 
     def _on_transfer_event(self, event: UiEventDict) -> None:
@@ -1261,6 +1241,7 @@ class HsyncEngine(QObject):
             int(event.get("pending_here", 0)),
             int(event.get("pending_there", 0)),
             int(event.get("held", 0)),
+            str(event.get("comparison_id") or ""),
         )
 
     def _on_rename_status_event(self, event: UiEventDict) -> None:
@@ -1430,13 +1411,6 @@ class HsyncEngine(QObject):
     def _on_no_peers_event(self, event: UiEventDict) -> None:
         self.no_peers_warning.emit(str(event.get("message", "")))
 
-    def _on_sync_pending_event(self, event: UiEventDict) -> None:
-        self.sync_pending.emit(
-            str(event.get("reason", "")),
-            int(event.get("devices", 0)),
-            int(event.get("expected", 0)),
-        )
-
     def _on_duplicate_identity_event(self, event: UiEventDict) -> None:
         self.duplicate_identity.emit(
             str(event.get("peer_cid", "")),
@@ -1459,17 +1433,24 @@ class HsyncEngine(QObject):
             str(event.get("fingerprint", "")),
         )
 
-    def _on_preview_start_event(self, event: UiEventDict) -> None:
-        self.preview_started.emit()
+    def _on_group_presence_event(self, event: UiEventDict) -> None:
+        presence = event.get("presence")
+        if isinstance(presence, dict):
+            self.group_presence.emit(presence, str(event.get("self_cid") or ""))
 
-    def _on_preview_end_event(self, event: UiEventDict) -> None:
-        self.preview_ended.emit()
+    def _on_comparison_start_event(self, event: UiEventDict) -> None:
+        producer = str(event.get("producer", ""))
+        if producer == "preview":
+            self.preview_started.emit(dict(event))
+        else:
+            self.status_pass_started.emit(dict(event))
 
-    def _on_status_pass_start_event(self, event: UiEventDict) -> None:
-        self.status_pass_started.emit()
-
-    def _on_status_pass_end_event(self, event: UiEventDict) -> None:
-        self.status_pass_ended.emit()
+    def _on_comparison_end_event(self, event: UiEventDict) -> None:
+        producer = str(event.get("producer", ""))
+        if producer == "preview":
+            self.preview_ended.emit(dict(event))
+        else:
+            self.status_pass_ended.emit(dict(event))
 
     def _on_sync_plan_start_event(self, event: UiEventDict) -> None:
         self.sync_plan_started.emit()
@@ -1512,14 +1493,12 @@ class HsyncEngine(QObject):
         UiEventName.master_conflict: _on_master_conflict_event,
         UiEventName.no_master: _on_no_master_event,
         UiEventName.no_peers: _on_no_peers_event,
-        UiEventName.sync_pending: _on_sync_pending_event,
         UiEventName.duplicate_identity: _on_duplicate_identity_event,
         UiEventName.pairing_needed: _on_pairing_needed_event,
         UiEventName.fingerprint_changed: _on_fingerprint_changed_event,
-        UiEventName.preview_start: _on_preview_start_event,
-        UiEventName.preview_end: _on_preview_end_event,
-        UiEventName.status_pass_start: _on_status_pass_start_event,
-        UiEventName.status_pass_end: _on_status_pass_end_event,
+        UiEventName.group_presence: _on_group_presence_event,
+        UiEventName.comparison_start: _on_comparison_start_event,
+        UiEventName.comparison_end: _on_comparison_end_event,
         UiEventName.sync_plan_start: _on_sync_plan_start_event,
         UiEventName.sync_plan_end: _on_sync_plan_end_event,
     }

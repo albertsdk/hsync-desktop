@@ -44,12 +44,13 @@ Engine→slot wiring (in `_connect_signals`, `hsync_desktop/main_window/window.p
 `file_progress`/`file_renamed`, `folder_size_changed→_on_folder_size`,
 `file_panel.share_size_changed→_on_share_size_changed`,
 `pairing_needed→_on_pairing_needed` / `fingerprint_changed→_on_fingerprint_changed`,
-and the two comparison marker pairs (`preview_started`/`preview_ended`,
-`status_pass_started`/`status_pass_ended`) → `_on_preview_started` /
-`_on_status_pass_started` and `_on_preview_ended` / `_on_status_pass_ended`.
+and `comparison_start`/`comparison_end` (producer `preview` or `serving`) routed
+to `_on_preview_started`/`_on_preview_ended` or
+`_on_status_pass_started`/`_on_status_pass_ended`.
 
-Both pairs feed **one** comparison state and `file_status` carries no burst id,
-so the window tracks which producer opened the comparison
+Rows carry `comparison_id` (or `plan_id` for an applied cycle), so the window
+attributes each verdict to its producer and generation instead of inferring it
+from the current mode.
 (`EventsMixin._begin_comparison(kind)`, `self._comparison_kind`) and treats an
 overlap as untrustworthy (ADR 0062): a start of the other kind marks
 `_comparison_contaminated`, an end of the other kind cannot close the comparison,
@@ -387,9 +388,17 @@ instead of setting `_start_is_automatic` for the duration of the call, because
 deferred continuation and a startup failure are handled, and a manual Start
 clears it again.
 
-The presence value (`peersLabel`, set by `_on_peers`) is `connected/total`. p2p
-counts **devices** (self + peers); Server mode counts **share accounts** with a
-live WebSocket (admins excluded), so its title is "Connected users"
+P2P presence is rendered by `_on_group_presence` from the master's
+`GroupPresence` snapshot: the summary and tooltip count devices by state, self
+included. The local observer's `self_cid` (carried in the engine event envelope,
+not the wire snapshot) marks its own row as *this device*, and the snapshot's
+`authority_cid` marks the serving device as *serving*. Labels come from the
+roster, are disambiguated with a short CID on collision, sanitized to plain text
+(`EventsMixin._clean_label`), and bounded to `ROSTER_DISPLAY_CAP` rows (self and
+serving always kept) with a `roster.more` tail. A device reads *up to date* only
+from a completed pass with zero pending backlog, never from inventory size.
+Server mode keeps `_on_peers` and counts **share accounts** with a live
+WebSocket (admins excluded), so its title is "Connected users"
 (`label.users`) — two devices on the same account count once.
 
 **Keyboard shortcuts** live only on the menu-bar actions (a context menu cannot
@@ -1100,8 +1109,8 @@ from the folder's own transfer by `_STATUS_PRIORITY` / `_FOLDER_STATUS_KEYS` in
 `file_panel/transfer_table.py`. A folder that does have children still takes the
 highest-priority child status.
 
-**Verdicts land at the end of a comparison, not per event.** `preview_started` /
-`status_pass_started` open a buffer
+**Verdicts land at the end of a comparison, not per event.** A `comparison_start`
+opens a buffer keyed by its `comparison_id`
 (`hsync_desktop/main_window/events.py::EventsMixin._pending_verdicts`); the
 per-file, per-directory and per-rename verdicts are collected there (the last
 one per path wins) and `_flush_verdicts` applies them once, from
@@ -1645,8 +1654,8 @@ lifecycle so its result is surfaced exactly once:
   `downloaded`/`uploaded`/`deleted`/`renamed` is non-zero, `already_synced` when
   the cycle applied nothing, `failed` on failures. Counting `file_transferred`
   events was wrong for renames and deletes, which move no bytes.
-- **A transient "alone so far" never ends a scoped op.** `sync_pending(reason=
-  "no_device")` (`EventsMixin._on_sync_pending`) also describes the moment a
+- **A transient "alone so far" never ends a scoped op.** `comparison_end(reason=
+  "no_device")` (`EventsMixin._on_comparison_end`) also describes the moment a
   device has just elected itself, before discovery answers, so it finalizes the
   op only when the run is already over (`not engine.is_running`). A running
   scoped run is one-shot (`--once`) and reports its own verdict. Finalizing on
@@ -1686,7 +1695,7 @@ lifecycle so its result is surfaced exactly once:
   (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_error`, `reason="connection"` in
   server mode → *server unreachable*; a launch failure is skipped and reported by
   `_start_engine`), `no_peers_warning → _on_no_peers`,
-  `sync_pending → _on_sync_pending`,
+  `comparison_end → _on_comparison_end`,
   `sync_completed → _on_sync_completed` (and, through
   `hsync_desktop/main_window/window.py::MainWindow.attach_notifier`,
   `→ NotificationManager.cycle_finished`), `process_finished → _on_process_finished`
@@ -1830,10 +1839,10 @@ state remembered in `EventsMixin._set_sync_state`:
 | --- | --- | --- |
 | `idle` | no engine run, or the link was never up | `sync.state.idle` |
 | `offline` | the link dropped after a real connection; per-file statuses keep their last known value. A serving master between peers is **not** offline: it keeps the last computed state (`EventsMixin._link_is_resting`) | `sync.state.offline` |
-| `checking` | on `connected` and on every comparison start `preview_start` or `status_pass_start` | `sync.state.checking` |
-| `waiting_inventory` | `sync_pending` with `reason="awaiting_inventory"` (a device is connected but has not published its inventory) | `sync.state.waiting_inventory` |
+| `checking` | on `connected` and on every comparison start `comparison_start` or `comparison_start` | `sync.state.checking` |
+| `waiting_inventory` | `comparison_end` with `reason="awaiting_inventory"` (a device is connected but has not published its inventory) | `sync.state.waiting_inventory` |
 | `no_devices` | `no_peers` (one-shot abort) or p2p with `total <= 1` | `sync.state.no_devices` |
-| `in_sync` | a comparison end (`preview_end` or `status_pass_end`) with nothing pending | `sync.state.in_sync` |
+| `in_sync` | a comparison end (`comparison_end` or `comparison_end`) with nothing pending | `sync.state.in_sync` |
 | `pending` | a comparison end with downloads/uploads (a serving pass reports the **worst device's** backlog) | `sync.state.pending` (`{download}`/`{upload}`) |
 | `pending_other` | a preview end with only deletes/renames (a serving pass never reports them) | `sync.state.pending_other` (`{count}`) |
 
@@ -1844,11 +1853,20 @@ The counts come from two sources, one per side of the comparison.
   (counts, sizes, the bounded plan rows and the engine-reported policy/guard
   facts); `_sync_state_after_preview` turns its counters into the state.
 * Serving side: `EventsMixin._device_stats`, filled by
-  `EventsMixin._on_device_status` from the `device_status` rows of the pass;
+  `EventsMixin._on_device_status` from the `device_status` rows of the pass (a
+  row tagged with a superseded `comparison_id` is dropped);
   `EventsMixin._serving_sync_state` reports the **worst device** (largest
   `pending_here + pending_there`) and its own counts. The state is never a set
   union: a file only one device holds is `in_sync` for that device and pending
   for the others, so `in_sync` here means every device is converged (ADR 0042).
+* The roster scopes the verdict: `EventsMixin._pass_from_superseded_stint`
+  refuses to verify a pass whose `authority_instance` differs from the current
+  serving stint, and `EventsMixin._derive_roster_bar` re-derives the bar from the
+  current roster (a device still `pending` reads `waiting_inventory`) so a device
+  admitted after the last pass keeps the group out of `in_sync`. A new
+  generation/stint clears the previous rows and marks the panel stale
+  (`file.stale_authority`) on a handoff; a membership change does not abort a
+  user preview.
 
 The busy glyph of that label tracks work in progress on either axis:
 `EventsMixin._begin_comparison` starts it for a comparison this window asked
@@ -1874,8 +1892,10 @@ the counts from the plan rows the table shows
 peer is reconciled. The label is re-rendered on a
 language change from `_apply_translations`; its tooltip
 (`EventsMixin._sync_state_tooltip`) starts from `tip.sync_state` and lists every
-device as `cccccccc  ↓ pending_here · ↑ pending_there`, plus the published/expected
-inventory counts while the waiting state lasts. Per-file rows carry the same
+device as `cccccccc  ↓ pending_here · ↑ pending_there` (resolved through
+`EventsMixin._roster_names`, worst device first and capped by
+`ROSTER_DISPLAY_CAP`), plus the published/expected inventory counts the serving
+`comparison_end` reports while the waiting state lasts. Per-file rows carry the same
 coverage: `file_status` carries `holders`/`devices`, and
 `hsync_desktop/file_panel/transfer_table.py::FileTransferModel._row_status` renders
 `Synced · 2/3` when some device still lacks the content.
@@ -1924,13 +1944,13 @@ pairs share one window (`EventsMixin._begin_comparison` … `EventsMixin._end_co
 so the window never infers the end of a burst and the manual check stays disabled
 for exactly one comparison:
 
-* `preview_start`/`preview_end` — the preview **this window** requested through
+* `comparison_start`/`comparison_end` — the preview **this window** requested through
   `hsync_desktop/engine/process.py::HsyncEngine.preview`. Only its end may confirm a pending
   sync: `EventsMixin._on_preview_ended` credits `_pending_initial_reconcile` (only
   when no engine error hit the comparison) and opens
   `ActionsMixin._show_preview_summary` (skipped on failure: the error already
   surfaced, and a plan that was never computed is not offered).
-* `status_pass_start`/`status_pass_end` — the classification pass a **serving
+* `comparison_start`/`comparison_end` — the classification pass a **serving
   device** runs on its own share (whenever the client re-classifies the share it
   serves; see the client wiki).
   `EventsMixin._on_status_pass_ended` renders the rows, the per-device state and
@@ -1968,7 +1988,7 @@ The running-side guards keep the click honest:
   queues a second full re-hash;
 * no link yet: nothing is written, and the window toasts `tip.compare_waiting`
   instead. A `PREVIEW` there could only fail, and a failed preview still emits
-  `preview_end`, which would read as "everything in sync";
+  `comparison_end`, which would read as "everything in sync";
 * Simulation Mode toasts `simulation.tip`: the whole run is already a preview.
 
 `EventsMixin._stamp_last_check` records the comparison moment in
@@ -2231,10 +2251,8 @@ language from a terminal and from autostart ([decisions.md](../decisions.md)).
 `hsync_desktop/i18n.py::set_language` is the **only** writer of
 `appearance/language`; `hsync_desktop/settings/dialog.py::SettingsDialog._persist_appearance`
 calls it only when the combo changed, so no other appearance commit can store the
-preference. `hsync_desktop/i18n.py::language_diagnostics` feeds the
-`language_resolved` event that `hsync_desktop/main.py::main` writes to
-`hsync_desktop/debug_events.py` (stored value, resolved language, locale
-variables) at startup.
+preference. `hsync_desktop/i18n.py::language_diagnostics` exposes the stored value, the
+resolved language and the locale variables for diagnostics.
 
 The dictionaries above only cover the app's own strings: Qt draws the standard
 dialog buttons (`OK`/`Cancel`/`Close`/`Yes`/`No`) from its own `qtbase_<locale>.qm`

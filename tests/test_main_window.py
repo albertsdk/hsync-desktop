@@ -5482,13 +5482,15 @@ class TestSyncState:
 
     def test_a_connected_device_without_inventory_reads_waiting_inventory(self, window):
         """A device that has not published its inventory is "waiting", not "no device"."""
-        window._on_sync_pending("awaiting_inventory")
+        window._on_status_pass_started()
+        window._on_status_pass_ended({"outcome": "awaiting_inventory"})
 
         assert window._sync_state[0] == "waiting_inventory"
         assert window._sync_state_label.text() == tr("sync.state.waiting_inventory")
 
     def test_no_device_pending_reads_no_devices(self, window):
-        window._on_sync_pending("no_device")
+        window._on_status_pass_started()
+        window._on_status_pass_ended({"outcome": "no_comparable_devices"})
 
         assert window._sync_state[0] == "no_devices"
         assert window._sync_state_label.text() == tr("sync.state.no_devices")
@@ -5940,165 +5942,6 @@ class TestFileMenuCopyPath:
         assert QGuiApplication.clipboard().text() == os.path.normpath("report.bin")
 
 
-class TestServingSideClassification:
-    """A serving node answers a refresh with its own pass, not the preview cycle."""
-
-    def test_a_status_pass_never_consumes_the_confirmation(self, window, monkeypatch):
-        calls: list[str] = []
-        monkeypatch.setattr(window, "_show_preview_summary", lambda: calls.append("summary"))
-        window._p2p_enabled = True
-        window._is_master = True
-        window._awaiting_preview_for_sync = True
-        window._pending_initial_reconcile = True
-
-        window._on_status_pass_started()
-        window._on_device_status("A" * 21, 0, 3, 0)
-        window._on_status_pass_ended()
-
-        assert calls == []
-        assert window._awaiting_preview_for_sync is True
-        assert window._pending_initial_reconcile is True
-        # The label still follows the pass.
-        assert window._sync_state[0] == "pending"
-
-    def test_the_preview_cycle_consumes_the_confirmation(self, window, monkeypatch):
-        calls: list[str] = []
-        monkeypatch.setattr(window, "_show_preview_summary", lambda: calls.append("summary"))
-        window._p2p_enabled = True
-        window._is_master = False
-        window._awaiting_preview_for_sync = True
-        window._pending_initial_reconcile = True
-
-        window._on_preview_started()
-        window._on_preview_ended()
-
-        assert calls == ["summary"]
-        assert window._awaiting_preview_for_sync is False
-        assert window._pending_initial_reconcile is False
-
-    def test_the_devices_restart_at_every_pass(self, window):
-        """A device that left must not keep its backlog from a previous pass."""
-        window._p2p_enabled = True
-
-        window._on_status_pass_started()
-        window._on_device_status("A" * 21, 0, 2, 0)
-        window._on_status_pass_ended()
-        assert window._sync_state[0] == "pending"
-
-        window._on_status_pass_started()  # the device left: no row this time
-        window._on_status_pass_ended()
-
-        assert window._sync_state_label.text() == tr("sync.state.no_devices")
-
-    def test_a_pass_during_a_preview_discards_the_plan(self, window, monkeypatch):
-        """A serving pass that outlived the yield must never feed the preview.
-
-        The two pairs share one comparison state and carry no producer id, so an
-        overlapped preview cannot be confirmed: a deletion could be lost.
-        """
-        calls: list[str] = []
-        monkeypatch.setattr(window, "_show_preview_summary", lambda: calls.append("summary"))
-        monkeypatch.setattr(window, "_stop_preview_run", lambda: calls.append("stop"))
-        monkeypatch.setattr(window, "_report_result", lambda *_a, **_k: calls.append("report"))
-        window._awaiting_preview_for_sync = True
-        window._is_dry_run_preview = True
-
-        window._on_preview_started()
-        window._on_file_status("to_delete", "/share/gone.txt", 10)
-        window._on_status_pass_started()  # overlap
-        window._on_status_pass_ended()  # its end must not close the preview
-
-        assert window._comparison_in_flight is True
-        assert window._comparison_kind == "preview"
-
-        window._on_preview_ended()
-
-        assert calls == ["stop", "report"]
-        assert window._awaiting_preview_for_sync is False
-        assert window._preview_stats.to_delete == 0
-        assert window._pending_verdicts == {}
-        assert window._comparison_in_flight is False
-
-    def test_a_preview_during_a_pass_discards_the_plan(self, window, monkeypatch):
-        calls: list[str] = []
-        monkeypatch.setattr(window, "_show_preview_summary", lambda: calls.append("summary"))
-        monkeypatch.setattr(window, "_stop_preview_run", lambda: calls.append("stop"))
-        monkeypatch.setattr(window, "_report_result", lambda *_a, **_k: calls.append("report"))
-        window._awaiting_preview_for_sync = True
-        window._is_dry_run_preview = True
-
-        window._on_status_pass_started()
-        window._on_device_status("A" * 21, 0, 3, 0)
-        window._on_preview_started()  # overlap: the preview becomes the awaited burst
-        window._on_status_pass_ended()  # ignored
-        window._on_preview_ended()
-
-        assert calls == ["stop", "report"]
-        assert window._awaiting_preview_for_sync is False
-        assert window._comparison_in_flight is False
-
-    def test_a_stray_pass_contaminates_every_preview_until_it_ends(self, window, monkeypatch):
-        """A pass that starts during a preview keeps emitting after the discard."""
-        calls: list[str] = []
-        monkeypatch.setattr(window, "_show_preview_summary", lambda: calls.append("summary"))
-        monkeypatch.setattr(window, "_stop_preview_run", lambda: calls.append("stop"))
-        monkeypatch.setattr(window, "_report_result", lambda *_a, **_k: calls.append("report"))
-        window._awaiting_preview_for_sync = True
-        window._is_dry_run_preview = True
-
-        window._on_preview_started()
-        window._on_status_pass_started()  # stray producer starts
-        window._on_preview_ended()  # first discard
-        assert window._stray_pass_active is True
-        assert calls == ["stop", "report"]
-
-        window._awaiting_preview_for_sync = True
-        window._on_preview_started()  # still live: this preview is untrustworthy
-        window._on_file_status("to_delete", "/share/gone.txt", 10)
-        window._on_preview_ended()  # second discard
-        assert calls == ["stop", "report", "stop", "report"]
-
-        window._on_status_pass_ended()  # the stray producer ends
-        assert window._stray_pass_active is False
-
-        window._awaiting_preview_for_sync = True
-        window._on_preview_started()
-        window._on_file_status("to_upload", "/share/ok.bin", 10)
-        window._on_preview_ended()
-
-        assert calls[-1] == "summary"
-
-    def test_a_contaminated_running_preview_keeps_the_process(self, window, monkeypatch):
-        calls: list[str] = []
-        monkeypatch.setattr(window, "_stop_preview_run", lambda: calls.append("stop"))
-        monkeypatch.setattr(window, "_report_result", lambda *_a, **_k: calls.append("report"))
-        window._awaiting_preview_for_sync = False
-        window._is_dry_run_preview = False
-        window._selection_sync_active = False
-
-        window._on_preview_started()
-        window._on_status_pass_started()
-        window._on_preview_ended()
-
-        assert calls == ["report"]
-        assert window._comparison_in_flight is False
-
-    def test_a_contaminated_selection_fails_the_scope(self, window, monkeypatch):
-        calls: list[str] = []
-        monkeypatch.setattr(window, "_finish_selection_sync", lambda outcome: calls.append(outcome))
-        monkeypatch.setattr(window, "_stop_preview_run", lambda: calls.append("stop"))
-        window._selection_sync_active = True
-        window._awaiting_preview_for_sync = True
-        window._is_dry_run_preview = False
-
-        window._on_preview_started()
-        window._on_status_pass_started()
-        window._on_preview_ended()
-
-        assert calls == ["failed"]
-        assert window._comparison_in_flight is False
-
-
 class TestDeferredVerdicts:
     """A comparison's verdicts reach the rows only when the pass ends.
 
@@ -6129,6 +5972,28 @@ class TestDeferredVerdicts:
         from hsync_desktop.file_panel.models import TransferStatus
 
         assert rows["dir/a.bin"].status is TransferStatus.SYNCED
+
+    def test_an_incomplete_pass_keeps_waiting_and_does_not_verify(self, window, monkeypatch):
+        verified: list[bool] = []
+        stamped: list[bool] = []
+        monkeypatch.setattr(window._file_panel, "mark_verified", lambda: verified.append(True))
+        monkeypatch.setattr(window, "_stamp_last_check", lambda: stamped.append(True))
+
+        window._on_status_pass_started(
+            {"comparison_id": "p1", "producer": "serving", "group_generation": 1}
+        )
+        window._on_status_pass_ended(
+            {
+                "comparison_id": "p1",
+                "producer": "serving",
+                "outcome": "awaiting_inventory",
+                "missing_cids": ["C"],
+            }
+        )
+
+        assert verified == []
+        assert stamped == []
+        assert window._sync_state[0] == "waiting_inventory"
 
     def test_the_end_of_the_pass_applies_the_buffered_verdict(self, window):
         rows = self._rows(window)
@@ -6270,17 +6135,18 @@ class TestBusyIndicator:
 class TestScopedOpSurvivesAStartupNoDevice:
     """A scoped Send/Receive must not be aborted by a transient "alone so far".
 
-    A device elects itself before discovery answers, so the master emits
-    ``sync_pending(no_device)`` at the start of a run. Treating that as the
-    scoped op's outcome closed the op while its engine kept running: the user got
-    a fake "no device found", the plan result then arrived down the non-scoped
-    path, and the toolbar was left with Start and Stop both disabled.
+    A device elects itself before discovery answers, so the roster reads ``1/1``
+    at the start of a run. Treating that as the scoped op's outcome closed the op
+    while its engine kept running: the user got a fake "no device found", the
+    plan result then arrived down the non-scoped path, and the toolbar was left
+    with Start and Stop both disabled.
     """
 
     @staticmethod
     def _arm(window, *, running: bool) -> None:
+        window._p2p_enabled = True
         window._selection_sync_active = True
-        window._selection_sync_phase = "preview"
+        window._selection_sync_phase = "run"
         window._pending_selection_sync = ("media", "upload-only")
         engine_cls = type(window._engine)
         original = engine_cls.is_running
@@ -6292,21 +6158,25 @@ class TestScopedOpSurvivesAStartupNoDevice:
         engine_cls, original = window._test_engine_is_running
         engine_cls.is_running = original
 
-    def test_a_running_scoped_op_is_not_finalized(self, window):
+    def test_a_running_scoped_op_stays_waiting(self, window):
         self._arm(window, running=True)
         try:
-            window._on_sync_pending("no_device")
+            window._on_peers(1, 1)
 
             assert window._selection_sync_active is True
             assert window._pending_selection_sync == ("media", "upload-only")
+            assert window._sync_state[0] == "no_devices"
         finally:
             self._restore(window)
 
-    def test_a_finished_run_is_still_finalized(self, window):
+    def test_a_finished_run_progresses_to_its_own_outcome(self, window):
         self._arm(window, running=False)
         try:
-            window._on_sync_pending("no_device")
+            window._on_peers(1, 1)
+            assert window._selection_sync_active is True
 
+            # The op's own result (not the transient roster) finalizes it.
+            assert window._finish_selection_sync("no_devices") is True
             assert window._selection_sync_active is False
             assert window._pending_selection_sync is None
         finally:
@@ -6360,7 +6230,15 @@ class TestPerDeviceSyncState:
     def test_the_waiting_state_names_the_inventory_gap(self, window):
         from hsync_desktop.i18n import tr as translate
 
-        window._on_sync_pending("awaiting_inventory", 1, 2)
+        window._on_status_pass_started()
+        window._on_status_pass_ended(
+            {
+                "outcome": "awaiting_inventory",
+                "expected": 2,
+                "published": 1,
+                "missing_cids": ["B" * 21],
+            },
+        )
 
         assert window._sync_state[0] == "waiting_inventory"
         assert f"{translate('label.peers')} 1/2" in window._sync_state_label.toolTip()
@@ -6386,6 +6264,323 @@ class TestPerDeviceSyncState:
         row = table._transfers["/share/a.bin"]
         text, _status = table.model()._row_status(row, None, False)
         assert text == tr("detail.synced")
+
+
+class TestGroupPresenceRoster:
+    """The authoritative p2p roster drives the device summary and tooltip.
+
+    A three-device group must read "3/3", mark exactly the local row as "this
+    device", and project each device's independent connection/activity/inventory
+    axes into a readable state. This is the desktop half of the same
+    ``group_presence`` event the client emits in the three-node black-box test.
+    """
+
+    @staticmethod
+    def _device(
+        cid: str,
+        label: str,
+        *,
+        connection: str = "connected",
+        activity: str = "unknown",
+        inventory: str = "published",
+        backlog: dict | None = None,
+    ) -> dict:
+        return {
+            "cid": cid,
+            "label": label,
+            "role": "member",
+            "connection": connection,
+            "activity": activity,
+            "inventory": inventory,
+            "last_seen": 0.0,
+            "backlog": backlog,
+        }
+
+    @staticmethod
+    def _presence(authority: str, devices: list[dict]) -> dict:
+        return {
+            "authority_cid": authority,
+            "authority_instance": "stint",
+            "generation": 1,
+            "revision": len(devices),
+            "updated_at": 0.0,
+            "devices": devices,
+        }
+
+    def test_three_devices_mark_only_the_local_row(self, window):
+        authority, local = "A" * 21, "A" * 21
+        devices = [
+            self._device(authority, "alpha"),
+            self._device("B" * 21, "bravo"),
+            self._device("C" * 21, "charlie"),
+        ]
+
+        window._on_group_presence(self._presence(authority, devices), local)
+
+        assert window._peers_label.text() == "3/3"
+        tip = window._peers_label.toolTip()
+        assert "alpha" in tip and "bravo" in tip and "charlie" in tip
+        assert tip.count(tr("state.this_device")) == 1
+        assert f"alpha ({tr('state.this_device')}, {tr('state.serving')})" in tip
+
+    def test_the_axes_project_into_readable_states(self, window):
+        devices = [
+            self._device("A" * 21, "alpha"),
+            self._device("B" * 21, "bravo", inventory="pending"),
+            self._device("C" * 21, "charlie", activity="transferring"),
+            self._device(
+                "D" * 21,
+                "delta",
+                backlog={"pending_here": 0, "pending_there": 0, "held": 3},
+            ),
+        ]
+
+        window._on_group_presence(self._presence("A" * 21, devices), "A" * 21)
+
+        tip = window._peers_label.toolTip()
+        assert f"bravo · {tr('state.indexing')}" in tip
+        assert f"charlie · {tr('state.syncing')}" in tip
+        assert f"delta · {tr('state.up_to_date')}" in tip
+
+    def test_an_offline_device_stays_visible(self, window):
+        devices = [
+            self._device("A" * 21, "alpha"),
+            self._device("B" * 21, "bravo", connection="offline"),
+        ]
+
+        window._on_group_presence(self._presence("A" * 21, devices), "A" * 21)
+
+        assert window._peers_label.text() == "1/2"
+        assert f"bravo · {tr('state.offline')}" in window._peers_label.toolTip()
+
+    def test_the_engine_signal_marks_this_device(self, window):
+        devices = [self._device("A" * 21, "alpha"), self._device("B" * 21, "bravo")]
+
+        window._engine.group_presence.emit(self._presence("A" * 21, devices), "A" * 21)
+
+        assert window._peers_label.text() == "2/2"
+        assert f"alpha ({tr('state.this_device')}, {tr('state.serving')})" in (
+            window._peers_label.toolTip()
+        )
+
+    def test_a_lone_device_has_nothing_to_compare(self, window):
+        window._p2p_enabled = True
+        devices = [self._device("A" * 21, "alpha")]
+
+        window._on_group_presence(self._presence("A" * 21, devices), "A" * 21)
+
+        assert window._peers_label.text() == "1/1"
+        assert window._sync_state[0] == "no_devices"
+
+
+class TestGroupPresenceHardening:
+    """The roster scopes the group's verdict to the current serving stint.
+
+    A group with more than two devices can re-elect a new serving device at any
+    time, admit a device after the last comparison, or echo labels that collide.
+    The desktop must not let a superseded pass verify the share, must show a
+    device that has not published yet as a wait, and must keep the roster
+    readable and safe.
+    """
+
+    _device = staticmethod(TestGroupPresenceRoster._device)
+
+    @staticmethod
+    def _presence(
+        authority: str,
+        devices: list[dict],
+        *,
+        instance: str = "stint-1",
+        generation: int = 1,
+    ) -> dict:
+        return {
+            "authority_cid": authority,
+            "authority_instance": instance,
+            "generation": generation,
+            "revision": len(devices),
+            "updated_at": 0.0,
+            "devices": devices,
+        }
+
+    def test_a_pass_from_a_previous_stint_is_not_verified(self, window):
+        window._on_group_presence(
+            self._presence("A" * 21, [self._device("A" * 21, "alpha")]),
+            "B" * 21,
+        )
+        # A pass opened under stint-1.
+        window._on_status_pass_started({"comparison_id": "p1", "authority_instance": "stint-1"})
+        # The roster moves to a new authority before the pass ends.
+        window._on_group_presence(
+            self._presence(
+                "C" * 21,
+                [self._device("A" * 21, "alpha"), self._device("C" * 21, "charlie")],
+                instance="stint-2",
+            ),
+            "B" * 21,
+        )
+
+        window._on_device_status("A" * 21, 0, 0, 4, "p1")
+        window._file_panel.mark_stale = lambda *_a, **_k: None
+        verified: list[bool] = []
+        window._file_panel.mark_verified = lambda: verified.append(True)
+        window._on_status_pass_ended(
+            {"outcome": "complete", "comparison_id": "p1", "authority_instance": "stint-1"}
+        )
+
+        # The superseded pass never verified the share; the bar is re-derived.
+        assert verified == []
+        assert window._sync_state[0] != "in_sync"
+
+    def test_a_pass_from_the_current_stint_is_verified(self, window):
+        window._on_group_presence(
+            self._presence("A" * 21, [self._device("A" * 21, "alpha")]), "A" * 21
+        )
+        window._on_status_pass_started({"comparison_id": "p1", "authority_instance": "stint-1"})
+        window._on_device_status("A" * 21, 0, 0, 4, "p1")
+        verified: list[bool] = []
+        window._file_panel.mark_verified = lambda: verified.append(True)
+
+        window._on_status_pass_ended(
+            {"outcome": "complete", "comparison_id": "p1", "authority_instance": "stint-1"}
+        )
+
+        assert verified == [True]
+        assert window._sync_state[0] == "in_sync"
+
+    def test_a_device_admitted_after_a_pass_moves_the_bar_off_in_sync(self, window):
+        two = [self._device("A" * 21, "alpha"), self._device("B" * 21, "bravo")]
+        window._on_group_presence(self._presence("A" * 21, two), "A" * 21)
+        window._on_status_pass_started({"comparison_id": "p1", "authority_instance": "stint-1"})
+        window._on_device_status("A" * 21, 0, 0, 4, "p1")
+        window._on_device_status("B" * 21, 0, 0, 4, "p1")
+        window._on_status_pass_ended({"outcome": "complete", "comparison_id": "p1"})
+        assert window._sync_state[0] == "in_sync"
+
+        two.append(self._device("C" * 21, "charlie", inventory="pending"))
+        window._on_group_presence(self._presence("A" * 21, two, generation=2), "A" * 21)
+
+        assert window._sync_state[0] == "waiting_inventory"
+        assert window._device_stats == {}
+
+    def test_a_stint_change_updates_the_membership_fingerprint(self, window):
+        """A handoff must not look like a second membership change afterwards."""
+        one = [self._device("A" * 21, "alpha")]
+        two = [self._device("A" * 21, "alpha"), self._device("C" * 21, "charlie")]
+        window._on_group_presence(self._presence("A" * 21, one, instance="stint-1"), "A" * 21)
+        window._on_group_presence(self._presence("C" * 21, two, instance="stint-2"), "A" * 21)
+
+        assert window._roster_fingerprint == frozenset({"A" * 21, "C" * 21})
+        window._device_stats["A" * 21] = (0, 0, 1)
+        # Same stint and membership, only a newer revision: no spurious reset.
+        window._on_group_presence(self._presence("C" * 21, two, instance="stint-2"), "A" * 21)
+
+        assert window._device_stats["A" * 21] == (0, 0, 1)
+
+    def test_a_peer_reconnect_pending_is_a_wait_without_a_membership_change(self, window):
+        devices = [self._device("A" * 21, "alpha"), self._device("B" * 21, "bravo")]
+        window._on_group_presence(self._presence("A" * 21, devices), "A" * 21)
+        window._on_status_pass_started({"comparison_id": "p1", "authority_instance": "stint-1"})
+        window._on_device_status("A" * 21, 0, 0, 4, "p1")
+        window._on_device_status("B" * 21, 0, 0, 4, "p1")
+        window._on_status_pass_ended({"outcome": "complete", "comparison_id": "p1"})
+        assert window._sync_state[0] == "in_sync"
+
+        # Same members; B reconnects and goes back to publishing its inventory.
+        devices[1] = self._device("B" * 21, "bravo", inventory="pending")
+        window._on_group_presence(self._presence("A" * 21, devices, generation=2), "A" * 21)
+
+        assert window._sync_state[0] == "waiting_inventory"
+
+    def test_a_membership_change_does_not_abort_a_preview(self, window):
+        window._on_preview_started({"comparison_id": "preview-1"})
+        window._on_group_presence(
+            self._presence(
+                "A" * 21,
+                [self._device("A" * 21, "alpha"), self._device("B" * 21, "bravo")],
+            ),
+            "A" * 21,
+        )
+        window._on_group_presence(
+            self._presence(
+                "A" * 21,
+                [
+                    self._device("A" * 21, "alpha"),
+                    self._device("B" * 21, "bravo"),
+                    self._device("C" * 21, "charlie"),
+                ],
+                generation=2,
+            ),
+            "A" * 21,
+        )
+
+        assert window._comparison_kind == "preview"
+        assert window._comparison_in_flight is True
+
+    def test_the_bar_tooltip_names_devices_and_marks_self_and_serving(self, window):
+        devices = [
+            self._device("A" * 21, "alpha"),
+            self._device("B" * 21, "bravo"),
+            self._device("C" * 21, "charlie"),
+        ]
+        window._on_group_presence(self._presence("A" * 21, devices), "B" * 21)
+        window._on_status_pass_started({"comparison_id": "p1"})
+        window._on_device_status("A" * 21, 0, 0, 4, "p1")
+        window._on_device_status("B" * 21, 1, 0, 4, "p1")
+        window._on_device_status("C" * 21, 0, 2, 4, "p1")
+        window._on_status_pass_ended({"outcome": "complete", "comparison_id": "p1"})
+
+        tooltip = window._sync_state_label.toolTip()
+        assert f"alpha ({tr('state.serving')})" in tooltip
+        assert f"bravo ({tr('state.this_device')})" in tooltip
+        assert "charlie" in tooltip
+        # Worst device (charlie: ↓0 ↑2) is listed first among the non-marks.
+        assert tooltip.index("charlie") < tooltip.index("alpha")
+
+    def test_duplicate_labels_are_disambiguated_with_a_cid_suffix(self, window):
+        devices = [
+            self._device("A" * 21, "nas"),
+            self._device("B" * 21, "nas"),
+        ]
+
+        window._on_group_presence(self._presence("A" * 21, devices), "A" * 21)
+
+        tip = window._peers_label.toolTip()
+        assert f"nas · {'A' * 8}" in tip
+        assert f"nas · {'B' * 8}" in tip
+
+    def test_a_large_roster_is_capped_but_keeps_self_and_serving(self, window):
+        from hsync_desktop.main_window.events import ROSTER_DISPLAY_CAP
+
+        authority, local = "A" * 21, "Z" * 21
+        devices = [self._device(authority, "serving")]
+        devices += [self._device(f"{i:021d}", f"dev{i:03d}") for i in range(ROSTER_DISPLAY_CAP + 4)]
+        devices += [self._device(local, "me")]
+
+        window._on_group_presence(self._presence(authority, devices), local)
+
+        tip = window._peers_label.toolTip()
+        assert f"serving ({tr('state.serving')})" in tip
+        assert f"me ({tr('state.this_device')})" in tip
+        assert tr("roster.more").replace("{count}", str(len(devices) - ROSTER_DISPLAY_CAP)) in tip
+        assert len(tip.splitlines()) == ROSTER_DISPLAY_CAP + 1
+
+    def test_an_untrusted_label_renders_as_plain_text(self, window):
+        devices = [self._device("A" * 21, "<b>x</b>\x07y")]
+
+        window._on_group_presence(self._presence("A" * 21, devices), "A" * 21)
+
+        tip = window._peers_label.toolTip()
+        assert "<b>" not in tip and "</b>" not in tip
+        assert "\x07" not in tip
+
+    def test_a_stale_comparison_row_is_discarded(self, window):
+        window._on_status_pass_started({"comparison_id": "p2"})
+
+        window._on_device_status("A" * 21, 9, 9, 1, "p1")
+        assert window._device_stats == {}
+
+        window._on_device_status("A" * 21, 0, 1, 4, "p2")
+        assert window._device_stats["A" * 21] == (0, 1, 4)
 
 
 class TestPreviewActionWhileRunning:

@@ -139,6 +139,17 @@ class MainWindow(
         self._device_stats: dict[str, tuple[int, int, int]] = {}
         # Last "waiting for the inventory" counts of a serving pass.
         self._pending_inventory: tuple[int, int] | None = None
+        # Authoritative roster keyed by CID, the local observer's sidebar CID and
+        # the previous roster's membership (to detect a staleness-triggering
+        # change). See EventsMixin._on_group_presence.
+        self._group_devices: dict[str, dict] = {}
+        self._self_cid = ""
+        self._roster_fingerprint: frozenset[str] | None = None
+        # The serving stint (authority CID/instance) and membership generation the
+        # last roster described; a new stint retires the last verified group view.
+        self._presence_authority_cid = ""
+        self._presence_authority_instance = ""
+        self._presence_generation = 0
         self._awaiting_preview_for_sync = False  # True when waiting for preview before sync
         self._plan_in_flight = False  # True while an applied cycle lists its queue
         self._pending_sync_path: str = ""  # Path saved for actual sync after preview
@@ -372,6 +383,7 @@ class MainWindow(
         e.status_changed.connect(self._on_status)
         e.activity_changed.connect(self._on_activity)
         e.peers_changed.connect(self._on_peers)
+        e.group_presence.connect(self._on_group_presence)
         e.master_changed.connect(self._on_master)
         e.bucket_detected.connect(self._on_bucket_detected)
         e.group_detected.connect(self._on_group_detected)
@@ -406,7 +418,6 @@ class MainWindow(
         # The discovery plan the run is using (local network, search server, or
         # both): shown in the connection tooltip.
         e.rendezvous_changed.connect(self._on_rendezvous_changed)
-        e.sync_pending.connect(self._on_sync_pending)
         e.duplicate_identity.connect(self._on_duplicate_identity)
         e.conflict_resolved.connect(self._on_conflict_resolved)
         e.pairing_needed.connect(self._on_pairing_needed)
