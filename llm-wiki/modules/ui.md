@@ -940,7 +940,8 @@ floor and a 420 px ceiling, so the user can both shrink and widen it.
 `FileDetailPanel.refresh_fonts` (`hsync_desktop/file_panel/detail_panel.py::FileDetailPanel.refresh_fonts`)
 re-applies the bold **Proprietà/Properties** title after
 `hsync_desktop/fonts.py::reset_widget_fonts` clears every widget font (the reset
-otherwise dropped the bold declared in the `.ui`).
+otherwise dropped the bold declared in the `.ui`, which only a stylesheet rule
+would restore on the reset's re-polish).
 
 The table is a **model/view pair** (`hsync_desktop/file_panel/transfer_table.py::FileTransferModel`
 + `FileTransferTable`): the view computes one `(display_name, transfer,
@@ -2290,7 +2291,10 @@ font of every widget in the tree. That step is mandatory because the stylesheet
 resolves each widget's font at polish time and Qt then treats it as explicitly
 set, so `QApplication.setFont` alone leaves the status bar and the share/mode
 labels at the previous size (only the widgets that receive an explicit
-`setFont` — file table, log view, menus — followed). Those explicit fonts are
+`setFont` — file table, log view, menus — followed). Clearing alone would also
+drop the font the stylesheet declares, so the reset re-polishes each widget
+right after: that restores `QGroupBox { font-weight: bold }` on the Settings
+section titles and the widget-level stylesheet fonts. Those explicit fonts are
 re-applied right after the reset.
 The fonts are set programmatically
 (`hsync_desktop/main_window/ui.py::UiBuildMixin._load_ui`, `hsync_desktop/about_dialog.py::AboutDialog`);
