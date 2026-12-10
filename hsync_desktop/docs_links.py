@@ -55,8 +55,9 @@ BANDWIDTH_LIMITS = (
 COMPARE_PREVIEW = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/sync-basics.md#compare"
 SHARES = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/shares.md"
 # Linked from every persistent warning banner as the generic symptom guide
-# (docs/troubleshooting.md). A warning whose remedy needs host commands links to
-# WATCHER_LIMITS instead, so the copy-paste steps stay one click away.
+# (docs/troubleshooting.md). A warning whose remedy has its own steps links to
+# that section instead (WATCHER_LIMITS, UPNP_PORT_MAPPING), so the actions stay
+# one click away.
 TROUBLESHOOTING = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/troubleshooting.md"
 # Client troubleshooting section carrying the per-platform commands for the
 # file-watcher/inotify and descriptor limits. The heading is a stable link target:
@@ -65,6 +66,14 @@ TROUBLESHOOTING = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/tro
 WATCHER_LIMITS = (
     "https://github.com/albertsdk/hsync-client/blob/main/docs/"
     "troubleshooting.md#the-file-watcher-degrades-to-polling-inotify-limits"
+)
+# The refused UPnP port mapping: the desktop symptom guide explains how to tell
+# a router that refuses from a host that drops the traffic, and the remedy for
+# each. Same stable-heading contract as WATCHER_LIMITS; the anchor is asserted
+# against the page by tests/test_docs_links.py.
+UPNP_PORT_MAPPING = (
+    "https://github.com/albertsdk/hsync-desktop/blob/main/docs/"
+    "troubleshooting.md#the-router-refused-the-automatic-port-mapping-upnp_refused"
 )
 # Help → Documentation opens the docs landing page, not the mode chooser the
 # wizard's mode step and its "Not sure?" dialog deep-link through CONNECTION_MODES.
@@ -114,6 +123,7 @@ __all__ = [
     "SHARES",
     "TROUBLESHOOTING",
     "TRUST_STORE",
+    "UPNP_PORT_MAPPING",
     "WATCHER_LIMITS",
     "is_allowed_docs_url",
     "open_docs_link",

@@ -135,8 +135,10 @@ When **Show advanced options** is on, these rows appear here too:
   effect with a search server set. On a network with no gateway at all (a
   hotspot, a guest network) the app says so in a brief notice, since there is no
   router to open the port on; when the router refuses the mapping it shows a
-  warning naming the port to forward by hand. The mapping is re-checked
-  periodically, so a router reboot is repaired automatically.
+  warning naming the port to forward by hand, and
+  [Troubleshooting → The router refused the automatic port mapping](troubleshooting.md#the-router-refused-the-automatic-port-mapping-upnp_refused)
+  covers both the router-side and the local-firewall remedies. The mapping is
+  re-checked periodically, so a router reboot is repaired automatically.
 - **Exclude the local network** — find devices only through the search servers,
   ignoring the local network (mDNS). Useful on a shared network or when the local
   interface is a VPN; it requires a search server.

@@ -170,8 +170,9 @@ network, and the warning names the port whose manual forward fixes it. While the
 device serves as primary the client re-checks the mapping periodically, so a
 router reboot that dropped it is repaired automatically; if the router never
 accepts one, the warning stays until you forward the port or enable UPnP/IGD on
-the router. See
-[Troubleshooting → Devices stay on "Connecting…"](troubleshooting.md#devices-stay-on-connecting-or-flip-to-disconnected-though-the-search-server-is-fine).
+the router. Whether the refusal comes from the router or from a firewall on this
+computer, and what to change on each side, is in
+[Troubleshooting → The router refused the automatic port mapping](troubleshooting.md#the-router-refused-the-automatic-port-mapping-upnp_refused).
 
 ### The network has no UPnP gateway (a notice, not a warning)
 

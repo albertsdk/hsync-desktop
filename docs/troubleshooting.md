@@ -148,7 +148,8 @@ Common causes, in order:
    automatically* (UPnP). Without a port the router can forward, devices on
    other networks cannot dial in. If the network offers no UPnP gateway at all
    (a hotspot, a guest network) the app says so in a brief notice; if the router
-   refuses the mapping, the warning names the port to forward by hand.
+   refuses the mapping, the warning names the port to forward by hand — see
+   [The router refused the automatic port mapping](#the-router-refused-the-automatic-port-mapping-upnp_refused).
 2. **The data relay needs to be active on the search server.** If neither
    device has a publicly reachable port (both behind strict NAT — mobile
    data, hotspots, CGNAT), the sync can run *through* the search server.
@@ -162,6 +163,62 @@ Common causes, in order:
 If you see a warning containing `[RELAY]` and `could not relay the data plane`,
 read its remedy: it says whether to open a port on the primary or to enable the
 relay on the search server. See
+[Warnings → The data relay could not be paired](warnings.md#the-data-relay-could-not-be-paired-relay_unavailable).
+
+## The router refused the automatic port mapping (`upnp_refused`)
+
+With **Open the port on my router automatically** on, the router answers the UPnP
+discovery and then refuses to map the port — or it loses the mapping after a
+reboot and will not take it back. The app keeps the sync running and this device
+stays reachable on the local network; what does not work is a device on
+*another* network dialling in. The warning names the port (`PORT` below), the
+client re-checks the mapping periodically, and the warning clears itself as soon
+as the router accepts one.
+
+Two very different things can be behind it, and the router's own page tells them
+apart: **open the router's port-mapping table** (its admin page → port
+forwarding / virtual server / NAT, and its UPnP section) and look for an entry
+for this computer's LAN address and `PORT`.
+
+**The entry is missing, or the router rejects the request — the block is on the
+router.** Enable **UPnP / IGD** (some routers call the switch *Universal Plug and
+Play*, *NAT-PMP* or *UPnP IGD*) and turn off its *secure mode* / ACL, which
+restricts who may create mappings. If the firmware does not offer it, or keeps
+refusing, forward the port yourself:
+
+- choose a fixed **Port** in *Settings → Direct mode → Group → Port* — an
+  automatic port (`0`) changes at every start, so a forward would stop matching
+  it;
+- create the forward `TCP PORT → this computer's LAN IP`, port `PORT`, and
+  reserve that address with a DHCP reservation so the forward keeps pointing at
+  this computer;
+- then turn **Open the port on my router automatically** off: the app stops
+  retrying a mapping the router will not create, and its warning goes with it.
+
+**The entry is there and peers still cannot connect — the block is on this
+computer.** The router did map the port, so the inbound traffic dies locally: a
+firewall or a security suite drops it, or the app was never allowed to reach the
+router. Check the listening socket and the firewall:
+
+```bash
+ss -ltnp | grep PORT    # → one listener on PORT
+sudo ufw status         # → the rule for PORT is listed
+```
+
+Allow the app and `PORT` for inbound traffic (and keep its outbound traffic
+allowed) in the local firewall. On Windows the first start asks for the network
+permission: grant it for the **private** network and add an inbound rule for the
+app in Defender Firewall; on macOS allow it under *System Settings → Network →
+Firewall → Options*. A VPN client or a virtual adapter (Docker, VirtualBox) also
+makes the app discover the gateway on an interface the router does not know:
+turn on *Settings → Direct mode → Exclude the local network*, or disconnect the
+VPN, then check again.
+
+**The router is behind another NAT (CGNAT).** If its WAN address is private
+(`10.…`, `172.16.…`–`172.31.…`, `192.168.…`, or `100.64.…`–`100.127.…`), the
+public address belongs to the carrier, which forwards nothing: no mapping or
+forward made on this router can be reached from the Internet. The devices still
+sync through the search server's data relay — see
 [Warnings → The data relay could not be paired](warnings.md#the-data-relay-could-not-be-paired-relay_unavailable).
 
 ## Direct mode authentication failed

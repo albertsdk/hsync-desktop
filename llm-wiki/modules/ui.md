@@ -98,9 +98,15 @@ that needs no action has none (`clock`/`clock_skew`: the run re-anchored its own
 timestamps). An unknown pair
 falls back to the client's sentence, a gap `tests/test_warning_catalogue.py`
 keeps closed (it also pins the placeholder sets across the locales). A persistent
-warning exposes the guide link inside the toast
-(`hsync_desktop/docs_links.py::TROUBLESHOOTING`, `notif.open_guide`): a system
+warning exposes the guide link inside the toast (`notif.open_guide`): a system
 notification is not clickable, so the remedy has to stay visible in the window.
+The target is the page that carries the remedy's steps, selected per source by
+`hsync_desktop/main_window/ui.py::_REMEDY_GUIDE_BY_SOURCE` — the client's limits
+section (`hsync_desktop/docs_links.py::WATCHER_LIMITS`) for a degraded watcher,
+the port-mapping section (`hsync_desktop/docs_links.py::UPNP_PORT_MAPPING`) for a
+refused UPnP mapping — and `hsync_desktop/docs_links.py::TROUBLESHOOTING` for
+every other persistent warning, including the ones whose remedy points at a
+setting.
 The event's explicit `transient` flag instead selects
 the `notice` kind: same warning tone, auto-hidden, never a system notification and
 never a remedy, because a self-healing condition (dropped events, an unreadable

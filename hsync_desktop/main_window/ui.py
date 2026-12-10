@@ -41,7 +41,12 @@ from hsync_desktop.config import (
     DEFAULT_P2P_ENABLED,
     SYNC_STAMP_REFRESH_MS,
 )
-from hsync_desktop.docs_links import TROUBLESHOOTING, WATCHER_LIMITS, open_docs_link
+from hsync_desktop.docs_links import (
+    TROUBLESHOOTING,
+    UPNP_PORT_MAPPING,
+    WATCHER_LIMITS,
+    open_docs_link,
+)
 from hsync_desktop.file_panel import FilePanel
 from hsync_desktop.fonts import log_monospace_font
 from hsync_desktop.i18n import register_language_callback, tr
@@ -135,6 +140,16 @@ _SURVIVES_FINISH = {"success", "error", "warning"}
 # Qt's ``QWIDGETSIZE_MAX``, which PySide6 does not export: the "no maximum"
 # height that releases a toast label pinned by a previous, longer message.
 _UNBOUNDED_HEIGHT = 16777215
+
+# The page carrying the steps of a warning's remedy, per engine source: the
+# client's limits page for a degraded watcher, the desktop port-mapping section
+# for a refused UPnP mapping. Any other source keeps the generic symptom guide.
+# ``upnp`` reaches this map only for the refused mapping — the no-gateway cause
+# is a transient notice and returns before the guide is chosen.
+_REMEDY_GUIDE_BY_SOURCE = {
+    "watcher": WATCHER_LIMITS,
+    "upnp": UPNP_PORT_MAPPING,
+}
 
 #: The log panel keeps at most this many lines: ``QPlainTextEdit`` evicts the
 #: oldest block once the cap is reached, so a long-running session cannot grow
@@ -2065,11 +2080,12 @@ class UiBuildMixin:
             # neither may park in the badge or raise a system notification.
             self._show_info_banner(text, kind="notice", title=tr("notif.warning"))
             return
-        # The host-remedy guide is only useful for the watcher causes that carry
-        # the commands; every other persistent warning (including the rendezvous
-        # token refusal, whose remedy points at Settings) keeps the desktop
-        # symptom guide.
-        help_url = WATCHER_LIMITS if source == "watcher" and remedy else TROUBLESHOOTING
+        # The guide keeps the steps of the remedy, not the conditions that need
+        # none: every other persistent warning (including the rendezvous token
+        # refusal, whose remedy points at Settings) keeps the desktop symptom
+        # guide.
+        guide = _REMEDY_GUIDE_BY_SOURCE.get(source) if remedy else None
+        help_url = guide or TROUBLESHOOTING
         self._problems.record_warning(source, text, remedy, help_url, reason)
         full = f"{text}\n{remedy}" if remedy else text
         self._notify_warning(tr("notif.warning"), full, category="warnings", help_url=help_url)

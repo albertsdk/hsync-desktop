@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.busy import SPINNER_FRAMES
-from hsync_desktop.docs_links import TROUBLESHOOTING, WATCHER_LIMITS
+from hsync_desktop.docs_links import TROUBLESHOOTING, UPNP_PORT_MAPPING, WATCHER_LIMITS
 from hsync_desktop.fonts import ui_font
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings import InvalidSubdirFilter, SettingsDialog
@@ -2410,7 +2410,28 @@ class TestInfoToast:
 
         message = calls[0][0][1]
         assert tr("notif.remedy_upnp_unavailable") in message
-        assert calls[0][1]["help_url"] == TROUBLESHOOTING
+        assert calls[0][1]["help_url"] == UPNP_PORT_MAPPING
+
+    def test_a_refused_upnp_mapping_links_the_port_mapping_guide(self, window):
+        """The guide link must open the router/host diagnosis, not the symptom list.
+
+        The generic troubleshooting page carried no remedy for a refused
+        mapping, so the one-click help the warning offers left the user where
+        they started. The badge entry outlives the toast, so it must carry the
+        same deep link.
+        """
+        window._user_stopped = False
+
+        window._on_engine_warning(
+            "UPnP port mapping unavailable: the router did not accept the mapping of TCP 8443",
+            "upnp",
+            False,
+            {"reason": "upnp_refused", "port": 8443},
+        )
+
+        assert not window._info_banner_link.isHidden()
+        assert window._info_banner_link.toolTip() == UPNP_PORT_MAPPING
+        assert window._problems.warnings[0].help_url == UPNP_PORT_MAPPING
 
     def test_a_network_without_a_upnp_gateway_is_a_quiet_notice(self, window, monkeypatch):
         """A hotspot offers no router to forward on: the toast must not park.

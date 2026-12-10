@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from unittest.mock import patch
 
@@ -27,6 +28,7 @@ from hsync_desktop import docs_links
         docs_links.LATEST_RELEASE,
         docs_links.RELEASES,
         docs_links.TROUBLESHOOTING,
+        docs_links.UPNP_PORT_MAPPING,
         docs_links.WATCHER_LIMITS,
     ],
 )
@@ -71,6 +73,41 @@ def test_the_watcher_remedy_deep_links_into_the_client_guide():
         "https://github.com/albertsdk/hsync-client/blob/main/docs/troubleshooting.md#"
     )
     assert docs_links.WATCHER_LIMITS != docs_links.TROUBLESHOOTING
+
+
+def _github_anchor(heading: str) -> str:
+    """The fragment GitHub derives from a heading (its slugger rules)."""
+    slug = re.sub(r"[^a-z0-9 _-]", "", heading.strip().lower())
+    return slug.replace(" ", "-")
+
+
+def _headings(path: Path) -> list[str]:
+    """Every Markdown heading of *path*, at any level."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    found: list[str] = []
+    for line in lines:
+        match = re.match(r"^#{1,6}\s+(.*\S)\s*$", line)
+        if match:
+            found.append(match.group(1))
+    return found
+
+
+def test_the_upnp_remedy_deep_links_into_the_port_mapping_section():
+    """A refused mapping needs the router/host diagnosis, not the symptom list.
+
+    The generic troubleshooting page explains no remedy for it, so the banner
+    link would leave the user where they started. The section is a page of this
+    repository and its anchor must still resolve to a heading.
+    """
+    page, _, fragment = docs_links.UPNP_PORT_MAPPING.partition("#")
+    assert page.startswith("https://github.com/albertsdk/hsync-desktop/blob/main/docs/")
+    assert fragment
+    assert docs_links.UPNP_PORT_MAPPING != docs_links.TROUBLESHOOTING
+
+    page_name = page.removeprefix("https://github.com/albertsdk/hsync-desktop/blob/main/docs/")
+    doc = Path(__file__).resolve().parents[1] / "docs" / page_name
+    assert doc.is_file(), page_name
+    assert fragment in {_github_anchor(heading) for heading in _headings(doc)}
 
 
 def test_docs_index_is_the_documentation_landing_page():
