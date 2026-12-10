@@ -1459,6 +1459,16 @@ class TestProcessTreeSignalling:
         assert commands == [{"cmd": "STOP"}]
         assert kills == []
 
+    def test_allow_empty_folder_deletion_sends_the_confirmation(self, monkeypatch):
+        """The confirmation reaches the client as its own one-shot command."""
+        commands: list[dict] = []
+        engine = HsyncEngine()
+        monkeypatch.setattr(engine, "_send_command", commands.append)
+
+        engine.allow_empty_folder_deletion()
+
+        assert commands == [{"cmd": "ALLOW_EMPTY_FOLDER_DELETION"}]
+
     def test_kill_process_tree_forces_taskkill_on_windows(self, monkeypatch):
         fake = _FakeProcess(pid=4242)
         engine = HsyncEngine()

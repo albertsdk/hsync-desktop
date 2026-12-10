@@ -674,8 +674,11 @@ which reconciles the OS login item through `autostart.py` — `autostart.is_supp
 `hsync-desktop --minimized`. The command
 is resolved by `hsync_desktop/autostart.py::_launch_command` (`$APPIMAGE` → frozen
 `sys.executable` → installed launcher on `PATH` → `python -m hsync_desktop`)
-and validated by `hsync_desktop/autostart.py::_autostart_command` (absolute path, no control
-characters); a relative `XDG_CONFIG_HOME` is ignored per spec. `is_enabled`
+and validated by `hsync_desktop/autostart.py::_autostart_command` (absolute for the
+platform being written — `hsync_desktop/autostart.py::_path_flavour` derives the
+path rules from the `_platform` seam, so the XDG/LaunchAgent writers accept a
+POSIX launcher on a Windows host — and free of control characters); a relative
+`XDG_CONFIG_HOME` is ignored per spec. `is_enabled`
 (`hsync_desktop/autostart.py::is_enabled`) validates the *stored* command, not just the
 file's existence: a channel switch (snap → `.deb`, or the reverse) leaves the previous
 launcher behind, so a stale entry is rewritten with the current one and the toggle never

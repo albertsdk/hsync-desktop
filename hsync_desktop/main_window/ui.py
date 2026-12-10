@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMenu,
+    QMessageBox,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -857,6 +858,14 @@ class UiBuildMixin:
             self._problems_menu.addSeparator()
             open_guide = self._problems_menu.addAction(tr("problems.open_guide"))
             open_guide.triggered.connect(lambda _=False, url=guide: open_docs_link(url))
+        # The outgoing guard pause is the one problem the user can settle from the
+        # window: hsync refused to propagate a removal it cannot prove was
+        # intentional (an unmounted drive looks identical, ADR-0015) and no
+        # threshold lifts that rule — this confirmation does, once.
+        if any(problem.key == "deletion_guard_outgoing" for problem in problems):
+            self._problems_menu.addSeparator()
+            override = self._problems_menu.addAction(tr("guard.override_action"))
+            override.triggered.connect(lambda _=False: self._confirm_empty_folder_deletion())
         self._problems_menu.addSeparator()
         dismiss = self._problems_menu.addAction(tr("problems.dismiss_all"))
         dismiss.triggered.connect(self._dismiss_problems)
@@ -899,6 +908,35 @@ class UiBuildMixin:
     def _dismiss_problems(self) -> None:
         """Drop every active problem: the user acknowledged them."""
         self._problems.clear_all()
+
+    def _confirm_empty_folder_deletion(self) -> None:
+        """Ask the operator to confirm a removal the emptied-folder guard stopped.
+
+        The guard exists because an unmounted drive and an intentional wipe are
+        indistinguishable on disk (ADR-0015), so the answer can only come from the
+        human. The confirmation is destructive and one-shot: the client lifts the
+        rule for the next cycle only, so a second incident asks again.
+        """
+        if not self._engine.is_running:
+            self._notify_warning(tr("guard.override_title"), tr("guard.override_needs_run"))
+            return
+        msg = QMessageBox(self)
+        msg.setIcon(QMessageBox.Icon.Warning)
+        msg.setWindowTitle(tr("guard.override_title"))
+        msg.setText(tr("guard.override_msg").replace("{deletes}", str(self._guard_pause_deletes)))
+        apply_btn = msg.addButton(
+            tr("guard.override_apply"), QMessageBox.ButtonRole.DestructiveRole
+        )
+        keep_btn = msg.addButton(tr("guard.override_keep"), QMessageBox.ButtonRole.RejectRole)
+        # Keeping the files is the default and the Esc answer: an ambiguous click
+        # must never be the destructive one.
+        msg.setDefaultButton(keep_btn)
+        msg.setEscapeButton(keep_btn)
+        msg.exec()
+        if msg.clickedButton() is not apply_btn:
+            return
+        self._engine.allow_empty_folder_deletion()
+        self._append_desktop_log("WARNING", tr("guard.override_sent"))
 
     def _reveal_log_line(self, needle: str) -> None:
         """Select and scroll to the last log line mentioning *needle*.

@@ -224,6 +224,9 @@ class MainWindow(
         # Whether the cycle in flight paused deletions: the guard problem clears
         # on the first cycle that completes without pausing.
         self._guard_paused_this_cycle = False
+        # How many files the last outgoing guard pause refused, so the
+        # confirmation the user is offered names what it would delete.
+        self._guard_pause_deletes = 0
         self._ever_connected = False  # engine reached "connected" this process
         # A lost connection is notified once per loss: the latch re-arms on the
         # next "connected" so the drop cannot raise the toast twice (a "waiting"

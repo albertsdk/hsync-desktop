@@ -232,6 +232,15 @@ names every entry and a menu whose actions select the log line that reported one
 signal, so every record/resolve repaints it, and `_apply_translations` re-renders
 it on a language change.
 
+The menu is also the one place a problem can be **acted on**:
+`UiBuildMixin._confirm_empty_folder_deletion` appears when the
+`deletion_guard_outgoing` entry stands, asks once (default and Esc keep the
+files), and on confirmation sends
+`hsync_desktop/engine/process.py::HsyncEngine.allow_empty_folder_deletion` — the
+single fact the emptied-folder guard cannot derive from disk (ADR-0015). A second
+incident asks again, because the client consumes the confirmation in the pass it
+unblocks.
+
 A problem is keyed by identity, so a repeat updates the entry instead of stacking
 it: a failure by bucket-relative path, a warning by the subsystem that reported
 it (`source`). Each one carries its own lifetime —
@@ -239,7 +248,8 @@ it (`source`). Each one carries its own lifetime —
 resolves it for the same path, `EventsMixin._on_sync_completed` drops them all
 when the engine's `failed` counter is zero (the authoritative end-of-cycle
 verdict), `_on_sync_paused` records the deletion guard for the cycle that
-tripped it, `_on_no_master_warning` records the missing primary,
+tripped it (`deletion_guard`, or `deletion_guard_outgoing` for the offline-detected
+removals, the side the badge can act on), `_on_no_master_warning` records the missing primary,
 `_on_master_conflict` records a prefer-master contest (retracted on the
 `takeover` that settles it), `_on_duplicate_identity` records a cloned device
 identity (nothing heals it but the user, so it stays until the run ends), and

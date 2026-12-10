@@ -84,6 +84,28 @@ explained in
 [Warnings and notifications](warnings.md#warnings-before-a-sync), with the
 acknowledgement that silences the prompt and the control that brings it back.
 
+## Deletion protection stopped the sync after a folder emptied
+
+This one is different from *Deletions skipped*: the status shows no error, nothing
+moves in either direction, and the ⚠ problems badge says deletions were stopped
+because **the folder is empty while hsync still tracks files** in it.
+
+- **Why.** Every file the folder tracks disappeared from disk at once. That is
+  either an unmounted drive (the mount point stays behind as an empty directory)
+  or a deliberate wipe, and the two cannot be told apart — so the cycle stops
+  before deleting anything, here or on the other devices.
+- **If the drive was only unmounted** (a NAS volume, a USB disk, a network
+  mount), reconnect it. The next cycle finds the files again, keeps the sync
+  state, and deletes nothing.
+- **If you really removed everything**, open the ⚠ problems badge and choose
+  **Delete the files on the other devices…**, then confirm: hsync propagates the
+  removal for a single cycle, and each device moves its copy into its own trash
+  first (see [Warnings and notifications](warnings.md#the-problems-badge)).
+  Raising the limits under Settings → Sync does **not** unlock this case.
+- If the folder is empty and you want to keep it empty, the sync resumes as soon
+  as the content is back or the removal is confirmed; a device that never deletes
+  anything (policy **Keep deletions**) cannot reach this state.
+
 ## Devices are not found in Direct mode
 
 - Every device must use the **same group name** (a device with no group only sees

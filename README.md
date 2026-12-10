@@ -17,10 +17,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/albertsdk/hsync-desktop/releases"><img src="https://img.shields.io/github/v/release/albertsdk/hsync-desktop" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-BSD--3--Clause-brightgreen.svg" alt="BSD 3-Clause License"></a>
-  <a href="https://www.qt.io/"><img src="https://img.shields.io/badge/Qt-6-41CD52.svg" alt="Qt 6"></a>
-  <a href="docs/getting-started.md"><img src="https://img.shields.io/badge/Platform-Windows_|_macOS_|_Linux-lightgrey.svg" alt="Platform"></a>
+  <a href="https://github.com/albertsdk/hsync-desktop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/albertsdk/hsync-desktop/ci.yml?branch=main&amp;label=CI&amp;logo=github" alt="CI build status"></a>
+  <a href="https://codecov.io/gh/albertsdk/hsync-desktop"><img src="https://codecov.io/gh/albertsdk/hsync-desktop/graph/badge.svg?branch=main" alt="Test coverage"></a>
+  <a href="https://github.com/albertsdk/hsync-desktop/releases/latest"><img src="https://img.shields.io/github/v/release/albertsdk/hsync-desktop?sort=semver&amp;label=release" alt="Latest release"></a>
+  <a href="https://github.com/albertsdk/hsync-desktop/releases/latest"><img src="https://img.shields.io/badge/packages-deb_|_rpm_|_snap_|_AppImage_|_.exe_|_.dmg-informational" alt="Package formats: deb, rpm, snap, AppImage, Windows installer, disk image"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/albertsdk/hsync-desktop?label=license" alt="License: BSD-3-Clause"></a>
+  <a href="https://www.qt.io/"><img src="https://img.shields.io/badge/stack-Qt_6-41CD52?logo=qt&amp;logoColor=white" alt="Technology stack: Qt 6"></a>
 </p>
 
 <p align="center">

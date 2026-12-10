@@ -831,14 +831,30 @@ class EventsMixin:
     def _on_sync_paused(self, reason: str, deletes: int, _local: int, side: str) -> None:
         """Surface the mass-deletion guard pausing the delete phase.
 
-        The pause is a state that repeats every cycle until the limits change, so
-        it is recorded as a problem (and clears itself on the first cycle that
-        completes without pausing) instead of only flashing a toast.
+        The pause is a state that repeats every cycle, so it is recorded as a
+        problem (and clears itself on the first cycle that completes without
+        pausing) instead of only flashing a toast.
+
+        The two sides are different conditions with different remedies: the
+        incoming one skips *this* device's deletions until the limits allow them,
+        while the outgoing one stops the cycle because the folder looks like it
+        lost its content — the only fix is the operator saying that the removal
+        was intentional. They get their own keys so the badge can offer that
+        confirmation for the outgoing one alone.
         """
-        key = "notif.sync_paused_remote_msg" if side == "remote" else "notif.sync_paused_msg"
-        msg = tr(key).replace("{deletes}", str(deletes)).replace("{reason}", reason)
+        outgoing = side == "remote"
+        msg_key = "notif.sync_paused_remote_msg" if outgoing else "notif.sync_paused_msg"
+        msg = tr(msg_key).replace("{deletes}", str(deletes)).replace("{reason}", reason)
         self._guard_paused_this_cycle = True
-        self._problems.record_warning("deletion_guard", tr("notif.sync_paused_title"), msg)
+        if outgoing:
+            # Only the outgoing pause is confirmed, so only its count is kept: an
+            # incoming pause must not rewrite the number the dialog will show.
+            self._guard_pause_deletes = deletes
+        self._problems.record_warning(
+            "deletion_guard_outgoing" if outgoing else "deletion_guard",
+            tr("notif.sync_paused_title"),
+            msg,
+        )
         self._notify_warning(tr("notif.sync_paused_title"), msg)
         self._append_desktop_log("WARNING", msg)
 
@@ -926,9 +942,12 @@ class EventsMixin:
         if failed == 0:
             self._problems.clear_failures()
         # The deletion guard is a per-cycle verdict: the problem clears on the
-        # first cycle that completes without pausing.
+        # first cycle that completes without pausing. Both sides are cleared —
+        # each keeps its own key (see `_on_sync_paused`).
         if not self._guard_paused_this_cycle:
             self._problems.clear_warning("deletion_guard")
+            self._problems.clear_warning("deletion_guard_outgoing")
+            self._guard_pause_deletes = 0
         self._guard_paused_this_cycle = False
         # A cycle that ran proves the share exists on the server again.
         self._problems.clear_warning("share_missing")
