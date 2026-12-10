@@ -1138,6 +1138,24 @@ class TestHandleEvent:
         )
         assert out == [("upload", "f.txt", "gave up")]
 
+    def test_transfer_deferred_emits_its_streak_and_window(self, engine):
+        """A deferral reaches the window as facts, under the bucket-relative path."""
+        engine.local_root = "/bucket"
+        deferred = _capture(engine.transfer_deferred)
+        failed = _capture(engine.transfer_failed)
+        engine._handle_event(
+            build_event(
+                UiEventName.transfer_deferred,
+                op="download",
+                file="/bucket/dir/grew.bin",
+                attempts=2,
+                retry_in=2.0,
+            )
+        )
+        assert deferred == [("download", "dir/grew.bin", 2, 2.0)]
+        # It is not a failure: the two outcomes never mix.
+        assert failed == []
+
     def test_sync_paused_event(self, engine):
         out = _capture(engine.sync_paused)
         engine._handle_event(

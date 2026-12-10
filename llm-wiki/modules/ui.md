@@ -39,7 +39,8 @@ Engine→slot wiring (in `_connect_signals`, `hsync_desktop/main_window/window.p
 `event_error→_on_engine_event_error` (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_event_error`, which logs it as the desktop's own `[EVENT ERROR]` line),
 `status_changed→_on_status`, `activity_changed→_on_activity`,
 `peers_changed`/`master_changed`, `file_transferred→_on_file_transferred`,
-`transfer_failed→_on_transfer_failed`, `warning_cleared→_on_engine_warning_cleared`,
+`transfer_failed→_on_transfer_failed`, `transfer_deferred→_on_transfer_deferred`,
+`warning_cleared→_on_engine_warning_cleared`,
 `sync_paused→_on_sync_paused`,
 `file_progress`/`file_renamed`, `folder_size_changed→_on_folder_size`,
 `file_panel.share_size_changed→_on_share_size_changed`,
@@ -243,7 +244,16 @@ unblocks.
 
 A problem is keyed by identity, so a repeat updates the entry instead of stacking
 it: a failure by bucket-relative path, a warning by the subsystem that reported
-it (`source`). Each one carries its own lifetime —
+it (`source`). A repeat never stacks a second entry.
+
+A **deferral is not a problem**: `EventsMixin._on_transfer_deferred` closes the
+row as waiting (`FileTransferTable.mark_deferred`, `TransferStatus.DEFERRED`,
+`detail.deferred`) and logs a `WARNING` line, without touching the registry and
+without a system notification — the client already parked the path for a
+scheduled retry, so the user has nothing to act on. Only a streak that spends its
+retry budget escalates, and it arrives through `_on_transfer_failed`.
+
+Each problem carries its own lifetime —
 `EventsMixin._on_transfer_failed` records a failure and `_on_file_transferred`
 resolves it for the same path, `EventsMixin._on_sync_completed` drops them all
 when the engine's `failed` counter is zero (the authoritative end-of-cycle

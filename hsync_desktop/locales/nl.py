@@ -137,6 +137,7 @@ translations: dict[str, str] = {
     "detail.pending": "In behandeling",
     "detail.transferring": "Overdragen",
     "detail.completed": "Voltooid",
+    "detail.deferred": "Wachten: externe kopie gewijzigd",
     "detail.local": "Lokaal",
     "detail.synced": "Gesynchroniseerd",
     "detail.synced_stale": "Gesynchroniseerd (niet geverifieerd)",

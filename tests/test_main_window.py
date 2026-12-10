@@ -2628,6 +2628,41 @@ class TestInfoToast:
         expected = tr("notif.transfers_failed").replace("{count}", "2")
         assert expected in window._info_banner_label.text()
 
+    def test_a_deferred_transfer_is_logged_as_a_warning_not_a_problem(self, window, tmp_path):
+        """The source is still writing the file: a wait, not a failure.
+
+        The row must stop showing progress (the attempt ended) while staying out
+        of the error state, and nothing reaches the badge or a notification: the
+        retry is already scheduled, so the user has nothing to act on.
+        """
+        path = str(tmp_path / "grew.bin")
+        window._file_panel.update_transfer_progress(path, 10, 100, "download")
+
+        window._on_transfer_deferred("download", path, 2, 2.0)
+
+        from hsync_desktop.file_panel.models import TransferStatus
+
+        row = window._file_panel.table._transfers[path]
+        assert row.status is TransferStatus.DEFERRED
+        assert window._problems.failure_count == 0
+        assert window._problems_badge.isHidden()
+        assert window._info_banner.isHidden()
+        log = window._log_view.toPlainText()
+        assert "WARNING" in log
+        assert "grew.bin" in log and "retrying in 2s" in log
+
+    def test_a_deferred_transfer_never_raises_a_system_notification(self, window, tmp_path):
+        """Nothing is actionable: unlike a real failure, no OS notification."""
+        from unittest.mock import MagicMock
+
+        notifier = MagicMock()
+        window._notifier = notifier
+
+        window._on_transfer_deferred("download", str(tmp_path / "grew.bin"), 1, 1.0)
+
+        assert notifier.method_calls == []
+        assert window._problems.failure_count == 0
+
     def test_a_user_stop_does_not_aggregate_failures(self, window, tmp_path):
         window._on_transfer_failed("download", str(tmp_path / "a.bin"), "boom")
         window._hide_info_banner()
