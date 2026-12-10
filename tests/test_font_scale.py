@@ -6,11 +6,12 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication, QLabel, QWidget
+from PySide6.QtGui import QFont, QPalette
+from PySide6.QtWidgets import QApplication, QGroupBox, QLabel, QWidget
 
 from hsync_desktop import fonts
 from hsync_desktop.config import FONT_SCALE_COMPACT
+from hsync_desktop.themes import THEME_DARK, apply_theme
 
 _STATUS_BAR_AND_HEADER = (
     "_status_label",
@@ -55,6 +56,37 @@ class TestResetWidgetFonts:
         fonts.reset_widget_fonts(parent)
 
         assert child.font().pointSizeF() == pytest.approx(app_fonts.font().pointSizeF())
+
+    def test_a_stylesheet_bold_survives_the_reset(self, qtbot, app_fonts):
+        """The re-polish restores the font the stylesheet declares.
+
+        Clearing the fonts alone dropped ``QGroupBox { font-weight: bold }``, so
+        every Settings section title fell back to normal weight on each theme
+        change.
+        """
+        saved_sheet = app_fonts.styleSheet()
+        saved_palette = QPalette(app_fonts.palette())
+        try:
+            apply_theme(app_fonts, THEME_DARK)
+            parent = QWidget()
+            qtbot.addWidget(parent)
+            group = QGroupBox("Section", parent)
+            label = QLabel("plain", parent)
+            parent.show()
+            app_fonts.processEvents()
+            assert group.font().weight() == QFont.Weight.Bold
+
+            app_fonts.setFont(QFont("Sans", 15))
+            fonts.reset_widget_fonts(parent)
+
+            assert group.font().weight() == QFont.Weight.Bold
+            # The reset still lets an unstyled widget follow the new application
+            # font: that is why the fonts are cleared at all.
+            assert group.font().pointSizeF() == pytest.approx(15.0)
+            assert label.font().pointSizeF() == pytest.approx(15.0)
+        finally:
+            app_fonts.setStyleSheet(saved_sheet)
+            app_fonts.setPalette(saved_palette)
 
 
 class TestLiveFontScaleChange:

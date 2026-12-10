@@ -39,7 +39,8 @@ Engine→slot wiring (in `_connect_signals`, `hsync_desktop/main_window/window.p
 `event_error→_on_engine_event_error` (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_event_error`, which logs it as the desktop's own `[EVENT ERROR]` line),
 `status_changed→_on_status`, `activity_changed→_on_activity`,
 `peers_changed`/`master_changed`, `file_transferred→_on_file_transferred`,
-`transfer_failed→_on_transfer_failed`, `warning_cleared→_on_engine_warning_cleared`,
+`transfer_failed→_on_transfer_failed`, `transfer_deferred→_on_transfer_deferred`,
+`warning_cleared→_on_engine_warning_cleared`,
 `sync_paused→_on_sync_paused`,
 `file_progress`/`file_renamed`, `folder_size_changed→_on_folder_size`,
 `file_panel.share_size_changed→_on_share_size_changed`,
@@ -97,9 +98,15 @@ that needs no action has none (`clock`/`clock_skew`: the run re-anchored its own
 timestamps). An unknown pair
 falls back to the client's sentence, a gap `tests/test_warning_catalogue.py`
 keeps closed (it also pins the placeholder sets across the locales). A persistent
-warning exposes the guide link inside the toast
-(`hsync_desktop/docs_links.py::TROUBLESHOOTING`, `notif.open_guide`): a system
+warning exposes the guide link inside the toast (`notif.open_guide`): a system
 notification is not clickable, so the remedy has to stay visible in the window.
+The target is the page that carries the remedy's steps, selected per source by
+`hsync_desktop/main_window/ui.py::_REMEDY_GUIDE_BY_SOURCE` — the client's limits
+section (`hsync_desktop/docs_links.py::WATCHER_LIMITS`) for a degraded watcher,
+the port-mapping section (`hsync_desktop/docs_links.py::UPNP_PORT_MAPPING`) for a
+refused UPnP mapping — and `hsync_desktop/docs_links.py::TROUBLESHOOTING` for
+every other persistent warning, including the ones whose remedy points at a
+setting.
 The event's explicit `transient` flag instead selects
 the `notice` kind: same warning tone, auto-hidden, never a system notification and
 never a remedy, because a self-healing condition (dropped events, an unreadable
@@ -243,7 +250,16 @@ unblocks.
 
 A problem is keyed by identity, so a repeat updates the entry instead of stacking
 it: a failure by bucket-relative path, a warning by the subsystem that reported
-it (`source`). Each one carries its own lifetime —
+it (`source`). A repeat never stacks a second entry.
+
+A **deferral is not a problem**: `EventsMixin._on_transfer_deferred` closes the
+row as waiting (`FileTransferTable.mark_deferred`, `TransferStatus.DEFERRED`,
+`detail.deferred`) and logs a `WARNING` line, without touching the registry and
+without a system notification — the client already parked the path for a
+scheduled retry, so the user has nothing to act on. Only a streak that spends its
+retry budget escalates, and it arrives through `_on_transfer_failed`.
+
+Each problem carries its own lifetime —
 `EventsMixin._on_transfer_failed` records a failure and `_on_file_transferred`
 resolves it for the same path, `EventsMixin._on_sync_completed` drops them all
 when the engine's `failed` counter is zero (the authoritative end-of-cycle
@@ -940,7 +956,8 @@ floor and a 420 px ceiling, so the user can both shrink and widen it.
 `FileDetailPanel.refresh_fonts` (`hsync_desktop/file_panel/detail_panel.py::FileDetailPanel.refresh_fonts`)
 re-applies the bold **Proprietà/Properties** title after
 `hsync_desktop/fonts.py::reset_widget_fonts` clears every widget font (the reset
-otherwise dropped the bold declared in the `.ui`).
+otherwise dropped the bold declared in the `.ui`, which only a stylesheet rule
+would restore on the reset's re-polish).
 
 The table is a **model/view pair** (`hsync_desktop/file_panel/transfer_table.py::FileTransferModel`
 + `FileTransferTable`): the view computes one `(display_name, transfer,
@@ -2290,7 +2307,10 @@ font of every widget in the tree. That step is mandatory because the stylesheet
 resolves each widget's font at polish time and Qt then treats it as explicitly
 set, so `QApplication.setFont` alone leaves the status bar and the share/mode
 labels at the previous size (only the widgets that receive an explicit
-`setFont` — file table, log view, menus — followed). Those explicit fonts are
+`setFont` — file table, log view, menus — followed). Clearing alone would also
+drop the font the stylesheet declares, so the reset re-polishes each widget
+right after: that restores `QGroupBox { font-weight: bold }` on the Settings
+section titles and the widget-level stylesheet fonts. Those explicit fonts are
 re-applied right after the reset.
 The fonts are set programmatically
 (`hsync_desktop/main_window/ui.py::UiBuildMixin._load_ui`, `hsync_desktop/about_dialog.py::AboutDialog`);

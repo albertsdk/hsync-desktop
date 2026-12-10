@@ -129,6 +129,7 @@ translations: dict[str, str] = {
     "detail.pending": "In attesa",
     "detail.transferring": "In trasferimento",
     "detail.completed": "Completato",
+    "detail.deferred": "In attesa: copia remota cambiata",
     "detail.local": "Locale",
     "detail.synced": "Sincronizzato",
     "detail.synced_stale": "Sincronizzato (non verificato)",

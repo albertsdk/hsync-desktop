@@ -16,6 +16,7 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QFont, QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -24,7 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.busy import SPINNER_FRAMES
-from hsync_desktop.docs_links import TROUBLESHOOTING, WATCHER_LIMITS
+from hsync_desktop.docs_links import TROUBLESHOOTING, UPNP_PORT_MAPPING, WATCHER_LIMITS
 from hsync_desktop.fonts import ui_font
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings import InvalidSubdirFilter, SettingsDialog
@@ -2409,7 +2410,28 @@ class TestInfoToast:
 
         message = calls[0][0][1]
         assert tr("notif.remedy_upnp_unavailable") in message
-        assert calls[0][1]["help_url"] == TROUBLESHOOTING
+        assert calls[0][1]["help_url"] == UPNP_PORT_MAPPING
+
+    def test_a_refused_upnp_mapping_links_the_port_mapping_guide(self, window):
+        """The guide link must open the router/host diagnosis, not the symptom list.
+
+        The generic troubleshooting page carried no remedy for a refused
+        mapping, so the one-click help the warning offers left the user where
+        they started. The badge entry outlives the toast, so it must carry the
+        same deep link.
+        """
+        window._user_stopped = False
+
+        window._on_engine_warning(
+            "UPnP port mapping unavailable: the router did not accept the mapping of TCP 8443",
+            "upnp",
+            False,
+            {"reason": "upnp_refused", "port": 8443},
+        )
+
+        assert not window._info_banner_link.isHidden()
+        assert window._info_banner_link.toolTip() == UPNP_PORT_MAPPING
+        assert window._problems.warnings[0].help_url == UPNP_PORT_MAPPING
 
     def test_a_network_without_a_upnp_gateway_is_a_quiet_notice(self, window, monkeypatch):
         """A hotspot offers no router to forward on: the toast must not park.
@@ -2626,6 +2648,41 @@ class TestInfoToast:
         assert window._info_banner_kind == "error"
         expected = tr("notif.transfers_failed").replace("{count}", "2")
         assert expected in window._info_banner_label.text()
+
+    def test_a_deferred_transfer_is_logged_as_a_warning_not_a_problem(self, window, tmp_path):
+        """The source is still writing the file: a wait, not a failure.
+
+        The row must stop showing progress (the attempt ended) while staying out
+        of the error state, and nothing reaches the badge or a notification: the
+        retry is already scheduled, so the user has nothing to act on.
+        """
+        path = str(tmp_path / "grew.bin")
+        window._file_panel.update_transfer_progress(path, 10, 100, "download")
+
+        window._on_transfer_deferred("download", path, 2, 2.0)
+
+        from hsync_desktop.file_panel.models import TransferStatus
+
+        row = window._file_panel.table._transfers[path]
+        assert row.status is TransferStatus.DEFERRED
+        assert window._problems.failure_count == 0
+        assert window._problems_badge.isHidden()
+        assert window._info_banner.isHidden()
+        log = window._log_view.toPlainText()
+        assert "WARNING" in log
+        assert "grew.bin" in log and "retrying in 2s" in log
+
+    def test_a_deferred_transfer_never_raises_a_system_notification(self, window, tmp_path):
+        """Nothing is actionable: unlike a real failure, no OS notification."""
+        from unittest.mock import MagicMock
+
+        notifier = MagicMock()
+        window._notifier = notifier
+
+        window._on_transfer_deferred("download", str(tmp_path / "grew.bin"), 1, 1.0)
+
+        assert notifier.method_calls == []
+        assert window._problems.failure_count == 0
 
     def test_a_user_stop_does_not_aggregate_failures(self, window, tmp_path):
         window._on_transfer_failed("download", str(tmp_path / "a.bin"), "boom")
@@ -7470,6 +7527,25 @@ class TestSettingsAppliedRefresh:
         window._on_settings_applied("appearance")
 
         assert applied == ["dark"]
+
+    def test_a_theme_change_keeps_the_settings_section_titles_bold(self, window, qtbot):
+        """The font reset re-polishes, so the stylesheet bold on the sections stays.
+
+        The dialog is a child of the window, so the window's font reset reaches
+        it: clearing the fonts without re-polishing left every section title in
+        the open Settings tabs at normal weight as soon as the theme changed.
+        """
+        dlg = SettingsDialog(window)
+        qtbot.addWidget(dlg)
+        dlg.show()
+        QApplication.instance().processEvents()
+        groups = dlg.findChildren(QGroupBox)
+        assert groups
+
+        window._on_settings_applied("appearance")
+
+        for group in groups:
+            assert group.font().weight() == QFont.Weight.Bold, group.title()
 
     def test_a_stored_log_panel_change_reaches_the_window(self, window, settings):
         settings.setValue("appearance/show_log", True)

@@ -137,6 +137,7 @@ translations: dict[str, str] = {
     "detail.pending": "等待中",
     "detail.transferring": "传输中",
     "detail.completed": "已完成",
+    "detail.deferred": "等待中：远程副本已更改",
     "detail.local": "本地",
     "detail.synced": "已同步",
     "detail.synced_stale": "已同步（未验证）",

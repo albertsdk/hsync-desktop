@@ -325,7 +325,8 @@ or `compact` — labelled `Standard` / `Slightly reduced` in the UI
 `hsync_desktop/fonts.py::resolve_system_fonts` scales the resolved UI and monospace bases once
 (compact = one point smaller, floor 8 pt), so every derived font follows;
 `hsync_desktop/main_window/start.py::StartMixin._apply_settings_changes` re-applies the app font and the explicit
-log/table fonts live (`FileTransferTable.refresh_fonts`).
+log/table fonts live (`FileTransferTable.refresh_fonts`), resetting the widget
+fonts first (`hsync_desktop/fonts.py::reset_widget_fonts`).
 
 **Timing floors**: the Sync tab enforces the client contract. The periodic full
 check starts from the shared default

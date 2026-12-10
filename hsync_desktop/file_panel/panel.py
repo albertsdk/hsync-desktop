@@ -1307,6 +1307,10 @@ class FilePanel(QWidget):
         """Flag a row whose transfer gave up after retries."""
         self._table.mark_failed(filepath)
 
+    def mark_deferred(self, filepath: str) -> None:
+        """Flag a row whose attempt ended in a scheduled retry."""
+        self._table.mark_deferred(filepath)
+
     def clear_transient_progress(self, base_path: str = "") -> None:
         """Drop in-flight markers left behind when the engine stops."""
         self._table.clear_transient_progress(base_path)

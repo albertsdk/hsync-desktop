@@ -76,4 +76,4 @@ prompts, badges and notifications. When something does not work at all, go to
 ## Associated Ecosystem Components
 
 > The other HSYNC ecosystem components are listed in the
-> [project README](../README.md#associated-ecosystem-components).
+> [project README](../README.md#part-of-the-hsync-ecosystem).

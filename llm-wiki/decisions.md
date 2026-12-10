@@ -299,19 +299,23 @@ disable unsupported controls) is realized in
   `hsync_desktop/main_window/start.py::StartMixin._on_stop_timeout` with the `notif.stop_timeout`
   warning. Guarded by `tests/test_engine_process.py` and `tests/test_main_window.py`.
 - **A warning with a host remedy deep-links to the page that carries the
-  commands**: the persistent-warning banner used one link (`TROUBLESHOOTING` →
-  `docs/troubleshooting.md`) for every engine warning, but the desktop symptom
-  guide never documented the file-watcher/inotify limit, whose per-platform
-  commands live in the client guide. `hsync_desktop/docs_links.py::WATCHER_LIMITS` now points at
-  `hsync-client/docs/troubleshooting.md#the-file-watcher-degrades-to-polling-inotify-limits`
-  and `hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_warning` selects it exactly when
-  `hsync_desktop/warnings.py::remedy_text` produced a remedy (a watcher reason), keeping
-  `TROUBLESHOOTING` otherwise; both share the `notif.open_guide` label, so no new
-  locale key. The desktop `docs/troubleshooting.md` also gained a watcher section
-  that links the client one. Rejected: one link for all warnings (leaves the
-  actionable case on a page without commands) and a new label per target (locale
-  churn for no extra clarity). Guarded by `tests/test_docs_links.py` and
-  `tests/test_main_window.py`.
+  commands**: the persistent-warning banner used one link
+  (`hsync_desktop/docs_links.py::TROUBLESHOOTING` → `docs/troubleshooting.md`)
+  for every engine warning, but the desktop symptom guide never documented the
+  file-watcher/inotify limit, whose per-platform commands live in the client
+  guide. The target is now chosen per engine source by
+  `hsync_desktop/main_window/ui.py::_REMEDY_GUIDE_BY_SOURCE` (a remedy is still
+  required, so a cause with nothing to do keeps the generic page):
+  `hsync_desktop/docs_links.py::WATCHER_LIMITS` points at
+  `hsync-client/docs/troubleshooting.md#the-file-watcher-degrades-to-polling-inotify-limits`,
+  and `hsync_desktop/docs_links.py::UPNP_PORT_MAPPING` at the
+  `upnp_refused` section of the desktop guide, which tells a refusing router
+  from a host firewall dropping the traffic and gives the remedy for each. All
+  targets share the `notif.open_guide` label, so no locale key was added.
+  Rejected: one link for all warnings (leaves the actionable case on a page
+  without the steps) and a new label per target (locale churn for no extra
+  clarity). Guarded by `tests/test_docs_links.py` (which also resolves the
+  desktop anchor against the page headings) and `tests/test_main_window.py`.
 - **Preview and sync are one mechanism with two intents**: *Compare* is
   not an offline comparison — the client cannot plan against an inventory
   without a session — so the action runs the same `--dry-run` as Start and a
