@@ -132,9 +132,12 @@ class ActionsMixin:
         selection_sync = not self._engine.is_running and same_scope
         self._act_file_send.setEnabled(selection_sync)
         self._act_file_receive.setEnabled(selection_sync)
+        # Keep the temporary-share control lock after a selection change.
+        apply_temporary_lock = getattr(self, "_apply_temporary_lock", None)
+        if callable(apply_temporary_lock):
+            apply_temporary_lock()
 
     # ── File menu action wrappers ─────────────────────────────────────────
-
     def _get_selected_transfers(self) -> list:
         """Every transfer selected in the file panel (empty when none)."""
         return self._file_panel._table.selected_transfers()
@@ -258,9 +261,17 @@ class ActionsMixin:
         local_path: str,
         *,
         restore_view: tuple[str, str | None] | None = None,
+        persist_path: bool = True,
     ) -> None:
-        """Common pre-start bookkeeping shared by every engine (re)start."""
-        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue("path/local", local_path)
+        """Common pre-start bookkeeping shared by every engine (re)start.
+
+        ``persist_path=False`` keeps a temporary-share folder out of the saved
+        profile: when the share ends its folder is deleted, so a persisted path
+        would point the next launch at a missing directory (and would leak the
+        ephemeral share name into the recent folder).
+        """
+        if persist_path:
+            QSettings(SETTINGS_ORG, SETTINGS_APP).setValue("path/local", local_path)
         # A new run clears stale run-scoped toasts but keeps persistent
         # error/warning toasts the user has not dismissed yet.
         self._clear_run_toast(across_runs=True)
@@ -287,11 +298,10 @@ class ActionsMixin:
         # A fresh process starts with no comparison behind it and no presence yet.
         self._comparison_in_flight = False
         self._comparison_kind: str | None = None
-        self._comparison_contaminated = False
-        self._stray_pass_active = False
         self._comparison_seq = 0
         self._plan_dialog_open = False
         self._plan_in_flight = False
+        self._plan_id: str | None = None
         self._comparison_errored = False
         self._pending_verdicts: dict[str, tuple[str, int, int, int, int]] = {}
         # Paths a terminal event settled while the current comparison ran: its
@@ -836,11 +846,7 @@ class ActionsMixin:
         finally:
             self._plan_dialog_open = False
         if answer == PreviewSummaryDialog.DialogCode.Accepted:
-            if (
-                self._comparison_seq != plan_seq
-                or self._comparison_contaminated
-                or self._stray_pass_active
-            ):
+            if self._comparison_seq != plan_seq:
                 message = tr("notif.engine_err_unknown")
                 self._append_desktop_log(
                     "ERROR",

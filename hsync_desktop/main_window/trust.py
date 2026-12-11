@@ -263,7 +263,7 @@ class TrustMixin:
         self._maybe_offer_restart()
 
     @Slot(str)
-    def _on_auth_error(self, _error_msg: str) -> None:
+    def _on_auth_error(self, _error_msg: str, comparison_id: str = "") -> None:
         """Re-prompt for credentials after an authentication failure.
 
         The client reports a missing or incorrect key through the ``auth_error``
@@ -279,7 +279,10 @@ class TrustMixin:
         try:
             # An authentication failure aborts a scoped Send/Receive: close its
             # state silently before the re-prompt so the retry does not fight it.
-            if self._selection_sync_active:
+            if self._selection_sync_active and (
+                not comparison_id
+                or (self._comparison_in_flight and comparison_id == self._comparison_id)
+            ):
                 self._finish_selection_sync("cancelled")
             self._engine.stop_and_wait()
 

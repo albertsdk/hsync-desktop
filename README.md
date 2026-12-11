@@ -43,6 +43,9 @@
   desktop notifications keep long transfers understandable.
 - **Keep it running.** System tray integration, multiple shares, conflict
   handling, a trash browser, 11 languages, and light/dark themes.
+- **Share once, temporarily.** Create a disposable LAN share with a one-off
+  invite, a generated password and a locked session UI; ending it removes the
+  session locally. See [Share a folder temporarily](docs/temporary-sharing.md).
 
 ## Install
 

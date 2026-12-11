@@ -30,7 +30,12 @@ from typing import ClassVar
 from urllib.parse import urlparse
 
 from hsync_common.logger import LOG_LINE_RE
-from hsync_common.protocol.events import UiEventDict, UiEventName, parse_event_line
+from hsync_common.protocol.events import (
+    EVENTS_SCHEMA_VERSION,
+    UiEventDict,
+    UiEventName,
+    parse_event_line,
+)
 from hsync_common.protocol.rdv_tokens import MIN_GROUP_KEY_CHARS
 from PySide6.QtCore import (
     QObject,
@@ -53,6 +58,7 @@ from hsync_desktop.config import (
 )
 from hsync_desktop.crypto import load_secret
 from hsync_desktop.engine.cli import find_hsync_binary
+from hsync_desktop.engine.launch import EngineLaunchProfile
 from hsync_desktop.i18n import tr
 from hsync_desktop.subprocess_utils import create_no_window, no_console_kwargs
 
@@ -427,13 +433,15 @@ class HsyncEngine(QObject):
     rendezvous_changed = Signal(
         str, str
     )  # plan ("mdns"|"mdns+rendezvous"), rendezvous host ("" without one)
-    file_transferred = Signal(str, str, int)  # direction ("↓"|"↑"|"✕"), bucket-relative path, size
+    file_transferred = Signal(
+        str, str, int, str
+    )  # direction ("↓"|"↑"|"✕"), bucket-relative path, size, transfer id
     file_renamed = Signal(str, str)  # old bucket-relative path, new bucket-relative path
     directory_created = Signal(str)  # bucket-relative directory path
     # An empty directory is synchronised as its internal ``.hsynckeep`` sentinel,
     # which never becomes a file row: this carries the directory's own verdict
     # (path, state) so the window settles the folder row it belongs to.
-    directory_status = Signal(str, str)  # directory path, state
+    directory_status = Signal(str, str, str)  # directory path, state, comparison_id
     # filepath, transferred, total, op ("download"|"upload") — a download has
     # no local row yet, so the panel needs the direction to create one.
     file_progress = Signal(
@@ -442,20 +450,20 @@ class HsyncEngine(QObject):
     sync_completed = Signal(dict)  # a full sync cycle finished, with its counters
     folder_size_changed = Signal(int, int)  # (local_bytes, total_bytes)
     transfer_failed = Signal(
-        str, str, str
-    )  # op ("download"|"upload"), bucket-relative path, message
+        str, str, str, str
+    )  # op ("download"|"upload"), bucket-relative path, message, transfer id
     # A transfer attempt that ended because the source no longer holds the
     # version its listing described: op, bucket-relative path, how many
     # deferrals the path is in a row, and the window (seconds) it is parked for.
     # Not a failure: the row is closed as waiting and retried once the writer
     # settles.
-    transfer_deferred = Signal(str, str, int, float)
+    transfer_deferred = Signal(str, str, int, float, str)
     sync_paused = Signal(str, int, int, str)  # reason, deletes, population, side
     # error message + reason + transport code: reason "" (generic), "connection"
     # (network failure in preview/sync), "process" (QProcess error), "start"
     # (engine launch failure). code is the client's stable ConnectionErrorCode
     # value when reason is "connection", "" otherwise.
-    error_occurred = Signal(str, str, str)
+    error_occurred = Signal(str, str, str, str)  # message, reason, code, comparison_id
     # A non-fatal condition the engine keeps running through (a degraded file
     # watcher, an unreachable rendezvous): message, the stable ``source``
     # identifier the client reported and whether it heals itself (the event's
@@ -467,7 +475,7 @@ class HsyncEngine(QObject):
     # ``fingerprint``, ``peer_cid``).
     warning_occurred = Signal(str, str, bool, dict)
     warning_cleared = Signal(str)  # the condition a warning reported no longer holds
-    auth_error_occurred = Signal(str)  # authentication error (invalid/missing API key)
+    auth_error_occurred = Signal(str, str)  # message, comparison_id ("" when unscoped)
     auth_required_occurred = Signal(str)  # a shared key is required but missing
     security_rejected = Signal(str, str, str)  # unsafe remote path rejected (op, path, message)
     path_not_found = Signal(str)  # shared path does not exist
@@ -506,17 +514,24 @@ class HsyncEngine(QObject):
     # Authoritative p2p roster snapshot (server mode keeps peers_changed) and the
     # local observer's sidebar CID, so the window can mark "this device".
     group_presence = Signal(dict, str)
+    # A temporary-share creator finished starting: the advertised coordinates
+    # (CID, serving certificate fingerprint) are live. Only this event may
+    # publish an invite.
+    temporary_host_ready = Signal(str, str)
+    # The client reported startup validation passed, which is emitted after it
+    # acquired its instance lock: the recovery record may now say client_started.
+    client_ready = Signal()
     # The transfer queue of an applied cycle (periodic resync, reconnect catch-up,
     # one-shot): bracketed like the two pairs above, so the table lists the whole
     # queue at plan time instead of one row per first progress sample. It never
     # confirms a sync.
-    sync_plan_started = Signal()  # applied-cycle queue started
-    sync_plan_ended = Signal()  # applied-cycle queue ended
+    sync_plan_started = Signal(str)  # applied-cycle queue started (plan id)
+    sync_plan_ended = Signal(str)  # applied-cycle queue ended (plan id)
     # Preview plan facts only the client knows: deletions the policy dropped
     # (reason "deletion_policy", count, size) and a plan the mass-deletion guard
     # will pause (reason "mass_delete_guard", deletes, local).
-    preview_skipped = Signal(str, int, int)
-    preview_warning = Signal(str, int, int, str)
+    preview_skipped = Signal(str, int, int, str)
+    preview_warning = Signal(str, int, int, str, str)
     # One row per live device inside a serving pass: cid, its identities the
     # share lacks (pending_here), the share identities it lacks (pending_there),
     # how many identities it published (held), and the producing comparison id.
@@ -526,9 +541,9 @@ class HsyncEngine(QObject):
     # and the moment this device last agreed on the shared version (epoch s, 0 =
     # no agreement recorded). The engine owns that stamp: a row is never dated
     # with the front-end's own clock.
-    file_status = Signal(str, str, int, int, int, int)
+    file_status = Signal(str, str, int, int, int, int, str, str)
     # status can be: "synced", "to_download", "to_upload", "to_delete"
-    file_rename_status = Signal(str, str, int)  # old_path, new_path, size
+    file_rename_status = Signal(str, str, int, str, str)  # old, new, size, comparison_id, plan_id
 
     # ── Lifecycle ────────────────────────────────────────────────────────
 
@@ -672,15 +687,18 @@ class HsyncEngine(QObject):
             # dialog, so acknowledge the posture for the CLI subprocess.
             pipe_args.append("--allow-unauthenticated-p2p")
 
-    def start(self, args: list[str]) -> bool:
+    def start(self, args: list[str], *, profile: EngineLaunchProfile | None = None) -> bool:  # noqa: C901
         """Start the hsync-client with the given CLI arguments.
 
-        Returns True if the process was launched successfully.
+        ``profile`` replaces the QSettings-derived environment and secret with
+        one run's isolated inputs (temporary sharing). ``None`` keeps the normal
+        persistent-settings path. Returns True if the process was launched
+        successfully.
         """
         if self._running:
             return False
         if not self._binary:
-            self.error_occurred.emit(tr("notif.engine_binary_missing"), "start", "")
+            self.error_occurred.emit(tr("notif.engine_binary_missing"), "start", "", "")
             return False
 
         self.stats.reset()
@@ -701,28 +719,45 @@ class HsyncEngine(QObject):
         proc.finished.connect(self._on_finished)
         proc.errorOccurred.connect(self._on_error)
 
-        # Inject environment variables from QSettings so that hsync-client
-        # picks up values configured in the desktop GUI.
-        env = QProcessEnvironment.systemEnvironment()
-        s = QSettings("HSYNC", "HSYNCDesktop")
-        apply_settings_env(env, s)
-        self.ntp_hosts_applied = env.value("HSYNC_NTP_HOSTS", "")
-        # The GUI value wins: never let an exported variable conflict with the
-        # selected mode (the client rejects both forms being set at once).
-        env.remove("HSYNC_P2P_KEY")
-        env.remove("HSYNC_P2P_PASSPHRASE")
-
-        # Secret transport is subcommand-specific: the server subcommand reads
-        # the API key and the p2p subcommand the p2p key. Injecting the wrong
-        # transport would make the child fail with an unknown-option error.
+        # The secret transport is subcommand-specific: the server subcommand
+        # reads the API key and the p2p subcommand the p2p key.
         mode = args[0] if args else ""
 
         pipe_fds: list[int] = []
         pipe_args: list[str] = []
 
-        # The secret transport (POSIX pipe fd, or the environment on Windows) is
-        # subcommand-specific; see ``_inject_secrets``.
-        self._inject_secrets(env, pipe_args, pipe_fds, mode, s)
+        if profile is None:
+            # Inject environment variables from QSettings so that hsync-client
+            # picks up values configured in the desktop GUI.
+            env = QProcessEnvironment.systemEnvironment()
+            s = QSettings("HSYNC", "HSYNCDesktop")
+            apply_settings_env(env, s)
+            self.ntp_hosts_applied = env.value("HSYNC_NTP_HOSTS", "")
+            # The GUI value wins: never let an exported variable conflict with
+            # the selected mode (the client rejects both forms being set).
+            env.remove("HSYNC_P2P_KEY")
+            env.remove("HSYNC_P2P_PASSPHRASE")
+            # See ``_inject_secrets``.
+            self._inject_secrets(env, pipe_args, pipe_fds, mode, s)
+        else:
+            # Temporary sharing: no QSettings read at all. Inherited HSYNC_*
+            # variables are sanitized so an exported value cannot alter the
+            # session, then only the session's own inputs are inserted.
+            env = QProcessEnvironment.systemEnvironment()
+            inherited_keys = env.keys() if hasattr(env, "keys") else []
+            for key in inherited_keys:
+                if key.startswith("HSYNC_"):
+                    env.remove(key)
+            for key, value in profile.env.items():
+                env.insert(key, value)
+            self.ntp_hosts_applied = ""
+            if profile.p2p_passphrase is not None:
+                if _IS_WINDOWS:
+                    env.insert("HSYNC_P2P_PASSPHRASE", profile.p2p_passphrase)
+                else:
+                    read_fd = write_secret_pipe(profile.p2p_passphrase)
+                    pipe_fds.append(read_fd)
+                    pipe_args.extend(["--p2p-passphrase-fd", str(read_fd)])
 
         proc.setProcessEnvironment(env)
 
@@ -757,7 +792,7 @@ class HsyncEngine(QObject):
                     os.close(fd)
                 except OSError:
                     pass
-            self.error_occurred.emit(tr("notif.engine_spawn_failed"), "start", "")
+            self.error_occurred.emit(tr("notif.engine_spawn_failed"), "start", "", "")
             self._set_status("error")
             return False
 
@@ -1074,7 +1109,9 @@ class HsyncEngine(QObject):
             QProcess.ProcessError.ReadError: tr("notif.engine_err_read"),
             QProcess.ProcessError.UnknownError: tr("notif.engine_err_unknown"),
         }
-        self.error_occurred.emit(mapping.get(error, tr("notif.engine_err_unknown")), "process", "")
+        self.error_occurred.emit(
+            mapping.get(error, tr("notif.engine_err_unknown")), "process", "", ""
+        )
         self._set_status("error")
 
     # ── Status helper ─────────────────────────────────────────────────────
@@ -1095,6 +1132,7 @@ class HsyncEngine(QObject):
         """Start watching the parent end of the events pipe for JSON-Lines."""
         self._events_read_fd = read_fd
         self._events_buf = ""
+        self._schema_mismatch_reported = False
         notifier = QSocketNotifier(read_fd, QSocketNotifier.Type.Read, self)
         notifier.activated.connect(self._on_events_available)
         notifier.setEnabled(True)
@@ -1161,12 +1199,37 @@ class HsyncEngine(QObject):
             event = parse_event_line(line)
             if event is not None:
                 self._handle_event(event)
+            elif self._report_schema_mismatch(line):
+                continue
             elif log_non_events and line.strip():
                 # The Windows stderr transport also carries the client's rare
                 # non-JSON output (crash tracebacks, pre-logging fatal prints);
                 # surface it in the log feed and the failure capture.
                 self._capture_output_line(line)
                 self.log_received.emit(line)
+
+    def _report_schema_mismatch(self, line: str) -> bool:
+        """Surface a client/desktop event-version mismatch instead of silence."""
+        if getattr(self, "_schema_mismatch_reported", False) or not line.strip().startswith("{"):
+            return False
+        try:
+            data = json.loads(line)
+        except (ValueError, TypeError):
+            return False
+        if not isinstance(data, dict) or "event" not in data:
+            return False
+        found = data.get("schema_version")
+        if found == EVENTS_SCHEMA_VERSION:
+            return False
+        self._schema_mismatch_reported = True
+        self.error_occurred.emit(
+            f"Incompatible client events schema {found!r}; this desktop expects "
+            f"{EVENTS_SCHEMA_VERSION}. Update the bundled client.",
+            "process",
+            "schema_mismatch",
+            "",
+        )
+        return True
 
     def _handle_event(self, event: UiEventDict) -> None:
         """Translate one structured client event into Qt signal(s).
@@ -1178,6 +1241,8 @@ class HsyncEngine(QObject):
         # Readiness phase: the client emits ``ready`` once every fatal startup
         # validation passed; a ``status`` event is the fallback for clients that
         # predate the explicit marker.
+        if name == UiEventName.ready:
+            self.client_ready.emit()
         if name in (UiEventName.ready, UiEventName.status):
             self._mark_ready()
         elif name == UiEventName.error and event.get("reason") == "startup":
@@ -1224,6 +1289,8 @@ class HsyncEngine(QObject):
             int(event.get("holders", -1)),
             int(event.get("devices", -1)),
             int(event.get("synced_at", 0)),
+            str(event.get("comparison_id") or ""),
+            str(event.get("plan_id") or ""),
         )
 
     def _on_preview_skipped_event(self, event: UiEventDict) -> None:
@@ -1231,6 +1298,7 @@ class HsyncEngine(QObject):
             str(event.get("reason", "")),
             int(event.get("count", 0)),
             int(event.get("size", 0)),
+            str(event.get("comparison_id") or ""),
         )
 
     def _on_preview_warning_event(self, event: UiEventDict) -> None:
@@ -1239,6 +1307,7 @@ class HsyncEngine(QObject):
             int(event.get("deletes", 0)),
             int(event.get("local", 0)),
             str(event.get("side", "local")),
+            str(event.get("comparison_id") or ""),
         )
 
     def _on_device_status_event(self, event: UiEventDict) -> None:
@@ -1255,6 +1324,8 @@ class HsyncEngine(QObject):
             str(event.get("src", "")),
             str(event.get("dst", "")),
             int(event.get("size", 0)),
+            str(event.get("comparison_id") or ""),
+            str(event.get("plan_id") or ""),
         )
 
     def _on_rename_event(self, event: UiEventDict) -> None:
@@ -1273,7 +1344,7 @@ class HsyncEngine(QObject):
         path = str(event.get("path", ""))
         state = str(event.get("state", ""))
         if path and state:
-            self.directory_status.emit(path, state)
+            self.directory_status.emit(path, state, str(event.get("comparison_id") or ""))
 
     def _on_sync_complete_event(self, event: UiEventDict) -> None:
         counters = {
@@ -1307,6 +1378,7 @@ class HsyncEngine(QObject):
             str(event.get("op", "")),
             self._relative_key(str(event.get("file", ""))),
             str(event.get("message", "")),
+            str(event.get("transfer_id") or ""),
         )
 
     def _on_transfer_deferred_event(self, event: UiEventDict) -> None:
@@ -1315,6 +1387,7 @@ class HsyncEngine(QObject):
             self._relative_key(str(event.get("file", ""))),
             int(event.get("attempts", 0) or 0),
             float(event.get("retry_in", 0.0) or 0.0),
+            str(event.get("transfer_id") or ""),
         )
 
     def _on_conflict_resolved_event(self, event: UiEventDict) -> None:
@@ -1328,6 +1401,7 @@ class HsyncEngine(QObject):
             str(event.get("message", "")),
             str(event.get("reason", "")),
             str(event.get("code", "")),
+            str(event.get("comparison_id") or ""),
         )
 
     def _on_warning_event(self, event: UiEventDict) -> None:
@@ -1398,7 +1472,10 @@ class HsyncEngine(QObject):
         self._server_ip = urlparse(str(event.get("url", ""))).hostname or ""
 
     def _on_auth_error_event(self, event: UiEventDict) -> None:
-        self.auth_error_occurred.emit(str(event.get("message", "")))
+        self.auth_error_occurred.emit(
+            str(event.get("message", "")),
+            str(event.get("comparison_id") or ""),
+        )
         self._set_status("error")
 
     def _on_auth_required_event(self, event: UiEventDict) -> None:
@@ -1447,6 +1524,9 @@ class HsyncEngine(QObject):
             str(event.get("fingerprint", "")),
         )
 
+    def _on_temporary_host_ready_event(self, event: UiEventDict) -> None:
+        self.temporary_host_ready.emit(str(event.get("cid", "")), str(event.get("fingerprint", "")))
+
     def _on_group_presence_event(self, event: UiEventDict) -> None:
         presence = event.get("presence")
         if isinstance(presence, dict):
@@ -1467,10 +1547,10 @@ class HsyncEngine(QObject):
             self.status_pass_ended.emit(dict(event))
 
     def _on_sync_plan_start_event(self, event: UiEventDict) -> None:
-        self.sync_plan_started.emit()
+        self.sync_plan_started.emit(str(event.get("plan_id") or ""))
 
     def _on_sync_plan_end_event(self, event: UiEventDict) -> None:
-        self.sync_plan_ended.emit()
+        self.sync_plan_ended.emit(str(event.get("plan_id") or ""))
 
     _EVENT_HANDLERS: ClassVar[dict[str, Callable[[HsyncEngine, UiEventDict], None]]] = {
         UiEventName.status: _on_status_event,
@@ -1512,6 +1592,7 @@ class HsyncEngine(QObject):
         UiEventName.pairing_needed: _on_pairing_needed_event,
         UiEventName.fingerprint_changed: _on_fingerprint_changed_event,
         UiEventName.group_presence: _on_group_presence_event,
+        UiEventName.temporary_host_ready: _on_temporary_host_ready_event,
         UiEventName.comparison_start: _on_comparison_start_event,
         UiEventName.comparison_end: _on_comparison_end_event,
         UiEventName.sync_plan_start: _on_sync_plan_start_event,
@@ -1544,11 +1625,12 @@ class HsyncEngine(QObject):
         rel = self._relative_key(file)
         op = str(event.get("op", ""))
         size = int(event.get("size", 0))
+        transfer_id = str(event.get("transfer_id") or "")
         if op == "download":
             self.stats.record_content("download", rel, size)
-            self.file_transferred.emit("↓", rel, size)
+            self.file_transferred.emit("↓", rel, size, transfer_id)
         elif op == "upload":
             self.stats.record_content("upload", rel, size)
-            self.file_transferred.emit("↑", rel, size)
+            self.file_transferred.emit("↑", rel, size, transfer_id)
         elif op == "delete":
-            self.file_transferred.emit("✕", rel, 0)
+            self.file_transferred.emit("✕", rel, 0, transfer_id)

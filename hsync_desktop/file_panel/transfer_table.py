@@ -867,7 +867,11 @@ class FileTransferTable(QTableView):
         self._trash_call: AsyncCall | None = None
         self._sync_active: bool = False  # A sync is running: Send/Receive disabled
         self._connected: bool = False  # A connection is active: "Local" rows are grey
+        self._drop_copy_only = False
         self._drop_enabled: bool = True  # Drops accepted (off while importing)
+        # Temporary mode: copy-only drops, optional drops and mutations.
+        self._temporary_drops_forbidden = False
+        self._mutations_enabled = True
         # Last completed comparison with the remote (epoch seconds): the
         # unverified tooltip reports it. Kept across a disconnect on purpose.
         self._last_verified_at: float | None = None
@@ -1010,6 +1014,11 @@ class FileTransferTable(QTableView):
             return
         self._connected = connected
         self.refresh_view()
+
+    @property
+    def last_verified_at(self) -> float | None:
+        """When the current rows were last confirmed by a complete comparison."""
+        return self._last_verified_at
 
     def mark_verified(self) -> None:
         """Record that the rows were just compared with the remote.
@@ -1701,6 +1710,15 @@ class FileTransferTable(QTableView):
         """Accept or refuse drops (refused while an import is running)."""
         self._drop_enabled = enabled
 
+    def set_temporary_mode(
+        self, *, copy_only: bool, drops_allowed: bool, mutations_allowed: bool
+    ) -> None:
+        """Apply the temporary-share import/mutation policy."""
+        self._drop_copy_only = copy_only
+        self._temporary_drops_forbidden = not drops_allowed
+        self._mutations_enabled = mutations_allowed
+        self.set_drop_enabled(not self._temporary_drops_forbidden)
+
     def _setup_drop(self) -> None:
         """Accept drops from the OS file manager (drop-only, no internal drag).
 
@@ -1753,9 +1771,13 @@ class FileTransferTable(QTableView):
                 sources.append(local)
         return sources
 
+    def set_drop_copy_only(self, copy_only: bool) -> None:
+        """Temporary sessions never move: a drop is always a copy."""
+        self._drop_copy_only = copy_only
+
     def _accepts_drop(self, event) -> bool:
         """True when this drop can be imported where it is being released."""
-        if not self._drop_enabled or not self._base_directory:
+        if not self._drop_enabled or self._temporary_drops_forbidden or not self._base_directory:
             return False
         sources = self._drop_sources(event)
         if not sources:
@@ -1780,16 +1802,22 @@ class FileTransferTable(QTableView):
         event.accept()
 
     def dropEvent(self, event: QDropEvent) -> None:
-        if not self._drop_enabled or not self._base_directory:
+        if not self._drop_enabled or self._temporary_drops_forbidden or not self._base_directory:
             event.ignore()
             return
         sources = self._drop_sources(event)
         target = self._drop_target_rel(event.position().toPoint())
-        accepted, _ = validate_sources(self._base_directory, target, sources)
+        accepted, _ = validate_sources(
+            self._base_directory, target, sources, temporary=self._drop_copy_only
+        )
         if not accepted:
             event.ignore()
             return
-        action = "move" if event.proposedAction() == Qt.DropAction.MoveAction else "copy"
+        action = (
+            "move"
+            if event.proposedAction() == Qt.DropAction.MoveAction and not self._drop_copy_only
+            else "copy"
+        )
         self.files_dropped.emit(accepted, target, action)
         # The import performs the move itself, so a "move" is reported to the
         # source as a copy: that stops a file manager from deleting a source we
@@ -2588,14 +2616,18 @@ class FileTransferTable(QTableView):
             tr("ctx.copy_path_relative"), lambda: self.copy_paths(targets, relative=True)
         )
         rename_action = menu.addAction(tr("ctx.rename"), lambda: self._ctx_rename(primary))
-        rename_action.setEnabled(single and not any_busy and not any_excluded)
+        rename_action.setEnabled(
+            single and not any_busy and not any_excluded and self._mutations_enabled
+        )
         menu.addSeparator()
         trash_action = menu.addAction(tr("ctx.trash"), lambda: self._trash_many(targets))
         # A device that keeps deletions never removes anything: offering the
         # action would strip the local copy while the peers keep theirs (and the
         # next cycle would download it back).
         keep_deletions = get_deletion_policy() == "keep"
-        trash_action.setEnabled(not any_busy and not any_excluded and not keep_deletions)
+        trash_action.setEnabled(
+            not any_busy and not any_excluded and not keep_deletions and self._mutations_enabled
+        )
         if keep_deletions:
             trash_action.setToolTip(tr("ctx.trash_inert"))
         menu.addSeparator()
@@ -2783,6 +2815,8 @@ class FileTransferTable(QTableView):
             )
 
     def _ctx_rename(self, transfer: FileTransfer) -> None:
+        if not self._mutations_enabled:
+            return
         """Show a rename dialog and rename the file on disk.
 
         No-op while the engine owns the path (see ``_entry_is_busy``): the
@@ -2864,6 +2898,8 @@ class FileTransferTable(QTableView):
         self.refresh_view()
 
     def _ctx_trash(self, transfer: FileTransfer) -> None:
+        if not self._mutations_enabled:
+            return
         """Move one entry into the app's trash (single-row caller)."""
         self._trash_many([transfer])
 
@@ -2984,6 +3020,17 @@ class FileTransferTable(QTableView):
             status_palette=STATUS_COLORS,
             direction_font=self._direction_font,
         )
+
+    def temporary_transfer_stats(self) -> tuple[int, int, int]:
+        """(rows, known bytes, in-flight rows) for the cached table state."""
+        snapshot = self.status_snapshot()
+        in_flight = sum(
+            1
+            for transfer in snapshot.values()
+            if transfer.status in (TransferStatus.DOWNLOADING, TransferStatus.UPLOADING)
+        )
+        size = sum(int(getattr(transfer, "size", 0) or 0) for transfer in snapshot.values())
+        return len(snapshot), size, in_flight
 
     def status_snapshot(self) -> dict[str, FileTransfer]:
         """Copies of the rows that carry a classification, keyed by path.

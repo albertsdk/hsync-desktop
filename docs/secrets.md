@@ -110,3 +110,13 @@ you to confirm; setting a password stops the prompt. See
 - [Trust, fingerprints and identity checks](choose-trust.md) — how devices prove
   who they are, beyond the password.
 - [The Connection settings](settings-connection.md) — the Direct mode and Server groups.
+
+
+## Temporary shares
+
+A [temporary share](temporary-sharing.md) generates its own password (or starts
+as an explicit open share) and keeps it in the invite, never in your saved
+shares or the normal credential store. The Desktop passes it to the short-lived
+client through the platform secret transport and never writes it to argv, logs
+or settings. Ending the share discards the ephemeral state; copies already held
+by other devices are not removed.

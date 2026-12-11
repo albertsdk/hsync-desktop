@@ -58,6 +58,7 @@ from hsync_desktop.file_panel.workers import DirectoryScanWorker, ImportWorker
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon as get_icon
 from hsync_desktop.settings.ignore_rules import RuleEdit, extra_ignore_patterns, update_rules
+from hsync_desktop.sync_stamp import format_absolute
 from hsync_desktop.ui.loader import load_ui_widget
 
 # Explorer's breadcrumb separates segments with ">", while GNOME Files and
@@ -126,6 +127,11 @@ class FilePanel(QWidget):
         self._import_thread: QThread | None = None
         self._import_worker: ImportWorker | None = None
         self._importing: bool = False
+        # Temporary share: force copy, reject symlinks/special entries. Never
+        # persisted; the window sets it for the life of the session.
+        self._temporary_drop: bool = False
+        self._temporary_drops_forbidden: bool = False
+        self._temporary_staging_dir: str | None = None
         # Last progress of the running import: the overlay is re-rendered from
         # it when a scan ending mid-import must not hide the import indicator.
         self._import_progress: CopyProgress | None = None
@@ -663,6 +669,19 @@ class FilePanel(QWidget):
         self._scan_worker = None
         self._sync_loading_overlay()
 
+    def shutdown_imports(self) -> bool:
+        """Cancel and join any running import; True when no worker is still alive.
+
+        Used before a temporary session deletes its staging/folder: deleting
+        under a live worker would race a rename into the watched tree.
+        """
+        thread = getattr(self, "_import_thread", None)
+        if thread is None:
+            return True
+        self._cancel_import()
+        self._join_thread(thread)
+        return not thread.isRunning()
+
     def _join_thread(self, thread: QThread | None) -> None:
         """Stop and join a worker thread, parking it if it cannot finish in time.
 
@@ -751,17 +770,48 @@ class FilePanel(QWidget):
         if not self._current_directory or not os.path.isdir(self._current_directory):
             self.import_finished.emit(tr("dnd.error_no_folder"), "warning")
             return
-        accepted, _rejected = validate_sources(self._current_directory, target_rel, sources)
+        accepted, _rejected = validate_sources(
+            self._current_directory, target_rel, sources, temporary=self._temporary_drop
+        )
         if not accepted:
             self.import_finished.emit(tr("dnd.error_invalid"), "warning")
             return
-        move = action == "move"
+        move = action == "move" and not self._temporary_drop
         if move and not self._confirm_move(accepted, target_rel):
             return
         items = self._resolve_conflicts(accepted, target_rel, move)
         if not items:
             return
         self._start_import(items)
+
+    def temporary_file_stats(self) -> tuple[int, int, int]:
+        """Cached (files, bytes, in-flight) for the temporary end summary."""
+        stats = getattr(self._table, "temporary_transfer_stats", None)
+        return tuple(stats()) if callable(stats) else (0, 0, 0)  # type: ignore[return-value]
+
+    def set_temporary_drop(
+        self,
+        enabled: bool,
+        *,
+        allow_drops: bool = True,
+        allow_mutations: bool = True,
+        staging_dir: str | None = None,
+    ) -> None:
+        """Apply the temporary-share import policy.
+
+        ``enabled`` forces copy-only drops and rejects links/special entries.
+        Receiving roles also pass ``allow_drops=False`` (and mutations off): their
+        local changes would never reach the creator, so the UI must not offer
+        them. ``staging_dir`` enables private staging + publish-by-rename.
+        """
+        self._temporary_drop = enabled
+        self._temporary_drops_forbidden = not allow_drops
+        self._temporary_staging_dir = staging_dir if enabled else None
+        self._table.set_temporary_mode(
+            copy_only=enabled,
+            drops_allowed=allow_drops,
+            mutations_allowed=allow_mutations,
+        )
 
     def _confirm_move(self, sources: list[str], target_rel: str) -> bool:
         """Confirm a destructive move before the originals are removed."""
@@ -794,8 +844,13 @@ class FilePanel(QWidget):
                 if apply_all:
                     bulk = choice
             if choice == "replace":
-                self._remove_path(dest)
-                plan.append(ImportItem(src, dest, move))
+                if self._temporary_drop:
+                    # Stage first: the old tree stays until the new one is
+                    # complete, so a failed temporary import cannot destroy it.
+                    plan.append(ImportItem(src, dest, move, replace=True))
+                else:
+                    self._remove_path(dest)
+                    plan.append(ImportItem(src, dest, move))
             elif choice == "keepboth":
                 plan.append(ImportItem(src, unique_name(dest), move))
             # "skip": keep the existing file and drop the incoming one.
@@ -847,7 +902,7 @@ class FilePanel(QWidget):
         self._loading_overlay.reset_cancel()
         self._sync_loading_overlay()
         self._import_thread = QThread()
-        self._import_worker = ImportWorker(items)
+        self._import_worker = ImportWorker(items, staging_dir=self._temporary_staging_dir)
         self._import_worker.moveToThread(self._import_thread)
         self._import_thread.started.connect(self._import_worker.run)
         self._import_worker.progress.connect(
@@ -877,7 +932,7 @@ class FilePanel(QWidget):
         total = self._import_progress.items_total if self._import_progress else imported
         self._importing = False
         self._import_progress = None
-        self._table.set_drop_enabled(True)
+        self._table.set_drop_enabled(not self._temporary_drops_forbidden)
         self._join_thread(self._import_thread)
         self._import_thread = None
         self._import_worker = None
@@ -917,7 +972,7 @@ class FilePanel(QWidget):
         self._import_worker = None
         self._importing = False
         self._import_progress = None
-        self._table.set_drop_enabled(True)
+        self._table.set_drop_enabled(not self._temporary_drops_forbidden)
         self._sync_loading_overlay()
 
     def stop_background_work(self) -> None:
@@ -1488,10 +1543,18 @@ class FilePanel(QWidget):
         if banner is not None:
             banner.hide()
 
+    def has_verified_snapshot(self) -> bool:
+        """Whether the panel currently shows a verified snapshot."""
+        return self._table.last_verified_at is not None
+
     def mark_stale(self, message: str) -> None:
         """Keep the rows visible but mark the last verified snapshot stale."""
         banner = getattr(self, "_stale_banner", None)
         if banner is not None:
+            verified_at = self._table.last_verified_at
+            if verified_at:
+                suffix = tr("file.stale_suffix").replace("{time}", format_absolute(verified_at))
+                message = f"{message} {suffix}"
             banner.setText(message)
             banner.show()
 

@@ -570,3 +570,31 @@ disable unsupported controls) is realized in
   imports mid-run, via `tests/conftest.py::_SandboxingFinder`), because the native
   backend that `QSettings(org, app)` resolves to on macOS and Windows ignores `setPath`
   (guarded by `tests/test_i18n.py::TestSettingsSandbox`).
+
+
+## Temporary sharing decisions
+
+- **Fixed-host roles**: the creator is the only eligible coordinator for its run
+  (`--temporary-host`, `P2P_ELIGIBLE_MASTER_CID`); joiners use
+  `--temporary-creator-cid` + `--never-master` and never promote another device.
+  The creator's direction is the shared contract; the invite carries it and the
+  host enforces it at the data plane (`hsync-client/hsync_client/temporary.py`).
+- **Automatic trust, ephemeral state**: the joiner pins the invite's
+  `(CID, bucket, fingerprint)` through the public `trust peer add` subcommand and
+  runs `--p2p-trust strict`; there is no TOFU or trust dialog. Each session owns
+  an isolated `HSYNC_STATE_DIR` and a generated `~/hsync_<token>` folder, and
+  the Desktop launch profile never reads QSettings.
+- **Local-only end**: stopping and deleting are local; no remote wipe. The end
+  dialog defaults to **Keep files**; only an explicit Delete removes the folder,
+  and only after the client exit is verified. Unverified stops/orphans keep the
+  data and marker.
+- **No preview/apply**: temporary sharing starts continuous P2P immediately; the
+  folder is empty/disposable, and the app disclaimer replaces the persistent
+  preflight dialogs.
+- **Completion evidence**: a prompt requires a complete serving pass, a current
+  roster, zero known per-device backlog, non-empty content and a connected remote
+  CID not already prompted; identical roster refreshes do not re-arm, a new CID
+  does, and self-only/unknown states never prompt.
+- **No share name in the UI**: the generated name is bucket/group and invite
+  detail only; the main window/banner show the generic localized label, and the
+  exact path appears only in operational dialogs.

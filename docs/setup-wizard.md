@@ -1,7 +1,8 @@
 # Set up HSYNC Desktop with the wizard
 
-The **Setup wizard** configures HSYNC Desktop for one of four common use cases in
-four steps. It is the easiest way to get running; [Configuration](configuration.md)
+The **Setup wizard** configures HSYNC Desktop for one of four persistent use
+cases in four steps, and offers a separate **Temporary sharing** action card for
+a one-off session (see [Share a folder temporarily](temporary-sharing.md)). It is the easiest way to get running; [Configuration](configuration.md)
 links the guide of every tab and documents how a change is applied. If you are
 following the guided path instead, see [Your first sync](first-sync.md).
 
@@ -96,3 +97,12 @@ Reopen the wizard any time (it pre-fills your current configuration) or use
 **Settings** for every advanced option. If you close the wizard before finishing,
 it reopens at the step you had reached. **Do this later** is offered only while no
 folder is configured yet, i.e. when the setup is still pending.
+
+
+## Temporary sharing card
+
+Below the four mode cards, **Temporary sharing** opens the one-off share flow
+instead of saving a mode: it closes the wizard, writes no draft and starts no
+persistent configuration. If the installed client does not advertise the
+temporary options and events contract, the card stays visible but disabled and
+explains the missing capability.

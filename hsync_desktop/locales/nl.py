@@ -146,7 +146,12 @@ translations: dict[str, str] = {
     "file.stale_no_comparable": "Laatst geverifieerde momentopname. Geen vergelijkbare apparaten verbonden.",
     "file.stale_failed": "Laatst geverifieerde momentopname. De vergelijking is niet voltooid.",
     "file.stale_authority": "Laatst geverifieerde momentopname. Het leverende apparaat is gewijzigd; wachten op de vergelijking van het nieuwe.",
+    "file.stale_membership": "Laatst geverifieerde momentopname. De groep is gewijzigd; wachten op een nieuwe vergelijking.",
+    "file.stale_cancelled": "Het vergelijkingsbereik is tijdens de run gewijzigd; wachten op een nieuwe vergelijking.",
+    "file.stale_suffix": "Laatst geverifieerd: {time}.",
     "roster.more": "… en nog {count}",
+    "roster.stale_tip": "Lijst niet bijgewerkt: de verbinding is weg. Laatst bekende apparaten:",
+    "roster.unavailable_tip": "Lijst niet beschikbaar: nog geen groepsmomentopname ontvangen.",
     "state.offline": "Offline",
     "state.connected": "Verbonden",
     "state.discovered": "Ontdekt",
@@ -1124,3 +1129,162 @@ translations: dict[str, str] = {
     "ctx.confirm_include_builtin": "Het was uitgesloten door een ingebouwde regel ({rule}): opnemen maakt het deel van de synchronisatie.",
     "ctx.confirm_more": "… en nog {count}",
 }
+
+
+translations.update(
+    {
+        "temporary.menu.title": "Tijdelijke share",
+        "temporary.menu.create": "Tijdelijk delen",
+        "temporary.menu.join": "Deelnemen aan tijdelijke share",
+        "temporary.menu.end": "Tijdelijke share beëindigen",
+        "temporary.role.host": "maker",
+        "temporary.role.joiner": "deelnemer",
+        "temporary.direction.send_only": "Alleen verzenden",
+        "temporary.direction.send_only.desc": "Anderen downloaden je bestanden. Ze kunnen die van jou niet wijzigen.",
+        "temporary.direction.receive_only": "Alleen ontvangen",
+        "temporary.direction.receive_only.desc": "Anderen voegen bestanden en mappen toe. Ze kunnen die van jou niet wijzigen of verwijderen.",
+        "temporary.direction.exchange": "Uitwisselen",
+        "temporary.direction.exchange.desc": "Beide kanten kunnen de bestanden wijzigen.",
+        "temporary.banner.open": "open share",
+        "temporary.banner.participants": "{count} verbonden",
+        "temporary.banner.remaining": "nog {time}",
+        "temporary.banner.invite": "Uitnodigen",
+        "temporary.banner.end": "Beëindigen",
+        "temporary.create.title": "Tijdelijk delen",
+        "temporary.create.intro": "Kies wat anderen mogen. De share stopt als je hem beëindigt of na een uur.",
+        "temporary.create.protect": "Beveiligen met wachtwoord",
+        "temporary.create.regenerate": "Nieuw wachtwoord",
+        "temporary.create.open_warning": "Open share: iedereen op dit netwerk kan zonder wachtwoord deelnemen.",
+        "temporary.create.action": "Delen starten",
+        "temporary.create.weak_password": "Kies een sterker wachtwoord (minimaal 12 tekens).",
+        "temporary.create.stop_current": "Een tijdelijke share starten stopt de huidige synchronisatie. Doorgaan?",
+        "temporary.create.error": "Kan de share niet starten: {reason}",
+        "temporary.invite.title": "Uitnodigen voor de share",
+        "temporary.invite.intro": "Stuur deze uitnodiging naar het andere apparaat. Hij bevat het sessiewachtwoord; deel hem alleen met de mensen die je kiest.",
+        "temporary.invite.no_qr": "Scannen niet beschikbaar; kopieer de tekst hieronder.",
+        "temporary.invite.code": "Veiligheidscode",
+        "temporary.invite.copy": "Uitnodiging kopiëren",
+        "temporary.invite.open_hint": "Dit is een open share: iedereen op het netwerk kan zonder uitnodiging deelnemen.",
+        "temporary.invite.not_ready": "De share start nog. De uitnodiging verschijnt zodra hij klaar is.",
+        "temporary.join.title": "Deelnemen aan een tijdelijke share",
+        "temporary.join.intro": "Plak de ontvangen uitnodiging.",
+        "temporary.join.placeholder": "Uitnodigingstekst",
+        "temporary.join.paste": "Plakken",
+        "temporary.join.action": "Deelnemen",
+        "temporary.join.error.generic": "Deze uitnodiging is ongeldig of is gewijzigd.",
+        "temporary.complete.title": "Share bijgewerkt",
+        "temporary.complete.text": "Alles lijkt gesynchroniseerd. Je kunt de share nu beëindigen.",
+        "temporary.complete.end": "Nu beëindigen",
+        "temporary.complete.keep": "Laten doorlopen",
+        "temporary.end.title": "Tijdelijke share beëindigen",
+        "temporary.end.summary_host": "De share stopt en de sessiegegevens worden verwijderd. Bestanden in {folder} behouden?",
+        "temporary.end.summary_joiner": "De share stopt en de sessiegegevens worden verwijderd. Bestanden in {folder} behouden?",
+        "temporary.end.keep": "Behouden",
+        "temporary.end.delete": "Verwijderen",
+        "temporary.end.cleanup_failed": "De sessie is gestopt, maar de map is blijven staan: {reason}",
+        "temporary.log.ready": "De tijdelijke share is klaar voor deelnemers",
+        "temporary.log.ended": "Tijdelijke share beëindigd",
+        "temporary.active.hint": "Er is al een tijdelijke share actief. Beëindig die voordat je een nieuwe start.",
+        "temporary.locked.start": "Beëindig de tijdelijke share voordat je een normale synchronisatie start.",
+        "temporary.locked.settings": "Instellingen zijn vergrendeld tijdens een tijdelijke share.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.recovery.title": "Achtergebleven tijdelijke share",
+        "temporary.recovery.text": "Een eerdere tijdelijke share is niet opgeruimd: {folder}. Nu verwijderen?",
+        "temporary.recovery.delete": "Verwijderen",
+        "temporary.recovery.keep": "Behouden",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.create.code": "6-cijferige verificatiecode toevoegen",
+        "temporary.create.reveal": "Tonen",
+        "temporary.create.open_confirmation": "Iedereen op dit netwerk kan de share zonder uitnodiging bereiken, inclusief lezen en de wijzigingen die deze richting toestaat. Doorgaan?",
+        "temporary.create.open_confirm": "Delen zonder wachtwoord",
+        "temporary.banner.generic": "Tijdelijke share",
+        "temporary.banner.open_folder": "Map openen",
+        "temporary.window.title": "Tijdelijke share",
+        "temporary.window.lan": "LAN",
+        "temporary.state.starting": "Starten…",
+        "temporary.state.client_exited": "Client gestopt: Start om opnieuw te starten of Beëindigen",
+        "temporary.state.blocked": "Authenticatie of vertrouwen mislukt — beëindig de share",
+        "temporary.state.ending": "Beëindigen…",
+        "temporary.state.cleanup_failed": "Opruimen mislukt — Beëindigen om opnieuw te proberen",
+        "temporary.end.stop_unconfirmed": "De client bevestigde het afsluiten niet. Map en gegevens zijn bewaard; probeer opnieuw.",
+        "temporary.log.restarted": "Client van tijdelijke share herstart",
+        "temporary.log.client_exited": "Client van tijdelijke share gestopt",
+        "temporary.log.blocked": "Tijdelijke share geblokkeerd door authenticatie of vertrouwen",
+        "temporary.log.started": "Tijdelijke share gestart als {role}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.orphan.blocked": "Een achtergebleven tijdelijke share moet worden opgelost voordat je een synchronisatie start."
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.capability.unsupported": "Tijdelijke share niet beschikbaar: {reason}.",
+        "temporary.preflight.capability": "De geïnstalleerde client ondersteunt geen tijdelijke share ({reason}). Werk HSYNC bij.",
+        "temporary.preflight.path_conflict": "Een permanente share omvat je thuismap. Verplaats of verwijder die voordat je tijdelijk deelt.",
+        "temporary.preflight.name_conflict": "De sharenaam van de uitnodiging komt overeen met een opgeslagen share. Verwijder die of gebruik een nieuwe uitnodiging.",
+    }
+)
+
+
+translations.update(
+    {
+        "wizard.temporary.title": "Tijdelijke share",
+        "wizard.temporary.desc": "Deel een tijdelijke map met een apparaat in de buurt voor een korte sessie; die wordt bij het beëindigen verwijderd.",
+        "wizard.temporary.unavailable": "Tijdelijke share niet beschikbaar: {reason}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.summary.title": "Tijdelijke share controleren",
+        "temporary.summary.direction": "Richting: {direction}",
+        "temporary.summary.open": "Open share (geen wachtwoord)",
+        "temporary.summary.protected": "Beveiligd met een gegenereerd wachtwoord",
+        "temporary.summary.code_on": "6-cijferige veiligheidscode: aan",
+        "temporary.summary.code_off": "6-cijferige veiligheidscode: uit",
+        "temporary.summary.folder": "Er wordt een nieuwe privémap aangemaakt in {home}.",
+        "temporary.summary.free": "Vrije ruimte: {free} MB",
+        "temporary.summary.warning": "Kopieën op andere apparaten worden bij het beëindigen niet verwijderd. Slepen kopieert altijd; links en speciale bestanden worden geweigerd.",
+        "temporary.summary.stop_warning": "Starten stopt de huidige synchronisatie. Die start niet automatisch opnieuw als de share eindigt.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.disclaimer": "HSYNC wordt geleverd zoals het is. Controleer belangrijke bestanden voordat je op synchronisatie vertrouwt."
+    }
+)
+
+
+translations.update({"temporary.recovery.continue": "Doorgaan"})
+
+
+translations.update(
+    {"temporary.log.pin_failed": "Kon de maker niet vastzetten; de share is niet gestart."}
+)
+
+
+translations.update(
+    {
+        "temporary.end.details": "Gecachte weergave: {files} bestanden, ongeveer {size} MB.",
+        "temporary.end.in_flight": "{count} overdrachten waren nog bezig.",
+    }
+)

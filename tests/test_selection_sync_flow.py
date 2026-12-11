@@ -261,8 +261,8 @@ class TestProcessLifecycle:
         shown = _count_dialogs(monkeypatch)
         _arm(window)
 
-        def failing_start(_args):
-            window._engine.error_occurred.emit("hsync binary not found.", "start", "")
+        def failing_start(_args, **kwargs):
+            window._engine.error_occurred.emit("hsync binary not found.", "start", "", "")
             return False
 
         monkeypatch.setattr(window._engine, "start", failing_start)

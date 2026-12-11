@@ -146,7 +146,12 @@ translations: dict[str, str] = {
     "file.stale_no_comparable": "Ostatni zweryfikowany stan. Brak połączonych porównywalnych urządzeń.",
     "file.stale_failed": "Ostatni zweryfikowany stan. Porównanie nie zostało ukończone.",
     "file.stale_authority": "Ostatni zweryfikowany stan. Urządzenie udostępniające zmieniło się; oczekiwanie na porównanie przez nowe.",
+    "file.stale_membership": "Ostatni zweryfikowany stan. Grupa się zmieniła; oczekiwanie na nowe porównanie.",
+    "file.stale_cancelled": "Zakres porównania zmienił się w trakcie; oczekiwanie na nowe porównanie.",
+    "file.stale_suffix": "Ostatnia weryfikacja: {time}.",
     "roster.more": "… i {count} więcej",
+    "roster.stale_tip": "Lista nieaktualna: połączenie jest zerwane. Ostatnie znane urządzenia:",
+    "roster.unavailable_tip": "Lista niedostępna: nie odebrano jeszcze stanu grupy.",
     "state.offline": "Offline",
     "state.connected": "Połączono",
     "state.discovered": "Wykryto",
@@ -1124,3 +1129,164 @@ translations: dict[str, str] = {
     "ctx.confirm_include_builtin": "Był wykluczony przez regułę wbudowaną ({rule}): włączenie uczyni go częścią synchronizacji.",
     "ctx.confirm_more": "… i {count} więcej",
 }
+
+
+translations.update(
+    {
+        "temporary.menu.title": "Udostępnianie tymczasowe",
+        "temporary.menu.create": "Udostępnij tymczasowo",
+        "temporary.menu.join": "Dołącz do udostępniania",
+        "temporary.menu.end": "Zakończ udostępnianie",
+        "temporary.role.host": "twórca",
+        "temporary.role.joiner": "uczestnik",
+        "temporary.direction.send_only": "Tylko wysyłaj",
+        "temporary.direction.send_only.desc": "Inni pobierają Twoje pliki. Nie mogą zmieniać Twoich.",
+        "temporary.direction.receive_only": "Tylko odbieraj",
+        "temporary.direction.receive_only.desc": "Inni dodają nowe pliki i foldery. Nie mogą zmieniać ani usuwać Twoich.",
+        "temporary.direction.exchange": "Wymiana",
+        "temporary.direction.exchange.desc": "Obie strony mogą zmieniać pliki.",
+        "temporary.banner.open": "udostępnianie otwarte",
+        "temporary.banner.participants": "{count} połączonych",
+        "temporary.banner.remaining": "pozostało {time}",
+        "temporary.banner.invite": "Zaproś",
+        "temporary.banner.end": "Zakończ",
+        "temporary.create.title": "Udostępnij tymczasowo",
+        "temporary.create.intro": "Wybierz, co mogą robić inni. Udostępnianie kończy się po zakończeniu lub po godzinie.",
+        "temporary.create.protect": "Chroń hasłem",
+        "temporary.create.regenerate": "Nowe hasło",
+        "temporary.create.open_warning": "Udostępnianie otwarte: każdy w tej sieci może dołączyć bez hasła.",
+        "temporary.create.action": "Rozpocznij udostępnianie",
+        "temporary.create.weak_password": "Wybierz silniejsze hasło (co najmniej 12 znaków).",
+        "temporary.create.stop_current": "Rozpoczęcie udostępniania zatrzyma bieżącą synchronizację. Kontynuować?",
+        "temporary.create.error": "Nie można rozpocząć udostępniania: {reason}",
+        "temporary.invite.title": "Zaproś do udostępniania",
+        "temporary.invite.intro": "Wyślij to zaproszenie na drugie urządzenie. Zawiera hasło sesji — udostępniaj je tylko wybranym osobom.",
+        "temporary.invite.no_qr": "Skanowanie niedostępne; skopiuj tekst poniżej.",
+        "temporary.invite.code": "Kod bezpieczeństwa",
+        "temporary.invite.copy": "Kopiuj zaproszenie",
+        "temporary.invite.open_hint": "To udostępnianie otwarte: każdy w sieci może dołączyć bez zaproszenia.",
+        "temporary.invite.not_ready": "Udostępnianie jeszcze się uruchamia. Zaproszenie pojawi się, gdy będzie gotowe.",
+        "temporary.join.title": "Dołącz do udostępniania",
+        "temporary.join.intro": "Wklej otrzymane zaproszenie.",
+        "temporary.join.placeholder": "Treść zaproszenia",
+        "temporary.join.paste": "Wklej",
+        "temporary.join.action": "Dołącz",
+        "temporary.join.error.generic": "To zaproszenie jest nieprawidłowe lub zostało zmienione.",
+        "temporary.complete.title": "Udostępnianie aktualne",
+        "temporary.complete.text": "Wszystko wygląda na zsynchronizowane. Możesz zakończyć udostępnianie.",
+        "temporary.complete.end": "Zakończ teraz",
+        "temporary.complete.keep": "Kontynuuj",
+        "temporary.end.title": "Zakończ udostępnianie",
+        "temporary.end.summary_host": "Udostępnianie kończy się, a dane sesji są usuwane. Zachować pliki w {folder}?",
+        "temporary.end.summary_joiner": "Udostępnianie kończy się, a dane sesji są usuwane. Zachować pliki w {folder}?",
+        "temporary.end.keep": "Zachowaj",
+        "temporary.end.delete": "Usuń",
+        "temporary.end.cleanup_failed": "Sesja została zatrzymana, ale folder pozostał: {reason}",
+        "temporary.log.ready": "Udostępnianie jest gotowe dla uczestników",
+        "temporary.log.ended": "Udostępnianie zakończone",
+        "temporary.active.hint": "Udostępnianie tymczasowe jest już aktywne. Zakończ je przed rozpoczęciem nowego.",
+        "temporary.locked.start": "Zakończ udostępnianie tymczasowe przed rozpoczęciem zwykłej synchronizacji.",
+        "temporary.locked.settings": "Ustawienia są zablokowane podczas udostępniania tymczasowego.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.recovery.title": "Pozostałe udostępnianie tymczasowe",
+        "temporary.recovery.text": "Poprzednie udostępnianie nie zostało uprzątnięte: {folder}. Usunąć?",
+        "temporary.recovery.delete": "Usuń",
+        "temporary.recovery.keep": "Zachowaj",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.create.code": "Dodaj 6-cyfrowy kod weryfikacyjny",
+        "temporary.create.reveal": "Pokaż",
+        "temporary.create.open_confirmation": "Każdy w tej sieci będzie mógł uzyskać dostęp do udostępniania bez zaproszenia, w tym odczyt i dozwolone w tym kierunku zmiany. Kontynuować?",
+        "temporary.create.open_confirm": "Udostępnij bez hasła",
+        "temporary.banner.generic": "Udostępnianie tymczasowe",
+        "temporary.banner.open_folder": "Otwórz folder",
+        "temporary.window.title": "Udostępnianie tymczasowe",
+        "temporary.window.lan": "Sieć lokalna",
+        "temporary.state.starting": "Uruchamianie…",
+        "temporary.state.client_exited": "Klient zatrzymany — Uruchom ponownie lub Zakończ",
+        "temporary.state.blocked": "Uwierzytelnianie lub zaufanie nie powiodło się — zakończ udostępnianie",
+        "temporary.state.ending": "Kończenie…",
+        "temporary.state.cleanup_failed": "Czyszczenie nie powiodło się — Zakończ, aby ponowić",
+        "temporary.end.stop_unconfirmed": "Klient nie potwierdził zakończenia. Folder i dane zachowano; spróbuj ponownie.",
+        "temporary.log.restarted": "Klient udostępniania uruchomiony ponownie",
+        "temporary.log.client_exited": "Klient udostępniania zakończony",
+        "temporary.log.blocked": "Udostępnianie zablokowane przez uwierzytelnianie lub zaufanie",
+        "temporary.log.started": "Rozpoczęto udostępnianie jako {role}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.orphan.blocked": "Pozostałe udostępnianie tymczasowe trzeba rozwiązać przed rozpoczęciem synchronizacji."
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.capability.unsupported": "Udostępnianie tymczasowe niedostępne: {reason}.",
+        "temporary.preflight.capability": "Zainstalowany klient nie obsługuje udostępniania tymczasowego ({reason}). Zaktualizuj HSYNC.",
+        "temporary.preflight.path_conflict": "Trwałe udostępnianie obejmuje katalog domowy. Przenieś je lub usuń przed udostępnianiem tymczasowym.",
+        "temporary.preflight.name_conflict": "Nazwa udostępniania z zaproszenia odpowiada zapisanemu udostępnianiu. Usuń je lub użyj nowego zaproszenia.",
+    }
+)
+
+
+translations.update(
+    {
+        "wizard.temporary.title": "Udostępnianie tymczasowe",
+        "wizard.temporary.desc": "Udostępnij jednorazowy folder urządzeniu w pobliżu na krótką sesję; zostanie usunięty po zakończeniu.",
+        "wizard.temporary.unavailable": "Udostępnianie tymczasowe niedostępne: {reason}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.summary.title": "Sprawdź udostępnianie tymczasowe",
+        "temporary.summary.direction": "Kierunek: {direction}",
+        "temporary.summary.open": "Udostępnianie otwarte (bez hasła)",
+        "temporary.summary.protected": "Chronione wygenerowanym hasłem",
+        "temporary.summary.code_on": "6-cyfrowy kod bezpieczeństwa: włączony",
+        "temporary.summary.code_off": "6-cyfrowy kod bezpieczeństwa: wyłączony",
+        "temporary.summary.folder": "Nowy prywatny folder zostanie utworzony w {home}.",
+        "temporary.summary.free": "Wolne miejsce: {free} MB",
+        "temporary.summary.warning": "Kopie na innych urządzeniach nie są usuwane po zakończeniu. Przeciąganie zawsze kopiuje; linki i pliki specjalne są odrzucane.",
+        "temporary.summary.stop_warning": "Rozpoczęcie zatrzymuje bieżącą synchronizację. Nie uruchomi się ponownie automatycznie po zakończeniu udostępniania.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.disclaimer": "HSYNC jest dostarczany bez gwarancji. Sprawdź ważne pliki, zanim zaufasz synchronizacji."
+    }
+)
+
+
+translations.update({"temporary.recovery.continue": "Kontynuuj"})
+
+
+translations.update(
+    {
+        "temporary.log.pin_failed": "Nie można przypiąć twórcy; udostępnianie nie zostało uruchomione."
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.end.details": "Widok z pamięci: {files} plików, około {size} MB.",
+        "temporary.end.in_flight": "{count} transferów było w toku.",
+    }
+)

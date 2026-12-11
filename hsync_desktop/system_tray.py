@@ -268,6 +268,18 @@ class SystemTray(QSystemTrayIcon):
         self._window_visible = visible
         self._act_show.setText(tr("tray.minimize") if visible else tr("tray.show"))
 
+    def set_temporary_locked(self, locked: bool, *, can_restart: bool = False) -> None:
+        """Gate the tray controls while a temporary share owns the engine.
+
+        Start exists only to restart an exited session; Stop enters the typed end
+        flow; Preview, Settings and the setup wizard stay disabled.
+        """
+        self._act_start.setEnabled(can_restart if locked else True)
+        self._act_stop.setEnabled(locked)
+        self._act_preview_changes.setEnabled(not locked)
+        self._act_settings.setEnabled(not locked)
+        self._act_setup_wizard.setEnabled(not locked)
+
     def set_start_enabled(self, enabled: bool) -> None:
         """Enable or disable the Start entry in the tray menu.
 

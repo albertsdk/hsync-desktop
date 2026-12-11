@@ -47,6 +47,15 @@ here. Those entries are hidden from the default table and counted separately
 ("N not applied"); turn on **Show not applied items** in the file-list menu to
 see them, greyed out. See [The file list](file-list.md).
 
+## Temporary shares
+
+A [temporary share](temporary-sharing.md) uses the same three directions, but the
+creator chooses once and participants cannot change it: Send only gives them
+download-only, Receive only gives them upload-only, and Exchange is
+bidirectional. In Receive only the creator accepts new files/directories only and
+keeps an existing file on a name conflict; in Send only the creator accepts no
+participant mutations. One-way sessions keep deletions local.
+
 ## Related
 
 - [Deletions](settings-sync.md#sync-mode) — the other half of "what happens to my files".

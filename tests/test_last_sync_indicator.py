@@ -69,12 +69,14 @@ class TestLastSyncIndicator:
         assert window._sync_stamp.last_success_at == succeeded_at
         assert window._sync_stamp.last_attempt_failed is True
 
-    def test_a_serving_pass_stamps_the_master_too(self, window):
-        # A serving master never runs apply cycles: the pass must stamp it.
+    def test_a_serving_pass_does_not_stamp_an_applied_sync(self, window):
+        # A serving pass is verification, not an applied cycle: it must not
+        # pretend the master just synced.
         window._on_status_pass_started()
         window._on_status_pass_ended()
 
-        assert not _label(window).isHidden()
+        assert window._sync_stamp.last_success_at == 0
+        assert _label(window).isHidden()
 
     def test_restart_restores_the_previous_sync(self, window, qtbot, monkeypatch):
         from hsync_desktop.engine import HsyncEngine

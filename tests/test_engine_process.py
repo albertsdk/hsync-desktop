@@ -15,6 +15,7 @@ from hsync_common.protocol.events import UiEventName, build_event
 from PySide6.QtCore import QProcess, QProcessEnvironment
 
 from hsync_desktop.engine import (
+    EngineLaunchProfile,
     HsyncEngine,
     TransferStats,
     apply_settings_env,
@@ -219,7 +220,7 @@ class TestStartupPhase:
         engine._handle_event(build_event(UiEventName.error, message="bad config", reason="startup"))
         engine._on_finished(1, QProcess.ExitStatus.NormalExit)
 
-        assert errors == [("bad config", "startup", "")]
+        assert errors == [("bad config", "startup", "", "")]
         assert failures == []
 
     def test_a_warning_event_carries_its_source(self):
@@ -670,6 +671,9 @@ class _TpEnv:
     def remove(self, key):
         self.vars.pop(key, None)
 
+    def keys(self):
+        return list(self.vars)
+
     def value(self, key, default=""):
         return self.vars.get(key, default)
 
@@ -779,6 +783,58 @@ class TestSubprocessTransport:
         engine._on_events_channel_stderr()
         assert "usage: hsync" in engine._startup_tail
         assert any("boom: bad option" in message for message in engine._recent_errors)
+
+    def test_a_launch_profile_replaces_settings_and_carries_the_secret(
+        self, qtbot, monkeypatch, spawn
+    ):
+        """A temporary share never reads QSettings and never leaks a stale HSYNC_*."""
+        leaky = _TpEnv()
+        leaky.vars["HSYNC_SERVER_URL"] = "https://persistent.example"
+        leaky.vars["PATH"] = "/usr/bin"
+        monkeypatch.setattr(
+            process_module.QProcessEnvironment, "systemEnvironment", classmethod(lambda cls: leaky)
+        )
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        profile = EngineLaunchProfile(
+            env={
+                "HSYNC_STATE_DIR": "/tmp/share-state",
+                "HSYNC_LOCKS_DIR": "/tmp/share-state/locks",
+            },
+            p2p_passphrase="session passphrase value",
+        )
+        assert engine.start(["p2p", "-b", "share", "-p", "/tmp"], profile=profile)
+
+        proc = spawn["proc"]
+        assert proc.env.vars == {
+            "HSYNC_STATE_DIR": "/tmp/share-state",
+            "HSYNC_LOCKS_DIR": "/tmp/share-state/locks",
+            "PATH": "/usr/bin",
+        }
+        assert proc.argv[proc.argv.index("--p2p-passphrase-fd") + 1] == "99"
+        assert "--allow-unauthenticated-p2p" not in proc.argv
+        assert "session passphrase value" not in proc.argv
+
+    def test_a_profile_is_applied_without_system_environment_keys(self, qtbot, monkeypatch, spawn):
+        """Sanitization only removes HSYNC_*; the platform environment survives."""
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        profile = EngineLaunchProfile(env={"HSYNC_STATE_DIR": "/tmp/state"})
+        assert engine.start(["p2p", "-b", "share", "-p", "/tmp"], profile=profile)
+        proc = spawn["proc"]
+        assert proc.env.vars.get("HSYNC_STATE_DIR") == "/tmp/state"
+        assert "HSYNC_P2P_KEY" not in proc.env.vars
+        assert "HSYNC_P2P_PASSPHRASE" not in proc.env.vars
+
+    def test_an_open_profile_sends_no_secret_and_no_keyless_flag(self, qtbot, monkeypatch, spawn):
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", True)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        profile = EngineLaunchProfile(env={"HSYNC_STATE_DIR": "/tmp/state"})
+        assert engine.start(["p2p", "-b", "share", "-p", "/tmp"], profile=profile)
+        proc = spawn["proc"]
+        assert "--p2p-passphrase-fd" not in proc.argv
+        assert "HSYNC_P2P_PASSPHRASE" not in proc.env.vars
+        assert "--allow-unauthenticated-p2p" not in proc.argv
 
     @pytest.mark.parametrize(
         ("key_mode", "option", "env_var"),
@@ -922,8 +978,8 @@ class TestHandleEvent:
         engine._handle_event(build_event(UiEventName.sync_plan_start))
         engine._handle_event(build_event(UiEventName.sync_plan_end))
 
-        assert plan_started == [()]
-        assert plan_ended == [()]
+        assert plan_started == [("",)]
+        assert plan_ended == [("",)]
         assert started == []
         assert ended == []
 
@@ -957,7 +1013,7 @@ class TestHandleEvent:
         statuses = _capture(engine.status_changed)
         engine._handle_event(build_event(UiEventName.auth_error, message="Invalid API key"))
         engine._handle_event(build_event(UiEventName.auth_required, message="key required"))
-        assert errors == [("Invalid API key",)]
+        assert errors == [("Invalid API key", "")]
         assert required == [("key required",)]
         # Both auth failures put the UI into the error state.
         assert statuses == [("error",)]
@@ -979,7 +1035,7 @@ class TestHandleEvent:
         engine._handle_event(
             build_event(UiEventName.transfer, op="download", file="f.txt", size=2048)
         )
-        assert out == [("↓", "f.txt", 2048)]
+        assert out == [("↓", "f.txt", 2048, "")]
         assert engine.stats.files_received == 1
         assert engine.stats.bytes_received == 2048
 
@@ -988,14 +1044,14 @@ class TestHandleEvent:
         engine._handle_event(
             build_event(UiEventName.transfer, op="upload", file="f.txt", size=1024)
         )
-        assert out == [("↑", "f.txt", 1024)]
+        assert out == [("↑", "f.txt", 1024, "")]
         assert engine.stats.files_sent == 1
         assert engine.stats.bytes_sent == 1024
 
     def test_transfer_delete(self, engine):
         out = _capture(engine.file_transferred)
         engine._handle_event(build_event(UiEventName.transfer, op="delete", file="f.txt"))
-        assert out == [("✕", "f.txt", 0)]
+        assert out == [("✕", "f.txt", 0, "")]
 
     def test_rename_event(self, engine):
         out = _capture(engine.file_renamed)
@@ -1036,7 +1092,7 @@ class TestHandleEvent:
         engine._handle_event(
             build_event(UiEventName.transfer, op="download", file="/bucket/dir/f.txt", size=1)
         )
-        assert out == [("↓", "dir/f.txt", 1)]
+        assert out == [("↓", "dir/f.txt", 1, "")]
 
     def test_windows_absolute_path_is_relativized(self, engine):
         """A forward-slash absolute path under a backslash root still collapses."""
@@ -1050,7 +1106,7 @@ class TestHandleEvent:
                 size=1,
             )
         )
-        assert out == [("↑", "sub/f.txt", 1)]
+        assert out == [("↑", "sub/f.txt", 1, "")]
 
     def test_progress_emits_a_bucket_relative_path(self, engine):
         engine.local_root = "/bucket"
@@ -1085,7 +1141,7 @@ class TestHandleEvent:
                 message="boom",
             )
         )
-        assert out == [("download", "dir/f.txt", "boom")]
+        assert out == [("download", "dir/f.txt", "boom", "")]
 
     def test_dir_created_event(self, engine):
         out = _capture(engine.directory_created)
@@ -1100,7 +1156,7 @@ class TestHandleEvent:
         )
         engine._handle_event(build_event(UiEventName.dir_status, path="docs/empty", state=""))
         engine._handle_event(build_event(UiEventName.dir_status, path="", state="synced"))
-        assert dirs == [("docs/empty", "to_upload")]
+        assert dirs == [("docs/empty", "to_upload", "")]
 
     def test_progress_event(self, engine):
         out = _capture(engine.file_progress)
@@ -1145,10 +1201,19 @@ class TestHandleEvent:
         )
         assert out == [(1024, 4096)]
 
+    def test_an_event_schema_mismatch_is_reported_once(self, engine):
+        out = _capture(engine.error_occurred)
+        engine._consume_event_lines(
+            '{"schema_version": 2, "event": "file_status", "state": "synced"}\n'
+            '{"schema_version": 2, "event": "file_status", "state": "synced"}\n'
+        )
+        assert len(out) == 1
+        assert out[0][1:] == ("process", "schema_mismatch", "")
+
     def test_error_event(self, engine):
         out = _capture(engine.error_occurred)
         engine._handle_event(build_event(UiEventName.error, message="boom"))
-        assert out == [("boom", "", "")]
+        assert out == [("boom", "", "", "")]
 
     def test_error_event_carries_its_reason(self, engine):
         """A tagged error (e.g. a connection failure) keeps its reason and code."""
@@ -1158,7 +1223,7 @@ class TestHandleEvent:
                 UiEventName.error, message="unreachable", reason="connection", code="refused"
             )
         )
-        assert out == [("unreachable", "connection", "refused")]
+        assert out == [("unreachable", "connection", "refused", "")]
 
     def test_connection_error_without_a_code_keeps_an_empty_code(self, engine):
         """An older client sends no code: the desktop must not invent one."""
@@ -1166,7 +1231,7 @@ class TestHandleEvent:
         engine._handle_event(
             build_event(UiEventName.error, message="unreachable", reason="connection")
         )
-        assert out == [("unreachable", "connection", "")]
+        assert out == [("unreachable", "connection", "", "")]
 
     def test_transfer_failed_event(self, engine):
         out = _capture(engine.transfer_failed)
@@ -1178,7 +1243,7 @@ class TestHandleEvent:
                 message="gave up",
             )
         )
-        assert out == [("upload", "f.txt", "gave up")]
+        assert out == [("upload", "f.txt", "gave up", "")]
 
     def test_transfer_deferred_emits_its_streak_and_window(self, engine):
         """A deferral reaches the window as facts, under the bucket-relative path."""
@@ -1194,7 +1259,7 @@ class TestHandleEvent:
                 retry_in=2.0,
             )
         )
-        assert deferred == [("download", "dir/grew.bin", 2, 2.0)]
+        assert deferred == [("download", "dir/grew.bin", 2, 2.0, "")]
         # It is not a failure: the two outcomes never mix.
         assert failed == []
 

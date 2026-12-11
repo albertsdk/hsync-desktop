@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -203,6 +204,8 @@ class HelpChoiceDialog(QDialog):
 
 
 class ModePage(WizardPage):
+    temporary_requested = Signal()
+
     def __init__(self) -> None:
         super().__init__()
         layout = QVBoxLayout(self)
@@ -223,6 +226,13 @@ class ModePage(WizardPage):
         self._modes_link = help_link("help.connection_modes", CONNECTION_MODES)
         layout.addWidget(self._modes_link)
         layout.addStretch(1)
+        self._temporary = QPushButton()
+        self._temporary.setObjectName("temporaryShareCard")
+        self._temporary.clicked.connect(self.temporary_requested)
+        layout.addWidget(self._temporary)
+        self._temporary_desc = muted_label()
+        self._temporary_desc.setWordWrap(True)
+        layout.addWidget(self._temporary_desc)
         self.apply_translations()
 
     def _on_selected(self, _value: object) -> None:
@@ -240,6 +250,20 @@ class ModePage(WizardPage):
             self._cards[mode].set_selected(True)
             self.changed.emit()
 
+    def set_temporary_capability(self, enabled: bool, reason: str = "") -> None:
+        """Show the temporary-sharing action, disabled with a reason if unsupported."""
+        self._temporary.setEnabled(enabled)
+        self._temporary.setToolTip(
+            tr("wizard.temporary.unavailable").replace("{reason}", reason) if reason else ""
+        )
+
+    def set_temporary_suggested(self, suggested: bool) -> None:
+        self._temporary.setProperty("suggested", suggested)
+        self._temporary.style().unpolish(self._temporary)
+        self._temporary.style().polish(self._temporary)
+        if suggested:
+            self._temporary.setFocus()
+
     def apply_translations(self) -> None:
         self._why.setText(tr("wizard.why.mode"))
         for mode, card in self._cards.items():
@@ -247,6 +271,8 @@ class ModePage(WizardPage):
                 tr(f"wizard.mode.{mode.value}.title"), tr(f"wizard.mode.{mode.value}.desc")
             )
         self._help.setText(tr("wizard.help.not_sure"))
+        self._temporary.setText(tr("wizard.temporary.title"))
+        self._temporary_desc.setText(tr("wizard.temporary.desc"))
         set_help_link_text(self._modes_link, "help.connection_modes")
 
     def load(self, draft: WizardDraft) -> None:

@@ -214,6 +214,7 @@ class UiBuildMixin:
         self._build_bottom_bar()
         self._install_file_panel()
         self._build_info_toast()
+        self._init_temporary_share()
 
         # Apply log panel visibility setting
         self._apply_log_visibility()
@@ -1102,6 +1103,10 @@ class UiBuildMixin:
         self._act_file_new_share.triggered.connect(self._on_new_share)
         self._menu_file.addAction(self._act_file_new_share)
 
+        # Temporary sharing is a session, not a saved share: its commands live in
+        # their own submenu so they cannot be confused with a persistent profile.
+        self._create_temporary_share_menu()
+
         self._menu_file.addSeparator()
 
         self._act_file_open = QAction(tr("menu.file.open"), self)
@@ -1288,6 +1293,12 @@ class UiBuildMixin:
         self._file_panel._table.set_sync_active(is_running and not is_stopping)
         self._apply_button_styles()
         self._update_preview_changes_tooltip()
+        # A temporary share owns the run: ordinary Start/Stop/Compare, scoped
+        # Send/Receive, trash recovery and settings saves are locked while it is
+        # active (the banner's End action is the only way out).
+        apply_temporary_lock = getattr(self, "_apply_temporary_lock", None)
+        if callable(apply_temporary_lock):
+            apply_temporary_lock()
 
     def _update_preview_changes_tooltip(self) -> None:
         """Explain the comparison entry point in its current state.
@@ -1466,8 +1477,10 @@ class UiBuildMixin:
         """
         self._append_desktop_log("ERROR", f"[EVENT ERROR] {payload}")
 
-    @Slot(str, str, str)
-    def _on_engine_error(self, message: str, reason: str = "", code: str = "") -> None:
+    @Slot(str, str, str, str)
+    def _on_engine_error(
+        self, message: str, reason: str = "", code: str = "", comparison_id: str = ""
+    ) -> None:
         """Record an engine error, mirror it into the log, and surface it.
 
         During a scoped Send/Receive the error is that operation's outcome
@@ -1475,6 +1488,12 @@ class UiBuildMixin:
         notification. An engine launch failure is skipped here — ``_start_engine``
         reports it once with its own dialog.
         """
+        if comparison_id and (
+            not self._comparison_in_flight or comparison_id != self._comparison_id
+        ):
+            # A scoped error from a comparison that no longer owns the UI is
+            # not a current outcome.
+            return
         self._last_engine_error = message
         if message:
             self._append_desktop_log("ERROR", message)

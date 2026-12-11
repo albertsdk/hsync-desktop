@@ -473,6 +473,14 @@ class StartMixin:
         the gates that must pass before any engine starts. The two entry points
         differ only in that intent, so they cannot drift apart.
         """
+        # A temporary share owns the engine: its own End action is the only way
+        # to finish the run, so a stray Start/Preview cannot replace it.
+        temporary_blocked = getattr(self, "_temporary_start_blocked", None)
+        if callable(temporary_blocked) and temporary_blocked(preview=preview):
+            return
+        orphan_blocked = getattr(self, "_temporary_orphan_start_blocked", None)
+        if callable(orphan_blocked) and orphan_blocked():
+            return
         # Consume the queued origin first: a manual Start clears it, an automatic
         # one keeps it for the whole run (delayed continue + startup failures).
         self._start_is_automatic = self._pending_start_automatic
@@ -605,7 +613,7 @@ class StartMixin:
         self._append_desktop_log("WARNING", message)
         self._notify_warning(tr("notif.warning"), message, category="sync")
 
-    def _start_engine(self, args: list[str]) -> bool:
+    def _start_engine(self, args: list[str], *, profile=None) -> bool:
         """Start the engine, surfacing a visible dialog when it fails.
 
         A failed start (missing/incompatible binary, spawn failure) used to
@@ -621,7 +629,7 @@ class StartMixin:
         self._engine.local_root = self._local_path
         self._engine_starting = True
         try:
-            started = self._engine.start(args)
+            started = self._engine.start(args, profile=profile)
         finally:
             self._engine_starting = False
         if started:
@@ -707,6 +715,12 @@ class StartMixin:
             self._notifier.user_stopped = True
 
     def _on_stop(self) -> None:
+        # A temporary share ends through its typed end flow, never a bare stop.
+        if getattr(self, "_temporary_session", None) is not None:
+            end = getattr(self, "_on_temporary_end", None)
+            if callable(end):
+                end()
+            return
         # The Stop action is disabled once stopping, so a second request can only
         # come from a click queued before the repaint: ignore it.
         if self._stop_requested:
@@ -842,6 +856,13 @@ class StartMixin:
             self._file_panel.load_local_files(path)
 
     def _open_settings(self, initial_tab: int | None = None) -> None:
+        if getattr(self, "_temporary_session", None) is not None:
+            self._show_info_banner(
+                tr("temporary.locked.settings"),
+                kind="warning",
+                title=tr("temporary.menu.title"),
+            )
+            return
         if self._settings_dialog is not None:
             if isinstance(initial_tab, int) and not isinstance(initial_tab, bool):
                 self._settings_dialog.set_current_tab(initial_tab)
@@ -998,7 +1019,7 @@ class StartMixin:
         self._update_peers_label_title()
         self._adopt_log_share()
 
-    def _open_setup_wizard(self) -> None:
+    def _open_setup_wizard(self, *, suggest_temporary: bool = False) -> None:
         """Open the guided setup wizard (stop a running sync first)."""
         if self._setup_wizard is not None:
             self._setup_wizard.raise_()
@@ -1011,12 +1032,23 @@ class StartMixin:
             # The wizard may start the engine right after, so the child must
             # really be gone: this path waits instead of showing "Stopping…".
             self._engine.stop_and_wait()
-        dlg = SetupWizard(self, folder_in_use=self._folder_is_taken)
+        capability_problem = getattr(self, "_temporary_capability_problem", None)
+        reason = capability_problem() if callable(capability_problem) else ""
+        dlg = SetupWizard(
+            self,
+            folder_in_use=self._folder_is_taken,
+            temporary_enabled=reason is None,
+            temporary_reason=reason or "",
+            suggest_temporary=suggest_temporary,
+        )
         self._setup_wizard = dlg
         try:
             dlg.exec()
         finally:
             self._setup_wizard = None
+        if dlg.temporary_requested:
+            self._on_temporary_create()
+            return
         if dlg.applied:
             self._apply_settings_changes()
             if dlg.start_requested:
@@ -1044,4 +1076,4 @@ class StartMixin:
             return
         mark_auto_shown(s)
         s.sync()
-        self._open_setup_wizard()
+        self._open_setup_wizard(suggest_temporary=True)

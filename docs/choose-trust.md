@@ -86,3 +86,13 @@ edits the same store the engine uses.
 - [Choose how your devices connect](choose-connection.md) — server vs Direct mode.
 - [Warnings and notifications](warnings.md) — the runtime security prompts.
 - [Troubleshooting](troubleshooting.md) — when authentication fails.
+
+
+## Temporary shares
+
+A [temporary share](temporary-sharing.md) pins only the creator named by the
+invite: the join device runs with strict trust and accepts exactly that
+`(CID, bucket, fingerprint)` in the session's isolated state. There is no
+first-use prompt and no fallback to an open share. Because the pin comes from the
+invite, deliver the invite over a channel you trust; the pin proves the creator,
+not the individual participants.

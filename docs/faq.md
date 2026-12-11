@@ -60,3 +60,13 @@ Quit the app and delete its settings entry (the path per OS is in
 [Where settings are stored](configuration.md#where-settings-are-stored)): the next
 launch starts from the setup wizard and asks for the keys again. Synced files and
 the folder's sync state are left alone.
+
+
+## What is a temporary share, and what does ending it delete?
+
+A [temporary share](temporary-sharing.md) is an ephemeral LAN session with a
+generated folder and its own local state. Ending it stops the client, removes the
+session state and, if you confirm **Delete files**, the generated folder as well.
+It never deletes copies held by other devices and never changes your persistent
+shares. If a crash left a session behind, the next launch offers recovery; a
+record that cannot prove the client is gone is never deleted automatically.

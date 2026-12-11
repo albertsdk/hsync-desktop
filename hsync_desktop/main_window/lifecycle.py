@@ -117,6 +117,9 @@ class LifecycleMixin:
 
     def _quit(self) -> None:
         """Quit the application, confirming first while a sync is running."""
+        prepare_temporary = getattr(self, "_temporary_prepare_quit", None)
+        if callable(prepare_temporary) and not prepare_temporary():
+            return
         if self._engine.is_running:
             if not confirm(
                 self,

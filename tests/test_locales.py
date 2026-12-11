@@ -341,6 +341,7 @@ class TestTerminologyConsistency:
         "label.received",
         "label.sent",
         "label.users",
+        "roster.stale_tip",
     }
 
     def test_only_key_value_labels_end_with_a_colon(self):

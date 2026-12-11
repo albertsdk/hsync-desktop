@@ -432,6 +432,7 @@ _onefile_pyi_flags() {
         --hidden-import PySide6.QtCore \
         --hidden-import PySide6.QtGui \
         --hidden-import PySide6.QtWidgets \
+        --hidden-import segno \
         --collect-submodules keyring \
         --copy-metadata keyring \
         --exclude-module pytest \
@@ -451,6 +452,7 @@ _onedir_pyi_flags() {
         --hidden-import PySide6.QtCore \
         --hidden-import PySide6.QtGui \
         --hidden-import PySide6.QtWidgets \
+        --hidden-import segno \
         --collect-submodules keyring \
         --copy-metadata keyring \
         --exclude-module pytest \

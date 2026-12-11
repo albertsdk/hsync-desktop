@@ -13,6 +13,7 @@ dependencies = [
     "keyring (>=25.6,<26)",
     "secretstorage (>=3.3,<4) ; sys_platform == \"linux\"",
     "pyobjc-framework-cocoa (>=10.3) ; sys_platform == \"darwin\"",
+    "segno (>=1.6,<2.0)",
 ]
 keywords = ["sync", "file-sync", "gui", "desktop", "qt", "pyside6"]
 classifiers = [

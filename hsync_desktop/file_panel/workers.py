@@ -301,9 +301,14 @@ class ImportWorker(QObject):
     # Emits (imported, failed, errors, cancelled) once the batch is over.
     finished = Signal(int, int, list, bool)
 
-    def __init__(self, items: list[ImportItem]) -> None:
+    def __init__(self, items: list[ImportItem], *, staging_dir: str | None = None) -> None:
         super().__init__()
         self._items = list(items)
+        # A temporary import stages each top-level item in the session state
+        # directory and publishes it only after a complete copy. Same filesystem
+        # as the share, so publish is a rename; a failed/cancelled item never
+        # becomes visible in the watched tree.
+        self._staging_dir = staging_dir
         self._cancelled = False
         self._phase = ImportPhase.SCAN
         self._items_done = 0
@@ -368,6 +373,9 @@ class ImportWorker(QObject):
             )
 
     def _perform(self, item: ImportItem) -> None:
+        if self._staging_dir:
+            self._perform_staged(item)
+            return
         parent = os.path.dirname(item.dest)
         if parent:
             os.makedirs(parent, exist_ok=True)
@@ -383,6 +391,71 @@ class ImportWorker(QObject):
             self._copy_directory(item)
             return
         self._copy_file(item)
+
+    def _perform_staged(self, item: ImportItem) -> None:
+        """Copy into the private staging directory, then publish by rename."""
+        import uuid
+
+        assert self._staging_dir is not None
+        staging_root = Path(self._staging_dir)
+        staging_root.mkdir(parents=True, exist_ok=True)
+        staged = staging_root / f"{uuid.uuid4().hex}-{os.path.basename(item.src)}"
+        staged_item = ImportItem(item.src, str(staged), False, replace=False)
+        try:
+            if os.path.isdir(item.src):
+                parent = os.path.dirname(staged_item.dest)
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
+                self._copy_directory(staged_item)
+            else:
+                self._copy_file(staged_item)
+            if self._interrupted or self._cancelled:
+                self._remove_staged(staged)
+                return
+            self._publish_staged(staged, item)
+        except BaseException:
+            self._remove_staged(staged)
+            raise
+
+    def _publish_staged(self, staged: Path, item: ImportItem) -> None:
+        """Atomically publish one staged item, preserving the old tree on failure."""
+        dest = Path(item.dest)
+        parent = dest.parent
+        if parent:
+            parent.mkdir(parents=True, exist_ok=True)
+        backup: Path | None = None
+        if dest.exists() or dest.is_symlink():
+            if dest.is_dir() and not dest.is_symlink():
+                # Directory replace cannot be atomic: keep the old tree until the
+                # new one is in place, then delete it (a failure restores it).
+                backup = dest.with_name(f".{dest.name}.hsync-old-{os.getpid()}")
+                os.replace(dest, backup)
+            else:
+                # Files can be replaced atomically by ``os.replace`` below.
+                pass
+        try:
+            os.replace(staged, dest)
+        except BaseException:
+            if backup is not None and not dest.exists():
+                os.replace(backup, dest)
+            raise
+        if backup is not None:
+            shutil.rmtree(backup, ignore_errors=True)
+        if item.move:
+            if os.path.isdir(item.src) and not os.path.islink(item.src):
+                shutil.rmtree(item.src)
+            else:
+                os.remove(item.src)
+
+    @staticmethod
+    def _remove_staged(staged: Path) -> None:
+        if staged.is_dir() and not staged.is_symlink():
+            shutil.rmtree(staged, ignore_errors=True)
+        else:
+            try:
+                staged.unlink()
+            except FileNotFoundError:
+                pass
 
     def _copy_file(self, item: ImportItem) -> None:
         """Copy one dropped file, whose size is known up front."""
