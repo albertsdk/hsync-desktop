@@ -155,7 +155,10 @@ transport) both feed `_consume_event_lines`
 (`hsync_desktop/engine/process.py::HsyncEngine._consume_event_lines`), which splits
 ready lines; `parse_event_line` (common) yields a `UiEventDict`, and `_handle_event`
 (`hsync_desktop/engine/process.py::HsyncEngine._handle_event`) maps each
-`UiEventName` to a typed Qt `Signal`. A non-event stderr line is forwarded to the
+`UiEventName` to a typed Qt `Signal`. A record with a different
+`EVENTS_SCHEMA_VERSION` is reported once through `error_occurred`
+(`HsyncEngine._report_schema_mismatch`) instead of being silently dropped. A
+non-event stderr line is forwarded to the
 log feed and to `_capture_output_line`
 (`hsync_desktop/engine/process.py::HsyncEngine._capture_output_line`, shared with
 `_on_stdout`) so level-bearing and pre-ready lines still reach the fatal-error
@@ -181,10 +184,10 @@ detail and the startup tail:
 | `pairing_needed` / `fingerprint_changed` | `pairing_needed(scope, peer_cid, peer_address, fingerprint)` / `fingerprint_changed(scope, peer_cid, peer_address, fingerprint)` |
 | `comparison_start` / `comparison_end` | `preview_started` / `preview_ended` — the comparison this window requested |
 | `comparison_start` / `comparison_end` | `status_pass_started` / `status_pass_ended` — the classification pass of a serving device |
-| `sync_plan_start` / `sync_plan_end` | `sync_plan_started` / `sync_plan_ended` — the transfer queue of an applied cycle (periodic resync, reconnect catch-up, one-shot); a third bracket pair that is not a comparison and never confirms a sync (ADR-0061) |
+| `sync_plan_start` / `sync_plan_end` | `sync_plan_started(plan_id)` / `sync_plan_ended(plan_id)` — the transfer queue of an applied cycle (periodic resync, reconnect catch-up, one-shot); a third bracket pair that is not a comparison and never confirms a sync (ADR-0061) |
 | `device_status` | `device_status(cid, pending_here, pending_there, held, comparison_id)` — one row per live device inside a serving pass, tagged with its producing comparison |
-| `preview_skipped` / `preview_warning` | `preview_skipped(reason, count, size)` — deletions the policy dropped — / `preview_warning(reason, deletes, local)` — a plan the mass-deletion guard will pause |
-| `file_status` / `rename_status` | `file_status(status, filepath, size, holders, devices, synced_at)` / `file_rename_status(old, new, size)` — `synced_at` is the engine's record of when this device last agreed on the path (epoch s, 0 = none); the row is dated with it, never with this process's clock (ADR-0060) |
+| `preview_skipped` / `preview_warning` | `preview_skipped(reason, count, size, comparison_id)` — deletions the policy dropped — / `preview_warning(reason, deletes, local, side, comparison_id)` — a plan the mass-deletion guard will pause |
+| `file_status` / `rename_status` | `file_status(status, filepath, size, holders, devices, synced_at, comparison_id, plan_id)` / `file_rename_status(old, new, size, comparison_id, plan_id)` — `synced_at` is the engine's record of when this device last agreed on the path (epoch s, 0 = none); the row is dated with it, never with this process's clock (ADR-0060). The scope ids let the window attribute or discard the row. |
 
 Mappings live in `_handle_event` (`hsync_desktop/engine/process.py::HsyncEngine._handle_event`). Full signal list: `HsyncEngine`
 Signal declarations (`hsync_desktop/engine/process.py::HsyncEngine`). Event names + payload shape are SSOT in
@@ -196,7 +199,9 @@ Signal declarations (`hsync_desktop/engine/process.py::HsyncEngine`). Event name
 `NetworkError` that is not a `ServerError`, tagged by the client's preview/sync),
 `"process"` (a `QProcess` read/write/crash error), `"start"` (the engine could
 not be launched) and `"startup"` (a fatal startup error the client reported just
-before exiting).
+before exiting). The fourth argument is the event's `comparison_id` (`""` when
+unscoped); `_on_engine_error` discards a scoped error whose comparison no longer
+owns the UI instead of surfacing it as the current outcome.
 
 **Startup failures** (`hsync_desktop/engine/process.py::HsyncEngine.startup_failed`): a config
 error exits *normally* with a non-zero code, which `process_finished` alone cannot

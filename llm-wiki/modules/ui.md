@@ -51,22 +51,22 @@ to `_on_preview_started`/`_on_preview_ended` or
 
 Rows carry `comparison_id` (or `plan_id` for an applied cycle), so the window
 attributes each verdict to its producer and generation instead of inferring it
-from the current mode.
-(`EventsMixin._begin_comparison(kind)`, `self._comparison_kind`) and treats an
-overlap as untrustworthy (ADR 0062): a start of the other kind marks
-`_comparison_contaminated`, an end of the other kind cannot close the comparison,
-and a pass that starts during a preview is not adopted —
-`self._stray_pass_active` keeps every preview untrustworthy until that pass emits
-its end. `EventsMixin._discard_contaminated_comparison` clears the counters,
-buffered verdicts, device stats and pending inventory without `mark_verified`/
-`stamp_last_check`/`record_cycle_outcome` or a summary. A dry-run or scoped
-operation stops, a running session keeps its process for the next comparison.
+from the current mode. `EventsMixin._row_belongs_to_active_scope` rejects a row
+whose scoped id does not match the active comparison/queue. A serving pass that
+starts during a preview does not own the comparison state and its differing
+`comparison_id` rows are discarded; a preview that starts during a pass abandons
+that pass buffer (`_abandon_comparison`) and then owns the state. A
+failed/cancelled preview, or a non-complete serving pass, abandons its partial
+rows without `mark_verified`/`stamp_last_check`/`record_cycle_outcome` and
+without clearing the stale banner (`file.stale_cancelled` names a pass whose
+scope changed mid-run). A scope change (new authority instance, new
+generation or membership) invalidates the last verified rows immediately.
 The plan dialog sets `self._plan_dialog_open` around `exec()` and the automatic
 previews (`_on_connected_refresh`, `_on_sync_completed`,
 `_on_files_added_on_disk`) are suppressed while it is open; after the modal the
-plan is applied only if `_comparison_seq` is unchanged, not contaminated and no
-stray pass is active (`ActionsMixin._show_preview_summary`). The client's
-role-transition barrier (ADR 0062) is expected to keep this guard dormant.
+plan is applied only if `_comparison_seq` is unchanged (`ActionsMixin._show_preview_summary`).
+The client's role-transition barrier (ADR 0062) remains the transport-level
+backstop.
 
 `error_occurred` is always routed to `_on_engine_error` (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_error`),
 which stores the message, mirrors it into the log panel and raises an in-app
@@ -405,8 +405,12 @@ deferred continuation and a startup failure are handled, and a manual Start
 clears it again.
 
 P2P presence is rendered by `_on_group_presence` from the master's
-`GroupPresence` snapshot: the summary and tooltip count devices by state, self
-included. The local observer's `self_cid` (carried in the engine event envelope,
+`GroupPresence` snapshot, stored as `hsync_desktop/group_roster.py::GroupRosterView`
+(the separate typed view; server mode keeps its two integers). The summary and
+tooltip count devices by state, self included. When the link drops the label
+reads `–` and the tooltip keeps the last known rows under
+`roster.stale_tip`; before any snapshot it reads `roster.unavailable_tip`, so a
+stale N/M is never presented as current. The local observer's `self_cid` (carried in the engine event envelope,
 not the wire snapshot) marks its own row as *this device*, and the snapshot's
 `authority_cid` marks the serving device as *serving*. Labels come from the
 roster, are disambiguated with a short CID on collision, sanitized to plain text
@@ -1523,7 +1527,12 @@ already reached a settled classification (`hsync_desktop/file_panel/transfer_tab
 sample (`FileTransferTable.update_transfer_progress` returns early). The peer
 echoes progress asynchronously from the upload commit, so over a relay a tail
 sample can arrive after the terminal event; restarting the finished row stranded
-it at the upload cap with no further terminal event to close it.
+it at the upload cap with no further terminal event to close it. Activity rows
+and their rate windows are keyed by the event's `transfer_id` (the
+`(peer, path, op)` fallback exists only for an untagged direct call or a
+delivery-progress echo, which carries no id; a terminal id also closes the
+path-keyed echoes of that path, so a retry of the same path keeps an independent
+bar.
 
 A row the engine stops reporting on never stays in flight forever. The periodic
 consistency pass asks for in-flight rows silent longer than
@@ -1877,13 +1886,16 @@ The counts come from two sources, one per side of the comparison.
   union: a file only one device holds is `in_sync` for that device and pending
   for the others, so `in_sync` here means every device is converged (ADR 0042).
 * The roster scopes the verdict: `EventsMixin._pass_from_superseded_stint`
-  refuses to verify a pass whose `authority_instance` differs from the current
-  serving stint, and `EventsMixin._derive_roster_bar` re-derives the bar from the
+  refuses to verify a pass whose `authority_instance`/generation differs from the
+  current roster, discards its rows and marks the panel stale, and
+  `EventsMixin._derive_roster_bar` re-derives the bar from the
   current roster (a device still `pending` reads `waiting_inventory`) so a device
   admitted after the last pass keeps the group out of `in_sync`. A new
-  generation/stint clears the previous rows and marks the panel stale
-  (`file.stale_authority`) on a handoff; a membership change does not abort a
-  user preview.
+  generation/stint or connected-membership change clears the previous rows and
+  marks the panel stale (`file.stale_authority` / `file.stale_membership`, with a
+  `file.stale_suffix` carrying the last verified timestamp); a membership change
+  does not abort a user preview, and a pass whose generation was replaced while
+  it ran is not certified (`_pass_from_superseded_stint`).
 
 The busy glyph of that label tracks work in progress on either axis:
 `EventsMixin._begin_comparison` starts it for a comparison this window asked

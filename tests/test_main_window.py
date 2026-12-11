@@ -381,8 +381,8 @@ class TestEngineStartFailure:
     def test_start_engine_shows_dialog_and_logs_error(self, window, monkeypatch):
         shown = self._capture_dialogs(monkeypatch)
 
-        def failing_start(_args):
-            window._engine.error_occurred.emit("hsync binary not found.", "start", "")
+        def failing_start(_args, **kwargs):
+            window._engine.error_occurred.emit("hsync binary not found.", "start", "", "")
             return False
 
         monkeypatch.setattr(window._engine, "start", failing_start)
@@ -395,7 +395,7 @@ class TestEngineStartFailure:
 
     def test_start_engine_success_shows_no_dialog(self, window, monkeypatch):
         shown = self._capture_dialogs(monkeypatch)
-        monkeypatch.setattr(window._engine, "start", lambda _args: True)
+        monkeypatch.setattr(window._engine, "start", lambda _args, **kwargs: True)
 
         assert window._start_engine(["p2p"]) is True
         assert shown == []
@@ -412,8 +412,8 @@ class TestEngineStartFailure:
         window._local_path = str(tmp_path)
         window._pending_sync_path = str(tmp_path)
 
-        def failing_start(_args):
-            window._engine.error_occurred.emit("Failed to start hsync process.", "start", "")
+        def failing_start(_args, **kwargs):
+            window._engine.error_occurred.emit("Failed to start hsync process.", "start", "", "")
             return False
 
         monkeypatch.setattr(window._engine, "start", failing_start)
@@ -431,7 +431,7 @@ class TestEngineStartFailure:
         shown = self._capture_dialogs(monkeypatch)
         notified: list[tuple[str, str]] = []
         monkeypatch.setattr(window, "_notify_error", lambda t, m: notified.append((t, m)))
-        monkeypatch.setattr(window._engine, "start", lambda _args: True)
+        monkeypatch.setattr(window._engine, "start", lambda _args, **kwargs: True)
 
         assert window._start_engine(["p2p"]) is True
         # Started, then died before readiness (the exit-time safety net).
@@ -446,7 +446,7 @@ class TestEngineStartFailure:
 
     def test_structured_startup_error_is_reported_with_the_exit_code(self, window, monkeypatch):
         shown = self._capture_dialogs(monkeypatch)
-        monkeypatch.setattr(window._engine, "start", lambda _args: True)
+        monkeypatch.setattr(window._engine, "start", lambda _args, **kwargs: True)
 
         assert window._start_engine(["p2p"]) is True
         # Structured event first, then the process exit carries the code.
@@ -462,7 +462,7 @@ class TestEngineStartFailure:
         shown = self._capture_dialogs(monkeypatch)
         notified: list[tuple[str, str]] = []
         monkeypatch.setattr(window, "_notify_error", lambda t, m: notified.append((t, m)))
-        monkeypatch.setattr(window._engine, "start", lambda _args: True)
+        monkeypatch.setattr(window._engine, "start", lambda _args, **kwargs: True)
 
         window._start_is_automatic = True
         try:
@@ -476,7 +476,7 @@ class TestEngineStartFailure:
 
     def test_ready_then_exit_is_not_a_startup_failure(self, window, monkeypatch):
         shown = self._capture_dialogs(monkeypatch)
-        monkeypatch.setattr(window._engine, "start", lambda _args: True)
+        monkeypatch.setattr(window._engine, "start", lambda _args, **kwargs: True)
 
         assert window._start_engine(["p2p"]) is True
         window._engine._handle_event(build_event(UiEventName.ready))
@@ -487,7 +487,7 @@ class TestEngineStartFailure:
     def test_a_fatal_exit_after_ready_reports_the_client_reason(self, window, monkeypatch):
         """A refusal after readiness (the folder's instance lock) used to be silent."""
         shown = self._capture_dialogs(monkeypatch)
-        monkeypatch.setattr(window._engine, "start", lambda _args: True)
+        monkeypatch.setattr(window._engine, "start", lambda _args, **kwargs: True)
 
         assert window._start_engine(["p2p"]) is True
         window._engine._handle_event(build_event(UiEventName.ready))
@@ -503,7 +503,7 @@ class TestEngineStartFailure:
     def test_a_fatal_exit_is_not_reported_twice(self, window, monkeypatch):
         """An error the client already explained must not raise a second report."""
         shown = self._capture_dialogs(monkeypatch)
-        monkeypatch.setattr(window._engine, "start", lambda _args: True)
+        monkeypatch.setattr(window._engine, "start", lambda _args, **kwargs: True)
         monkeypatch.setattr(window, "_notify_error", lambda *_args: None)
 
         assert window._start_engine(["p2p"]) is True
@@ -516,7 +516,7 @@ class TestEngineStartFailure:
 
     def test_a_fatal_exit_after_a_user_stop_is_not_reported(self, window, monkeypatch):
         shown = self._capture_dialogs(monkeypatch)
-        monkeypatch.setattr(window._engine, "start", lambda _args: True)
+        monkeypatch.setattr(window._engine, "start", lambda _args, **kwargs: True)
 
         assert window._start_engine(["p2p"]) is True
         window._user_stopped = True
@@ -529,7 +529,7 @@ class TestEngineStartFailure:
         shown = self._capture_dialogs(monkeypatch)
         notified: list[tuple[str, str]] = []
         monkeypatch.setattr(window, "_notify_error", lambda t, m: notified.append((t, m)))
-        monkeypatch.setattr(window._engine, "start", lambda _args: True)
+        monkeypatch.setattr(window._engine, "start", lambda _args, **kwargs: True)
 
         window._start_is_automatic = True
         try:
@@ -575,7 +575,7 @@ class TestStatusLifecycle:
 
     def test_start_shows_connecting(self, window, monkeypatch, tmp_path):
         self._bypass_start_prompts(monkeypatch, window, tmp_path)
-        monkeypatch.setattr(window, "_start_engine", lambda _args: True)
+        monkeypatch.setattr(window, "_start_engine", lambda _args, **kwargs: True)
 
         window._continue_start_after_disclaimer()
 
@@ -2634,7 +2634,7 @@ class TestInfoToast:
         window._notifier = NotificationManager(tray, is_foreground=lambda: True)
         window._notifier.enabled = False
 
-        window._engine.error_occurred.emit("boom", "process", "")
+        window._engine.error_occurred.emit("boom", "process", "", "")
 
         assert window._info_banner_kind == "error"
         assert not window._info_banner.isHidden()
@@ -3233,8 +3233,6 @@ class TestInitialReconcile:
             _pending_inventory=None,
             _comparison_in_flight=False,
             _comparison_kind=None,
-            _comparison_contaminated=False,
-            _stray_pass_active=False,
             _comparison_seq=0,
             _comparison_errored=False,
             _link_down=False,
@@ -7752,3 +7750,187 @@ class TestSettingsAppliedRefresh:
         settings.setValue("appearance/show_log", False)
         window._on_settings_applied("appearance")
         assert window._log_pane.isHidden()
+
+
+class TestComparisonScoping:
+    """Rows are attributed by comparison/plan id, never by the current mode."""
+
+    def test_a_scoped_row_from_an_unknown_comparison_is_discarded(self, window):
+        updates: list[tuple] = []
+        window._file_panel.update_file_status = lambda *a, **k: updates.append((a, k))
+        window._on_file_status("to_upload", "/share/x.bin", 3, comparison_id="ghost")
+        assert updates == []
+
+    def test_a_serving_pass_does_not_capture_a_preview(self, window):
+        window._on_preview_started({"comparison_id": "p", "producer": "preview"})
+        window._on_status_pass_started({"comparison_id": "s", "producer": "serving"})
+        assert window._comparison_kind == "preview"
+        assert window._comparison_id == "p"
+        assert not window._comparison_in_flight or window._comparison_id == "p"
+
+        verified: list[bool] = []
+        window._file_panel.mark_verified = lambda: verified.append(True)
+        window._on_preview_ended(
+            {"comparison_id": "p", "producer": "preview", "outcome": "complete"}
+        )
+        assert verified == [True]
+
+    def test_a_failed_start_intent_preview_stops_the_dry_run(self, window):
+        stopped: list[bool] = []
+        window._is_dry_run_preview = True
+        window._selection_sync_active = False
+        window._stop_preview_run = lambda: stopped.append(True)
+        window._on_preview_started({"comparison_id": "p", "producer": "preview"})
+        window._on_preview_ended({"comparison_id": "p", "producer": "preview", "outcome": "failed"})
+        assert stopped == [True]
+
+    def test_a_failed_preview_does_not_verify_or_clear_the_stale_banner(self, window):
+        verified: list[bool] = []
+        stamped: list[bool] = []
+        window._file_panel.mark_verified = lambda: verified.append(True)
+        window._stamp_last_check = lambda: stamped.append(True)
+        window._on_preview_started({"comparison_id": "p", "producer": "preview"})
+        window._on_preview_ended({"comparison_id": "p", "producer": "preview", "outcome": "failed"})
+        assert verified == []
+        assert stamped == []
+        assert not window._comparison_in_flight
+
+    def test_a_scoped_error_from_another_comparison_is_discarded(self, window):
+        window._last_engine_error = ""
+        window._on_preview_started({"comparison_id": "p", "producer": "preview"})
+        window._on_engine_error("stale failure", "", "", "other")
+        assert window._last_engine_error == ""
+        window._on_engine_error("current failure", "", "", "p")
+        assert window._last_engine_error == "current failure"
+        assert window._comparison_errored is True
+
+    def test_a_cancelled_pass_does_not_hide_a_down_link(self, window):
+        window._link_down = True
+        window._set_sync_state("offline")
+        meta = {
+            "comparison_id": "p",
+            "producer": "serving",
+            "group_generation": 1,
+            "authority_instance": "stint",
+        }
+        window._on_status_pass_started(meta)
+        window._on_status_pass_ended({**meta, "outcome": "cancelled"})
+        assert window._sync_state[0] == "offline"
+
+    def test_a_cancelled_pass_is_not_verified(self, window):
+        verified: list[bool] = []
+        window._file_panel.mark_verified = lambda: verified.append(True)
+        meta = {
+            "comparison_id": "p",
+            "producer": "serving",
+            "group_generation": 1,
+            "authority_instance": "stint",
+        }
+        window._on_status_pass_started(meta)
+        window._on_status_pass_ended({**meta, "outcome": "cancelled"})
+        assert verified == []
+
+    def test_a_generation_change_rejects_a_complete_pass(self, window):
+        def device(cid: str) -> dict:
+            return {
+                "cid": cid,
+                "label": cid,
+                "role": "member",
+                "connection": "connected",
+                "activity": "idle",
+                "inventory": "published",
+            }
+
+        window._on_group_presence(
+            {
+                "authority_cid": "A" * 21,
+                "authority_instance": "stint",
+                "generation": 1,
+                "revision": 1,
+                "devices": [device("A" * 21), device("B" * 21)],
+            },
+            "B" * 21,
+        )
+        window._on_status_pass_started(
+            {
+                "comparison_id": "p",
+                "producer": "serving",
+                "group_generation": 1,
+                "authority_instance": "stint",
+            }
+        )
+        window._on_group_presence(
+            {
+                "authority_cid": "A" * 21,
+                "authority_instance": "stint",
+                "generation": 2,
+                "revision": 2,
+                "devices": [device("A" * 21), device("B" * 21), device("C" * 21)],
+            },
+            "B" * 21,
+        )
+        verified: list[bool] = []
+        window._file_panel.mark_verified = lambda: verified.append(True)
+        window._on_status_pass_ended(
+            {"comparison_id": "p", "producer": "serving", "outcome": "complete"}
+        )
+        assert verified == []
+
+
+class TestActivityCleanup:
+    def test_an_id_terminal_closes_untagged_delivery_echoes(self, window):
+        window._on_file_progress("/share/f.bin", 50, 100, "upload", "A" * 21)
+        assert any(
+            entry.get("path") == "/share/f.bin" for entry in window._activity_entries.values()
+        )
+
+        window._on_file_transferred("↑", "/share/f.bin", 100, "attempt-1")
+
+        assert not any(
+            entry.get("path") == "/share/f.bin" for entry in window._activity_entries.values()
+        )
+        assert not window._transfer_samples
+        assert not window._transfer_rates
+
+
+class TestTypedGroupRoster:
+    @staticmethod
+    def _presence(instance: str = "stint") -> dict:
+        def device(cid: str, label: str) -> dict:
+            return {
+                "cid": cid,
+                "label": label,
+                "role": "member",
+                "connection": "connected",
+                "activity": "idle",
+                "inventory": "published",
+            }
+
+        return {
+            "authority_cid": "A" * 21,
+            "authority_instance": instance,
+            "generation": 1,
+            "revision": 1,
+            "devices": [device("A" * 21, "alpha"), device("B" * 21, "bravo")],
+        }
+
+    def test_a_lost_link_keeps_the_last_known_roster_as_stale(self, window):
+        window._on_group_presence(self._presence(), "B" * 21)
+        assert window._peers_label.text() == "2/2"
+
+        window._on_status("disconnected")
+
+        assert window._peers_label.text() == "–"
+        tooltip = window._peers_label.toolTip()
+        assert tr("roster.stale_tip") in tooltip
+        assert "alpha" in tooltip
+
+    def test_a_snapshot_after_the_link_returns_is_current_again(self, window):
+        window._p2p_enabled = True
+        window._on_status("disconnected")
+        assert tr("roster.unavailable_tip") in window._peers_label.toolTip()
+
+        window._on_group_presence(self._presence(), "B" * 21)
+
+        assert window._peers_label.text() == "2/2"
+        assert tr("roster.stale_tip") not in window._peers_label.toolTip()

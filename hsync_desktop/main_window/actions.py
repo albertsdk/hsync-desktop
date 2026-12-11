@@ -287,11 +287,10 @@ class ActionsMixin:
         # A fresh process starts with no comparison behind it and no presence yet.
         self._comparison_in_flight = False
         self._comparison_kind: str | None = None
-        self._comparison_contaminated = False
-        self._stray_pass_active = False
         self._comparison_seq = 0
         self._plan_dialog_open = False
         self._plan_in_flight = False
+        self._plan_id: str | None = None
         self._comparison_errored = False
         self._pending_verdicts: dict[str, tuple[str, int, int, int, int]] = {}
         # Paths a terminal event settled while the current comparison ran: its
@@ -836,11 +835,7 @@ class ActionsMixin:
         finally:
             self._plan_dialog_open = False
         if answer == PreviewSummaryDialog.DialogCode.Accepted:
-            if (
-                self._comparison_seq != plan_seq
-                or self._comparison_contaminated
-                or self._stray_pass_active
-            ):
+            if self._comparison_seq != plan_seq:
                 message = tr("notif.engine_err_unknown")
                 self._append_desktop_log(
                     "ERROR",

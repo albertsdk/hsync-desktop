@@ -1466,8 +1466,10 @@ class UiBuildMixin:
         """
         self._append_desktop_log("ERROR", f"[EVENT ERROR] {payload}")
 
-    @Slot(str, str, str)
-    def _on_engine_error(self, message: str, reason: str = "", code: str = "") -> None:
+    @Slot(str, str, str, str)
+    def _on_engine_error(
+        self, message: str, reason: str = "", code: str = "", comparison_id: str = ""
+    ) -> None:
         """Record an engine error, mirror it into the log, and surface it.
 
         During a scoped Send/Receive the error is that operation's outcome
@@ -1475,6 +1477,12 @@ class UiBuildMixin:
         notification. An engine launch failure is skipped here — ``_start_engine``
         reports it once with its own dialog.
         """
+        if comparison_id and (
+            not self._comparison_in_flight or comparison_id != self._comparison_id
+        ):
+            # A scoped error from a comparison that no longer owns the UI is
+            # not a current outcome.
+            return
         self._last_engine_error = message
         if message:
             self._append_desktop_log("ERROR", message)

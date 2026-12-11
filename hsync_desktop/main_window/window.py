@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 from hsync_desktop.engine import (
     HsyncEngine,
 )
+from hsync_desktop.group_roster import GroupRosterView
 from hsync_desktop.main_window.actions import ActionsMixin
 from hsync_desktop.main_window.events import EventsMixin
 from hsync_desktop.main_window.lifecycle import LifecycleMixin
@@ -143,6 +144,7 @@ class MainWindow(
         # the previous roster's membership (to detect a staleness-triggering
         # change). See EventsMixin._on_group_presence.
         self._group_devices: dict[str, dict] = {}
+        self._group_roster: GroupRosterView | None = None
         self._self_cid = ""
         self._roster_fingerprint: frozenset[str] | None = None
         # The serving stint (authority CID/instance) and membership generation the
@@ -152,6 +154,7 @@ class MainWindow(
         self._presence_generation = 0
         self._awaiting_preview_for_sync = False  # True when waiting for preview before sync
         self._plan_in_flight = False  # True while an applied cycle lists its queue
+        self._plan_id: str | None = None  # identity of that applied-cycle queue
         self._pending_sync_path: str = ""  # Path saved for actual sync after preview
         self._is_dry_run_preview = False  # True when running in dry-run mode for initial preview
         # Which action started that dry-run: "start" (confirm, then apply) or
@@ -179,14 +182,10 @@ class MainWindow(
         # stays disabled until its end marker clears it, so a click can never
         # queue a second full re-hash behind the running one.
         self._comparison_in_flight = False
-        # Which marker pair opened the comparison (``preview`` or ``pass``). A
-        # mismatch means two producers overlapped; the plan is then untrustworthy
-        # because the event pair carries no producer id.
+        # Which marker pair opened the comparison (``preview`` or ``pass``); the
+        # end marker must match it. Rows are additionally attributed by their
+        # own comparison_id/plan_id.
         self._comparison_kind: str | None = None
-        self._comparison_contaminated = False
-        # A foreign serving pass started during a preview and has not ended yet:
-        # its rows keep arriving, so every preview until its end is untrustworthy.
-        self._stray_pass_active = False
         # Bumped by every comparison start: a modal plan is applied only if no
         # other comparison began while it was open.
         self._comparison_seq = 0

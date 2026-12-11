@@ -1011,6 +1011,11 @@ class FileTransferTable(QTableView):
         self._connected = connected
         self.refresh_view()
 
+    @property
+    def last_verified_at(self) -> float | None:
+        """When the current rows were last confirmed by a complete comparison."""
+        return self._last_verified_at
+
     def mark_verified(self) -> None:
         """Record that the rows were just compared with the remote.
 

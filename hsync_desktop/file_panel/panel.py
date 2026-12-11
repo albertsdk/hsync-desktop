@@ -58,6 +58,7 @@ from hsync_desktop.file_panel.workers import DirectoryScanWorker, ImportWorker
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon as get_icon
 from hsync_desktop.settings.ignore_rules import RuleEdit, extra_ignore_patterns, update_rules
+from hsync_desktop.sync_stamp import format_absolute
 from hsync_desktop.ui.loader import load_ui_widget
 
 # Explorer's breadcrumb separates segments with ">", while GNOME Files and
@@ -1488,10 +1489,18 @@ class FilePanel(QWidget):
         if banner is not None:
             banner.hide()
 
+    def has_verified_snapshot(self) -> bool:
+        """Whether the panel currently shows a verified snapshot."""
+        return self._table.last_verified_at is not None
+
     def mark_stale(self, message: str) -> None:
         """Keep the rows visible but mark the last verified snapshot stale."""
         banner = getattr(self, "_stale_banner", None)
         if banner is not None:
+            verified_at = self._table.last_verified_at
+            if verified_at:
+                suffix = tr("file.stale_suffix").replace("{time}", format_absolute(verified_at))
+                message = f"{message} {suffix}"
             banner.setText(message)
             banner.show()
 
