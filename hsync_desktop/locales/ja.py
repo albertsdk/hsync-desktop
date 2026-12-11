@@ -138,6 +138,7 @@ translations: dict[str, str] = {
     "detail.pending": "待機中",
     "detail.transferring": "転送中",
     "detail.completed": "完了",
+    "detail.deferred": "待機中：リモートのコピーが変更されました",
     "detail.local": "ローカル",
     "detail.synced": "同期済み",
     "detail.synced_stale": "同期済み（未確認）",

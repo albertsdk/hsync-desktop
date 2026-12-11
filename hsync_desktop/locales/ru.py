@@ -138,6 +138,7 @@ translations: dict[str, str] = {
     "detail.pending": "Ожидание",
     "detail.transferring": "Передача",
     "detail.completed": "Завершено",
+    "detail.deferred": "Ожидание: удалённая копия изменилась",
     "detail.local": "Локальный",
     "detail.synced": "Синхронизировано",
     "detail.synced_stale": "Синхронизировано (не проверено)",

@@ -1056,6 +1056,29 @@ class EventsMixin:
                 tr("notif.transfer_failed_msg").replace("{file}", rel_path),
             )
 
+    @Slot(str, str, int, float)
+    def _on_transfer_deferred(self, op: str, filepath: str, attempts: int, retry_in: float) -> None:
+        """Surface a transfer that stopped short of the version it listed.
+
+        The path ends as *waiting*, not as a failure: the source is still writing
+        the file, so the client parked it and retries once it settles. Nothing
+        here is actionable, so the row leaves the in-flight set with a waiting
+        status, the fact is logged at WARNING, and neither the problems badge nor
+        a notification is raised — only a streak that spends its retry budget
+        escalates, and it arrives through :meth:`_on_transfer_failed`.
+        """
+        arrow = "↑" if op == "upload" else "↓"
+        self._append_desktop_log(
+            "WARNING",
+            f"{arrow} {filepath}: the remote copy changed, retrying in {retry_in:g}s "
+            f"(attempt {attempts})",
+        )
+        # The row would otherwise keep showing an in-flight progress bar.
+        self._file_panel.mark_deferred(self._rel_path(filepath))
+        # A row that stops moving leaves the in-flight set just like a completed
+        # one, so it may be the last: apply the held-back link facts.
+        self._settle_deferred_link_state()
+
     @Slot(str, int, int, str)
     def _on_sync_paused(self, reason: str, deletes: int, _local: int, side: str) -> None:
         """Surface the mass-deletion guard pausing the delete phase.

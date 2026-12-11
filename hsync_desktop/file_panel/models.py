@@ -35,6 +35,10 @@ class TransferStatus(Enum):
     TRANSFERRING = "transferring"  # File is being transferred
     COMPLETED = "completed"  # File transfer completed
     ERROR = "error"
+    # An attempt that ended because the source no longer holds the version the
+    # listing described: the path is retried once the writer settles. It is a
+    # wait, not an outcome, so it never reads as a failure.
+    DEFERRED = "deferred"
     # The ignore rules keep this entry out of the sync. It is not a transfer
     # state: these rows only appear when the "show excluded items" view option
     # is on, and they are never selectable (an exclusion is a diagnostic, not an
@@ -92,6 +96,8 @@ STATUS_COLORS = {
     TransferStatus.TRANSFERRING: QColor(21, 101, 192),  # Blue 800
     TransferStatus.COMPLETED: QColor(46, 125, 50),  # Green 800
     TransferStatus.ERROR: QColor(198, 40, 40),  # Red 800
+    # A wait like QUEUED: the engine owns the path and will retry it.
+    TransferStatus.DEFERRED: QColor(97, 97, 97),  # Gray 700
     # Information, not an outcome: an excluded row reads as muted.
     TransferStatus.EXCLUDED: QColor(130, 130, 130),  # Gray 500
     # A direction-blocked row is likewise information, muted like excluded.
@@ -114,6 +120,7 @@ STATUS_COLORS_DARK = {
     TransferStatus.TRANSFERRING: QColor(66, 165, 245),  # Blue 400
     TransferStatus.COMPLETED: QColor(102, 187, 106),  # Green 400
     TransferStatus.ERROR: QColor(239, 83, 80),  # Red 400
+    TransferStatus.DEFERRED: QColor(158, 158, 158),  # Gray 400
     TransferStatus.EXCLUDED: QColor(158, 158, 158),  # Gray 400
     TransferStatus.TO_DOWNLOAD_BLOCKED: QColor(158, 158, 158),  # Gray 400
     TransferStatus.TO_UPLOAD_BLOCKED: QColor(158, 158, 158),  # Gray 400
@@ -128,6 +135,7 @@ _NO_PROGRESS_STATUSES = {
     TransferStatus.TO_RENAME,
     TransferStatus.DELETED,
     TransferStatus.ERROR,
+    TransferStatus.DEFERRED,
     TransferStatus.EXCLUDED,
     TransferStatus.TO_DOWNLOAD_BLOCKED,
     TransferStatus.TO_UPLOAD_BLOCKED,

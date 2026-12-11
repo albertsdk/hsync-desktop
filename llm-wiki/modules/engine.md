@@ -170,7 +170,7 @@ detail and the startup tail:
 | `transfer` / `rename` / `dir_created` | `file_transferred(direction, file, size)` / `file_renamed(old, new)` / `directory_created(path)` — every path is bucket-relative via `HsyncEngine._relative_key`, so it lands on the same key as the `dir_status`/`file_status` verdicts |
 | `dir_status` | `directory_status(path, state)` — an empty directory’s own verdict; its `.hsynckeep` sentinel never becomes a file row |
 | `progress` | `file_progress(file, transferred, total, op)` — `op` gives the direction of a file that has no local row yet; `file` is bucket-relative (same `_relative_key`)
-| `sync_complete` / `transfer_failed` / `sync_paused` | `sync_completed(dict)` (the cycle counters) / `transfer_failed` / `sync_paused` |
+| `sync_complete` / `transfer_failed` / `transfer_deferred` / `sync_paused` | `sync_completed(dict)` (the cycle counters) / `transfer_failed` / `transfer_deferred(op, file, attempts, retry_in)` / `sync_paused` |
 | `security_rejected` | `security_rejected(op, path, message)` — unsafe remote path refused by the inbound guards |
 | `error` / `auth_error` / `auth_required` / `path_not_found` | `error_occurred` / `auth_error_occurred` / `auth_required_occurred` / `path_not_found` |
 | `warning` | `warning_occurred(message, source, transient, details)` — a non-fatal condition the run continues through (degraded watcher, unreachable rendezvous, low disk space, a vanished shared folder); `source` is the client's `WarningSource`, `transient` is the event's explicit flag (a condition that heals itself gets an auto-hiding toast instead of a persistent banner), and `details` carries `reason` (a `WarningReason`) plus the facts the localized sentence interpolates (`needed`/`limit`, `path`, `count`, `port`, `url`, `fingerprint`, `peer_cid`). `message` is the client's English diagnostic: it is logged, never shown |
@@ -240,8 +240,8 @@ counted twice — an untracked source is a no-op); `bytes_sent` / `bytes_receive
 sum every content transfer, repeats included. The identity key is bucket-relative
 via `HsyncEngine._relative_key`, using `HsyncEngine.local_root` fed from the
 selected path. The same normalizer runs on **every path-bearing UI signal**
-(`file_transferred`, `file_progress`, `transfer_failed`, `file_renamed`,
-`directory_created`) before it is emitted: the client may report an absolute
+(`file_transferred`, `file_progress`, `transfer_failed`, `transfer_deferred`,
+`file_renamed`, `directory_created`) before it is emitted: the client may report an absolute
 path whose separator/case differs from `local_root` (the Windows form), and
 without this the panel would open a second row keyed by the absolute path — the
 consistency pass then reconciled that stray row as a deleted file.

@@ -134,6 +134,7 @@ class FileDetailPanel:
                 TransferStatus.TRANSFERRING: "detail.transferring",
                 TransferStatus.COMPLETED: "detail.completed",
                 TransferStatus.ERROR: "status.error",
+                TransferStatus.DEFERRED: "detail.deferred",
             }
             self._lbl_status.setText(tr(status_map.get(transfer.status, "status.unknown")))
         holders = folder["holders"] if folder is not None else transfer.holders

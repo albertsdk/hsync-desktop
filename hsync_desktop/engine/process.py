@@ -444,6 +444,12 @@ class HsyncEngine(QObject):
     transfer_failed = Signal(
         str, str, str
     )  # op ("download"|"upload"), bucket-relative path, message
+    # A transfer attempt that ended because the source no longer holds the
+    # version its listing described: op, bucket-relative path, how many
+    # deferrals the path is in a row, and the window (seconds) it is parked for.
+    # Not a failure: the row is closed as waiting and retried once the writer
+    # settles.
+    transfer_deferred = Signal(str, str, int, float)
     sync_paused = Signal(str, int, int, str)  # reason, deletes, population, side
     # error message + reason + transport code: reason "" (generic), "connection"
     # (network failure in preview/sync), "process" (QProcess error), "start"
@@ -1303,6 +1309,14 @@ class HsyncEngine(QObject):
             str(event.get("message", "")),
         )
 
+    def _on_transfer_deferred_event(self, event: UiEventDict) -> None:
+        self.transfer_deferred.emit(
+            str(event.get("op", "")),
+            self._relative_key(str(event.get("file", ""))),
+            int(event.get("attempts", 0) or 0),
+            float(event.get("retry_in", 0.0) or 0.0),
+        )
+
     def _on_conflict_resolved_event(self, event: UiEventDict) -> None:
         self.conflict_resolved.emit(
             str(event.get("file", "")),
@@ -1474,6 +1488,7 @@ class HsyncEngine(QObject):
         UiEventName.sync_complete: _on_sync_complete_event,
         UiEventName.folder_size: _on_folder_size_event,
         UiEventName.transfer_failed: _on_transfer_failed_event,
+        UiEventName.transfer_deferred: _on_transfer_deferred_event,
         UiEventName.conflict_resolved: _on_conflict_resolved_event,
         UiEventName.error: _on_error_event,
         UiEventName.warning: _on_warning_event,

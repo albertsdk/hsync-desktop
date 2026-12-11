@@ -282,11 +282,20 @@ def reset_widget_fonts(root: QWidget) -> None:
     treats it as explicitly set, so a live font-scale change left the status bar
     and the header labels at the previous size (only the widgets that get an
     explicit ``setFont`` — file table, log view, menus — followed). Clearing the
-    font makes the widget re-resolve from the application font; callers then
-    re-apply the few widgets that deliberately use another font.
+    font makes the widget re-resolve from the application font, but it also drops
+    whatever font the stylesheet itself declared, so each widget is re-polished
+    right after: that re-applies ``QGroupBox { font-weight: bold }`` (the Settings
+    section titles lost their bold on every theme change) and any widget-level
+    stylesheet font. Callers then re-apply the few widgets that deliberately use
+    another font.
     """
-    for widget in root.findChildren(QWidget):
+    widgets = root.findChildren(QWidget)
+    for widget in widgets:
         widget.setFont(QFont())
+    for widget in widgets:
+        style = widget.style()
+        style.unpolish(widget)
+        style.polish(widget)
 
 
 def ui_font() -> QFont:

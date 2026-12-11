@@ -112,6 +112,9 @@ _STATUS_PRIORITY = {
     TransferStatus.TO_UPLOAD: 3,
     TransferStatus.TO_DELETE: 3,
     TransferStatus.TO_RENAME: 3,
+    # Nothing is moving, but the path is not settled either: a folder holding
+    # one is still "to sync".
+    TransferStatus.DEFERRED: 3,
     TransferStatus.COMPLETED: 4,
     TransferStatus.SYNCED: 5,
     TransferStatus.LOCAL: 6,
@@ -172,6 +175,7 @@ _STATUS_TEXT_KEYS = {
     TransferStatus.TRANSFERRING: "detail.transferring",
     TransferStatus.COMPLETED: "detail.completed",
     TransferStatus.ERROR: "status.error",
+    TransferStatus.DEFERRED: "detail.deferred",
     TransferStatus.EXCLUDED: "detail.excluded",
     TransferStatus.TO_DOWNLOAD_BLOCKED: "detail.blocked_download",
     TransferStatus.TO_UPLOAD_BLOCKED: "detail.blocked_upload",
@@ -192,6 +196,9 @@ _BUSY_STATUSES = {
     TransferStatus.QUEUED,
     TransferStatus.TRANSFERRING,
     TransferStatus.DELETED,
+    # The engine holds the path for a scheduled retry, so a user move or delete
+    # would race an attempt that is already armed.
+    TransferStatus.DEFERRED,
 }
 
 # Statuses in which the entry is not a complete local file on disk: a download
@@ -201,6 +208,7 @@ _UNMATERIALIZED_STATUSES = {
     TransferStatus.TO_DOWNLOAD,
     TransferStatus.DOWNLOADING,
     TransferStatus.DELETED,
+    TransferStatus.DEFERRED,
 }
 
 # Minimum width a data column keeps when fitted, restored or dragged, in px. It
@@ -3356,6 +3364,22 @@ class FileTransferTable(QTableView):
                 t = FileTransfer(filepath=filepath, direction="—")
                 self._transfers[filepath] = t
             t.status = TransferStatus.ERROR
+        self._cached_items = None  # Invalidate cache
+        self.refresh_view()
+
+    def mark_deferred(self, filepath: str) -> None:
+        """Flag a row whose attempt ended in a scheduled retry, not a failure.
+
+        The row leaves the in-flight set so its progress bar stops where it was,
+        but it keeps the waiting status: the path is neither synced nor failed,
+        and the next attempt flips it again.
+        """
+        with QMutexLocker(self._transfers_mutex):
+            t = self._transfers.get(filepath)
+            if t is None:
+                t = FileTransfer(filepath=filepath, direction="—")
+                self._transfers[filepath] = t
+            t.status = TransferStatus.DEFERRED
         self._cached_items = None  # Invalidate cache
         self.refresh_view()
 

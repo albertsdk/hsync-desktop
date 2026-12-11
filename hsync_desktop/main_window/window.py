@@ -389,6 +389,7 @@ class MainWindow(
         e.group_detected.connect(self._on_group_detected)
         e.file_transferred.connect(self._on_file_transferred)
         e.transfer_failed.connect(self._on_transfer_failed)
+        e.transfer_deferred.connect(self._on_transfer_deferred)
         e.sync_paused.connect(self._on_sync_paused)
         e.security_rejected.connect(self._on_security_rejected)
         e.file_progress.connect(self._on_file_progress)
