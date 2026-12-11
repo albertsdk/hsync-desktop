@@ -47,6 +47,7 @@ from hsync_desktop.engine.endpoints import (
     normalize_server_endpoint,
     unverified_ssl_context,
 )
+from hsync_desktop.engine.launch import EngineLaunchProfile
 from hsync_desktop.engine.probes import (
     REASON_QUOTA,
     REASON_UNREACHABLE,
@@ -81,6 +82,7 @@ __all__ = [
     "AsyncCall",
     "AsyncProbe",
     "BinaryVersionProbe",
+    "EngineLaunchProfile",
     "HsyncEngine",
     "ProbeOutcome",
     "ResetStateResult",

@@ -1129,3 +1129,160 @@ translations: dict[str, str] = {
     "ctx.confirm_include_builtin": "組み込みルール（{rule}）で除外されていました。含めると同期の対象になります。",
     "ctx.confirm_more": "… 他 {count} 件",
 }
+
+
+translations.update(
+    {
+        "temporary.menu.title": "一時共有",
+        "temporary.menu.create": "一時的に共有",
+        "temporary.menu.join": "一時共有に参加",
+        "temporary.menu.end": "一時共有を終了",
+        "temporary.role.host": "作成者",
+        "temporary.role.joiner": "参加者",
+        "temporary.direction.send_only": "送信のみ",
+        "temporary.direction.send_only.desc": "他の人はあなたのファイルをダウンロードします。変更はできません。",
+        "temporary.direction.receive_only": "受信のみ",
+        "temporary.direction.receive_only.desc": "他の人は新しいファイルやフォルダーを追加します。変更や削除はできません。",
+        "temporary.direction.exchange": "交換",
+        "temporary.direction.exchange.desc": "双方都可以変更できます。",
+        "temporary.banner.open": "オープン共有",
+        "temporary.banner.participants": "{count} 接続",
+        "temporary.banner.remaining": "残り {time}",
+        "temporary.banner.invite": "招待",
+        "temporary.banner.end": "終了",
+        "temporary.create.title": "一時的に共有",
+        "temporary.create.intro": "他の人にできることを選びます。終了するか1時間後に停止します。",
+        "temporary.create.protect": "パスワードで保護",
+        "temporary.create.regenerate": "新しいパスワード",
+        "temporary.create.open_warning": "オープン共有: このネットワークの誰でもパスワードなしで参加できます。",
+        "temporary.create.action": "共有を開始",
+        "temporary.create.weak_password": "より強いパスワードを選んでください（12文字以上）。",
+        "temporary.create.stop_current": "一時共有を開始すると現在の同期が停止します。続行しますか？",
+        "temporary.create.error": "共有を開始できません: {reason}",
+        "temporary.invite.title": "共有に招待",
+        "temporary.invite.intro": "この招待を相手の端末に送ります。セッションのパスワードが含まれるため、選んだ相手だけに共有してください。",
+        "temporary.invite.no_qr": "スキャンは利用できません。下のテキストをコピーしてください。",
+        "temporary.invite.code": "安全コード",
+        "temporary.invite.copy": "招待をコピー",
+        "temporary.invite.open_hint": "これはオープン共有です。ネットワーク上の誰でも招待なしで参加できます。",
+        "temporary.invite.not_ready": "共有を開始しています。準備ができると招待が表示されます。",
+        "temporary.join.title": "一時共有に参加",
+        "temporary.join.intro": "受け取った招待を貼り付けてください。",
+        "temporary.join.placeholder": "招待テキスト",
+        "temporary.join.paste": "貼り付け",
+        "temporary.join.action": "参加",
+        "temporary.join.error.generic": "この招待は無効か、編集されています。",
+        "temporary.complete.title": "共有は最新です",
+        "temporary.complete.text": "すべて同期されたようです。共有を終了できます。",
+        "temporary.complete.end": "今すぐ終了",
+        "temporary.complete.keep": "続行",
+        "temporary.end.title": "一時共有を終了",
+        "temporary.end.summary_host": "共有を停止し、セッションデータを削除します。{folder} のファイルを保持しますか？",
+        "temporary.end.summary_joiner": "共有を停止し、セッションデータを削除します。{folder} のファイルを保持しますか？",
+        "temporary.end.keep": "保持",
+        "temporary.end.delete": "削除",
+        "temporary.end.cleanup_failed": "セッションは停止しましたが、フォルダーは残っています: {reason}",
+        "temporary.log.ready": "一時共有の準備ができました",
+        "temporary.log.ended": "一時共有を終了しました",
+        "temporary.active.hint": "一時共有がすでに有効です。終了してから新しく開始してください。",
+        "temporary.locked.start": "通常の同期を開始する前に一時共有を終了してください。",
+        "temporary.locked.settings": "一時共有中は設定を変更できません。",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.recovery.title": "残った一時共有",
+        "temporary.recovery.text": "以前の一時共有が片付いていません: {folder}。削除しますか？",
+        "temporary.recovery.delete": "削除",
+        "temporary.recovery.keep": "保持",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.create.code": "6桁の確認コードを追加",
+        "temporary.create.reveal": "表示",
+        "temporary.create.open_confirmation": "このネットワークの誰でも招待なしで共有にアクセスでき、読み取りとこの方向で許可された変更が可能になります。続行しますか？",
+        "temporary.create.open_confirm": "パスワードなしで共有",
+        "temporary.banner.generic": "一時共有",
+        "temporary.banner.open_folder": "フォルダーを開く",
+        "temporary.window.title": "一時共有",
+        "temporary.window.lan": "LAN",
+        "temporary.state.starting": "開始中…",
+        "temporary.state.client_exited": "クライアント停止 — 再開または終了",
+        "temporary.state.blocked": "認証または信頼に失敗 — 共有を終了",
+        "temporary.state.ending": "終了中…",
+        "temporary.state.cleanup_failed": "クリーンアップ失敗 — 終了して再試行",
+        "temporary.end.stop_unconfirmed": "クライアントの終了を確認できませんでした。フォルダーとデータは保持されています。再試行してください。",
+        "temporary.log.restarted": "一時共有クライアントを再起動しました",
+        "temporary.log.client_exited": "一時共有クライアントが終了しました",
+        "temporary.log.blocked": "認証または信頼により一時共有がブロックされました",
+        "temporary.log.started": "{role} として一時共有を開始",
+    }
+)
+
+
+translations.update(
+    {"temporary.orphan.blocked": "残った一時共有を解決してから同期を開始してください。"}
+)
+
+
+translations.update(
+    {
+        "temporary.capability.unsupported": "一時共有を利用できません: {reason}。",
+        "temporary.preflight.capability": "インストール済みクライアントは一時共有に対応していません（{reason}）。HSYNC を更新してください。",
+        "temporary.preflight.path_conflict": "永続共有がホームフォルダーを対象にしています。移動または削除してから一時共有してください。",
+        "temporary.preflight.name_conflict": "招待の共有名が保存済みの共有と一致します。削除するか新しい招待を使用してください。",
+    }
+)
+
+
+translations.update(
+    {
+        "wizard.temporary.title": "一時共有",
+        "wizard.temporary.desc": "近くの端末と短時間だけ使う一時フォルダーを共有します。終了すると削除されます。",
+        "wizard.temporary.unavailable": "一時共有を利用できません: {reason}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.summary.title": "一時共有の確認",
+        "temporary.summary.direction": "方向: {direction}",
+        "temporary.summary.open": "オープン共有（パスワードなし）",
+        "temporary.summary.protected": "生成されたパスワードで保護",
+        "temporary.summary.code_on": "6桁の安全コード: オン",
+        "temporary.summary.code_off": "6桁の安全コード: オフ",
+        "temporary.summary.folder": "{home} に新しいプライベートフォルダーを作成します。",
+        "temporary.summary.free": "空き容量: {free} MB",
+        "temporary.summary.warning": "終了しても他の端末のコピーは削除されません。ドロップは常にコピーし、リンクや特殊ファイルは拒否します。",
+        "temporary.summary.stop_warning": "開始すると現在の同期が停止します。一時共有の終了後も自動再開しません。",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.disclaimer": "HSYNC は現状のまま提供されます。重要なファイルは同期を信頼する前に確認してください。"
+    }
+)
+
+
+translations.update({"temporary.recovery.continue": "続行"})
+
+
+translations.update(
+    {"temporary.log.pin_failed": "作成者を固定できなかったため、共有は開始されませんでした。"}
+)
+
+
+translations.update(
+    {
+        "temporary.end.details": "キャッシュ表示: {files} ファイル、約 {size} MB",
+        "temporary.end.in_flight": "{count} 件の転送が進行中でした。",
+    }
+)

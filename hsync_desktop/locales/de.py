@@ -1106,3 +1106,164 @@ translations: dict[str, str] = {
     "ctx.confirm_include_builtin": "Ausgeschlossen durch eine eingebaute Regel ({rule}): beim Aufnehmen wird die Datei Teil der Synchronisierung.",
     "ctx.confirm_more": "… und {count} weitere",
 }
+
+
+translations.update(
+    {
+        "temporary.menu.title": "Freigabe auf Zeit",
+        "temporary.menu.create": "Auf Zeit freigeben",
+        "temporary.menu.join": "Freigabe auf Zeit beitreten",
+        "temporary.menu.end": "Freigabe auf Zeit beenden",
+        "temporary.role.host": "Ersteller",
+        "temporary.role.joiner": "Teilnehmer",
+        "temporary.direction.send_only": "Nur senden",
+        "temporary.direction.send_only.desc": "Andere laden deine Dateien herunter. Sie können deine Dateien nicht ändern.",
+        "temporary.direction.receive_only": "Nur empfangen",
+        "temporary.direction.receive_only.desc": "Andere fügen neue Dateien und Ordner hinzu. Sie können deine nicht ändern oder löschen.",
+        "temporary.direction.exchange": "Austausch",
+        "temporary.direction.exchange.desc": "Beide Seiten können die Dateien ändern.",
+        "temporary.banner.open": "offene Freigabe",
+        "temporary.banner.participants": "{count} verbunden",
+        "temporary.banner.remaining": "noch {time}",
+        "temporary.banner.invite": "Einladen",
+        "temporary.banner.end": "Freigabe beenden",
+        "temporary.create.title": "Auf Zeit freigeben",
+        "temporary.create.intro": "Wähle, was andere dürfen. Die Freigabe endet beim Beenden oder nach einer Stunde.",
+        "temporary.create.protect": "Mit Passwort schützen",
+        "temporary.create.regenerate": "Neues Passwort",
+        "temporary.create.open_warning": "Offene Freigabe: Jeder in diesem Netzwerk kann ohne Passwort beitreten.",
+        "temporary.create.action": "Freigabe starten",
+        "temporary.create.weak_password": "Wähle ein stärkeres Passwort (mindestens 12 Zeichen).",
+        "temporary.create.stop_current": "Eine Freigabe auf Zeit beendet die laufende Synchronisierung. Fortfahren?",
+        "temporary.create.error": "Freigabe konnte nicht gestartet werden: {reason}",
+        "temporary.invite.title": "Zur Freigabe einladen",
+        "temporary.invite.intro": "Sende diese Einladung an das andere Gerät. Sie enthält das Sitzungspasswort — teile sie nur mit den gewünschten Personen.",
+        "temporary.invite.no_qr": "Scannen nicht verfügbar; kopiere den Text unten.",
+        "temporary.invite.code": "Sicherheitscode",
+        "temporary.invite.copy": "Einladung kopieren",
+        "temporary.invite.open_hint": "Dies ist eine offene Freigabe: Jeder im Netzwerk kann ohne Einladung beitreten.",
+        "temporary.invite.not_ready": "Die Freigabe startet noch. Die Einladung erscheint, sobald sie bereit ist.",
+        "temporary.join.title": "Freigabe auf Zeit beitreten",
+        "temporary.join.intro": "Füge die erhaltene Einladung ein.",
+        "temporary.join.placeholder": "Einladungstext",
+        "temporary.join.paste": "Einfügen",
+        "temporary.join.action": "Beitreten",
+        "temporary.join.error.generic": "Diese Einladung ist ungültig oder wurde bearbeitet.",
+        "temporary.complete.title": "Freigabe aktuell",
+        "temporary.complete.text": "Alles scheint synchronisiert. Du kannst die Freigabe jetzt beenden.",
+        "temporary.complete.end": "Jetzt beenden",
+        "temporary.complete.keep": "Weiterlaufen lassen",
+        "temporary.end.title": "Freigabe auf Zeit beenden",
+        "temporary.end.summary_host": "Die Freigabe endet und ihre Sitzungsdaten werden gelöscht. Dateien in {folder} behalten?",
+        "temporary.end.summary_joiner": "Die Freigabe endet und ihre Sitzungsdaten werden gelöscht. Dateien in {folder} behalten?",
+        "temporary.end.keep": "Dateien behalten",
+        "temporary.end.delete": "Dateien löschen",
+        "temporary.end.cleanup_failed": "Die Sitzung wurde beendet, der Ordner blieb jedoch erhalten: {reason}",
+        "temporary.log.ready": "Freigabe auf Zeit ist bereit für Teilnehmer",
+        "temporary.log.ended": "Freigabe auf Zeit beendet",
+        "temporary.active.hint": "Eine Freigabe auf Zeit ist bereits aktiv. Beende sie, bevor du eine neue startest.",
+        "temporary.locked.start": "Beende die Freigabe auf Zeit, bevor du eine normale Synchronisierung startest.",
+        "temporary.locked.settings": "Die Einstellungen sind während einer Freigabe auf Zeit gesperrt.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.recovery.title": "Verwaiste Freigabe auf Zeit",
+        "temporary.recovery.text": "Eine frühere Freigabe auf Zeit wurde nicht entfernt: {folder}. Jetzt löschen?",
+        "temporary.recovery.delete": "Löschen",
+        "temporary.recovery.keep": "Behalten",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.create.code": "6-stelligen Prüfcode hinzufügen",
+        "temporary.create.reveal": "Anzeigen",
+        "temporary.create.open_confirmation": "Jeder in diesem Netzwerk kann ohne Einladung auf die Freigabe zugreifen, einschließlich Lesezugriffen und der in dieser Richtung erlaubten Änderungen. Fortfahren?",
+        "temporary.create.open_confirm": "Ohne Passwort freigeben",
+        "temporary.banner.generic": "Freigabe auf Zeit",
+        "temporary.banner.open_folder": "Ordner öffnen",
+        "temporary.window.title": "Freigabe auf Zeit",
+        "temporary.window.lan": "LAN",
+        "temporary.state.starting": "Wird gestartet…",
+        "temporary.state.client_exited": "Client beendet — Start zum Neustarten oder Beenden",
+        "temporary.state.blocked": "Authentifizierung oder Vertrauen fehlgeschlagen — Freigabe beenden",
+        "temporary.state.ending": "Wird beendet…",
+        "temporary.state.cleanup_failed": "Aufräumen fehlgeschlagen — Beenden zum Wiederholen",
+        "temporary.end.stop_unconfirmed": "Der Client hat das Beenden nicht bestätigt. Ordner und Daten wurden zur Wiederherstellung behalten; versuche es erneut.",
+        "temporary.log.restarted": "Client der Freigabe auf Zeit neu gestartet",
+        "temporary.log.client_exited": "Client der Freigabe auf Zeit beendet",
+        "temporary.log.blocked": "Freigabe auf Zeit durch Authentifizierung oder Vertrauen blockiert",
+        "temporary.log.started": "Freigabe auf Zeit als {role} gestartet",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.orphan.blocked": "Eine verwaiste Freigabe auf Zeit muss vor dem Start einer Synchronisierung geklärt werden."
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.capability.unsupported": "Freigabe auf Zeit nicht verfügbar: {reason}.",
+        "temporary.preflight.capability": "Der installierte Client unterstützt keine Freigabe auf Zeit ({reason}). HSYNC aktualisieren.",
+        "temporary.preflight.path_conflict": "Eine dauerhafte Freigabe umfasst dein Home-Verzeichnis. Verschiebe oder entferne sie, bevor du auf Zeit freigibst.",
+        "temporary.preflight.name_conflict": "Der Freigabename der Einladung entspricht einer gespeicherten Freigabe. Lösche sie oder nutze eine neue Einladung.",
+    }
+)
+
+
+translations.update(
+    {
+        "wizard.temporary.title": "Freigabe auf Zeit",
+        "wizard.temporary.desc": "Teile einen temporären Ordner für eine kurze Sitzung mit einem Gerät in der Nähe; er wird beim Beenden entfernt.",
+        "wizard.temporary.unavailable": "Freigabe auf Zeit nicht verfügbar: {reason}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.summary.title": "Freigabe auf Zeit prüfen",
+        "temporary.summary.direction": "Richtung: {direction}",
+        "temporary.summary.open": "Offene Freigabe (ohne Passwort)",
+        "temporary.summary.protected": "Durch ein generiertes Passwort geschützt",
+        "temporary.summary.code_on": "6-stelliger Sicherheitscode: an",
+        "temporary.summary.code_off": "6-stelliger Sicherheitscode: aus",
+        "temporary.summary.folder": "Ein neuer privater Ordner wird in {home} erstellt.",
+        "temporary.summary.free": "Freier Speicher: {free} MB",
+        "temporary.summary.warning": "Kopien auf anderen Geräten werden beim Beenden nicht entfernt. Ablegen kopiert immer; Links und spezielle Dateien werden abgelehnt.",
+        "temporary.summary.stop_warning": "Der Start beendet die aktuelle Synchronisierung. Sie wird nach dem Ende der Freigabe nicht automatisch neu gestartet.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.disclaimer": "HSYNC wird ohne Gewähr bereitgestellt. Prüfe wichtige Dateien, bevor du dich auf eine Synchronisierung verlässt."
+    }
+)
+
+
+translations.update({"temporary.recovery.continue": "Fortsetzen"})
+
+
+translations.update(
+    {
+        "temporary.log.pin_failed": "Der Ersteller konnte nicht angeheftet werden; die Freigabe wurde nicht gestartet."
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.end.details": "Zwischenstand: {files} Dateien, etwa {size} MB.",
+        "temporary.end.in_flight": "{count} Übertragungen waren noch im Gange.",
+    }
+)

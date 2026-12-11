@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -34,6 +35,9 @@ class ImportItem:
     src: str
     dest: str
     move: bool
+    # Replace an existing destination only at publish time (temporary imports
+    # stage first); persistent imports still resolve it before the worker runs.
+    replace: bool = False
 
 
 class ImportPhase(StrEnum):
@@ -101,8 +105,37 @@ def _is_within(parent: str, candidate: str) -> bool:
     return cand_real == parent_real or cand_real.startswith(parent_real + os.sep)
 
 
+def _unsupported_entry(src: str) -> str | None:
+    """First symlink or special entry in *src*, as a rejection reason."""
+    try:
+        root = os.lstat(src)
+    except OSError:
+        return None
+    if stat.S_ISLNK(root.st_mode):
+        return "symlink"
+    if not (stat.S_ISDIR(root.st_mode) or stat.S_ISREG(root.st_mode)):
+        return "special"
+    if not stat.S_ISDIR(root.st_mode):
+        return None
+    stack = [src]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    if entry.is_symlink():
+                        return "symlink"
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(entry.path)
+                    elif not entry.is_file(follow_symlinks=False):
+                        return "special"
+        except OSError:
+            continue
+    return None
+
+
 def validate_sources(
-    base_dir: str, target_rel: str, sources: list[str]
+    base_dir: str, target_rel: str, sources: list[str], *, temporary: bool = False
 ) -> tuple[list[str], list[tuple[str, str]]]:
     """Split the dropped sources into ``(accepted, rejected)``.
 
@@ -110,6 +143,10 @@ def validate_sources(
     ``internal`` (an engine-managed file, e.g. ``.hsyncfolder``), ``recursive``
     (the share or an ancestor of the destination), ``outside`` (the destination
     resolves outside the share) or ``same`` (it is already the destination).
+
+    ``temporary`` rejects a source tree that contains a symlink or a special
+    entry: a temporary share never imports or transfers links, so a copied tree
+    cannot follow one outside the folder.
     """
     accepted: list[str] = []
     rejected: list[tuple[str, str]] = []
@@ -129,6 +166,11 @@ def validate_sources(
         if not _is_within(base_dir, dest):
             rejected.append((src, "outside"))
             continue
+        if temporary:
+            unsupported = _unsupported_entry(src)
+            if unsupported:
+                rejected.append((src, unsupported))
+                continue
         # Importing the share — or an ancestor of the destination — into itself
         # would recurse forever.
         if _is_within(src, dest_dir):

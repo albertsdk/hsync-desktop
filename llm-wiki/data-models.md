@@ -133,3 +133,17 @@ config→CLI-args mapping.
 | `ApplyResult` | `hsync_desktop/wizard/apply.py::ApplyResult` | trust-pin result (`""`/`no_binary`/`failed`) |
 
 The draft is persisted under `wizard/*`; see [wizard.md](modules/wizard.md).
+
+
+## Temporary-sharing models
+
+- `hsync_desktop/temporary_share/model.py::TemporarySharePlan`: role
+  (`host`/`joiner`), creator direction, generated password (repr-hidden), optional
+  6-digit code, optional invite coordinates.
+- `hsync_desktop/temporary_share/model.py::TemporaryShareSession`: session id,
+  plan, generated share name, folder, state directory, marker path and creator
+  CID/fingerprint; `engine_direction` maps a joiner to the complementary
+  direction.
+- Recovery marker JSON (`temporary-shares/<session_id>.json`, 0600): version,
+  session id, paths, created_at, creator coordinates, `launch_phase`,
+  `st_dev`/`st_ino` identities. It never contains the password or invite.

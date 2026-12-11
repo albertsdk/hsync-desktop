@@ -1130,3 +1130,162 @@ translations: dict[str, str] = {
     "ctx.confirm_include_builtin": "It was excluded by a built-in rule ({rule}): including it makes it part of the sync.",
     "ctx.confirm_more": "… and {count} more",
 }
+
+
+translations.update(
+    {
+        "temporary.menu.title": "Temporary share",
+        "temporary.menu.create": "Temporary sharing",
+        "temporary.menu.join": "Join temporary share",
+        "temporary.menu.end": "End temporary share",
+        "temporary.role.host": "creator",
+        "temporary.role.joiner": "participant",
+        "temporary.direction.send_only": "Send only",
+        "temporary.direction.send_only.desc": "Others download your files. They cannot change yours.",
+        "temporary.direction.receive_only": "Receive only",
+        "temporary.direction.receive_only.desc": "Others add new files and folders. They cannot change or delete yours.",
+        "temporary.direction.exchange": "Exchange",
+        "temporary.direction.exchange.desc": "Both sides can change the files.",
+        "temporary.banner.open": "open share",
+        "temporary.banner.participants": "{count} connected",
+        "temporary.banner.remaining": "{time} left",
+        "temporary.banner.invite": "Invite",
+        "temporary.banner.end": "End share",
+        "temporary.create.title": "Share temporarily",
+        "temporary.create.intro": "Choose what others may do. The share stops when you end it or after one hour.",
+        "temporary.create.protect": "Protect with a password",
+        "temporary.create.regenerate": "New password",
+        "temporary.create.open_warning": "Open share: anyone on this network can join without a password.",
+        "temporary.create.action": "Start sharing",
+        "temporary.create.weak_password": "Choose a stronger password (at least 12 characters).",
+        "temporary.create.stop_current": "Starting a temporary share stops the current sync. Continue?",
+        "temporary.create.error": "Could not start the share: {reason}",
+        "temporary.invite.title": "Invite to the share",
+        "temporary.invite.intro": "Send this invite to the other device. It contains the session password, so share it only with the people you choose.",
+        "temporary.invite.no_qr": "Scanning is unavailable; copy the text below.",
+        "temporary.invite.code": "Safety code",
+        "temporary.invite.copy": "Copy invite",
+        "temporary.invite.open_hint": "This is an open share: anyone on the network can join without an invite.",
+        "temporary.invite.not_ready": "The share is still starting. The invite will appear when it is ready.",
+        "temporary.join.title": "Join a temporary share",
+        "temporary.join.intro": "Paste the invite you received.",
+        "temporary.join.placeholder": "Invite text",
+        "temporary.join.paste": "Paste",
+        "temporary.join.action": "Join",
+        "temporary.join.error.generic": "This invite is not valid or has been edited.",
+        "temporary.complete.title": "Share up to date",
+        "temporary.complete.text": "Everything appears synchronized. You can end the share now.",
+        "temporary.complete.end": "End now",
+        "temporary.complete.keep": "Keep running",
+        "temporary.end.title": "End temporary share",
+        "temporary.end.summary_host": "The share stops and its private session data is removed. Keep the files in {folder}?",
+        "temporary.end.summary_joiner": "The share stops and its private session data is removed. Keep the files in {folder}?",
+        "temporary.end.keep": "Keep files",
+        "temporary.end.delete": "Delete files",
+        "temporary.end.cleanup_failed": "The session stopped, but its folder was left in place: {reason}",
+        "temporary.log.ready": "Temporary share is ready for participants",
+        "temporary.log.ended": "Temporary share ended",
+        "temporary.active.hint": "A temporary share is already active. End it before starting another one.",
+        "temporary.locked.start": "End the temporary share before starting a normal sync.",
+        "temporary.locked.settings": "Settings are locked while a temporary share is active.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.recovery.title": "Leftover temporary share",
+        "temporary.recovery.text": "A previous temporary share was not cleaned up: {folder}. Delete it now?",
+        "temporary.recovery.delete": "Delete",
+        "temporary.recovery.keep": "Keep",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.create.code": "Add a 6-digit verification code",
+        "temporary.create.reveal": "Show",
+        "temporary.create.open_confirmation": "Anyone who can reach this network will be able to access the share, including reads and the mutations this direction allows, without the invite. Continue?",
+        "temporary.create.open_confirm": "Share without password",
+        "temporary.banner.generic": "Temporary sharing",
+        "temporary.banner.open_folder": "Open folder",
+        "temporary.window.title": "Temporary sharing",
+        "temporary.window.lan": "LAN",
+        "temporary.state.starting": "Starting…",
+        "temporary.state.client_exited": "Client stopped — Start to restart or End",
+        "temporary.state.blocked": "Authentication or trust failed — End the share",
+        "temporary.state.ending": "Ending…",
+        "temporary.state.cleanup_failed": "Cleanup failed — End to retry",
+        "temporary.end.stop_unconfirmed": "The client did not confirm exit. The folder and its data were kept for recovery; try ending again.",
+        "temporary.log.restarted": "Temporary share client restarted",
+        "temporary.log.client_exited": "Temporary share client exited",
+        "temporary.log.blocked": "Temporary share blocked by authentication or trust",
+        "temporary.log.started": "Temporary share started as {role}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.orphan.blocked": "A leftover temporary share must be resolved before starting a sync."
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.capability.unsupported": "Temporary sharing is unavailable: {reason}.",
+        "temporary.preflight.capability": "The installed client does not support temporary sharing ({reason}). Update HSYNC.",
+        "temporary.preflight.path_conflict": "A persistent share covers your home folder. Move or remove it before sharing temporarily.",
+        "temporary.preflight.name_conflict": "The invite's share name matches a saved share. Delete that saved share or use a new invite.",
+    }
+)
+
+
+translations.update(
+    {
+        "wizard.temporary.title": "Temporary sharing",
+        "wizard.temporary.desc": "Share a disposable folder with a nearby device for a short session; it is removed when you end it.",
+        "wizard.temporary.unavailable": "Temporary sharing is unavailable: {reason}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.summary.title": "Review the temporary share",
+        "temporary.summary.direction": "Direction: {direction}",
+        "temporary.summary.open": "Open share (no password)",
+        "temporary.summary.protected": "Protected by a generated password",
+        "temporary.summary.code_on": "6-digit safety code: on",
+        "temporary.summary.code_off": "6-digit safety code: off",
+        "temporary.summary.folder": "A new private folder will be created in {home}.",
+        "temporary.summary.free": "Free space: {free} MB",
+        "temporary.summary.warning": "Copies held by other devices are not removed when this share ends. Dropping always copies; links and special files are refused.",
+        "temporary.summary.stop_warning": "Starting stops the current sync. It will not restart automatically when the temporary share ends.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.disclaimer": "HSYNC is provided as is. Verify important files before relying on any synchronization."
+    }
+)
+
+
+translations.update({"temporary.recovery.continue": "Continue"})
+
+
+translations.update(
+    {"temporary.log.pin_failed": "Could not pin the creator; the share was not started."}
+)
+
+
+translations.update(
+    {
+        "temporary.end.details": "Cached view: {files} files, about {size} MB.",
+        "temporary.end.in_flight": "{count} transfers were still in progress.",
+    }
+)

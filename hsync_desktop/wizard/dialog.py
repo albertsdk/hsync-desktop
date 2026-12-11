@@ -92,6 +92,9 @@ class SetupWizard(QDialog):
         settings: QSettings | None = None,
         *,
         folder_in_use: Callable[[str], bool] | None = None,
+        temporary_enabled: bool = True,
+        temporary_reason: str = "",
+        suggest_temporary: bool = False,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("wizard.title"))
@@ -104,6 +107,10 @@ class SetupWizard(QDialog):
         self._step = 0
         self.applied = False
         self.start_requested = False
+        self.temporary_requested = False
+        self._temporary_enabled = temporary_enabled
+        self._temporary_reason = temporary_reason
+        self._suggest_temporary = suggest_temporary
         self._min_free_mb = int(
             cast(
                 int,
@@ -118,6 +125,12 @@ class SetupWizard(QDialog):
         self._build_ui()
         register_language_callback(self._retranslate)
         self._restore()
+
+    def _on_temporary_requested(self) -> None:
+        """Leave the wizard without saving a draft; the window opens the create flow."""
+        self.temporary_requested = True
+        self._save_timer.stop()
+        self.reject()
 
     # ── construction ─────────────────────────────────────────────────────
     def _build_ui(self) -> None:
@@ -144,6 +157,9 @@ class SetupWizard(QDialog):
         self.review_page = ReviewPage()
         self.success_page = SuccessPage()
         self._pages = [self.mode_page, self.folder_page, self.connection_page, self.review_page]
+        self.mode_page.temporary_requested.connect(self._on_temporary_requested)
+        self.mode_page.set_temporary_capability(self._temporary_enabled, self._temporary_reason)
+        self.mode_page.set_temporary_suggested(self._suggest_temporary)
         for page in self._pages:
             page.changed.connect(self._schedule_save)
             self._stack.addWidget(page)

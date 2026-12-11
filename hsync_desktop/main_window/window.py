@@ -36,6 +36,7 @@ from hsync_desktop.main_window.events import EventsMixin
 from hsync_desktop.main_window.lifecycle import LifecycleMixin
 from hsync_desktop.main_window.shares import SharesMixin
 from hsync_desktop.main_window.start import StartMixin
+from hsync_desktop.main_window.temporary_share import TemporaryShareMixin
 from hsync_desktop.main_window.trust import TrustMixin
 from hsync_desktop.main_window.ui import UiBuildMixin
 from hsync_desktop.notifications import NotificationManager
@@ -65,6 +66,7 @@ from hsync_desktop.wizard import SetupWizard
 class MainWindow(
     UiBuildMixin,
     ActionsMixin,
+    TemporaryShareMixin,
     EventsMixin,
     TrustMixin,
     SharesMixin,

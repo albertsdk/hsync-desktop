@@ -6,6 +6,17 @@ capabilities probe + cache, trust-store subcommands) and `engine/process.py`
 owns the `QProcess`, the secret/event transport and the event→signal translation.
 `engine/__init__.py` re-exports the former `engine.py` surface.
 
+## Launch profiles (temporary sharing)
+
+`HsyncEngine.start` (`hsync_desktop/engine/process.py::HsyncEngine.start`) accepts
+an optional `EngineLaunchProfile` (`hsync_desktop/engine/launch.py::EngineLaunchProfile`).
+With a profile it does not read `QSettings`: it removes every inherited
+`HSYNC_*` variable, inserts the profile's environment, and sends the passphrase
+through the pipe-fd transport (`--p2p-passphrase-fd`) or
+`HSYNC_P2P_PASSPHRASE` on Windows. A `None` passphrase is an open share and no
+keyless approval flag is added by this path. `temporary_host_ready` is
+bridged as `HsyncEngine.temporary_host_ready(cid, fingerprint)`.
+
 ## Async probe runner (`engine/async_probe.py`)
 
 | Symbol | Location | Role |

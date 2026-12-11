@@ -1129,3 +1129,152 @@ translations: dict[str, str] = {
     "ctx.confirm_include_builtin": "它被内置规则（{rule}）排除：纳入后会开始同步。",
     "ctx.confirm_more": "… 另有 {count} 条",
 }
+
+
+translations.update(
+    {
+        "temporary.menu.title": "临时共享",
+        "temporary.menu.create": "临时共享",
+        "temporary.menu.join": "加入临时共享",
+        "temporary.menu.end": "结束临时共享",
+        "temporary.role.host": "创建者",
+        "temporary.role.joiner": "参与者",
+        "temporary.direction.send_only": "仅发送",
+        "temporary.direction.send_only.desc": "其他人下载你的文件，但不能修改你的文件。",
+        "temporary.direction.receive_only": "仅接收",
+        "temporary.direction.receive_only.desc": "其他人添加新文件和文件夹，但不能修改或删除你的文件。",
+        "temporary.direction.exchange": "双向交换",
+        "temporary.direction.exchange.desc": "双方都可以修改文件。",
+        "temporary.banner.open": "开放共享",
+        "temporary.banner.participants": "{count} 个已连接",
+        "temporary.banner.remaining": "剩余 {time}",
+        "temporary.banner.invite": "邀请",
+        "temporary.banner.end": "结束",
+        "temporary.create.title": "临时共享",
+        "temporary.create.intro": "选择其他人可以做什么。共享会在你结束时或一小时后停止。",
+        "temporary.create.protect": "用密码保护",
+        "temporary.create.regenerate": "新密码",
+        "temporary.create.open_warning": "开放共享：此网络中的任何人都可以免密码加入。",
+        "temporary.create.action": "开始共享",
+        "temporary.create.weak_password": "请选择更强的密码（至少 12 个字符）。",
+        "temporary.create.stop_current": "开始临时共享会停止当前同步。是否继续？",
+        "temporary.create.error": "无法开始共享：{reason}",
+        "temporary.invite.title": "邀请加入共享",
+        "temporary.invite.intro": "将此邀请发送到另一台设备。其中包含会话密码，请只与你选择的人分享。",
+        "temporary.invite.no_qr": "无法扫描；请复制下面的文本。",
+        "temporary.invite.code": "安全码",
+        "temporary.invite.copy": "复制邀请",
+        "temporary.invite.open_hint": "这是开放共享：网络中的任何人都可以无需邀请加入。",
+        "temporary.invite.not_ready": "共享正在启动，准备就绪后会显示邀请。",
+        "temporary.join.title": "加入临时共享",
+        "temporary.join.intro": "粘贴你收到的邀请。",
+        "temporary.join.placeholder": "邀请文本",
+        "temporary.join.paste": "粘贴",
+        "temporary.join.action": "加入",
+        "temporary.join.error.generic": "此邀请无效或已被修改。",
+        "temporary.complete.title": "共享已同步",
+        "temporary.complete.text": "一切似乎已同步。你可以结束共享。",
+        "temporary.complete.end": "立即结束",
+        "temporary.complete.keep": "继续运行",
+        "temporary.end.title": "结束临时共享",
+        "temporary.end.summary_host": "共享将停止并删除会话数据。保留 {folder} 中的文件吗？",
+        "temporary.end.summary_joiner": "共享将停止并删除会话数据。保留 {folder} 中的文件吗？",
+        "temporary.end.keep": "保留文件",
+        "temporary.end.delete": "删除文件",
+        "temporary.end.cleanup_failed": "会话已停止，但文件夹被保留：{reason}",
+        "temporary.log.ready": "临时共享已准备好，可供参与者加入",
+        "temporary.log.ended": "临时共享已结束",
+        "temporary.active.hint": "已有临时共享处于活动状态。请先结束它再开始新的共享。",
+        "temporary.locked.start": "开始普通同步前，请先结束临时共享。",
+        "temporary.locked.settings": "临时共享期间设置已锁定。",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.recovery.title": "遗留的临时共享",
+        "temporary.recovery.text": "之前的临时共享未清理：{folder}。现在删除吗？",
+        "temporary.recovery.delete": "删除",
+        "temporary.recovery.keep": "保留",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.create.code": "添加 6 位验证码",
+        "temporary.create.reveal": "显示",
+        "temporary.create.open_confirmation": "此网络中的任何人都可以无需邀请访问共享，包括读取和此方向允许的修改。是否继续？",
+        "temporary.create.open_confirm": "无密码共享",
+        "temporary.banner.generic": "临时共享",
+        "temporary.banner.open_folder": "打开文件夹",
+        "temporary.window.title": "临时共享",
+        "temporary.window.lan": "局域网",
+        "temporary.state.starting": "正在启动…",
+        "temporary.state.client_exited": "客户端已停止 — 重新启动或结束",
+        "temporary.state.blocked": "身份验证或信任失败 — 结束共享",
+        "temporary.state.ending": "正在结束…",
+        "temporary.state.cleanup_failed": "清理失败 — 结束以重试",
+        "temporary.end.stop_unconfirmed": "客户端未确认退出。文件夹和数据已保留；请重试。",
+        "temporary.log.restarted": "临时共享客户端已重新启动",
+        "temporary.log.client_exited": "临时共享客户端已退出",
+        "temporary.log.blocked": "临时共享因身份验证或信任被阻止",
+        "temporary.log.started": "临时共享已作为{role}开始",
+    }
+)
+
+
+translations.update({"temporary.orphan.blocked": "开始同步前必须先处理遗留的临时共享。"})
+
+
+translations.update(
+    {
+        "temporary.capability.unsupported": "临时共享不可用：{reason}。",
+        "temporary.preflight.capability": "已安装的客户端不支持临时共享（{reason}）。请更新 HSYNC。",
+        "temporary.preflight.path_conflict": "一个永久共享覆盖了你的主目录。请先移动或删除它，再进行临时共享。",
+        "temporary.preflight.name_conflict": "邀请中的共享名与已保存的共享相同。请删除该共享或使用新邀请。",
+    }
+)
+
+
+translations.update(
+    {
+        "wizard.temporary.title": "临时共享",
+        "wizard.temporary.desc": "与附近设备临时共享一个一次性文件夹，结束时会删除。",
+        "wizard.temporary.unavailable": "临时共享不可用：{reason}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.summary.title": "检查临时共享",
+        "temporary.summary.direction": "方向：{direction}",
+        "temporary.summary.open": "开放共享（无密码）",
+        "temporary.summary.protected": "由生成的密码保护",
+        "temporary.summary.code_on": "6 位安全码：开启",
+        "temporary.summary.code_off": "6 位安全码：关闭",
+        "temporary.summary.folder": "将在 {home} 中创建新的私有文件夹。",
+        "temporary.summary.free": "可用空间：{free} MB",
+        "temporary.summary.warning": "结束共享不会删除其他设备上的副本。拖放始终为复制；链接和特殊文件会被拒绝。",
+        "temporary.summary.stop_warning": "开始会停止当前同步，结束时不会自动重新启动。",
+    }
+)
+
+
+translations.update({"temporary.disclaimer": "HSYNC 按原样提供。依赖同步前请验证重要文件。"})
+
+
+translations.update({"temporary.recovery.continue": "继续"})
+
+
+translations.update({"temporary.log.pin_failed": "无法固定创建者，共享未启动。"})
+
+
+translations.update(
+    {
+        "temporary.end.details": "缓存视图：{files} 个文件，约 {size} MB",
+        "temporary.end.in_flight": "{count} 个传输仍在进行中。",
+    }
+)

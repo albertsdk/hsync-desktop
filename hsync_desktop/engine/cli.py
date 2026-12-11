@@ -47,7 +47,10 @@ def _platform_tag() -> str:
 
 
 def _run_hsync_capture(
-    binary: str, args: list[str], timeout: float = 15.0
+    binary: str,
+    args: list[str],
+    timeout: float = 15.0,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str] | None:
     """Run ``<binary> <args>`` and return the completed process, or None.
 
@@ -61,6 +64,7 @@ def _run_hsync_capture(
             text=True,
             timeout=timeout,
             check=False,
+            env=env,
             **no_console_kwargs(),
         )
     except (OSError, subprocess.SubprocessError):
@@ -102,9 +106,11 @@ def fetch_server_fingerprint(binary: str, host: str, port: int | None = None) ->
     return _run_hsync_line(binary, ["trust", "server", "fingerprint", _endpoint_arg(host, port)])
 
 
-def _run_hsync_success(binary: str, args: list[str], timeout: float = 15.0) -> bool:
+def _run_hsync_success(
+    binary: str, args: list[str], timeout: float = 15.0, env: dict[str, str] | None = None
+) -> bool:
     """Run ``<binary> <args>`` and return True only on a clean exit (code 0)."""
-    result = _run_hsync_capture(binary, args, timeout)
+    result = _run_hsync_capture(binary, args, timeout, env)
     return result is not None and result.returncode == 0
 
 
@@ -152,10 +158,23 @@ def list_peer_pins(binary: str) -> list[dict] | None:
     return _only_dict_entries(_run_hsync_json(binary, ["trust", "peer", "list", "--json"]))
 
 
-def add_peer_pin(binary: str, cid: str, bucket: str, fingerprint: str) -> bool:
-    """Pin a P2P peer fingerprint (``hsync trust peer add``); True on success."""
+def add_peer_pin(
+    binary: str,
+    cid: str,
+    bucket: str,
+    fingerprint: str,
+    *,
+    env: dict[str, str] | None = None,
+) -> bool:
+    """Pin a P2P peer fingerprint (``hsync trust peer add``); True on success.
+
+    ``env`` lets a temporary join pin into its isolated session state instead of
+    the normal pin store; the caller passes an already-sanitized environment.
+    """
     return _run_hsync_success(
-        binary, ["trust", "peer", "add", "--bucket", bucket, cid, fingerprint]
+        binary,
+        ["trust", "peer", "add", "--bucket", bucket, cid, fingerprint],
+        env=env,
     )
 
 

@@ -1106,3 +1106,162 @@ translations: dict[str, str] = {
     "ctx.confirm_include_builtin": "Estaba excluido por una regla integrada ({rule}): incluirlo lo hará formar parte de la sincronización.",
     "ctx.confirm_more": "… y {count} más",
 }
+
+
+translations.update(
+    {
+        "temporary.menu.title": "Compartir temporalmente",
+        "temporary.menu.create": "Compartir temporalmente",
+        "temporary.menu.join": "Unirse a una compartición temporal",
+        "temporary.menu.end": "Finalizar la compartición temporal",
+        "temporary.role.host": "creador",
+        "temporary.role.joiner": "participante",
+        "temporary.direction.send_only": "Solo envío",
+        "temporary.direction.send_only.desc": "Los demás descargan tus archivos. No pueden cambiar los tuyos.",
+        "temporary.direction.receive_only": "Solo recepción",
+        "temporary.direction.receive_only.desc": "Los demás añaden archivos y carpetas. No pueden cambiar ni borrar los tuyos.",
+        "temporary.direction.exchange": "Intercambio",
+        "temporary.direction.exchange.desc": "Ambos lados pueden cambiar los archivos.",
+        "temporary.banner.open": "compartición abierta",
+        "temporary.banner.participants": "{count} conectado(s)",
+        "temporary.banner.remaining": "{time} restantes",
+        "temporary.banner.invite": "Invitar",
+        "temporary.banner.end": "Finalizar",
+        "temporary.create.title": "Compartir temporalmente",
+        "temporary.create.intro": "Elige qué pueden hacer los demás. La compartición termina al finalizarla o tras una hora.",
+        "temporary.create.protect": "Proteger con contraseña",
+        "temporary.create.regenerate": "Nueva contraseña",
+        "temporary.create.open_warning": "Compartición abierta: cualquiera en esta red puede unirse sin contraseña.",
+        "temporary.create.action": "Iniciar compartición",
+        "temporary.create.weak_password": "Elige una contraseña más fuerte (al menos 12 caracteres).",
+        "temporary.create.stop_current": "Iniciar una compartición temporal detiene la sincronización actual. ¿Continuar?",
+        "temporary.create.error": "No se pudo iniciar la compartición: {reason}",
+        "temporary.invite.title": "Invitar a la compartición",
+        "temporary.invite.intro": "Envía esta invitación al otro dispositivo. Contiene la contraseña de la sesión, así que compártela solo con quien elijas.",
+        "temporary.invite.no_qr": "Escaneo no disponible; copia el texto de abajo.",
+        "temporary.invite.code": "Código de seguridad",
+        "temporary.invite.copy": "Copiar invitación",
+        "temporary.invite.open_hint": "Esta es una compartición abierta: cualquiera en la red puede unirse sin invitación.",
+        "temporary.invite.not_ready": "La compartición aún se está iniciando. La invitación aparecerá cuando esté lista.",
+        "temporary.join.title": "Unirse a una compartición temporal",
+        "temporary.join.intro": "Pega la invitación que recibiste.",
+        "temporary.join.placeholder": "Texto de la invitación",
+        "temporary.join.paste": "Pegar",
+        "temporary.join.action": "Unirse",
+        "temporary.join.error.generic": "Esta invitación no es válida o ha sido editada.",
+        "temporary.complete.title": "Compartición al día",
+        "temporary.complete.text": "Todo parece sincronizado. Puedes finalizar la compartición.",
+        "temporary.complete.end": "Finalizar ahora",
+        "temporary.complete.keep": "Seguir",
+        "temporary.end.title": "Finalizar la compartición temporal",
+        "temporary.end.summary_host": "La compartición se detiene y se eliminan sus datos de sesión. ¿Conservar los archivos en {folder}?",
+        "temporary.end.summary_joiner": "La compartición se detiene y se eliminan sus datos de sesión. ¿Conservar los archivos en {folder}?",
+        "temporary.end.keep": "Conservar",
+        "temporary.end.delete": "Eliminar",
+        "temporary.end.cleanup_failed": "La sesión se detuvo, pero su carpeta se conservó: {reason}",
+        "temporary.log.ready": "La compartición temporal está lista para participantes",
+        "temporary.log.ended": "Compartición temporal finalizada",
+        "temporary.active.hint": "Ya hay una compartición temporal activa. Finalízala antes de iniciar otra.",
+        "temporary.locked.start": "Finaliza la compartición temporal antes de iniciar una sincronización normal.",
+        "temporary.locked.settings": "Los ajustes están bloqueados mientras hay una compartición temporal.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.recovery.title": "Compartición temporal residual",
+        "temporary.recovery.text": "Una compartición temporal anterior no se limpió: {folder}. ¿Eliminarla?",
+        "temporary.recovery.delete": "Eliminar",
+        "temporary.recovery.keep": "Conservar",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.create.code": "Añadir un código de verificación de 6 dígitos",
+        "temporary.create.reveal": "Mostrar",
+        "temporary.create.open_confirmation": "Cualquiera en esta red podrá acceder a la compartición, incluidas lecturas y las modificaciones que permite esta dirección, sin la invitación. ¿Continuar?",
+        "temporary.create.open_confirm": "Compartir sin contraseña",
+        "temporary.banner.generic": "Compartición temporal",
+        "temporary.banner.open_folder": "Abrir carpeta",
+        "temporary.window.title": "Compartición temporal",
+        "temporary.window.lan": "LAN",
+        "temporary.state.starting": "Iniciando…",
+        "temporary.state.client_exited": "Cliente detenido: Iniciar para reiniciar o Finalizar",
+        "temporary.state.blocked": "Fallo de autenticación o confianza: finaliza la compartición",
+        "temporary.state.ending": "Finalizando…",
+        "temporary.state.cleanup_failed": "Error de limpieza: Finalizar para reintentar",
+        "temporary.end.stop_unconfirmed": "El cliente no confirmó su salida. La carpeta y sus datos se conservaron; inténtalo de nuevo.",
+        "temporary.log.restarted": "Cliente de la compartición temporal reiniciado",
+        "temporary.log.client_exited": "Cliente de la compartición temporal detenido",
+        "temporary.log.blocked": "Compartición temporal bloqueada por autenticación o confianza",
+        "temporary.log.started": "Compartición temporal iniciada como {role}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.orphan.blocked": "Debes resolver una compartición temporal residual antes de iniciar una sincronización."
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.capability.unsupported": "Compartición temporal no disponible: {reason}.",
+        "temporary.preflight.capability": "El cliente instalado no admite comparticiones temporales ({reason}). Actualiza HSYNC.",
+        "temporary.preflight.path_conflict": "Una compartición permanente cubre tu carpeta personal. Muévela o elimínala antes de compartir temporalmente.",
+        "temporary.preflight.name_conflict": "El nombre de la compartición de la invitación coincide con una compartición guardada. Elimínala o usa una invitación nueva.",
+    }
+)
+
+
+translations.update(
+    {
+        "wizard.temporary.title": "Compartición temporal",
+        "wizard.temporary.desc": "Comparte una carpeta desechable con un dispositivo cercano durante una sesión breve; se elimina al finalizar.",
+        "wizard.temporary.unavailable": "Compartición temporal no disponible: {reason}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.summary.title": "Revisar la compartición temporal",
+        "temporary.summary.direction": "Dirección: {direction}",
+        "temporary.summary.open": "Compartición abierta (sin contraseña)",
+        "temporary.summary.protected": "Protegida por una contraseña generada",
+        "temporary.summary.code_on": "Código de seguridad de 6 dígitos: activado",
+        "temporary.summary.code_off": "Código de seguridad de 6 dígitos: desactivado",
+        "temporary.summary.folder": "Se creará una nueva carpeta privada en {home}.",
+        "temporary.summary.free": "Espacio libre: {free} MB",
+        "temporary.summary.warning": "Las copias de otros dispositivos no se eliminan al finalizar. Arrastrar siempre copia; se rechazan enlaces y archivos especiales.",
+        "temporary.summary.stop_warning": "Iniciar detiene la sincronización actual. No se reiniciará automáticamente al finalizar la compartición.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.disclaimer": "HSYNC se ofrece tal cual. Verifica los archivos importantes antes de confiar en una sincronización."
+    }
+)
+
+
+translations.update({"temporary.recovery.continue": "Continuar"})
+
+
+translations.update(
+    {"temporary.log.pin_failed": "No se pudo fijar el creador; la compartición no se inició."}
+)
+
+
+translations.update(
+    {
+        "temporary.end.details": "Vista en caché: {files} archivos, unos {size} MB.",
+        "temporary.end.in_flight": "{count} transferencias seguían en curso.",
+    }
+)

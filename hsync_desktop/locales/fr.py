@@ -1106,3 +1106,162 @@ translations: dict[str, str] = {
     "ctx.confirm_include_builtin": "Il était exclu par une règle intégrée ({rule}) : le réintégrer le fera entrer dans la synchronisation.",
     "ctx.confirm_more": "… et {count} de plus",
 }
+
+
+translations.update(
+    {
+        "temporary.menu.title": "Partage temporaire",
+        "temporary.menu.create": "Partager temporairement",
+        "temporary.menu.join": "Rejoindre un partage temporaire",
+        "temporary.menu.end": "Terminer le partage temporaire",
+        "temporary.role.host": "créateur",
+        "temporary.role.joiner": "participant",
+        "temporary.direction.send_only": "Envoi uniquement",
+        "temporary.direction.send_only.desc": "Les autres téléchargent vos fichiers. Ils ne peuvent pas modifier les vôtres.",
+        "temporary.direction.receive_only": "Réception uniquement",
+        "temporary.direction.receive_only.desc": "Les autres ajoutent des fichiers et dossiers. Ils ne peuvent ni modifier ni supprimer les vôtres.",
+        "temporary.direction.exchange": "Échange",
+        "temporary.direction.exchange.desc": "Les deux côtés peuvent modifier les fichiers.",
+        "temporary.banner.open": "partage ouvert",
+        "temporary.banner.participants": "{count} connecté(s)",
+        "temporary.banner.remaining": "{time} restantes",
+        "temporary.banner.invite": "Inviter",
+        "temporary.banner.end": "Terminer",
+        "temporary.create.title": "Partager temporairement",
+        "temporary.create.intro": "Choisissez ce que les autres peuvent faire. Le partage s'arrête lorsque vous le terminez ou après une heure.",
+        "temporary.create.protect": "Protéger par mot de passe",
+        "temporary.create.regenerate": "Nouveau mot de passe",
+        "temporary.create.open_warning": "Partage ouvert : toute personne sur ce réseau peut rejoindre sans mot de passe.",
+        "temporary.create.action": "Démarrer le partage",
+        "temporary.create.weak_password": "Choisissez un mot de passe plus fort (au moins 12 caractères).",
+        "temporary.create.stop_current": "Démarrer un partage temporaire arrête la synchronisation en cours. Continuer ?",
+        "temporary.create.error": "Impossible de démarrer le partage : {reason}",
+        "temporary.invite.title": "Inviter au partage",
+        "temporary.invite.intro": "Envoyez cette invitation à l'autre appareil. Elle contient le mot de passe de session : partagez-la uniquement avec les personnes choisies.",
+        "temporary.invite.no_qr": "Scan indisponible ; copiez le texte ci-dessous.",
+        "temporary.invite.code": "Code de sécurité",
+        "temporary.invite.copy": "Copier l'invitation",
+        "temporary.invite.open_hint": "Ceci est un partage ouvert : toute personne sur le réseau peut rejoindre sans invitation.",
+        "temporary.invite.not_ready": "Le partage démarre encore. L'invitation apparaîtra dès qu'il sera prêt.",
+        "temporary.join.title": "Rejoindre un partage temporaire",
+        "temporary.join.intro": "Collez l'invitation reçue.",
+        "temporary.join.placeholder": "Texte de l'invitation",
+        "temporary.join.paste": "Coller",
+        "temporary.join.action": "Rejoindre",
+        "temporary.join.error.generic": "Cette invitation est invalide ou a été modifiée.",
+        "temporary.complete.title": "Partage à jour",
+        "temporary.complete.text": "Tout semble synchronisé. Vous pouvez terminer le partage.",
+        "temporary.complete.end": "Terminer maintenant",
+        "temporary.complete.keep": "Continuer",
+        "temporary.end.title": "Terminer le partage temporaire",
+        "temporary.end.summary_host": "Le partage s'arrête et ses données de session sont supprimées. Conserver les fichiers dans {folder} ?",
+        "temporary.end.summary_joiner": "Le partage s'arrête et ses données de session sont supprimées. Conserver les fichiers dans {folder} ?",
+        "temporary.end.keep": "Conserver",
+        "temporary.end.delete": "Supprimer",
+        "temporary.end.cleanup_failed": "La session s'est arrêtée, mais son dossier a été conservé : {reason}",
+        "temporary.log.ready": "Le partage temporaire est prêt pour les participants",
+        "temporary.log.ended": "Partage temporaire terminé",
+        "temporary.active.hint": "Un partage temporaire est déjà actif. Terminez-le avant d'en démarrer un autre.",
+        "temporary.locked.start": "Terminez le partage temporaire avant de lancer une synchronisation normale.",
+        "temporary.locked.settings": "Les paramètres sont verrouillés pendant un partage temporaire.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.recovery.title": "Partage temporaire résiduel",
+        "temporary.recovery.text": "Un partage temporaire précédent n'a pas été nettoyé : {folder}. Le supprimer ?",
+        "temporary.recovery.delete": "Supprimer",
+        "temporary.recovery.keep": "Conserver",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.create.code": "Ajouter un code de vérification à 6 chiffres",
+        "temporary.create.reveal": "Afficher",
+        "temporary.create.open_confirmation": "Toute personne sur ce réseau pourra accéder au partage, y compris en lecture et pour les modifications autorisées par cette direction, sans l'invitation. Continuer ?",
+        "temporary.create.open_confirm": "Partager sans mot de passe",
+        "temporary.banner.generic": "Partage temporaire",
+        "temporary.banner.open_folder": "Ouvrir le dossier",
+        "temporary.window.title": "Partage temporaire",
+        "temporary.window.lan": "Réseau local",
+        "temporary.state.starting": "Démarrage…",
+        "temporary.state.client_exited": "Client arrêté — Démarrer pour relancer ou Terminer",
+        "temporary.state.blocked": "Échec de l'authentification ou de la confiance — terminer le partage",
+        "temporary.state.ending": "Fin…",
+        "temporary.state.cleanup_failed": "Nettoyage échoué — Terminer pour réessayer",
+        "temporary.end.stop_unconfirmed": "Le client n'a pas confirmé sa fermeture. Le dossier et les données ont été conservés ; réessayez.",
+        "temporary.log.restarted": "Client du partage temporaire redémarré",
+        "temporary.log.client_exited": "Client du partage temporaire arrêté",
+        "temporary.log.blocked": "Partage temporaire bloqué par l'authentification ou la confiance",
+        "temporary.log.started": "Partage temporaire démarré comme {role}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.orphan.blocked": "Un partage temporaire résiduel doit être résolu avant de démarrer une synchronisation."
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.capability.unsupported": "Partage temporaire indisponible : {reason}.",
+        "temporary.preflight.capability": "Le client installé ne prend pas en charge le partage temporaire ({reason}). Mettez HSYNC à jour.",
+        "temporary.preflight.path_conflict": "Un partage permanent couvre votre dossier personnel. Déplacez-le ou supprimez-le avant un partage temporaire.",
+        "temporary.preflight.name_conflict": "Le nom du partage de l'invitation correspond à un partage enregistré. Supprimez-le ou utilisez une nouvelle invitation.",
+    }
+)
+
+
+translations.update(
+    {
+        "wizard.temporary.title": "Partage temporaire",
+        "wizard.temporary.desc": "Partagez un dossier jetable avec un appareil proche pour une courte session ; il est supprimé à la fin.",
+        "wizard.temporary.unavailable": "Partage temporaire indisponible : {reason}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.summary.title": "Vérifier le partage temporaire",
+        "temporary.summary.direction": "Direction : {direction}",
+        "temporary.summary.open": "Partage ouvert (sans mot de passe)",
+        "temporary.summary.protected": "Protégé par un mot de passe généré",
+        "temporary.summary.code_on": "Code de sécurité à 6 chiffres : activé",
+        "temporary.summary.code_off": "Code de sécurité à 6 chiffres : désactivé",
+        "temporary.summary.folder": "Un nouveau dossier privé sera créé dans {home}.",
+        "temporary.summary.free": "Espace libre : {free} Mo",
+        "temporary.summary.warning": "Les copies détenues par d'autres appareils ne sont pas supprimées à la fin. Le glisser-déposer copie toujours ; les liens et fichiers spéciaux sont refusés.",
+        "temporary.summary.stop_warning": "Le démarrage arrête la synchronisation en cours. Elle ne redémarrera pas automatiquement à la fin du partage.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.disclaimer": "HSYNC est fourni tel quel. Vérifiez les fichiers importants avant de vous fier à une synchronisation."
+    }
+)
+
+
+translations.update({"temporary.recovery.continue": "Continuer"})
+
+
+translations.update(
+    {"temporary.log.pin_failed": "Impossible de valider le créateur ; le partage n'a pas démarré."}
+)
+
+
+translations.update(
+    {
+        "temporary.end.details": "Vue en cache : {files} fichiers, environ {size} Mo.",
+        "temporary.end.in_flight": "{count} transferts étaient encore en cours.",
+    }
+)

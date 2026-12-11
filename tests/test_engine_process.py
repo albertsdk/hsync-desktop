@@ -15,6 +15,7 @@ from hsync_common.protocol.events import UiEventName, build_event
 from PySide6.QtCore import QProcess, QProcessEnvironment
 
 from hsync_desktop.engine import (
+    EngineLaunchProfile,
     HsyncEngine,
     TransferStats,
     apply_settings_env,
@@ -670,6 +671,9 @@ class _TpEnv:
     def remove(self, key):
         self.vars.pop(key, None)
 
+    def keys(self):
+        return list(self.vars)
+
     def value(self, key, default=""):
         return self.vars.get(key, default)
 
@@ -779,6 +783,58 @@ class TestSubprocessTransport:
         engine._on_events_channel_stderr()
         assert "usage: hsync" in engine._startup_tail
         assert any("boom: bad option" in message for message in engine._recent_errors)
+
+    def test_a_launch_profile_replaces_settings_and_carries_the_secret(
+        self, qtbot, monkeypatch, spawn
+    ):
+        """A temporary share never reads QSettings and never leaks a stale HSYNC_*."""
+        leaky = _TpEnv()
+        leaky.vars["HSYNC_SERVER_URL"] = "https://persistent.example"
+        leaky.vars["PATH"] = "/usr/bin"
+        monkeypatch.setattr(
+            process_module.QProcessEnvironment, "systemEnvironment", classmethod(lambda cls: leaky)
+        )
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        profile = EngineLaunchProfile(
+            env={
+                "HSYNC_STATE_DIR": "/tmp/share-state",
+                "HSYNC_LOCKS_DIR": "/tmp/share-state/locks",
+            },
+            p2p_passphrase="session passphrase value",
+        )
+        assert engine.start(["p2p", "-b", "share", "-p", "/tmp"], profile=profile)
+
+        proc = spawn["proc"]
+        assert proc.env.vars == {
+            "HSYNC_STATE_DIR": "/tmp/share-state",
+            "HSYNC_LOCKS_DIR": "/tmp/share-state/locks",
+            "PATH": "/usr/bin",
+        }
+        assert proc.argv[proc.argv.index("--p2p-passphrase-fd") + 1] == "99"
+        assert "--allow-unauthenticated-p2p" not in proc.argv
+        assert "session passphrase value" not in proc.argv
+
+    def test_a_profile_is_applied_without_system_environment_keys(self, qtbot, monkeypatch, spawn):
+        """Sanitization only removes HSYNC_*; the platform environment survives."""
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        profile = EngineLaunchProfile(env={"HSYNC_STATE_DIR": "/tmp/state"})
+        assert engine.start(["p2p", "-b", "share", "-p", "/tmp"], profile=profile)
+        proc = spawn["proc"]
+        assert proc.env.vars.get("HSYNC_STATE_DIR") == "/tmp/state"
+        assert "HSYNC_P2P_KEY" not in proc.env.vars
+        assert "HSYNC_P2P_PASSPHRASE" not in proc.env.vars
+
+    def test_an_open_profile_sends_no_secret_and_no_keyless_flag(self, qtbot, monkeypatch, spawn):
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", True)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        profile = EngineLaunchProfile(env={"HSYNC_STATE_DIR": "/tmp/state"})
+        assert engine.start(["p2p", "-b", "share", "-p", "/tmp"], profile=profile)
+        proc = spawn["proc"]
+        assert "--p2p-passphrase-fd" not in proc.argv
+        assert "HSYNC_P2P_PASSPHRASE" not in proc.env.vars
+        assert "--allow-unauthenticated-p2p" not in proc.argv
 
     @pytest.mark.parametrize(
         ("key_mode", "option", "env_var"),

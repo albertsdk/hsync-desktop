@@ -186,3 +186,13 @@ deployment mode**:
 | From source | `run.sh` — checks the sibling `hsync-common`, creates `../.venv` via Poetry, launches the GUI |
 | Release | `.github/workflows/release.yml` publishes the native archives, the Windows installer, the `.dmg` (macOS), the `.deb`/`.rpm` packages, the AppImage and `install.sh`, plus fixed-name `latest` aliases (RELEASES.md §5.8); no container image |
 | Docs | `docs/getting-started.md` chooser + one `getting-started-<method>.md`; `docs/README.md` the journey index; `docs/configuration.md` the Settings hub (the field guides are `docs/settings-{sync,connection,general,advanced}.md`); `docs/sync-basics.md`/`docs/file-list.md`/`docs/warnings.md`/`docs/secrets.md`/`docs/reset-sync-state.md`, `docs/ignore-rules.md` the runtime guides; `docs/choose-*.md` the decision guides; `docs/concepts.md` the GUI vocabulary; `docs/troubleshooting.md` the symptom guide |
+
+
+## Temporary sharing
+
+A temporary share is an ephemeral session on the same engine/transport: the
+Desktop allocates a generated folder + private state, pins the creator (joiner),
+launches the client through `EngineLaunchProfile` (no QSettings), enforces a
+locked session UI and deletes the session locally on end. See
+[temporary-share.md](modules/temporary-share.md) for components and invariants;
+the client-side direction enforcement is in `hsync-client` (`temporary.py`).

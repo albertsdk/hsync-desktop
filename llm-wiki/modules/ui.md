@@ -3,6 +3,18 @@
 Qt widgets that render engine state. All UI mutation stays on the main thread,
 driven by `HsyncEngine` signals (see [engine.md](engine.md)).
 
+## Temporary share surface
+
+`main_window/temporary_share.py::TemporaryShareMixin` adds **File → Temporary
+share** (Share temporarily / Join / End), the persistent
+`temporary_share/banner.py::TemporaryShareBanner` below the action bar, the
+session state machine, completion prompt and the recovery offer. While a session
+is active `_apply_temporary_lock` disables Start/Stop/Preview, scoped
+Send/Receive, trash/settings and the share selector; `_begin_start` and
+`_open_settings` refuse as a second line of defence, and Stop routes to the typed
+end dialog. Drop import is switched to copy-only with symlink/special-entry
+rejection via `file_panel/panel.py::FilePanel.set_temporary_drop`.
+
 ## main_window/ — MainWindow
 
 `MainWindow` is assembled from responsibility mixins (all sharing `self`):

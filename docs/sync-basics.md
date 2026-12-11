@@ -225,3 +225,12 @@ panel uses the standard `Ctrl+C` / `Ctrl+A` for copying and selecting its text.
 - [Warnings and notifications](warnings.md) — what the prompts and badges mean.
 - [The file list](file-list.md) — columns, the right-click menu, hidden files.
 - [Troubleshooting](troubleshooting.md) — when a sync does not start.
+
+
+## Temporary sessions
+
+While a [temporary share](temporary-sharing.md) is active, Start/Stop, compare,
+scoped Send/Receive, trash, settings and the share selector are locked. The
+session's banner is the control surface: **Invite**, **Open folder** and **End**.
+Stop enters the same typed end flow as End; it is not a pause. If the client
+exits unexpectedly, the banner offers Start to restart the same session or End.

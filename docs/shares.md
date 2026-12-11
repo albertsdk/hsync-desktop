@@ -99,3 +99,11 @@ you removed, re-add a share for it.
 - [Set up with the wizard](setup-wizard.md)
 - [The Sync settings](settings-sync.md) — the share name, the folder and the direction.
 - [Reset sync state](reset-sync-state.md) — reconciling a folder from scratch.
+
+
+## Temporary shares are not saved shares
+
+A [temporary share](temporary-sharing.md) is a session, not a named
+configuration: it is not added to the shares list, is never persisted as
+`path/local`, and leaves your persistent shares untouched. The session ends
+through its banner and only the session's own folder/state are removed.

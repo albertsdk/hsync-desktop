@@ -58,6 +58,7 @@ from hsync_desktop.config import (
 )
 from hsync_desktop.crypto import load_secret
 from hsync_desktop.engine.cli import find_hsync_binary
+from hsync_desktop.engine.launch import EngineLaunchProfile
 from hsync_desktop.i18n import tr
 from hsync_desktop.subprocess_utils import create_no_window, no_console_kwargs
 
@@ -513,6 +514,13 @@ class HsyncEngine(QObject):
     # Authoritative p2p roster snapshot (server mode keeps peers_changed) and the
     # local observer's sidebar CID, so the window can mark "this device".
     group_presence = Signal(dict, str)
+    # A temporary-share creator finished starting: the advertised coordinates
+    # (CID, serving certificate fingerprint) are live. Only this event may
+    # publish an invite.
+    temporary_host_ready = Signal(str, str)
+    # The client reported startup validation passed, which is emitted after it
+    # acquired its instance lock: the recovery record may now say client_started.
+    client_ready = Signal()
     # The transfer queue of an applied cycle (periodic resync, reconnect catch-up,
     # one-shot): bracketed like the two pairs above, so the table lists the whole
     # queue at plan time instead of one row per first progress sample. It never
@@ -679,15 +687,18 @@ class HsyncEngine(QObject):
             # dialog, so acknowledge the posture for the CLI subprocess.
             pipe_args.append("--allow-unauthenticated-p2p")
 
-    def start(self, args: list[str]) -> bool:
+    def start(self, args: list[str], *, profile: EngineLaunchProfile | None = None) -> bool:  # noqa: C901
         """Start the hsync-client with the given CLI arguments.
 
-        Returns True if the process was launched successfully.
+        ``profile`` replaces the QSettings-derived environment and secret with
+        one run's isolated inputs (temporary sharing). ``None`` keeps the normal
+        persistent-settings path. Returns True if the process was launched
+        successfully.
         """
         if self._running:
             return False
         if not self._binary:
-            self.error_occurred.emit(tr("notif.engine_binary_missing"), "start", "")
+            self.error_occurred.emit(tr("notif.engine_binary_missing"), "start", "", "")
             return False
 
         self.stats.reset()
@@ -708,28 +719,45 @@ class HsyncEngine(QObject):
         proc.finished.connect(self._on_finished)
         proc.errorOccurred.connect(self._on_error)
 
-        # Inject environment variables from QSettings so that hsync-client
-        # picks up values configured in the desktop GUI.
-        env = QProcessEnvironment.systemEnvironment()
-        s = QSettings("HSYNC", "HSYNCDesktop")
-        apply_settings_env(env, s)
-        self.ntp_hosts_applied = env.value("HSYNC_NTP_HOSTS", "")
-        # The GUI value wins: never let an exported variable conflict with the
-        # selected mode (the client rejects both forms being set at once).
-        env.remove("HSYNC_P2P_KEY")
-        env.remove("HSYNC_P2P_PASSPHRASE")
-
-        # Secret transport is subcommand-specific: the server subcommand reads
-        # the API key and the p2p subcommand the p2p key. Injecting the wrong
-        # transport would make the child fail with an unknown-option error.
+        # The secret transport is subcommand-specific: the server subcommand
+        # reads the API key and the p2p subcommand the p2p key.
         mode = args[0] if args else ""
 
         pipe_fds: list[int] = []
         pipe_args: list[str] = []
 
-        # The secret transport (POSIX pipe fd, or the environment on Windows) is
-        # subcommand-specific; see ``_inject_secrets``.
-        self._inject_secrets(env, pipe_args, pipe_fds, mode, s)
+        if profile is None:
+            # Inject environment variables from QSettings so that hsync-client
+            # picks up values configured in the desktop GUI.
+            env = QProcessEnvironment.systemEnvironment()
+            s = QSettings("HSYNC", "HSYNCDesktop")
+            apply_settings_env(env, s)
+            self.ntp_hosts_applied = env.value("HSYNC_NTP_HOSTS", "")
+            # The GUI value wins: never let an exported variable conflict with
+            # the selected mode (the client rejects both forms being set).
+            env.remove("HSYNC_P2P_KEY")
+            env.remove("HSYNC_P2P_PASSPHRASE")
+            # See ``_inject_secrets``.
+            self._inject_secrets(env, pipe_args, pipe_fds, mode, s)
+        else:
+            # Temporary sharing: no QSettings read at all. Inherited HSYNC_*
+            # variables are sanitized so an exported value cannot alter the
+            # session, then only the session's own inputs are inserted.
+            env = QProcessEnvironment.systemEnvironment()
+            inherited_keys = env.keys() if hasattr(env, "keys") else []
+            for key in inherited_keys:
+                if key.startswith("HSYNC_"):
+                    env.remove(key)
+            for key, value in profile.env.items():
+                env.insert(key, value)
+            self.ntp_hosts_applied = ""
+            if profile.p2p_passphrase is not None:
+                if _IS_WINDOWS:
+                    env.insert("HSYNC_P2P_PASSPHRASE", profile.p2p_passphrase)
+                else:
+                    read_fd = write_secret_pipe(profile.p2p_passphrase)
+                    pipe_fds.append(read_fd)
+                    pipe_args.extend(["--p2p-passphrase-fd", str(read_fd)])
 
         proc.setProcessEnvironment(env)
 
@@ -1213,6 +1241,8 @@ class HsyncEngine(QObject):
         # Readiness phase: the client emits ``ready`` once every fatal startup
         # validation passed; a ``status`` event is the fallback for clients that
         # predate the explicit marker.
+        if name == UiEventName.ready:
+            self.client_ready.emit()
         if name in (UiEventName.ready, UiEventName.status):
             self._mark_ready()
         elif name == UiEventName.error and event.get("reason") == "startup":
@@ -1494,6 +1524,9 @@ class HsyncEngine(QObject):
             str(event.get("fingerprint", "")),
         )
 
+    def _on_temporary_host_ready_event(self, event: UiEventDict) -> None:
+        self.temporary_host_ready.emit(str(event.get("cid", "")), str(event.get("fingerprint", "")))
+
     def _on_group_presence_event(self, event: UiEventDict) -> None:
         presence = event.get("presence")
         if isinstance(presence, dict):
@@ -1559,6 +1592,7 @@ class HsyncEngine(QObject):
         UiEventName.pairing_needed: _on_pairing_needed_event,
         UiEventName.fingerprint_changed: _on_fingerprint_changed_event,
         UiEventName.group_presence: _on_group_presence_event,
+        UiEventName.temporary_host_ready: _on_temporary_host_ready_event,
         UiEventName.comparison_start: _on_comparison_start_event,
         UiEventName.comparison_end: _on_comparison_end_event,
         UiEventName.sync_plan_start: _on_sync_plan_start_event,

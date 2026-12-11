@@ -1129,3 +1129,162 @@ translations: dict[str, str] = {
     "ctx.confirm_include_builtin": "Он был исключён встроенным правилом ({rule}): после включения станет частью синхронизации.",
     "ctx.confirm_more": "… и ещё {count}",
 }
+
+
+translations.update(
+    {
+        "temporary.menu.title": "Временный доступ",
+        "temporary.menu.create": "Поделиться временно",
+        "temporary.menu.join": "Присоединиться к доступу",
+        "temporary.menu.end": "Завершить временный доступ",
+        "temporary.role.host": "создатель",
+        "temporary.role.joiner": "участник",
+        "temporary.direction.send_only": "Только отправка",
+        "temporary.direction.send_only.desc": "Другие скачивают ваши файлы и не могут их изменить.",
+        "temporary.direction.receive_only": "Только приём",
+        "temporary.direction.receive_only.desc": "Другие добавляют новые файлы и папки, но не могут изменить или удалить ваши.",
+        "temporary.direction.exchange": "Обмен",
+        "temporary.direction.exchange.desc": "Обе стороны могут изменять файлы.",
+        "temporary.banner.open": "открытый доступ",
+        "temporary.banner.participants": "{count} подключено",
+        "temporary.banner.remaining": "осталось {time}",
+        "temporary.banner.invite": "Пригласить",
+        "temporary.banner.end": "Завершить",
+        "temporary.create.title": "Поделиться временно",
+        "temporary.create.intro": "Выберите, что могут делать другие. Доступ завершится по вашей команде или через час.",
+        "temporary.create.protect": "Защитить паролем",
+        "temporary.create.regenerate": "Новый пароль",
+        "temporary.create.open_warning": "Открытый доступ: любой в этой сети может присоединиться без пароля.",
+        "temporary.create.action": "Начать доступ",
+        "temporary.create.weak_password": "Выберите более надёжный пароль (не менее 12 символов).",
+        "temporary.create.stop_current": "Запуск временного доступа остановит текущую синхронизацию. Продолжить?",
+        "temporary.create.error": "Не удалось начать доступ: {reason}",
+        "temporary.invite.title": "Приглашение к доступу",
+        "temporary.invite.intro": "Отправьте приглашение на другое устройство. В нём пароль сеанса — передавайте его только выбранным людям.",
+        "temporary.invite.no_qr": "Сканирование недоступно; скопируйте текст ниже.",
+        "temporary.invite.code": "Код безопасности",
+        "temporary.invite.copy": "Копировать приглашение",
+        "temporary.invite.open_hint": "Это открытый доступ: любой в сети может присоединиться без приглашения.",
+        "temporary.invite.not_ready": "Доступ ещё запускается. Приглашение появится, когда он будет готов.",
+        "temporary.join.title": "Присоединиться к временному доступу",
+        "temporary.join.intro": "Вставьте полученное приглашение.",
+        "temporary.join.placeholder": "Текст приглашения",
+        "temporary.join.paste": "Вставить",
+        "temporary.join.action": "Присоединиться",
+        "temporary.join.error.generic": "Приглашение неверно или было изменено.",
+        "temporary.complete.title": "Доступ актуален",
+        "temporary.complete.text": "Похоже, всё синхронизировано. Можно завершить доступ.",
+        "temporary.complete.end": "Завершить",
+        "temporary.complete.keep": "Продолжить",
+        "temporary.end.title": "Завершить временный доступ",
+        "temporary.end.summary_host": "Доступ завершится, данные сеанса будут удалены. Сохранить файлы в {folder}?",
+        "temporary.end.summary_joiner": "Доступ завершится, данные сеанса будут удалены. Сохранить файлы в {folder}?",
+        "temporary.end.keep": "Сохранить",
+        "temporary.end.delete": "Удалить",
+        "temporary.end.cleanup_failed": "Сеанс остановлен, но папка оставлена: {reason}",
+        "temporary.log.ready": "Временный доступ готов для участников",
+        "temporary.log.ended": "Временный доступ завершён",
+        "temporary.active.hint": "Временный доступ уже активен. Завершите его перед новым.",
+        "temporary.locked.start": "Завершите временный доступ перед обычной синхронизацией.",
+        "temporary.locked.settings": "Настройки заблокированы во время временного доступа.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.recovery.title": "Оставшийся временный доступ",
+        "temporary.recovery.text": "Предыдущий временный доступ не был удалён: {folder}. Удалить?",
+        "temporary.recovery.delete": "Удалить",
+        "temporary.recovery.keep": "Сохранить",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.create.code": "Добавить 6-значный код проверки",
+        "temporary.create.reveal": "Показать",
+        "temporary.create.open_confirmation": "Любой в этой сети сможет получить доступ к ресурсу без приглашения, включая чтение и разрешённые этим режимом изменения. Продолжить?",
+        "temporary.create.open_confirm": "Поделиться без пароля",
+        "temporary.banner.generic": "Временный доступ",
+        "temporary.banner.open_folder": "Открыть папку",
+        "temporary.window.title": "Временный доступ",
+        "temporary.window.lan": "Локальная сеть",
+        "temporary.state.starting": "Запуск…",
+        "temporary.state.client_exited": "Клиент остановлен — запустите снова или завершите",
+        "temporary.state.blocked": "Ошибка аутентификации или доверия — завершите доступ",
+        "temporary.state.ending": "Завершение…",
+        "temporary.state.cleanup_failed": "Очистка не удалась — завершите повторно",
+        "temporary.end.stop_unconfirmed": "Клиент не подтвердил выход. Папка и данные сохранены; повторите.",
+        "temporary.log.restarted": "Клиент временного доступа перезапущен",
+        "temporary.log.client_exited": "Клиент временного доступа завершился",
+        "temporary.log.blocked": "Доступ заблокирован аутентификацией или доверием",
+        "temporary.log.started": "Временный доступ запущен как {role}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.orphan.blocked": "Оставшийся временный доступ нужно устранить перед запуском синхронизации."
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.capability.unsupported": "Временный доступ недоступен: {reason}.",
+        "temporary.preflight.capability": "Установленный клиент не поддерживает временный доступ ({reason}). Обновите HSYNC.",
+        "temporary.preflight.path_conflict": "Постоянный общий доступ охватывает домашний каталог. Переместите или удалите его перед временным доступом.",
+        "temporary.preflight.name_conflict": "Имя ресурса в приглашении совпадает с сохранённым. Удалите его или используйте новое приглашение.",
+    }
+)
+
+
+translations.update(
+    {
+        "wizard.temporary.title": "Временный доступ",
+        "wizard.temporary.desc": "Поделитесь временной папкой с устройством поблизости на короткий сеанс; она удаляется при завершении.",
+        "wizard.temporary.unavailable": "Временный доступ недоступен: {reason}",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.summary.title": "Проверить временный доступ",
+        "temporary.summary.direction": "Направление: {direction}",
+        "temporary.summary.open": "Открытый доступ (без пароля)",
+        "temporary.summary.protected": "Защищено сгенерированным паролем",
+        "temporary.summary.code_on": "6-значный код безопасности: включён",
+        "temporary.summary.code_off": "6-значный код безопасности: выключен",
+        "temporary.summary.folder": "В {home} будет создана новая приватная папка.",
+        "temporary.summary.free": "Свободно: {free} МБ",
+        "temporary.summary.warning": "Копии на других устройствах не удаляются при завершении. Перетаскивание всегда копирует; ссылки и специальные файлы отклоняются.",
+        "temporary.summary.stop_warning": "Запуск остановит текущую синхронизацию. Она не перезапустится автоматически после завершения доступа.",
+    }
+)
+
+
+translations.update(
+    {
+        "temporary.disclaimer": "HSYNC предоставляется как есть. Проверяйте важные файлы, прежде чем полагаться на синхронизацию."
+    }
+)
+
+
+translations.update({"temporary.recovery.continue": "Продолжить"})
+
+
+translations.update(
+    {"temporary.log.pin_failed": "Не удалось закрепить создателя; доступ не запущен."}
+)
+
+
+translations.update(
+    {
+        "temporary.end.details": "Кэш: {files} файлов, около {size} МБ.",
+        "temporary.end.in_flight": "{count} передач ещё выполнялись.",
+    }
+)

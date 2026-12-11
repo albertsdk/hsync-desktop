@@ -35,8 +35,9 @@ Still choosing between a server and Direct mode? Read
 
 [Start, watch and stop a sync](sync-basics.md) covers the everyday controls;
 [The file list](file-list.md) explains the table and its right-click menu;
-[Managing multiple shares](shares.md) covers saving and switching between several
-named configurations; [Warnings and notifications](warnings.md) explains the
+[Share a folder temporarily](temporary-sharing.md) covers one-off shares with a
+nearby device; [Managing multiple shares](shares.md) covers saving and switching
+between several named configurations; [Warnings and notifications](warnings.md) explains the
 prompts, badges and notifications. When something does not work at all, go to
 [Troubleshooting](troubleshooting.md).
 
@@ -64,6 +65,7 @@ prompts, badges and notifications. When something does not work at all, go to
 | [secrets.md](secrets.md) | Account keys and shared passwords. |
 | [reset-sync-state.md](reset-sync-state.md) | Reconciling a folder from scratch. |
 | [shares.md](shares.md) | Saving and switching between several named shares. |
+| [temporary-sharing.md](temporary-sharing.md) | One-off shares with a nearby device: create, invite, join, end. |
 | [troubleshooting.md](troubleshooting.md) | Symptoms, what to check, where the logs are, how to get help. |
 | [faq.md](faq.md) | Common questions. |
 | [log-labels.md](log-labels.md) | Action labels shown in the log panel (advanced). |

@@ -3768,6 +3768,7 @@ class _SpyWizard:
     def __init__(self, parent=None, settings=None):
         self.applied = False
         self.start_requested = False
+        self.temporary_requested = False
         self.raised = 0
         self.activated = 0
 
@@ -3787,9 +3788,10 @@ class TestSetupWizardIntegration:
 
         created: list[_SpyWizard] = []
 
-        def factory(parent=None, settings=None, *, folder_in_use=None):
+        def factory(parent=None, settings=None, *, folder_in_use=None, **kwargs):
             wizard = _SpyWizard(parent)
             wizard.folder_in_use = folder_in_use
+            wizard.kwargs = kwargs
             created.append(wizard)
             return wizard
 
@@ -3834,7 +3836,7 @@ class TestSetupWizardIntegration:
         monkeypatch.setattr(window, "_apply_settings_changes", lambda: None)
         monkeypatch.setattr(window, "_on_start", lambda: started.append(True))
 
-        def factory(parent=None, settings=None, *, folder_in_use=None):
+        def factory(parent=None, settings=None, *, folder_in_use=None, **kwargs):
             wizard = _SpyWizard(parent)
             wizard.applied = True
             wizard.start_requested = True

@@ -132,9 +132,12 @@ class ActionsMixin:
         selection_sync = not self._engine.is_running and same_scope
         self._act_file_send.setEnabled(selection_sync)
         self._act_file_receive.setEnabled(selection_sync)
+        # Keep the temporary-share control lock after a selection change.
+        apply_temporary_lock = getattr(self, "_apply_temporary_lock", None)
+        if callable(apply_temporary_lock):
+            apply_temporary_lock()
 
     # ── File menu action wrappers ─────────────────────────────────────────
-
     def _get_selected_transfers(self) -> list:
         """Every transfer selected in the file panel (empty when none)."""
         return self._file_panel._table.selected_transfers()
@@ -258,9 +261,17 @@ class ActionsMixin:
         local_path: str,
         *,
         restore_view: tuple[str, str | None] | None = None,
+        persist_path: bool = True,
     ) -> None:
-        """Common pre-start bookkeeping shared by every engine (re)start."""
-        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue("path/local", local_path)
+        """Common pre-start bookkeeping shared by every engine (re)start.
+
+        ``persist_path=False`` keeps a temporary-share folder out of the saved
+        profile: when the share ends its folder is deleted, so a persisted path
+        would point the next launch at a missing directory (and would leak the
+        ephemeral share name into the recent folder).
+        """
+        if persist_path:
+            QSettings(SETTINGS_ORG, SETTINGS_APP).setValue("path/local", local_path)
         # A new run clears stale run-scoped toasts but keeps persistent
         # error/warning toasts the user has not dismissed yet.
         self._clear_run_toast(across_runs=True)
