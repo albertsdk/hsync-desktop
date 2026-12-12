@@ -4,7 +4,6 @@
 """Portuguese (Brazil) translations for HSYNC Desktop."""
 
 translations: dict[str, str] = {
-    # App
     "app.name": "HSYNC Desktop",
     "app.tagline": "Mantenha seus dispositivos sincronizados",
     "about.copyright": "Copyright © 2022-2026",
@@ -18,10 +17,8 @@ translations: dict[str, str] = {
     "about.credits.full_list": "Lista completa no GitHub",
     "common.checking": "A verificar…",
     "app.loading": "Carregando…",
-    # Status
     "status.connected": "Conectado",
     "status.disconnected": "Desconectado",
-    # When the last sync ran, and whether it worked
     "status.last_sync": "Última sincronização {when}",
     "status.last_sync_failed": "Última sincronização {when} · última tentativa falhou",
     "status.sync_never": "Ainda sem sincronizações registadas",
@@ -47,12 +44,10 @@ translations: dict[str, str] = {
     "sync.log_start": "--- Sincronização iniciada ---",
     "tip.start": "Iniciar a sincronização — o plano aparece primeiro para confirmação",
     "tip.start_simulation": "Modo de simulação: esta execução mostra apenas a pré-visualização, nada é aplicado.",
-    # Roles
     "role.master": "Dispositivo principal",
     "role.client": "Dispositivo secundário",
     "role.master_tip": "Este dispositivo é o principal",
     "role.client_tip": "Este dispositivo é secundário",
-    # Labels
     "label.bucket": "Nome do compartilhamento:",
     "label.group": "Grupo:",
     "label.peers": "Dispositivos:",
@@ -67,16 +62,13 @@ translations: dict[str, str] = {
     "label.sent": "↑ Enviados:",
     "label.received": "↓ Recebidos:",
     "label.files": "arquivos",
-    # Buttons
     "btn.start": "▶  Iniciar",
     "btn.stop": "■  Parar",
     "btn.settings": "⚙  Configurações",
     "btn.browse": "…",
     "btn.browse_tip": "Procurar",
-    # Panels
     "panel.files": "Arquivos",
     "panel.log": "Log",
-    # File table headers
     "file.name": "Nome",
     "file.type": "Tipo",
     "file.size": "Tamanho",
@@ -98,7 +90,6 @@ translations: dict[str, str] = {
     "file.show_hidden": "Mostrar ficheiros ocultos",
     "file.reset_columns": "Repor colunas",
     "tip.reset_columns": "Restaurar a disposição predefinida das colunas: ordem, visibilidade e larguras ajustadas.",
-    # File type categories
     "ftype.folder": "Pasta",
     "ftype.image": "Imagem",
     "ftype.audio": "Áudio",
@@ -112,7 +103,6 @@ translations: dict[str, str] = {
     "ftype.font": "Fonte",
     "ftype.executable": "Executável",
     "ftype.other": "Outro",
-    # File detail panel
     "detail.title": "Propriedades",
     "detail.filepath": "Localização:",
     "detail.filename": "Nome do arquivo:",
@@ -169,7 +159,6 @@ translations: dict[str, str] = {
     "detail.downloading": "Baixando",
     "detail.uploading": "Enviando",
     "detail.deleted": "Excluído",
-    # Settings tabs
     "settings.title": "Configurações",
     "settings.connection": "Conexão",
     "settings.server_mode": "Modo servidor",
@@ -181,7 +170,6 @@ translations: dict[str, str] = {
     "settings.p2p": "Modo direto",
     "settings.log": "Log",
     "settings.appearance": "Aparência",
-    # Settings connection
     "settings.server_url": "Endereço do servidor",
     "settings.api_key": "Chave de API",
     "settings.insecure": "Ignorar verificação do certificado (inseguro)",
@@ -206,7 +194,6 @@ translations: dict[str, str] = {
     "settings.test_rendezvous_failure": "✗ Servidor de pesquisa inacessível. Verifique o endereço do servidor de pesquisa e a sua rede.",
     "settings.invalid_rendezvous_endpoint": "Endereço de servidor de pesquisa inválido. Informe um endereço como rdv.example.net ou rdv.example.net:8443.",
     "settings.invalid_filter_path": "Subpasta inválida. Introduza um caminho relativo à pasta partilhada, por exemplo photos ou media/2024.",
-    # Settings sync
     "settings.bucket": "Nome do compartilhamento",
     "settings.watch": "Monitorar alterações (contínuo)",
     "settings.resync": "Verificação completa periódica",
@@ -261,7 +248,6 @@ translations: dict[str, str] = {
     "settings.group.transfer": "Transferências",
     "settings.group.sharing": "Partilha com dispositivos",
     "settings.group.maintenance": "Manutenção",
-    # Settings p2p
     "settings.p2p_group": "Nome do grupo",
     "settings.p2p_rendezvous": "Servidores de pesquisa (opcional)",
     "settings.p2p_rendezvous_trust": "Verificação de identidade",
@@ -337,12 +323,10 @@ translations: dict[str, str] = {
     "settings.p2p_trust_ask": "Perguntar no primeiro uso",
     "settings.p2p_trust_accept_new": "Aceitar automaticamente",
     "settings.p2p_trust_strict": "Exigir a identidade salva",
-    # Settings log
     "settings.verbose": "Log detalhado",
     "settings.show_log_panel": "Mostrar painel de log",
     "settings.quiet": "Silencioso (suprimir saída)",
     "settings.logfile": "Arquivo de log",
-    # Settings appearance
     "settings.theme": "Tema",
     "settings.theme_light": "Claro",
     "settings.theme_dark": "Escuro",
@@ -411,7 +395,6 @@ translations: dict[str, str] = {
     "settings.save": "Salvar",
     "settings.apply": "Aplicar",
     "settings.cancel": "Cancelar",
-    # Tooltips
     "tip.server_url": "Nome de anfitrião, IP ou host:porta do servidor HSYNC; https:// e a porta 9753 são implícitos. Deixe vazio apenas para modo direto.",
     "tip.share_size": "Espaço ocupado pela pasta partilhada neste dispositivo e tamanho total da partilha (ficheiros no servidor remoto + ficheiros locais ainda não enviados).",
     "tip.compare_waiting": "A verificação começa automaticamente quando a sincronização está ativa e há um dispositivo acessível. Prima F5 para saber o que falta.",
@@ -445,7 +428,6 @@ translations: dict[str, str] = {
     "tip.ignore_patterns": "Padrões extras para arquivos a ignorar (mesma sintaxe do .gitignore), adicionados ao .hsyncignore.",
     "tip.edit_hsyncignore": "Editar o arquivo .hsyncignore na raiz da pasta compartilhada",
     "tip.reset_state": "Esquece o histórico de sincronização desta pasta para que a próxima sincronização o reconstrua do zero (os arquivos sincronizados nunca são tocados)",
-    # .hsyncignore editor dialog
     "hsyncignore.title": "Regras de exclusão",
     "hsyncignore.description": "Os padrões usam a sintaxe do .gitignore. Um padrão por linha. Linhas que começam com # são comentários.",
     "hsyncignore.no_path_warning": "Defina primeiro o caminho da pasta compartilhada.",
@@ -483,7 +465,6 @@ translations: dict[str, str] = {
     "tip.start_at_login": "Iniciar o HSYNC minimizado na bandeja ao fazer login",
     "tip.check_updates": "Pergunta uma vez por dia à página de versões se existe uma versão estável mais recente. As pré-versões (alpha, beta, rc) nunca são propostas. Nada é descarregado ou instalado.",
     "tip.start_at_login_unsupported": "A inicialização automática não é suportada neste sistema",
-    # Warnings
     "warn.deletion_policy_title": "Atenção",
     "warn.deletion_policy_msg": "Ao escolher «Aplicar exclusões», um ficheiro excluído num dispositivo será excluído em todos os dispositivos sincronizados. Continuar?",
     "warn.prefer_master_title": "Incompatibilidade de configurações",
@@ -495,11 +476,9 @@ translations: dict[str, str] = {
     "warn.start_at_login_failed": "Não foi possível atualizar a entrada de inicialização automática: {error}",
     "warn.keyless_p2p_title": "Executar sem uma senha compartilhada?",
     "warn.keyless_p2p_msg": "O modo direto está a funcionar sem palavra-passe partilhada: os dispositivos não estão autenticados e as leituras estão abertas a quem alcançar este dispositivo. Continuar?",
-    # Connection active warnings
     "settings.connection_active_warning": "Algumas configurações ficam desativadas enquanto a sincronização está em execução. Pare a sincronização para modificá-las.",
     "tip.disabled_during_sync": "Esta configuração não pode ser alterada enquanto a sincronização está em execução.",
     "tip.capability_unsupported": "Esta opção não é suportada pelo mecanismo de sincronização instalado.",
-    # Tray menu
     "tray.show": "Mostrar",
     "tray.hide": "Ocultar",
     "tray.minimize": "Minimizar para a bandeja",
@@ -513,7 +492,6 @@ translations: dict[str, str] = {
     "tray.stop": "Parar",
     "tray.settings": "Configurações…",
     "tray.quit": "Sair",
-    # Notifications
     "notif.download_complete": "Download concluído: {filename}",
     "notif.error": "Erro",
     "notif.warning": "Aviso",
@@ -616,17 +594,14 @@ translations: dict[str, str] = {
     "notif.security_rejected_msg": "Um caminho remoto não seguro foi recusado: {path}",
     "notif.conflict_resolved_title": "Conflito de arquivo resolvido",
     "notif.conflict_resolved_msg": "{file} foi modificado nos dois lados. A versão remota foi mantida; sua versão local foi salva como {conflict_copy}.",
-    # Preview
     "preview.no_actions": "Nenhuma ação a executar — tudo está sincronizado.",
     "compare.no_devices": "Não há outro dispositivo acessível, por isso ainda não há nada para comparar. A verificação é executada automaticamente quando um se junta.",
     "preview.simulation_no_changes": "Modo de simulação: nada foi aplicado. Desative-o em Configurações → Sincronização para executar de verdade.",
-    # Disclaimer
     "disclaimer.title": "Aviso",
     "disclaimer.message": "O uso deste software é inteiramente por conta e risco do usuário. O autor e quaisquer contribuidores não assumem nenhuma responsabilidade por danos causados pelo seu uso.\n\nAo continuar, você confirma que leu e compreendeu este aviso.",
     "disclaimer.acknowledge": "Entendi",
     "disclaimer.not_now": "Agora não",
     "disclaimer.dont_show": "Não mostrar esta mensagem novamente",
-    # Preview Summary Dialog
     "preview_summary.title": "Pré-visualização da sincronização",
     "preview_summary.title_plan": "Plano de sincronização",
     "preview_summary.summary_changes": "Alterações: {count}",
@@ -667,16 +642,13 @@ translations: dict[str, str] = {
     "preview_summary.sync": "Sincronizar",
     "preview_summary.sync_now": "Sincronizar agora",
     "preview_summary.ok": "OK",
-    # Settings appearance - log panel
     "settings.show_log": "Mostrar painel de log",
-    # API Key dialog
     "apikey.title": "Chave de API necessária",
     "apikey.error_message": "Falha na autenticação. A chave de API é inválida ou está ausente.",
     "apikey.prompt": "Informe uma chave de API válida para continuar.",
     "apikey.label": "Chave de API",
     "apikey.save": "Salvar e tentar novamente",
     "apikey.cancel": "Cancelar",
-    # p2p auth error
     "p2pauth.title": "Falha de autenticação em modo direto",
     "p2pauth.error_message": "Falha de autenticação em modo direto. A palavra-passe partilhada está incorreta ou ausente.",
     "p2pauth.error.too_short": "A palavra-passe partilhada deve ter pelo menos 12 caracteres.",
@@ -688,9 +660,7 @@ translations: dict[str, str] = {
     "p2pauth.rdv_key_update_title": "Chave do servidor de pesquisa",
     "p2pauth.rdv_key_update_msg": "Há um servidor de pesquisa configurado que reconhece o seu grupo pela chave derivada desta palavra-passe. Alterou a palavra-passe, por isso o servidor tem agora outra chave. Entregue ao operador a nova linha de «Mostrar chave do grupo…»; caso contrário, o servidor recusará o grupo deste dispositivo.",
     "p2pauth.retrying": "Tentando novamente com a senha compartilhada atualizada…",
-    # Info banner
     "banner.reconnecting": "Reconectando com credenciais atualizadas…",
-    # Log context menu
     "log.select_all": "Selecionar tudo",
     "log.copy": "Copiar",
     "log.clear": "Limpar log",
@@ -705,10 +675,8 @@ translations: dict[str, str] = {
     "log.search_placeholder": "Filtrar mensagens de log…",
     "tip.log_search": "Mostrar apenas os registos que contêm este texto.",
     "tip.log_levels": "Escolher os níveis de registo a mostrar.",
-    # File context menu
     "ctx.open": "Abrir",
     "ctx.open_containing": "Abrir pasta contêiner",
-    # Path bar (breadcrumb): open the folder shown, including an empty one
     "ctx.open_folder": "Abrir pasta no gestor de ficheiros",
     "file.empty_folder": "Esta pasta está vazia",
     "tip.breadcrumb": "Clique num segmento para o abrir ou use o botão direito para abrir a pasta no gestor de ficheiros ou copiar o seu caminho.",
@@ -756,7 +724,6 @@ translations: dict[str, str] = {
     "dnd.import_cancelled": "Importação cancelada: {done} de {total} item(ns) importado(s).",
     "dnd.error_no_folder": "Nenhuma pasta compartilhada está configurada.",
     "dnd.error_invalid": "Estes itens não podem ser importados para a pasta compartilhada.",
-    # Folder navigation
     "folder.items": "{count} itens",
     "folder.status.error": "Erro",
     "folder.status.syncing": "Sincronizando",
@@ -772,14 +739,11 @@ translations: dict[str, str] = {
     "nav.forward": "Avançar",
     "nav.up": "Acima",
     "nav.root": "Raiz",
-    # Dialog buttons
     "btn.cancel": "Cancelar",
     "btn.yes": "Sim",
     "btn.no": "Não",
-    # Overwrite confirmation
     "ctx.confirm_overwrite_title": "Confirmar sobrescrita",
     "ctx.confirm_overwrite": "«{name}» já existe em «{dest}». Sobrescrever?",
-    # Menu bar
     "menu.sync": "&Sincronização",
     "menu.sync.start": "Iniciar",
     "menu.sync.preview": "Comparar",
@@ -837,7 +801,6 @@ translations: dict[str, str] = {
     "menu.help.github": "Projeto no GitHub",
     "menu.help.about": "Sobre",
     "menu.help.updates": "Verificar atualizações…",
-    # Release update check (ADR-0048)
     "updates.dialog_title": "Atualização de software",
     "updates.available_msg": "O HSYNC Desktop {latest} está disponível. Você usa {current}.",
     "updates.up_to_date_msg": "O HSYNC Desktop {current} é a versão mais recente.",
@@ -848,7 +811,6 @@ translations: dict[str, str] = {
     "updates.check_at_startup": "Verificar atualizações na inicialização",
     "updates.dont_remind": "Não me lembrar desta versão",
     "license.unavailable": "Texto da licença não disponível.",
-    # Bandwidth dialog
     "bandwidth.title": "Limites de banda",
     "details.button": "Detalhes",
     "tip.details_button": "Mostrar o tamanho da pasta, os dispositivos participantes, os totais da sessão e o limite de largura de banda.",
@@ -861,10 +823,8 @@ translations: dict[str, str] = {
     "bandwidth.click_to_edit": "Clique para editar os limites de banda",
     "bandwidth.applied": "Limites de banda atualizados: upload {upload} MB/s, download {download} MB/s",
     "bandwidth.saved": "Limites de banda salvos: upload {upload} MB/s, download {download} MB/s",
-    # Disk space errors
     "error.insufficient_disk_space": "Espaço em disco insuficiente",
     "error.insufficient_disk_space_msg": "É necessário pelo menos {required} MB de espaço livre em disco para iniciar a sincronização.\nDisponível: {available} MB.",
-    # Setup wizard
     "wizard.title": "Configurar o HSYNC",
     "wizard.subtitle": "Algumas perguntas e está pronto para sincronizar.",
     "wizard.step_counter": "Passo {current} de {total}",
@@ -1008,7 +968,6 @@ translations: dict[str, str] = {
     "conn.menu.settings": "Server settings",
     "detail.elements": "Conteúdo:",
     "folder.item": "{count} item",
-    # Shares (named shares)
     "shares.menu.title": "Compartilhamentos",
     "shares.menu.new": "Novo compartilhamento…",
     "shares.menu.open_folder": "Abrir pasta",
@@ -1080,7 +1039,6 @@ translations: dict[str, str] = {
     "tip.trash_retention": "Por quanto tempo uma eliminação aplicada continua restaurável da lixeira.",
     "settings.trash_max_size": "Limite de tamanho da lixeira (GB)",
     "tip.trash_max_size": "Quanto disco a lixeira pode usar. Automático reserva uma parte do disco, com um mínimo.",
-    # Ignore-rule report
     "file.show_exclusions": "O que está excluído…",
     "tip.show_exclusions": "Mostra o que as regras de exclusão deixam fora da sincronização, regra a regra. Não altera nada no disco.",
     "exclusions.title": "O que está excluído",
@@ -1103,14 +1061,12 @@ translations: dict[str, str] = {
     "tip.exclusions_edit_rules": "Abre o ficheiro das regras de exclusão; a lista é recriada depois de guardar.",
     "hsyncignore.preview": "Verificar o que estas regras excluem…",
     "tip.hsyncignore_preview": "Mostra os itens excluídos por estes padrões, incluindo as linhas ainda não guardadas.",
-    # Excluded-items view
     "detail.excluded": "Excluído",
     "file.show_excluded": "Mostrar itens excluídos",
     "tip.show_excluded": "Lista também o que as regras de exclusão deixam de fora, a cinzento. Esses itens nunca são sincronizados; o menu do cabeçalho abre o relatório das regras.",
     "tip.show_not_applied": "Mostra também os ficheiros que uma sincronização unidirecional não aplica, a cinzento. Nunca são transferidos na direção atual.",
     "file.show_not_applied": "Mostrar itens não aplicados",
     "tip.excluded_action": "Este item está excluído por uma regra, por isso nunca é transferido.",
-    # Row action: exclude / include an entry
     "ctx.exclude": "Excluir da sincronização…",
     "tip.ctx_exclude": "Acrescenta uma regra que ignora este item: fica no disco e deixa de ser transferido.",
     "ctx.include": "Incluir de novo na sincronização…",
@@ -1128,163 +1084,131 @@ translations: dict[str, str] = {
     "ctx.confirm_include": "Acrescentar estas regras a .hsyncignore? Os itens voltam a ser sincronizados.",
     "ctx.confirm_include_builtin": "Estava excluído por uma regra incorporada ({rule}): incluí-lo torna-o parte da sincronização.",
     "ctx.confirm_more": "… e mais {count}",
+    "temporary.menu.title": "Partilha temporária",
+    "temporary.menu.create": "Partilhar temporariamente",
+    "temporary.menu.join": "Entrar numa partilha temporária",
+    "temporary.menu.end": "Terminar partilha temporária",
+    "temporary.role.host": "criador",
+    "temporary.role.joiner": "participante",
+    "temporary.direction.send_only": "Apenas enviar",
+    "temporary.direction.send_only.desc": "Os outros descarregam os teus ficheiros. Não podem alterar os teus.",
+    "temporary.direction.receive_only": "Apenas receber",
+    "temporary.direction.receive_only.desc": "Os outros adicionam novos ficheiros e pastas. Não podem alterar nem eliminar os teus.",
+    "temporary.direction.exchange": "Troca",
+    "temporary.direction.exchange.desc": "Ambos os lados podem alterar os ficheiros.",
+    "temporary.banner.open": "partilha aberta",
+    "temporary.banner.participants": "{count} ligados",
+    "temporary.banner.remaining": "faltam {time}",
+    "temporary.banner.invite": "Convidar",
+    "temporary.banner.end": "Terminar",
+    "temporary.create.title": "Partilhar temporariamente",
+    "temporary.create.intro": "Escolhe o que os outros podem fazer. A partilha termina quando a terminares ou após uma hora.",
+    "temporary.create.protect": "Proteger com palavra-passe",
+    "temporary.create.regenerate": "Nova palavra-passe",
+    "temporary.create.open_warning": "Partilha aberta: qualquer pessoa nesta rede pode entrar sem palavra-passe.",
+    "temporary.create.action": "Começar a partilhar",
+    "temporary.create.weak_password": "Escolhe uma palavra-passe mais forte (pelo menos 12 caracteres).",
+    "temporary.create.stop_current": "Iniciar uma partilha temporária para a sincronização atual. Continuar?",
+    "temporary.create.error": "Não foi possível iniciar a partilha: {reason}",
+    "temporary.invite.title": "Convidar para a partilha",
+    "temporary.invite.intro": "Envia este convite para o outro dispositivo. Contém a palavra-passe da sessão; partilha-o apenas com quem escolheres.",
+    "temporary.invite.no_qr": "A leitura não está disponível; copia o texto abaixo.",
+    "temporary.invite.code": "Código de segurança",
+    "temporary.invite.copy": "Copiar convite",
+    "temporary.invite.open_hint": "Esta é uma partilha aberta: qualquer pessoa na rede pode entrar sem convite.",
+    "temporary.invite.not_ready": "A partilha ainda está a iniciar. O convite aparecerá quando estiver pronta.",
+    "temporary.join.title": "Entrar numa partilha temporária",
+    "temporary.join.intro": "Cola o convite que recebeste.",
+    "temporary.join.placeholder": "Texto do convite",
+    "temporary.join.paste": "Colar",
+    "temporary.join.action": "Entrar",
+    "temporary.join.error.generic": "Este convite não é válido ou foi editado.",
+    "temporary.complete.title": "Partilha atualizada",
+    "temporary.complete.text": "Tudo parece sincronizado. Podes terminar a partilha agora.",
+    "temporary.complete.end": "Terminar agora",
+    "temporary.complete.keep": "Continuar",
+    "temporary.end.title": "Terminar partilha temporária",
+    "temporary.end.cleanup_failed": "A sessão parou, mas a pasta foi mantida: {reason}",
+    "temporary.log.ready": "A partilha temporária está pronta para participantes",
+    "temporary.log.ended": "Partilha temporária terminada",
+    "temporary.active.hint": "Já existe uma partilha temporária ativa. Termina-a antes de iniciar outra.",
+    "temporary.locked.start": "Termina a partilha temporária antes de iniciar uma sincronização normal.",
+    "temporary.locked.settings": "As definições estão bloqueadas enquanto uma partilha temporária está ativa.",
+    "temporary.recovery.title": "Partilha temporária deixada",
+    "temporary.recovery.text": "Uma sessão temporária anterior deixou estado: {folder}. Limpar apenas os dados temporários? Ficheiros e pastas são mantidos.",
+    "temporary.recovery.keep": "Manter",
+    "temporary.create.code": "Adicionar código de verificação de 6 dígitos",
+    "temporary.create.reveal": "Mostrar",
+    "temporary.create.open_confirmation": "Qualquer pessoa nesta rede poderá aceder à partilha sem o convite, incluindo leituras e as alterações permitidas por esta direção. Continuar?",
+    "temporary.create.open_confirm": "Partilhar sem palavra-passe",
+    "temporary.banner.generic": "Partilha temporária",
+    "temporary.banner.open_folder": "Abrir pasta",
+    "temporary.window.title": "Partilha temporária",
+    "temporary.window.lan": "LAN",
+    "temporary.state.starting": "A iniciar…",
+    "temporary.state.client_exited": "Cliente parado — Iniciar para reiniciar ou Terminar",
+    "temporary.state.blocked": "Falha de autenticação ou confiança — terminar a partilha",
+    "temporary.state.ending": "A terminar…",
+    "temporary.state.cleanup_failed": "Limpeza falhou — Terminar para repetir",
+    "temporary.end.stop_unconfirmed": "O cliente não confirmou a saída. A pasta e os dados foram mantidos; tente novamente.",
+    "temporary.log.restarted": "Cliente da partilha temporária reiniciado",
+    "temporary.log.client_exited": "Cliente da partilha temporária terminou",
+    "temporary.log.blocked": "Partilha temporária bloqueada por autenticação ou confiança",
+    "temporary.log.started": "Partilha temporária iniciada como {role}",
+    "temporary.orphan.blocked": "Uma partilha temporária deixada tem de ser resolvida antes de iniciar uma sincronização.",
+    "temporary.capability.unsupported": "Partilha temporária indisponível: {reason}.",
+    "temporary.preflight.capability": "O cliente instalado não suporta partilhas temporárias ({reason}). Atualize o HSYNC.",
+    "temporary.preflight.path_conflict": "Uma partilha permanente cobre a sua pasta pessoal. Mova-a ou remova-a antes de partilhar temporariamente.",
+    "temporary.preflight.name_conflict": "O nome da partilha do convite coincide com uma partilha guardada. Elimine-a ou use um novo convite.",
+    "wizard.temporary.title": "Partilha temporária",
+    "wizard.temporary.desc": "Partilhe uma pasta descartável com um dispositivo próximo durante uma sessão curta; é removida ao terminar.",
+    "wizard.temporary.unavailable": "Partilha temporária indisponível: {reason}",
+    "temporary.summary.title": "Rever a partilha temporária",
+    "temporary.summary.direction": "Direção: {direction}",
+    "temporary.summary.open": "Partilha aberta (sem palavra-passe)",
+    "temporary.summary.protected": "Protegida por uma palavra-passe gerada",
+    "temporary.summary.code_on": "Código de segurança de 6 dígitos: ativo",
+    "temporary.summary.code_off": "Código de segurança de 6 dígitos: inativo",
+    "temporary.summary.folder": "Será criada uma nova pasta privada em {home}.",
+    "temporary.summary.free": "Espaço livre: {free} MB",
+    "temporary.summary.warning": "As cópias noutros dispositivos não são removidas ao terminar. Arrastar copia sempre; ligações e ficheiros especiais são recusados.",
+    "temporary.summary.stop_warning": "Iniciar para a sincronização atual. Não reinicia automaticamente quando a partilha termina.",
+    "temporary.disclaimer": "O HSYNC é fornecido tal como está. Verifique os ficheiros importantes antes de confiar numa sincronização.",
+    "temporary.recovery.continue": "Continuar",
+    "temporary.log.pin_failed": "Não foi possível fixar o criador; a partilha não foi iniciada.",
+    "temporary.end.details": "Vista em cache: {files} ficheiros, cerca de {size} MB",
+    "temporary.end.in_flight": "{count} transferências ainda estavam em curso.",
+    "temporary.select.folder": "Partilhar uma pasta",
+    "temporary.select.files": "Enviar ficheiros selecionados",
+    "temporary.select.browse": "Escolher…",
+    "temporary.select.choose_files": "Escolher ficheiros…",
+    "temporary.select.no_files": "Nenhum ficheiro selecionado",
+    "temporary.select.files_count": "{count} ficheiros selecionados",
+    "temporary.select.share_folder": "Pasta a partilhar",
+    "temporary.select.receive_folder": "Receber ficheiros em",
+    "temporary.select.exchange_folder": "Pasta para trocar",
+    "temporary.select.error_no_folder": "Escolha primeiro uma pasta.",
+    "temporary.select.error_no_files": "Escolha pelo menos um ficheiro.",
+    "temporary.select.error_files_not_allowed": "Esta função não pode enviar ficheiros isolados; escolha uma pasta.",
+    "temporary.select.browse_title": "Escolher uma pasta",
+    "temporary.select.files_title": "Escolher ficheiros para enviar",
+    "temporary.summary.files": "{count} ficheiros selecionados serão copiados para uma pasta de sessão removível; os originais permanecem.",
+    "temporary.summary.folder_path": "Pasta: {path}",
+    "temporary.end.files_remain": "Os ficheiros ficam em {folder}; End remove apenas o estado temporário da sessão.",
+    "temporary.end.snapshot_removed": "Os ficheiros copiados desta sessão serão removidos; os originais permanecem.",
+    "temporary.end.action": "Terminar",
+    "temporary.end.summary_kept": "Terminar a partilha? Os ficheiros ficam em {folder}.",
+    "temporary.end.summary_snapshot": "Terminar a partilha? Os ficheiros de sessão copiados em {folder} serão removidos; os originais ficam.",
+    "temporary.preflight.persistent_folder": "Esta pasta pertence a uma partilha guardada. A sincronização permanente para e não reinicia automaticamente. Continuar?",
+    "temporary.banner.sharing": "A partilhar: {path}",
+    "temporary.banner.receiving_into": "A receber em: {path}",
+    "temporary.banner.exchange_folder": "Pasta de troca: {path}",
+    "temporary.banner.sending_files": "A enviar ficheiros de: {path}",
+    "temporary.complete.location": "Os ficheiros estão em: {path}",
+    "temporary.recovery.cleanup": "Limpar estado",
+    "temporary.copy.progress": "A copiar os ficheiros selecionados…",
+    "temporary.copy.file": "{name}",
+    "temporary.summary.sentinel": "O HSYNC adiciona o marcador oculto .hsyncfolder a esta pasta; a aplicação não altera os seus ficheiros.",
+    "temporary.summary.exchange_no_delete": "A troca temporária só permite adicionar e alterar conteúdo: eliminar, lixo, renomear e permissões estão desativados.",
+    "temporary.summary.non_empty": "Esta pasta já contém ficheiros; os recebidos podem entrar em conflito.",
 }
-
-
-translations.update(
-    {
-        "temporary.menu.title": "Partilha temporária",
-        "temporary.menu.create": "Partilhar temporariamente",
-        "temporary.menu.join": "Entrar numa partilha temporária",
-        "temporary.menu.end": "Terminar partilha temporária",
-        "temporary.role.host": "criador",
-        "temporary.role.joiner": "participante",
-        "temporary.direction.send_only": "Apenas enviar",
-        "temporary.direction.send_only.desc": "Os outros descarregam os teus ficheiros. Não podem alterar os teus.",
-        "temporary.direction.receive_only": "Apenas receber",
-        "temporary.direction.receive_only.desc": "Os outros adicionam novos ficheiros e pastas. Não podem alterar nem eliminar os teus.",
-        "temporary.direction.exchange": "Troca",
-        "temporary.direction.exchange.desc": "Ambos os lados podem alterar os ficheiros.",
-        "temporary.banner.open": "partilha aberta",
-        "temporary.banner.participants": "{count} ligados",
-        "temporary.banner.remaining": "faltam {time}",
-        "temporary.banner.invite": "Convidar",
-        "temporary.banner.end": "Terminar",
-        "temporary.create.title": "Partilhar temporariamente",
-        "temporary.create.intro": "Escolhe o que os outros podem fazer. A partilha termina quando a terminares ou após uma hora.",
-        "temporary.create.protect": "Proteger com palavra-passe",
-        "temporary.create.regenerate": "Nova palavra-passe",
-        "temporary.create.open_warning": "Partilha aberta: qualquer pessoa nesta rede pode entrar sem palavra-passe.",
-        "temporary.create.action": "Começar a partilhar",
-        "temporary.create.weak_password": "Escolhe uma palavra-passe mais forte (pelo menos 12 caracteres).",
-        "temporary.create.stop_current": "Iniciar uma partilha temporária para a sincronização atual. Continuar?",
-        "temporary.create.error": "Não foi possível iniciar a partilha: {reason}",
-        "temporary.invite.title": "Convidar para a partilha",
-        "temporary.invite.intro": "Envia este convite para o outro dispositivo. Contém a palavra-passe da sessão; partilha-o apenas com quem escolheres.",
-        "temporary.invite.no_qr": "A leitura não está disponível; copia o texto abaixo.",
-        "temporary.invite.code": "Código de segurança",
-        "temporary.invite.copy": "Copiar convite",
-        "temporary.invite.open_hint": "Esta é uma partilha aberta: qualquer pessoa na rede pode entrar sem convite.",
-        "temporary.invite.not_ready": "A partilha ainda está a iniciar. O convite aparecerá quando estiver pronta.",
-        "temporary.join.title": "Entrar numa partilha temporária",
-        "temporary.join.intro": "Cola o convite que recebeste.",
-        "temporary.join.placeholder": "Texto do convite",
-        "temporary.join.paste": "Colar",
-        "temporary.join.action": "Entrar",
-        "temporary.join.error.generic": "Este convite não é válido ou foi editado.",
-        "temporary.complete.title": "Partilha atualizada",
-        "temporary.complete.text": "Tudo parece sincronizado. Podes terminar a partilha agora.",
-        "temporary.complete.end": "Terminar agora",
-        "temporary.complete.keep": "Continuar",
-        "temporary.end.title": "Terminar partilha temporária",
-        "temporary.end.summary_host": "A partilha para e os dados privados da sessão são removidos. Manter os ficheiros em {folder}?",
-        "temporary.end.summary_joiner": "A partilha para e os dados privados da sessão são removidos. Manter os ficheiros em {folder}?",
-        "temporary.end.keep": "Manter ficheiros",
-        "temporary.end.delete": "Eliminar ficheiros",
-        "temporary.end.cleanup_failed": "A sessão parou, mas a pasta foi mantida: {reason}",
-        "temporary.log.ready": "A partilha temporária está pronta para participantes",
-        "temporary.log.ended": "Partilha temporária terminada",
-        "temporary.active.hint": "Já existe uma partilha temporária ativa. Termina-a antes de iniciar outra.",
-        "temporary.locked.start": "Termina a partilha temporária antes de iniciar uma sincronização normal.",
-        "temporary.locked.settings": "As definições estão bloqueadas enquanto uma partilha temporária está ativa.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.recovery.title": "Partilha temporária deixada",
-        "temporary.recovery.text": "Uma partilha temporária anterior não foi limpa: {folder}. Eliminar agora?",
-        "temporary.recovery.delete": "Eliminar",
-        "temporary.recovery.keep": "Manter",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.create.code": "Adicionar código de verificação de 6 dígitos",
-        "temporary.create.reveal": "Mostrar",
-        "temporary.create.open_confirmation": "Qualquer pessoa nesta rede poderá aceder à partilha sem o convite, incluindo leituras e as alterações permitidas por esta direção. Continuar?",
-        "temporary.create.open_confirm": "Partilhar sem palavra-passe",
-        "temporary.banner.generic": "Partilha temporária",
-        "temporary.banner.open_folder": "Abrir pasta",
-        "temporary.window.title": "Partilha temporária",
-        "temporary.window.lan": "LAN",
-        "temporary.state.starting": "A iniciar…",
-        "temporary.state.client_exited": "Cliente parado — Iniciar para reiniciar ou Terminar",
-        "temporary.state.blocked": "Falha de autenticação ou confiança — terminar a partilha",
-        "temporary.state.ending": "A terminar…",
-        "temporary.state.cleanup_failed": "Limpeza falhou — Terminar para repetir",
-        "temporary.end.stop_unconfirmed": "O cliente não confirmou a saída. A pasta e os dados foram mantidos; tente novamente.",
-        "temporary.log.restarted": "Cliente da partilha temporária reiniciado",
-        "temporary.log.client_exited": "Cliente da partilha temporária terminou",
-        "temporary.log.blocked": "Partilha temporária bloqueada por autenticação ou confiança",
-        "temporary.log.started": "Partilha temporária iniciada como {role}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.orphan.blocked": "Uma partilha temporária deixada tem de ser resolvida antes de iniciar uma sincronização."
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.capability.unsupported": "Partilha temporária indisponível: {reason}.",
-        "temporary.preflight.capability": "O cliente instalado não suporta partilhas temporárias ({reason}). Atualize o HSYNC.",
-        "temporary.preflight.path_conflict": "Uma partilha permanente cobre a sua pasta pessoal. Mova-a ou remova-a antes de partilhar temporariamente.",
-        "temporary.preflight.name_conflict": "O nome da partilha do convite coincide com uma partilha guardada. Elimine-a ou use um novo convite.",
-    }
-)
-
-
-translations.update(
-    {
-        "wizard.temporary.title": "Partilha temporária",
-        "wizard.temporary.desc": "Partilhe uma pasta descartável com um dispositivo próximo durante uma sessão curta; é removida ao terminar.",
-        "wizard.temporary.unavailable": "Partilha temporária indisponível: {reason}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.summary.title": "Rever a partilha temporária",
-        "temporary.summary.direction": "Direção: {direction}",
-        "temporary.summary.open": "Partilha aberta (sem palavra-passe)",
-        "temporary.summary.protected": "Protegida por uma palavra-passe gerada",
-        "temporary.summary.code_on": "Código de segurança de 6 dígitos: ativo",
-        "temporary.summary.code_off": "Código de segurança de 6 dígitos: inativo",
-        "temporary.summary.folder": "Será criada uma nova pasta privada em {home}.",
-        "temporary.summary.free": "Espaço livre: {free} MB",
-        "temporary.summary.warning": "As cópias noutros dispositivos não são removidas ao terminar. Arrastar copia sempre; ligações e ficheiros especiais são recusados.",
-        "temporary.summary.stop_warning": "Iniciar para a sincronização atual. Não reinicia automaticamente quando a partilha termina.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.disclaimer": "O HSYNC é fornecido tal como está. Verifique os ficheiros importantes antes de confiar numa sincronização."
-    }
-)
-
-
-translations.update({"temporary.recovery.continue": "Continuar"})
-
-
-translations.update(
-    {"temporary.log.pin_failed": "Não foi possível fixar o criador; a partilha não foi iniciada."}
-)
-
-
-translations.update(
-    {
-        "temporary.end.details": "Vista em cache: {files} ficheiros, cerca de {size} MB",
-        "temporary.end.in_flight": "{count} transferências ainda estavam em curso.",
-    }
-)

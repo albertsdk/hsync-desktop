@@ -19,7 +19,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
-from PySide6.QtCore import QTimer, QUrl, Slot
+from PySide6.QtCore import Qt, QTimer, QUrl, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QProgressDialog,
     QPushButton,
     QWidget,
 )
@@ -59,8 +60,11 @@ from hsync_desktop.temporary_share.session import (
     adopt_recovered_session,
     cleanup_orphan,
     cleanup_session,
-    create_session,
+    create_file_session,
+    create_receive_session,
+    create_session_in_place,
     discover_orphans,
+    remove_created_receive_folder,
     update_marker_phase,
 )
 
@@ -101,6 +105,7 @@ class TemporaryShareMixin:
     _sync_dir_icon: Any
     _share_store: Any
     _temporary_last_counters: dict
+    _temporary_copy_dialog: QProgressDialog | None
     _update_path_display: Callable[[], None]
     _tray: Any
     _engine: HsyncEngine
@@ -152,6 +157,7 @@ class TemporaryShareMixin:
         self._temporary_activity_generation = 0
         self._temporary_prompt_generation = 0
         self._temporary_last_counters = {}
+        self._temporary_copy_dialog = None
 
         widget = cast(QMainWindow, self)
         self._temporary_banner = TemporaryShareBanner(widget.centralWidget())
@@ -207,7 +213,7 @@ class TemporaryShareMixin:
                 tr("temporary.recovery.continue"), QMessageBox.ButtonRole.AcceptRole
             )
         delete = box.addButton(
-            tr("temporary.recovery.delete"), QMessageBox.ButtonRole.DestructiveRole
+            tr("temporary.recovery.cleanup"), QMessageBox.ButtonRole.DestructiveRole
         )
         keep = box.addButton(tr("temporary.recovery.keep"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(keep)
@@ -277,6 +283,11 @@ class TemporaryShareMixin:
 
     def _temporary_preflight_problem(self, plan: TemporarySharePlan) -> str | None:
         """Refuse an unsupported client, an overlapping root or a name collision."""
+        engine_direction = plan.direction if plan.role == "host" else plan.participant_direction
+        if plan.selection_mode == "files" and engine_direction != "upload-only":
+            return tr("temporary.select.error_files_not_allowed")
+        if plan.selection_mode == "folder" and plan.receive_folder is None:
+            return tr("temporary.select.error_no_folder")
         capability = self._temporary_capability_problem()
         if capability is not None:
             return tr("temporary.preflight.capability").replace("{reason}", capability)
@@ -308,18 +319,69 @@ class TemporaryShareMixin:
                 return tr("temporary.preflight.name_conflict")
         return None
 
-    def _reserved_share_names(self) -> set[str]:
+    def _persistent_roots(self) -> list[Path]:
+        roots: list[Path] = []
+        if self._local_path:
+            roots.append(Path(self._local_path))
         try:
-            return {share.name for share in self._share_store.shares()}
+            roots.extend(
+                Path(str(share.values.get("path/local", "")))
+                for share in self._share_store.shares()
+                if share.values.get("path/local")
+            )
         except Exception:
-            return set()
+            pass
+        resolved: list[Path] = []
+        for root in roots:
+            try:
+                resolved.append(root.resolve())
+            except OSError:
+                continue
+        return resolved
+
+    @staticmethod
+    def _paths_overlap(left: Path, right: Path) -> bool:
+        return left == right or left.is_relative_to(right) or right.is_relative_to(left)
+
+    def _confirm_temporary_folder(self, plan: TemporarySharePlan) -> bool:
+        """Confirm reuse of a folder already owned by a persistent share."""
+        if plan.selection_mode == "files":
+            candidate = (Path.home() / "HSYNC Sessions").resolve()
+            for root in self._persistent_roots():
+                if self._paths_overlap(candidate, root):
+                    QMessageBox.critical(
+                        cast(QWidget, self),
+                        tr("temporary.create.title"),
+                        tr("temporary.preflight.path_conflict"),
+                    )
+                    return False
+            return True
+        if plan.receive_folder is None:
+            return False
+        try:
+            candidate = plan.receive_folder.resolve()
+        except OSError:
+            return False
+        overlapping = [
+            root for root in self._persistent_roots() if self._paths_overlap(candidate, root)
+        ]
+        if not overlapping:
+            return True
+        box = QMessageBox(cast(QWidget, self))
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(tr("temporary.create.title"))
+        box.setText(tr("temporary.preflight.persistent_folder"))
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        return box.exec() == QMessageBox.StandardButton.Yes
 
     @Slot()
     def _on_temporary_create(self) -> None:
         if self._temporary_session is not None:
             self._show_temporary_active_hint()
             return
-        dialog = TemporaryShareDialog(cast(QWidget, self))
+        initial = Path(self._local_path) if self._local_path else None
+        dialog = TemporaryShareDialog(cast(QWidget, self), initial_folder=initial)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         plan = dialog.result_plan()
@@ -331,7 +393,8 @@ class TemporaryShareMixin:
         if self._temporary_session is not None:
             self._show_temporary_active_hint()
             return
-        dialog = JoinDialog(cast(QWidget, self))
+        initial = Path(self._local_path) if self._local_path else None
+        dialog = JoinDialog(cast(QWidget, self), initial_folder=initial)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         plan = dialog.result_plan()
@@ -343,6 +406,8 @@ class TemporaryShareMixin:
         problem = self._temporary_preflight_problem(plan)
         if problem is not None:
             QMessageBox.critical(cast(QWidget, self), tr("temporary.create.title"), problem)
+            return
+        if not self._confirm_temporary_folder(plan):
             return
         if self._engine.is_running:
             box = QMessageBox(cast(QWidget, self))
@@ -357,30 +422,81 @@ class TemporaryShareMixin:
             self._reset_ui_stopped()
 
         try:
-            if plan.role == "host":
-                session = create_session(
-                    plan,
-                    creator_cid="",
-                    creator_fingerprint="",
-                    reserved_names=self._reserved_share_names(),
-                )
+            creator_cid = "" if plan.role == "host" else (plan.creator_cid or "")
+            creator_fingerprint = "" if plan.role == "host" else (plan.creator_fingerprint or "")
+            share_name = None if plan.role == "host" else plan.share_name
+            if plan.selection_mode == "files":
+                progress = self._temporary_copy_progress(len(plan.source_paths))
+                try:
+                    session = create_file_session(
+                        plan,
+                        creator_cid=creator_cid,
+                        creator_fingerprint=creator_fingerprint,
+                        share_name=share_name,
+                        progress=progress,
+                    )
+                finally:
+                    close_progress = getattr(self, "_temporary_copy_dialog", None)
+                    if close_progress is not None:
+                        close_progress.close()
+                        self._temporary_copy_dialog = None
             else:
-                session = create_session(
-                    plan,
-                    share_name=plan.share_name,
-                    creator_cid=plan.creator_cid or "",
-                    creator_fingerprint=plan.creator_fingerprint or "",
-                    reserved_names=self._reserved_share_names(),
+                if plan.receive_folder is None:
+                    raise SessionError("no folder was selected")
+                folder = plan.receive_folder
+                engine_direction = (
+                    plan.direction if plan.role == "host" else plan.participant_direction
                 )
+                if folder.exists():
+                    session = create_session_in_place(
+                        plan,
+                        folder,
+                        creator_cid=creator_cid,
+                        creator_fingerprint=creator_fingerprint,
+                        share_name=share_name,
+                    )
+                elif engine_direction == "upload-only":
+                    raise SessionError("the selected folder does not exist")
+                else:
+                    session = create_receive_session(
+                        plan,
+                        folder,
+                        creator_cid=creator_cid,
+                        creator_fingerprint=creator_fingerprint,
+                        share_name=share_name,
+                        create=True,
+                    )
         except (SessionError, OSError) as exc:
-            QMessageBox.critical(
-                cast(QWidget, self),
-                tr("temporary.create.title"),
-                tr("temporary.create.error").replace("{reason}", str(exc)),
-            )
+            if str(exc) != "cancelled":
+                QMessageBox.critical(
+                    cast(QWidget, self),
+                    tr("temporary.create.title"),
+                    tr("temporary.create.error").replace("{reason}", str(exc)),
+                )
             return
 
         self._activate_temporary_session(session)
+
+    def _temporary_copy_progress(self, total_files: int):
+        dialog = QProgressDialog(
+            tr("temporary.copy.progress"),
+            tr("btn.cancel"),
+            0,
+            max(total_files, 1),
+            cast(QWidget, self),
+        )
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.setMinimumDuration(0)
+        self._temporary_copy_dialog = dialog
+
+        def update(index: int, total: int, source: Path) -> bool:
+            dialog.setMaximum(max(total, 1))
+            dialog.setValue(index)
+            dialog.setLabelText(tr("temporary.copy.file").replace("{name}", source.name))
+            QApplication.processEvents()
+            return not dialog.wasCanceled()
+
+        return update
 
     def _activate_temporary_session(
         self, session: TemporaryShareSession, *, adopted: bool = False
@@ -473,6 +589,7 @@ class TemporaryShareMixin:
                 update_marker_phase(session, "stopped")
             else:
                 cleanup_session(session)
+                remove_created_receive_folder(session)
         except (UnsafeCleanup, OSError) as exc:
             self._append_desktop_log("WARNING", f"Temporary cleanup failed: {exc}")
         self._temporary_banner.hide()
@@ -598,7 +715,22 @@ class TemporaryShareMixin:
             remaining=self._temporary_state_text(),
             is_host=session.is_host,
             is_open=session.plan.is_open,
+            path_text=self._temporary_path_text(session),
         )
+
+    def _temporary_path_text(self, session: TemporaryShareSession) -> str:
+        if session.plan.selection_mode == "files":
+            return tr("temporary.banner.sending_files").replace(
+                "{path}", str(session.owned_root or session.folder)
+            )
+        direction = session.plan.direction
+        if direction == "upload-only":
+            key = "temporary.banner.sharing"
+        elif direction == "download-only":
+            key = "temporary.banner.receiving_into"
+        else:
+            key = "temporary.banner.exchange_folder"
+        return tr(key).replace("{path}", str(session.folder))
 
     def _temporary_state_text(self) -> str:
         if self._temporary_state == "starting":
@@ -738,7 +870,13 @@ class TemporaryShareMixin:
         box = QMessageBox(cast(QWidget, self))
         box.setIcon(QMessageBox.Icon.Information)
         box.setWindowTitle(tr("temporary.complete.title"))
-        box.setText(tr("temporary.complete.text"))
+        session = self._temporary_session
+        text = tr("temporary.complete.text")
+        if session is not None:
+            text = f"{text}\n\n" + tr("temporary.complete.location").replace(
+                "{path}", str(session.folder)
+            )
+        box.setText(text)
         end = box.addButton(tr("temporary.complete.end"), QMessageBox.ButtonRole.AcceptRole)
         keep = box.addButton(tr("temporary.complete.keep"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(keep)
@@ -763,10 +901,9 @@ class TemporaryShareMixin:
         self._file_panel.set_temporary_drop(
             True, allow_drops=False, allow_mutations=False, staging_dir=None
         )
-        choice = "keep"
         if automatic:
-            # The lifetime expired: the engine stops either way, and the typed
-            # prompt still offers the explicit delete (closing it keeps them).
+            # The lifetime expired: the engine stops either way; Cancel keeps the
+            # data and still cleans only the temporary state.
             self._temporary_state = "ending"
             self._stop_temporary_engine()
             if self._temporary_state == "cleanup_failed":
@@ -776,15 +913,16 @@ class TemporaryShareMixin:
                 cast(QWidget, self),
                 folder=str(session.folder),
                 details=self._end_details(),
+                folder_owned=session.folder_owned,
             )
             dialog.exec()
-            choice = dialog.choice or "keep"
         else:
             dialog = EndShareDialog(
                 self._end_summary(session),
                 cast(QWidget, self),
                 folder=str(session.folder),
                 details=self._end_details(),
+                folder_owned=session.folder_owned,
             )
             if dialog.exec() != QDialog.DialogCode.Accepted or dialog.choice is None:
                 # Cancelled: restore the role's normal drop/mutation policy.
@@ -793,14 +931,13 @@ class TemporaryShareMixin:
                 )
                 self._apply_temporary_file_policy(session)
                 return
-            choice = dialog.choice
             self._temporary_state = "ending"
             self._stop_temporary_engine()
             if self._temporary_state == "cleanup_failed":
                 return
 
         try:
-            cleanup_session(session, keep_folder=(choice == "keep"))
+            cleanup_session(session)
         except (UnsafeCleanup, OSError) as exc:
             self._temporary_state = "cleanup_failed"
             self._render_temporary_banner()
@@ -833,11 +970,18 @@ class TemporaryShareMixin:
     def _apply_temporary_file_policy(self, session: TemporaryShareSession) -> None:
         """Receiving roles cannot drop or mutate: their changes would never sync."""
         receiving = session.engine_direction == "download-only"
+        staging = (
+            session.state_dir / "imports"
+            if session.folder_owned
+            else session.folder / f".hsync-import-{session.session_id}"
+        )
         self._file_panel.set_temporary_drop(
             True,
             allow_drops=not receiving,
-            allow_mutations=not receiving,
-            staging_dir=str(session.state_dir / "imports"),
+            # Delete/trash/rename are disabled in every temporary role,
+            # including Exchange; drops/new files/content edits stay enabled.
+            allow_mutations=False,
+            staging_dir=str(staging),
         )
 
     def _stop_temporary_engine(self) -> None:
@@ -907,24 +1051,29 @@ class TemporaryShareMixin:
         return details
 
     def _end_summary(self, session: TemporaryShareSession) -> str:
-        source = (
-            tr("temporary.end.summary_host")
-            if session.is_host
-            else tr("temporary.end.summary_joiner")
+        key = (
+            "temporary.end.summary_snapshot"
+            if session.folder_owned
+            else "temporary.end.summary_kept"
         )
-        return source.replace("{folder}", str(session.folder))
+        return tr(key).replace("{folder}", str(session.owned_root or session.folder))
 
     def _temporary_prepare_quit(self) -> bool:
-        """Quit guard: stop and keep, or delete explicitly, before exiting.
+        """Quit guard: stop the client, remove only app-owned roots and exit.
 
-        Returns False to cancel the quit. The folder/state are kept (with the
-        marker marked ``stopped``) unless the user explicitly deletes; a stop or
-        worker that cannot be verified also cancels the quit instead of deleting.
+        User folders are always kept; the selected-files snapshot is removed.
+        Returns False to cancel the quit when shutdown cannot be verified.
         """
         session = self._temporary_session
         if session is None:
             return True
-        dialog = EndShareDialog(self._end_summary(session), cast(QWidget, self))
+        dialog = EndShareDialog(
+            self._end_summary(session),
+            cast(QWidget, self),
+            folder=str(session.folder),
+            details=self._end_details(),
+            folder_owned=session.folder_owned,
+        )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.choice is None:
             return False
         self._temporary_state = "ending"
@@ -934,19 +1083,18 @@ class TemporaryShareMixin:
         self._stop_temporary_engine()
         if self._temporary_state == "cleanup_failed":
             return False
-        if dialog.choice == "delete":
-            try:
-                cleanup_session(session, keep_folder=False)
-            except (UnsafeCleanup, OSError) as exc:
-                self._temporary_state = "cleanup_failed"
-                self._render_temporary_banner()
-                self._update_menu_state()
-                QMessageBox.warning(
-                    cast(QWidget, self),
-                    tr("temporary.end.title"),
-                    tr("temporary.end.cleanup_failed").replace("{reason}", str(exc)),
-                )
-                return False
+        try:
+            cleanup_session(session)
+        except (UnsafeCleanup, OSError) as exc:
+            self._temporary_state = "cleanup_failed"
+            self._render_temporary_banner()
+            self._update_menu_state()
+            QMessageBox.warning(
+                cast(QWidget, self),
+                tr("temporary.end.title"),
+                tr("temporary.end.cleanup_failed").replace("{reason}", str(exc)),
+            )
+            return False
         self._clear_temporary_clipboard()
         self._temporary_session = None
         self._temporary_state = "idle"
@@ -1003,7 +1151,7 @@ class TemporaryShareMixin:
         """Continue a host recovery with the same folder/state and a new invite."""
         try:
             session = adopt_recovered_session(orphan)
-        except (UnsafeCleanup, OSError) as exc:
+        except (UnsafeCleanup, OSError, ValueError) as exc:
             QMessageBox.warning(
                 cast(QWidget, self),
                 tr("temporary.recovery.title"),

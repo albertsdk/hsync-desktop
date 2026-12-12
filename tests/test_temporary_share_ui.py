@@ -19,7 +19,7 @@ from hsync_desktop.temporary_share.dialog import (
 )
 from hsync_desktop.temporary_share.invite import encode_invite
 from hsync_desktop.temporary_share.model import TemporarySharePlan, TemporaryShareSession
-from hsync_desktop.temporary_share.session import create_session
+from hsync_desktop.temporary_share.session import create_session_in_place
 
 PASSWORD = "correct horse battery staple"
 FINGERPRINT = "a" * 64
@@ -206,8 +206,11 @@ class TestMainWindowLock:
     def test_end_flow_keeps_files_and_unlocks(self, window, tmp_path):
         home = tmp_path / "home"
         home.mkdir()
-        session = create_session(
+        user_folder = home / "Shared"
+        user_folder.mkdir()
+        session = create_session_in_place(
             TemporarySharePlan(role="host", direction="download-only", password=PASSWORD),
+            user_folder,
             creator_cid=CREATOR,
             creator_fingerprint=FINGERPRINT,
             home=home,
@@ -223,7 +226,7 @@ class TestMainWindowLock:
             dialog_cls.return_value.choice = "keep"
             window._on_temporary_end()
         cleanup.assert_called_once()
-        assert cleanup.call_args.kwargs["keep_folder"] is True
+        assert "keep_folder" not in cleanup.call_args.kwargs
         assert window._temporary_session is None
         assert window._act_temporary_end.isEnabled() is False
         assert window._btn_start.isEnabled() or not window._local_path
@@ -377,7 +380,7 @@ class TestReceivingRoleDrops:
         )
         window._apply_temporary_file_policy(session)
         assert window._file_panel._temporary_drops_forbidden is False
-        assert window._file_panel._table._mutations_enabled
+        assert not window._file_panel._table._mutations_enabled
         window._temporary_session = None
 
 
@@ -476,7 +479,7 @@ class TestQuitGuard:
             lambda *a, **k: calls.append(k),
         )
         assert window._temporary_prepare_quit() is True
-        assert calls == []
+        assert calls == [{}]
         assert window._temporary_session is None
 
 
@@ -485,3 +488,109 @@ def _fake_end_init(self, choice):
 
     QDialog.__init__(self)
     self.choice = choice
+
+
+class TestSelectionFlows:
+    def test_send_only_creator_can_select_files(self, qtbot, tmp_path):
+        dialog = TemporaryShareDialog()
+        qtbot.addWidget(dialog)
+        dialog._direction_buttons["upload-only"].setChecked(True)
+        assert dialog._selection.files_radio.isVisibleTo(dialog)
+        dialog._selection.files_radio.setChecked(True)
+        source = tmp_path / "a.txt"
+        source.write_text("a")
+        dialog._selection._sources = (source,)
+        dialog._confirm_summary = lambda _plan: True
+        dialog._on_create()
+        plan = dialog.result_plan()
+        assert plan is not None
+        assert plan.selection_mode == "files"
+        assert plan.source_paths == (source,)
+        assert plan.receive_folder is None
+
+    def test_receive_creator_uses_a_folder(self, qtbot, tmp_path):
+        dialog = TemporaryShareDialog()
+        qtbot.addWidget(dialog)
+        dialog._direction_buttons["download-only"].setChecked(True)
+        assert not dialog._selection.files_radio.isVisibleTo(dialog)
+        folder = tmp_path / "inbox"
+        folder.mkdir()
+        dialog._selection.set_folder(folder)
+        dialog._confirm_summary = lambda _plan: True
+        dialog._on_create()
+        plan = dialog.result_plan()
+        assert plan is not None
+        assert plan.selection_mode == "folder"
+        assert plan.receive_folder == folder
+
+    def test_joiner_receiving_chooses_a_folder(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="upload-only", password=PASSWORD),
+            tmp_path,
+        )
+        dialog = JoinDialog()
+        qtbot.addWidget(dialog)
+        dialog._text.setPlainText(encode_invite(host))
+        assert not dialog._selection.files_radio.isVisibleTo(dialog)
+        folder = tmp_path / "received"
+        folder.mkdir()
+        dialog._selection.set_folder(folder)
+        dialog._on_join()
+        plan = dialog.result_plan()
+        assert plan is not None
+        assert plan.selection_mode == "folder"
+        assert plan.receive_folder == folder
+
+    def test_joiner_sender_can_select_files(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="download-only", password=PASSWORD),
+            tmp_path,
+        )
+        dialog = JoinDialog()
+        qtbot.addWidget(dialog)
+        dialog._text.setPlainText(encode_invite(host))
+        assert dialog._selection.files_radio.isVisibleTo(dialog)
+        dialog._selection.files_radio.setChecked(True)
+        source = tmp_path / "send.txt"
+        source.write_text("send")
+        dialog._selection._sources = (source,)
+        dialog._on_join()
+        plan = dialog.result_plan()
+        assert plan is not None
+        assert plan.selection_mode == "files"
+        assert plan.source_paths == (source,)
+
+
+class TestPersistentFolderConfirmation:
+    def test_reusing_a_saved_share_root_requires_confirmation(self, window, tmp_path, monkeypatch):
+        from PySide6.QtWidgets import QMessageBox
+
+        folder = tmp_path / "persistent"
+        folder.mkdir()
+        plan = TemporarySharePlan(
+            role="host",
+            direction="bidirectional",
+            password=PASSWORD,
+            selection_mode="folder",
+            receive_folder=folder,
+        )
+        monkeypatch.setattr(window, "_persistent_roots", lambda: [folder])
+        monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.Yes)
+        assert window._confirm_temporary_folder(plan) is True
+        monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.No)
+        assert window._confirm_temporary_folder(plan) is False
+
+    def test_file_snapshot_cannot_overlap_a_persistent_root(self, window, tmp_path, monkeypatch):
+        from PySide6.QtWidgets import QMessageBox
+
+        home = Path.home()
+        monkeypatch.setattr(window, "_persistent_roots", lambda: [home])
+        monkeypatch.setattr(QMessageBox, "critical", lambda *a, **k: None)
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            selection_mode="files",
+            source_paths=(tmp_path / "a.txt",),
+        )
+        assert window._confirm_temporary_folder(plan) is False

@@ -11,6 +11,7 @@ set of values (`sync/bandwidth_upload` / `sync/bandwidth_download`).
 
 from __future__ import annotations
 
+from hsync_common.format import bps_to_mbps
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -97,8 +98,8 @@ class BandwidthDialog(QDialog):
         upload_bps, download_bps = get_bandwidth_limits()
 
         # Convert from bytes/s to MB/s; None (unlimited) shows as 0.
-        self._upload_spin.setValue((upload_bps or 0) / (1024 * 1024))
-        self._download_spin.setValue((download_bps or 0) / (1024 * 1024))
+        self._upload_spin.setValue(bps_to_mbps(upload_bps))
+        self._download_spin.setValue(bps_to_mbps(download_bps))
 
     def _on_accept(self) -> None:
         """Save settings and accept the dialog."""

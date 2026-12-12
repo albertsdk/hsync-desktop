@@ -4,7 +4,6 @@
 """Russian translations for HSYNC Desktop."""
 
 translations: dict[str, str] = {
-    # App
     "app.name": "HSYNC Desktop",
     "app.tagline": "Синхронизируйте свои устройства",
     "about.copyright": "Copyright © 2022-2026",
@@ -18,10 +17,8 @@ translations: dict[str, str] = {
     "about.credits.full_list": "Полный список на GitHub",
     "common.checking": "Проверка…",
     "app.loading": "Загрузка…",
-    # Status
     "status.connected": "Подключено",
     "status.disconnected": "Отключено",
-    # When the last sync ran, and whether it worked
     "status.last_sync": "Последняя синхронизация {when}",
     "status.last_sync_failed": "Последняя синхронизация {when} · последняя попытка не удалась",
     "status.sync_never": "Синхронизации ещё не записано",
@@ -47,12 +44,10 @@ translations: dict[str, str] = {
     "sync.log_start": "--- Синхронизация запущена ---",
     "tip.start": "Начать синхронизацию — сначала показывается план для подтверждения",
     "tip.start_simulation": "Режим симуляции: этот запуск только показывает предпросмотр, ничего не применяется.",
-    # Roles
     "role.master": "Основное устройство",
     "role.client": "Вторичное устройство",
     "role.master_tip": "Это устройство — основное",
     "role.client_tip": "Это устройство — вторичное",
-    # Labels
     "label.bucket": "Имя общего ресурса:",
     "label.group": "Группа:",
     "label.peers": "Устройства:",
@@ -67,16 +62,13 @@ translations: dict[str, str] = {
     "label.sent": "↑ Отправлено:",
     "label.received": "↓ Получено:",
     "label.files": "файлов",
-    # Buttons
     "btn.start": "▶  Запустить",
     "btn.stop": "■  Остановить",
     "btn.settings": "⚙  Настройки",
     "btn.browse": "…",
     "btn.browse_tip": "Обзор",
-    # Panels
     "panel.files": "Файлы",
     "panel.log": "Журнал",
-    # File table headers
     "file.name": "Имя",
     "file.type": "Тип",
     "file.size": "Размер",
@@ -98,7 +90,6 @@ translations: dict[str, str] = {
     "file.show_hidden": "Показывать скрытые файлы",
     "file.reset_columns": "Сбросить столбцы",
     "tip.reset_columns": "Восстановить расположение столбцов по умолчанию: порядок, видимость и подобранную ширину.",
-    # File type categories
     "ftype.folder": "Папка",
     "ftype.image": "Изображение",
     "ftype.audio": "Аудио",
@@ -112,7 +103,6 @@ translations: dict[str, str] = {
     "ftype.font": "Шрифт",
     "ftype.executable": "Исполняемый файл",
     "ftype.other": "Другое",
-    # File detail panel
     "detail.title": "Свойства",
     "detail.filepath": "Расположение:",
     "detail.filename": "Имя файла:",
@@ -169,7 +159,6 @@ translations: dict[str, str] = {
     "detail.downloading": "Загрузка",
     "detail.uploading": "Отправка",
     "detail.deleted": "Удалено",
-    # Settings tabs
     "settings.title": "Настройки",
     "settings.connection": "Подключение",
     "settings.server_mode": "Режим сервера",
@@ -181,7 +170,6 @@ translations: dict[str, str] = {
     "settings.p2p": "Прямой режим",
     "settings.log": "Журнал",
     "settings.appearance": "Внешний вид",
-    # Settings connection
     "settings.server_url": "Адрес сервера",
     "settings.api_key": "Ключ API",
     "settings.insecure": "Пропускать проверку сертификата (небезопасно)",
@@ -206,7 +194,6 @@ translations: dict[str, str] = {
     "settings.test_rendezvous_failure": "✗ Сервер поиска недоступен. Проверьте адрес сервера поиска и сеть.",
     "settings.invalid_rendezvous_endpoint": "Недопустимый адрес сервера поиска. Введите адрес вида rdv.example.net или rdv.example.net:8443.",
     "settings.invalid_filter_path": "Недопустимая подпапка. Укажите путь относительно общей папки, например photos или media/2024.",
-    # Settings sync
     "settings.bucket": "Имя общего ресурса",
     "settings.watch": "Отслеживать изменения (постоянно)",
     "settings.resync": "Периодическая полная проверка",
@@ -261,7 +248,6 @@ translations: dict[str, str] = {
     "settings.group.transfer": "Передача",
     "settings.group.sharing": "Общий доступ к устройствам",
     "settings.group.maintenance": "Обслуживание",
-    # Settings p2p
     "settings.p2p_group": "Имя группы",
     "settings.p2p_rendezvous": "Серверы поиска (необязательно)",
     "settings.p2p_rendezvous_trust": "Проверка подлинности",
@@ -337,12 +323,10 @@ translations: dict[str, str] = {
     "settings.p2p_trust_ask": "Спрашивать при первом использовании",
     "settings.p2p_trust_accept_new": "Принимать автоматически",
     "settings.p2p_trust_strict": "Требовать сохранённую подлинность",
-    # Settings log
     "settings.verbose": "Подробный вывод журнала",
     "settings.show_log_panel": "Показывать панель журнала",
     "settings.quiet": "Тихий режим (подавлять вывод)",
     "settings.logfile": "Файл журнала",
-    # Settings appearance
     "settings.theme": "Тема",
     "settings.theme_light": "Светлая",
     "settings.theme_dark": "Тёмная",
@@ -411,7 +395,6 @@ translations: dict[str, str] = {
     "settings.save": "Сохранить",
     "settings.apply": "Применить",
     "settings.cancel": "Отмена",
-    # Tooltips
     "tip.server_url": "Имя хоста, IP или host:port сервера HSYNC; https:// и порт 9753 подразумеваются. Оставьте пустым, чтобы использовать только прямой режим.",
     "tip.share_size": "Объём, занимаемый общей папкой на этом устройстве, и общий размер общего ресурса (файлы на удалённом сервере + ещё не загруженные локальные файлы).",
     "tip.compare_waiting": "Проверка запускается автоматически, когда синхронизация работает и устройство доступно. Нажмите F5, чтобы узнать, чего не хватает.",
@@ -445,7 +428,6 @@ translations: dict[str, str] = {
     "tip.ignore_patterns": "Дополнительные шаблоны файлов для пропуска (синтаксис как в .gitignore), добавляются в .hsyncignore.",
     "tip.edit_hsyncignore": "Изменить файл .hsyncignore в корне общей папки",
     "tip.reset_state": "Забудьте историю синхронизации этой папки, чтобы следующая синхронизация восстановила её с нуля (синхронизируемые файлы никогда не затрагиваются)",
-    # .hsyncignore editor dialog
     "hsyncignore.title": "Правила игнорирования",
     "hsyncignore.description": "Шаблоны используют синтаксис .gitignore. Один шаблон на строку. Строки, начинающиеся с #, — комментарии.",
     "hsyncignore.no_path_warning": "Сначала задайте путь к общей папке.",
@@ -483,7 +465,6 @@ translations: dict[str, str] = {
     "tip.start_at_login": "Запускать HSYNC свёрнутым в трей при входе в систему",
     "tip.check_updates": "Раз в день проверяет страницу релизов на наличие более новой стабильной версии. Предварительные версии (alpha, beta, rc) никогда не предлагаются. Ничего не скачивается и не устанавливается.",
     "tip.start_at_login_unsupported": "Автоматический запуск не поддерживается в этой системе",
-    # Warnings
     "warn.deletion_policy_title": "Внимание",
     "warn.deletion_policy_msg": "При выборе «Применять удаления» файл, удалённый на одном устройстве, будет удалён на всех синхронизированных устройствах. Продолжить?",
     "warn.prefer_master_title": "Несовместимость настроек",
@@ -495,11 +476,9 @@ translations: dict[str, str] = {
     "warn.start_at_login_failed": "Не удалось обновить запись автозапуска: {error}",
     "warn.keyless_p2p_title": "Запустить без общего пароля?",
     "warn.keyless_p2p_msg": "Прямой режим работает без общего пароля: устройства не проходят проверку, а чтение открыто любому, кто может связаться с этим устройством. Продолжить?",
-    # Connection active warnings
     "settings.connection_active_warning": "Некоторые настройки отключены во время работы синхронизации. Остановите синхронизацию, чтобы изменить их.",
     "tip.disabled_during_sync": "Этот параметр нельзя изменить во время работы синхронизации.",
     "tip.capability_unsupported": "Этот параметр не поддерживается установленным движком синхронизации.",
-    # Tray menu
     "tray.show": "Показать",
     "tray.hide": "Скрыть",
     "tray.minimize": "Свернуть в трей",
@@ -513,7 +492,6 @@ translations: dict[str, str] = {
     "tray.stop": "Остановить",
     "tray.settings": "Настройки…",
     "tray.quit": "Выход",
-    # Notifications
     "notif.download_complete": "Загрузка завершена: {filename}",
     "notif.error": "Ошибка",
     "notif.warning": "Предупреждение",
@@ -616,17 +594,14 @@ translations: dict[str, str] = {
     "notif.security_rejected_msg": "Небезопасный удалённый путь отклонён: {path}",
     "notif.conflict_resolved_title": "Конфликт файлов разрешён",
     "notif.conflict_resolved_msg": "{file} был изменён с обеих сторон. Удалённая версия сохранена; ваша локальная версия сохранена как {conflict_copy}.",
-    # Preview
     "preview.no_actions": "Нет действий для выполнения — всё синхронизировано.",
     "compare.no_devices": "Другие устройства недоступны, поэтому сравнивать пока нечего. Проверка запустится автоматически, когда устройство подключится.",
     "preview.simulation_no_changes": "Режим симуляции: изменения не применены. Отключите его в «Настройки → Синхронизация», чтобы выполнить по-настоящему.",
-    # Disclaimer
     "disclaimer.title": "Отказ от ответственности",
     "disclaimer.message": "Использование этого программного обеспечения полностью на риск пользователя. Автор и любые участники не несут ответственности за любой ущерб, вызванный его использованием.\n\nПродолжая, вы подтверждаете, что прочитали и поняли этот отказ от ответственности.",
     "disclaimer.acknowledge": "Понятно",
     "disclaimer.not_now": "Не сейчас",
     "disclaimer.dont_show": "Больше не показывать это сообщение",
-    # Preview Summary Dialog
     "preview_summary.title": "Предпросмотр синхронизации",
     "preview_summary.title_plan": "План синхронизации",
     "preview_summary.summary_changes": "Изменения: {count}",
@@ -667,16 +642,13 @@ translations: dict[str, str] = {
     "preview_summary.sync": "Синхронизировать",
     "preview_summary.sync_now": "Синхронизировать сейчас",
     "preview_summary.ok": "OK",
-    # Settings appearance - log panel
     "settings.show_log": "Показывать панель журнала",
-    # API Key dialog
     "apikey.title": "Требуется ключ API",
     "apikey.error_message": "Ошибка аутентификации. Ключ API недействителен или отсутствует.",
     "apikey.prompt": "Введите действительный ключ API, чтобы продолжить.",
     "apikey.label": "Ключ API",
     "apikey.save": "Сохранить и повторить",
     "apikey.cancel": "Отмена",
-    # p2p auth error
     "p2pauth.title": "Не удалось пройти проверку в прямом режиме",
     "p2pauth.error_message": "Не удалось пройти проверку в прямом режиме. Общий пароль неверен или отсутствует.",
     "p2pauth.error.too_short": "Общий пароль должен содержать не менее 12 символов.",
@@ -688,9 +660,7 @@ translations: dict[str, str] = {
     "p2pauth.rdv_key_update_title": "Ключ сервера поиска",
     "p2pauth.rdv_key_update_msg": "Настроен сервер поиска, который распознаёт вашу группу по ключу, полученному из этого пароля. Вы изменили пароль, поэтому на сервере теперь другой ключ. Передайте оператору сервера новую строку через «Показать ключ группы…», иначе сервер отклонит группу этого устройства.",
     "p2pauth.retrying": "Повторная попытка с обновлённым общим паролем…",
-    # Info banner
     "banner.reconnecting": "Повторное подключение с обновлёнными учётными данными…",
-    # Log context menu
     "log.select_all": "Выделить всё",
     "log.copy": "Копировать",
     "log.clear": "Очистить журнал",
@@ -705,10 +675,8 @@ translations: dict[str, str] = {
     "log.search_placeholder": "Фильтровать сообщения журнала…",
     "tip.log_search": "Показывать только записи, содержащие этот текст.",
     "tip.log_levels": "Выберите уровни журнала для отображения.",
-    # File context menu
     "ctx.open": "Открыть",
     "ctx.open_containing": "Открыть содержащую папку",
-    # Path bar (breadcrumb): open the folder shown, including an empty one
     "ctx.open_folder": "Открыть папку в файловом менеджере",
     "file.empty_folder": "Эта папка пуста",
     "tip.breadcrumb": "Нажмите на сегмент, чтобы открыть его, или щёлкните правой кнопкой, чтобы открыть папку в файловом менеджере или скопировать её путь.",
@@ -756,7 +724,6 @@ translations: dict[str, str] = {
     "dnd.import_cancelled": "Импорт отменён: импортировано {done} из {total} элемент(ов).",
     "dnd.error_no_folder": "Общая папка не настроена.",
     "dnd.error_invalid": "Эти элементы нельзя импортировать в общую папку.",
-    # Folder navigation
     "folder.items": "{count} элементов",
     "folder.status.error": "Ошибка",
     "folder.status.syncing": "Синхронизация",
@@ -772,14 +739,11 @@ translations: dict[str, str] = {
     "nav.forward": "Вперёд",
     "nav.up": "Вверх",
     "nav.root": "Корень",
-    # Dialog buttons
     "btn.cancel": "Отмена",
     "btn.yes": "Да",
     "btn.no": "Нет",
-    # Overwrite confirmation
     "ctx.confirm_overwrite_title": "Подтвердить перезапись",
     "ctx.confirm_overwrite": "«{name}» уже существует в «{dest}». Перезаписать?",
-    # Menu bar
     "menu.sync": "&Синхронизация",
     "menu.sync.start": "Запустить",
     "menu.sync.preview": "Сравнить",
@@ -837,7 +801,6 @@ translations: dict[str, str] = {
     "menu.help.github": "Проект на GitHub",
     "menu.help.about": "О программе",
     "menu.help.updates": "Проверить обновления…",
-    # Release update check (ADR-0048)
     "updates.dialog_title": "Обновление программы",
     "updates.available_msg": "Доступна версия HSYNC Desktop {latest}. У вас установлена {current}.",
     "updates.up_to_date_msg": "HSYNC Desktop {current} — последняя версия.",
@@ -848,7 +811,6 @@ translations: dict[str, str] = {
     "updates.check_at_startup": "Проверять обновления при запуске",
     "updates.dont_remind": "Больше не напоминать об этой версии",
     "license.unavailable": "Текст лицензии недоступен.",
-    # Bandwidth dialog
     "bandwidth.title": "Ограничения пропускной способности",
     "details.button": "Подробности",
     "tip.details_button": "Показать размер папки, участвующие устройства, итоги сеанса и ограничение пропускной способности.",
@@ -861,10 +823,8 @@ translations: dict[str, str] = {
     "bandwidth.click_to_edit": "Нажмите, чтобы изменить ограничения пропускной способности",
     "bandwidth.applied": "Ограничения обновлены: отправка {upload} МБ/с, загрузка {download} МБ/с",
     "bandwidth.saved": "Ограничения сохранены: отправка {upload} МБ/с, загрузка {download} МБ/с",
-    # Disk space errors
     "error.insufficient_disk_space": "Недостаточно места на диске",
     "error.insufficient_disk_space_msg": "Для запуска синхронизации требуется не менее {required} МБ свободного места на диске.\nДоступно: {available} МБ.",
-    # Setup wizard
     "wizard.title": "Настроить HSYNC",
     "wizard.subtitle": "Несколько вопросов — и можно синхронизировать.",
     "wizard.step_counter": "Шаг {current} из {total}",
@@ -1008,7 +968,6 @@ translations: dict[str, str] = {
     "conn.menu.settings": "Server settings",
     "detail.elements": "Содержимое:",
     "folder.item": "{count} item",
-    # Shares (named shares)
     "shares.menu.title": "Общие папки",
     "shares.menu.new": "Новая папка…",
     "shares.menu.open_folder": "Открыть папку",
@@ -1080,7 +1039,6 @@ translations: dict[str, str] = {
     "tip.trash_retention": "Как долго применённое удаление можно восстановить из корзины.",
     "settings.trash_max_size": "Предел размера корзины (ГБ)",
     "tip.trash_max_size": "Сколько места на диске может занимать корзина. Авто выделяет долю диска с минимумом.",
-    # Ignore-rule report
     "file.show_exclusions": "Что исключено…",
     "tip.show_exclusions": "Показывает, что правила исключения убирают из синхронизации, правило за правилом. Ничего не меняет на диске.",
     "exclusions.title": "Что исключено",
@@ -1103,14 +1061,12 @@ translations: dict[str, str] = {
     "tip.exclusions_edit_rules": "Открывает файл правил исключения; после сохранения список строится заново.",
     "hsyncignore.preview": "Проверить, что исключают эти правила…",
     "tip.hsyncignore_preview": "Показывает элементы, исключённые этими шаблонами, включая ещё не сохранённые строки.",
-    # Excluded-items view
     "detail.excluded": "Исключено",
     "file.show_excluded": "Показывать исключённые элементы",
     "tip.show_excluded": "Дополнительно показывает, что правила исключения убирают, — серым. Такие элементы никогда не синхронизируются; меню заголовка открывает отчёт о правилах.",
     "tip.show_not_applied": "Показывает также файлы, которые однонаправленная синхронизация не применяет, серым. В текущем направлении они никогда не передаются.",
     "file.show_not_applied": "Показывать неприменённые элементы",
     "tip.excluded_action": "Этот элемент исключён правилом и никогда не передаётся.",
-    # Row action: exclude / include an entry
     "ctx.exclude": "Исключить из синхронизации…",
     "tip.ctx_exclude": "Добавляет правило, пропускающее этот элемент: он остаётся на диске и больше не передаётся.",
     "ctx.include": "Включить в синхронизацию снова…",
@@ -1128,163 +1084,131 @@ translations: dict[str, str] = {
     "ctx.confirm_include": "Добавить эти правила в .hsyncignore? Элементы снова будут синхронизироваться.",
     "ctx.confirm_include_builtin": "Он был исключён встроенным правилом ({rule}): после включения станет частью синхронизации.",
     "ctx.confirm_more": "… и ещё {count}",
+    "temporary.menu.title": "Временный доступ",
+    "temporary.menu.create": "Поделиться временно",
+    "temporary.menu.join": "Присоединиться к доступу",
+    "temporary.menu.end": "Завершить временный доступ",
+    "temporary.role.host": "создатель",
+    "temporary.role.joiner": "участник",
+    "temporary.direction.send_only": "Только отправка",
+    "temporary.direction.send_only.desc": "Другие скачивают ваши файлы и не могут их изменить.",
+    "temporary.direction.receive_only": "Только приём",
+    "temporary.direction.receive_only.desc": "Другие добавляют новые файлы и папки, но не могут изменить или удалить ваши.",
+    "temporary.direction.exchange": "Обмен",
+    "temporary.direction.exchange.desc": "Обе стороны могут изменять файлы.",
+    "temporary.banner.open": "открытый доступ",
+    "temporary.banner.participants": "{count} подключено",
+    "temporary.banner.remaining": "осталось {time}",
+    "temporary.banner.invite": "Пригласить",
+    "temporary.banner.end": "Завершить",
+    "temporary.create.title": "Поделиться временно",
+    "temporary.create.intro": "Выберите, что могут делать другие. Доступ завершится по вашей команде или через час.",
+    "temporary.create.protect": "Защитить паролем",
+    "temporary.create.regenerate": "Новый пароль",
+    "temporary.create.open_warning": "Открытый доступ: любой в этой сети может присоединиться без пароля.",
+    "temporary.create.action": "Начать доступ",
+    "temporary.create.weak_password": "Выберите более надёжный пароль (не менее 12 символов).",
+    "temporary.create.stop_current": "Запуск временного доступа остановит текущую синхронизацию. Продолжить?",
+    "temporary.create.error": "Не удалось начать доступ: {reason}",
+    "temporary.invite.title": "Приглашение к доступу",
+    "temporary.invite.intro": "Отправьте приглашение на другое устройство. В нём пароль сеанса — передавайте его только выбранным людям.",
+    "temporary.invite.no_qr": "Сканирование недоступно; скопируйте текст ниже.",
+    "temporary.invite.code": "Код безопасности",
+    "temporary.invite.copy": "Копировать приглашение",
+    "temporary.invite.open_hint": "Это открытый доступ: любой в сети может присоединиться без приглашения.",
+    "temporary.invite.not_ready": "Доступ ещё запускается. Приглашение появится, когда он будет готов.",
+    "temporary.join.title": "Присоединиться к временному доступу",
+    "temporary.join.intro": "Вставьте полученное приглашение.",
+    "temporary.join.placeholder": "Текст приглашения",
+    "temporary.join.paste": "Вставить",
+    "temporary.join.action": "Присоединиться",
+    "temporary.join.error.generic": "Приглашение неверно или было изменено.",
+    "temporary.complete.title": "Доступ актуален",
+    "temporary.complete.text": "Похоже, всё синхронизировано. Можно завершить доступ.",
+    "temporary.complete.end": "Завершить",
+    "temporary.complete.keep": "Продолжить",
+    "temporary.end.title": "Завершить временный доступ",
+    "temporary.end.cleanup_failed": "Сеанс остановлен, но папка оставлена: {reason}",
+    "temporary.log.ready": "Временный доступ готов для участников",
+    "temporary.log.ended": "Временный доступ завершён",
+    "temporary.active.hint": "Временный доступ уже активен. Завершите его перед новым.",
+    "temporary.locked.start": "Завершите временный доступ перед обычной синхронизацией.",
+    "temporary.locked.settings": "Настройки заблокированы во время временного доступа.",
+    "temporary.recovery.title": "Оставшийся временный доступ",
+    "temporary.recovery.text": "Предыдущий временный сеанс оставил состояние: {folder}. Очистить только временные данные? Файлы и папки сохранятся.",
+    "temporary.recovery.keep": "Сохранить",
+    "temporary.create.code": "Добавить 6-значный код проверки",
+    "temporary.create.reveal": "Показать",
+    "temporary.create.open_confirmation": "Любой в этой сети сможет получить доступ к ресурсу без приглашения, включая чтение и разрешённые этим режимом изменения. Продолжить?",
+    "temporary.create.open_confirm": "Поделиться без пароля",
+    "temporary.banner.generic": "Временный доступ",
+    "temporary.banner.open_folder": "Открыть папку",
+    "temporary.window.title": "Временный доступ",
+    "temporary.window.lan": "Локальная сеть",
+    "temporary.state.starting": "Запуск…",
+    "temporary.state.client_exited": "Клиент остановлен — запустите снова или завершите",
+    "temporary.state.blocked": "Ошибка аутентификации или доверия — завершите доступ",
+    "temporary.state.ending": "Завершение…",
+    "temporary.state.cleanup_failed": "Очистка не удалась — завершите повторно",
+    "temporary.end.stop_unconfirmed": "Клиент не подтвердил выход. Папка и данные сохранены; повторите.",
+    "temporary.log.restarted": "Клиент временного доступа перезапущен",
+    "temporary.log.client_exited": "Клиент временного доступа завершился",
+    "temporary.log.blocked": "Доступ заблокирован аутентификацией или доверием",
+    "temporary.log.started": "Временный доступ запущен как {role}",
+    "temporary.orphan.blocked": "Оставшийся временный доступ нужно устранить перед запуском синхронизации.",
+    "temporary.capability.unsupported": "Временный доступ недоступен: {reason}.",
+    "temporary.preflight.capability": "Установленный клиент не поддерживает временный доступ ({reason}). Обновите HSYNC.",
+    "temporary.preflight.path_conflict": "Постоянный общий доступ охватывает домашний каталог. Переместите или удалите его перед временным доступом.",
+    "temporary.preflight.name_conflict": "Имя ресурса в приглашении совпадает с сохранённым. Удалите его или используйте новое приглашение.",
+    "wizard.temporary.title": "Временный доступ",
+    "wizard.temporary.desc": "Поделитесь временной папкой с устройством поблизости на короткий сеанс; она удаляется при завершении.",
+    "wizard.temporary.unavailable": "Временный доступ недоступен: {reason}",
+    "temporary.summary.title": "Проверить временный доступ",
+    "temporary.summary.direction": "Направление: {direction}",
+    "temporary.summary.open": "Открытый доступ (без пароля)",
+    "temporary.summary.protected": "Защищено сгенерированным паролем",
+    "temporary.summary.code_on": "6-значный код безопасности: включён",
+    "temporary.summary.code_off": "6-значный код безопасности: выключен",
+    "temporary.summary.folder": "В {home} будет создана новая приватная папка.",
+    "temporary.summary.free": "Свободно: {free} МБ",
+    "temporary.summary.warning": "Копии на других устройствах не удаляются при завершении. Перетаскивание всегда копирует; ссылки и специальные файлы отклоняются.",
+    "temporary.summary.stop_warning": "Запуск остановит текущую синхронизацию. Она не перезапустится автоматически после завершения доступа.",
+    "temporary.disclaimer": "HSYNC предоставляется как есть. Проверяйте важные файлы, прежде чем полагаться на синхронизацию.",
+    "temporary.recovery.continue": "Продолжить",
+    "temporary.log.pin_failed": "Не удалось закрепить создателя; доступ не запущен.",
+    "temporary.end.details": "Кэш: {files} файлов, около {size} МБ.",
+    "temporary.end.in_flight": "{count} передач ещё выполнялись.",
+    "temporary.select.folder": "Поделиться папкой",
+    "temporary.select.files": "Отправить выбранные файлы",
+    "temporary.select.browse": "Выбрать…",
+    "temporary.select.choose_files": "Выбрать файлы…",
+    "temporary.select.no_files": "Файлы не выбраны",
+    "temporary.select.files_count": "Выбрано файлов: {count}",
+    "temporary.select.share_folder": "Папка для общего доступа",
+    "temporary.select.receive_folder": "Получать файлы в",
+    "temporary.select.exchange_folder": "Папка для обмена",
+    "temporary.select.error_no_folder": "Сначала выберите папку.",
+    "temporary.select.error_no_files": "Выберите хотя бы один файл.",
+    "temporary.select.error_files_not_allowed": "Эта роль не может отправлять отдельные файлы; выберите папку.",
+    "temporary.select.browse_title": "Выберите папку",
+    "temporary.select.files_title": "Выберите файлы для отправки",
+    "temporary.summary.files": "{count} выбранных файлов будут скопированы во временную папку сеанса; оригиналы останутся.",
+    "temporary.summary.folder_path": "Папка: {path}",
+    "temporary.end.files_remain": "Файлы остаются в {folder}; End удаляет только временное состояние сеанса.",
+    "temporary.end.snapshot_removed": "Скопированные файлы этого сеанса будут удалены; оригиналы останутся.",
+    "temporary.end.action": "Завершить",
+    "temporary.end.summary_kept": "Завершить доступ? Файлы останутся в {folder}.",
+    "temporary.end.summary_snapshot": "Завершить доступ? Скопированные файлы сеанса в {folder} будут удалены; оригиналы останутся.",
+    "temporary.preflight.persistent_folder": "Эта папка принадлежит сохранённой share. Постоянная синхронизация остановится и не перезапустится автоматически. Продолжить?",
+    "temporary.banner.sharing": "Общий доступ: {path}",
+    "temporary.banner.receiving_into": "Получение в: {path}",
+    "temporary.banner.exchange_folder": "Папка обмена: {path}",
+    "temporary.banner.sending_files": "Отправка файлов из: {path}",
+    "temporary.complete.location": "Файлы находятся в: {path}",
+    "temporary.recovery.cleanup": "Очистить состояние",
+    "temporary.copy.progress": "Копирование выбранных файлов…",
+    "temporary.copy.file": "{name}",
+    "temporary.summary.sentinel": "HSYNC добавляет скрытый маркер .hsyncfolder в эту папку; приложение не изменяет ваши файлы.",
+    "temporary.summary.exchange_no_delete": "Временный обмен допускает только добавление и изменение содержимого: удаление, корзина, переименование и права отключены.",
+    "temporary.summary.non_empty": "В этой папке уже есть файлы; полученные могут конфликтовать.",
 }
-
-
-translations.update(
-    {
-        "temporary.menu.title": "Временный доступ",
-        "temporary.menu.create": "Поделиться временно",
-        "temporary.menu.join": "Присоединиться к доступу",
-        "temporary.menu.end": "Завершить временный доступ",
-        "temporary.role.host": "создатель",
-        "temporary.role.joiner": "участник",
-        "temporary.direction.send_only": "Только отправка",
-        "temporary.direction.send_only.desc": "Другие скачивают ваши файлы и не могут их изменить.",
-        "temporary.direction.receive_only": "Только приём",
-        "temporary.direction.receive_only.desc": "Другие добавляют новые файлы и папки, но не могут изменить или удалить ваши.",
-        "temporary.direction.exchange": "Обмен",
-        "temporary.direction.exchange.desc": "Обе стороны могут изменять файлы.",
-        "temporary.banner.open": "открытый доступ",
-        "temporary.banner.participants": "{count} подключено",
-        "temporary.banner.remaining": "осталось {time}",
-        "temporary.banner.invite": "Пригласить",
-        "temporary.banner.end": "Завершить",
-        "temporary.create.title": "Поделиться временно",
-        "temporary.create.intro": "Выберите, что могут делать другие. Доступ завершится по вашей команде или через час.",
-        "temporary.create.protect": "Защитить паролем",
-        "temporary.create.regenerate": "Новый пароль",
-        "temporary.create.open_warning": "Открытый доступ: любой в этой сети может присоединиться без пароля.",
-        "temporary.create.action": "Начать доступ",
-        "temporary.create.weak_password": "Выберите более надёжный пароль (не менее 12 символов).",
-        "temporary.create.stop_current": "Запуск временного доступа остановит текущую синхронизацию. Продолжить?",
-        "temporary.create.error": "Не удалось начать доступ: {reason}",
-        "temporary.invite.title": "Приглашение к доступу",
-        "temporary.invite.intro": "Отправьте приглашение на другое устройство. В нём пароль сеанса — передавайте его только выбранным людям.",
-        "temporary.invite.no_qr": "Сканирование недоступно; скопируйте текст ниже.",
-        "temporary.invite.code": "Код безопасности",
-        "temporary.invite.copy": "Копировать приглашение",
-        "temporary.invite.open_hint": "Это открытый доступ: любой в сети может присоединиться без приглашения.",
-        "temporary.invite.not_ready": "Доступ ещё запускается. Приглашение появится, когда он будет готов.",
-        "temporary.join.title": "Присоединиться к временному доступу",
-        "temporary.join.intro": "Вставьте полученное приглашение.",
-        "temporary.join.placeholder": "Текст приглашения",
-        "temporary.join.paste": "Вставить",
-        "temporary.join.action": "Присоединиться",
-        "temporary.join.error.generic": "Приглашение неверно или было изменено.",
-        "temporary.complete.title": "Доступ актуален",
-        "temporary.complete.text": "Похоже, всё синхронизировано. Можно завершить доступ.",
-        "temporary.complete.end": "Завершить",
-        "temporary.complete.keep": "Продолжить",
-        "temporary.end.title": "Завершить временный доступ",
-        "temporary.end.summary_host": "Доступ завершится, данные сеанса будут удалены. Сохранить файлы в {folder}?",
-        "temporary.end.summary_joiner": "Доступ завершится, данные сеанса будут удалены. Сохранить файлы в {folder}?",
-        "temporary.end.keep": "Сохранить",
-        "temporary.end.delete": "Удалить",
-        "temporary.end.cleanup_failed": "Сеанс остановлен, но папка оставлена: {reason}",
-        "temporary.log.ready": "Временный доступ готов для участников",
-        "temporary.log.ended": "Временный доступ завершён",
-        "temporary.active.hint": "Временный доступ уже активен. Завершите его перед новым.",
-        "temporary.locked.start": "Завершите временный доступ перед обычной синхронизацией.",
-        "temporary.locked.settings": "Настройки заблокированы во время временного доступа.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.recovery.title": "Оставшийся временный доступ",
-        "temporary.recovery.text": "Предыдущий временный доступ не был удалён: {folder}. Удалить?",
-        "temporary.recovery.delete": "Удалить",
-        "temporary.recovery.keep": "Сохранить",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.create.code": "Добавить 6-значный код проверки",
-        "temporary.create.reveal": "Показать",
-        "temporary.create.open_confirmation": "Любой в этой сети сможет получить доступ к ресурсу без приглашения, включая чтение и разрешённые этим режимом изменения. Продолжить?",
-        "temporary.create.open_confirm": "Поделиться без пароля",
-        "temporary.banner.generic": "Временный доступ",
-        "temporary.banner.open_folder": "Открыть папку",
-        "temporary.window.title": "Временный доступ",
-        "temporary.window.lan": "Локальная сеть",
-        "temporary.state.starting": "Запуск…",
-        "temporary.state.client_exited": "Клиент остановлен — запустите снова или завершите",
-        "temporary.state.blocked": "Ошибка аутентификации или доверия — завершите доступ",
-        "temporary.state.ending": "Завершение…",
-        "temporary.state.cleanup_failed": "Очистка не удалась — завершите повторно",
-        "temporary.end.stop_unconfirmed": "Клиент не подтвердил выход. Папка и данные сохранены; повторите.",
-        "temporary.log.restarted": "Клиент временного доступа перезапущен",
-        "temporary.log.client_exited": "Клиент временного доступа завершился",
-        "temporary.log.blocked": "Доступ заблокирован аутентификацией или доверием",
-        "temporary.log.started": "Временный доступ запущен как {role}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.orphan.blocked": "Оставшийся временный доступ нужно устранить перед запуском синхронизации."
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.capability.unsupported": "Временный доступ недоступен: {reason}.",
-        "temporary.preflight.capability": "Установленный клиент не поддерживает временный доступ ({reason}). Обновите HSYNC.",
-        "temporary.preflight.path_conflict": "Постоянный общий доступ охватывает домашний каталог. Переместите или удалите его перед временным доступом.",
-        "temporary.preflight.name_conflict": "Имя ресурса в приглашении совпадает с сохранённым. Удалите его или используйте новое приглашение.",
-    }
-)
-
-
-translations.update(
-    {
-        "wizard.temporary.title": "Временный доступ",
-        "wizard.temporary.desc": "Поделитесь временной папкой с устройством поблизости на короткий сеанс; она удаляется при завершении.",
-        "wizard.temporary.unavailable": "Временный доступ недоступен: {reason}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.summary.title": "Проверить временный доступ",
-        "temporary.summary.direction": "Направление: {direction}",
-        "temporary.summary.open": "Открытый доступ (без пароля)",
-        "temporary.summary.protected": "Защищено сгенерированным паролем",
-        "temporary.summary.code_on": "6-значный код безопасности: включён",
-        "temporary.summary.code_off": "6-значный код безопасности: выключен",
-        "temporary.summary.folder": "В {home} будет создана новая приватная папка.",
-        "temporary.summary.free": "Свободно: {free} МБ",
-        "temporary.summary.warning": "Копии на других устройствах не удаляются при завершении. Перетаскивание всегда копирует; ссылки и специальные файлы отклоняются.",
-        "temporary.summary.stop_warning": "Запуск остановит текущую синхронизацию. Она не перезапустится автоматически после завершения доступа.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.disclaimer": "HSYNC предоставляется как есть. Проверяйте важные файлы, прежде чем полагаться на синхронизацию."
-    }
-)
-
-
-translations.update({"temporary.recovery.continue": "Продолжить"})
-
-
-translations.update(
-    {"temporary.log.pin_failed": "Не удалось закрепить создателя; доступ не запущен."}
-)
-
-
-translations.update(
-    {
-        "temporary.end.details": "Кэш: {files} файлов, около {size} МБ.",
-        "temporary.end.in_flight": "{count} передач ещё выполнялись.",
-    }
-)

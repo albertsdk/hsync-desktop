@@ -141,9 +141,11 @@ The draft is persisted under `wizard/*`; see [wizard.md](modules/wizard.md).
   (`host`/`joiner`), creator direction, generated password (repr-hidden), optional
   6-digit code, optional invite coordinates.
 - `hsync_desktop/temporary_share/model.py::TemporaryShareSession`: session id,
-  plan, generated share name, folder, state directory, marker path and creator
-  CID/fingerprint; `engine_direction` maps a joiner to the complementary
+  plan, generated bucket/share name, engine root, state directory, marker path,
+  creator CID/fingerprint, `folder_owned`, `owned_root`, `display_label` and
+  `folder_created`; `engine_direction` maps a joiner to the complementary
   direction.
-- Recovery marker JSON (`temporary-shares/<session_id>.json`, 0600): version,
-  session id, paths, created_at, creator coordinates, `launch_phase`,
-  `st_dev`/`st_ino` identities. It never contains the password or invite.
+- Recovery marker v2 (`temporary-shares/<session_id>.json`, 0600): version,
+  session id, bucket, engine root, owned snapshot, state, created_at, display
+  label, selection mode, role/direction/open, creator coordinates, launch phase,
+  folder/owned/state identities. It never contains the password or invite.

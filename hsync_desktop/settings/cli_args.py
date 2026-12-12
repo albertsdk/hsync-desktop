@@ -15,6 +15,7 @@ import stat
 from pathlib import Path
 from typing import cast
 
+from hsync_common.format import bps_to_mbps, mbps_to_bps
 from hsync_common.protocol.pairing import (
     SYNC_DIRECTION_BIDIRECTIONAL,
     SYNC_DIRECTION_DOWNLOAD_ONLY,
@@ -23,9 +24,6 @@ from hsync_common.protocol.pairing import (
 from PySide6.QtCore import QSettings
 
 from hsync_desktop.config import (
-    BANDWIDTH_MAX_BPS,
-    BANDWIDTH_MAX_MBPS,
-    BANDWIDTH_MIN_BPS,
     DEFAULT_AUTO_APPLY,
     DEFAULT_AUTOTUNE,
     DEFAULT_BUCKET,
@@ -686,7 +684,7 @@ def get_bandwidth_limits() -> tuple[int | None, int | None]:
             upload_val = float(
                 str(upload_raw)
             )  # Convert to string first to handle weird QSettings values
-            upload = max(BANDWIDTH_MIN_BPS, min(int(upload_val * 1024 * 1024), BANDWIDTH_MAX_BPS))
+            upload = mbps_to_bps(upload_val)
         except (ValueError, TypeError):
             # Invalid stored value - remove and treat as unlimited
             s.remove("sync/bandwidth_upload")
@@ -696,9 +694,7 @@ def get_bandwidth_limits() -> tuple[int | None, int | None]:
             download_val = float(
                 str(download_raw)
             )  # Convert to string first to handle weird QSettings values
-            download = max(
-                BANDWIDTH_MIN_BPS, min(int(download_val * 1024 * 1024), BANDWIDTH_MAX_BPS)
-            )
+            download = mbps_to_bps(download_val)
         except (ValueError, TypeError):
             # Invalid stored value - remove and treat as unlimited
             s.remove("sync/bandwidth_download")
@@ -714,12 +710,14 @@ def save_bandwidth_limits(upload_mbps: float | None, download_mbps: float | None
         download_mbps: Download limit in MB/s, or None for unlimited.
     """
     s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-    if upload_mbps is not None and upload_mbps > 0:
-        s.setValue("sync/bandwidth_upload", min(float(upload_mbps), BANDWIDTH_MAX_MBPS))
+    upload_bps = mbps_to_bps(upload_mbps)
+    if upload_bps is not None:
+        s.setValue("sync/bandwidth_upload", bps_to_mbps(upload_bps))
     else:
         s.remove("sync/bandwidth_upload")
 
-    if download_mbps is not None and download_mbps > 0:
-        s.setValue("sync/bandwidth_download", min(float(download_mbps), BANDWIDTH_MAX_MBPS))
+    download_bps = mbps_to_bps(download_mbps)
+    if download_bps is not None:
+        s.setValue("sync/bandwidth_download", bps_to_mbps(download_bps))
     else:
         s.remove("sync/bandwidth_download")

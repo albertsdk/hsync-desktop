@@ -582,15 +582,22 @@ disable unsupported controls) is realized in
 - **Automatic trust, ephemeral state**: the joiner pins the invite's
   `(CID, bucket, fingerprint)` through the public `trust peer add` subcommand and
   runs `--p2p-trust strict`; there is no TOFU or trust dialog. Each session owns
-  an isolated `HSYNC_STATE_DIR` and a generated `~/hsync_<token>` folder, and
-  the Desktop launch profile never reads QSettings.
-- **Local-only end**: stopping and deleting are local; no remote wipe. The end
-  dialog defaults to **Keep files**; only an explicit Delete removes the folder,
-  and only after the client exit is verified. Unverified stops/orphans keep the
-  data and marker.
+  an isolated `HSYNC_STATE_DIR`; the launch profile never reads QSettings.
+- **User folders are not disposable**: senders share folders in place; receivers
+  choose a folder (default `Downloads/HSYNC <date time>`); End removes only
+  temporary state/marker and an app-owned selected-files snapshot. File
+  selection is limited to send-only roles and copies a snapshot; Exchange uses
+  two local replicas.
+- **No temporary mutations beyond additions/content edits**: delete, trash,
+  rename and permission-only changes are disabled in every temporary mode,
+  including Exchange; there is no temporary trash to delete at End.
+- **Local-only end, user data preserved**: stopping is local; no remote wipe.
+  End removes temporary state/marker and an app-owned selected-files snapshot only,
+  after the client/worker exit is verified. User folders and files remain; Cancel
+  or End is the only choice. Unverified stops/orphans keep the data and marker.
 - **No preview/apply**: temporary sharing starts continuous P2P immediately; the
-  folder is empty/disposable, and the app disclaimer replaces the persistent
-  preflight dialogs.
+  chosen folder or snapshot is user-selected, and the app disclaimer replaces the
+  persistent preflight dialogs.
 - **Completion evidence**: a prompt requires a complete serving pass, a current
   roster, zero known per-device backlog, non-empty content and a connected remote
   CID not already prompted; identical roster refreshes do not re-arm, a new CID

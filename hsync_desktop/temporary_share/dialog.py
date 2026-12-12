@@ -14,6 +14,7 @@ Consumers: ``hsync_desktop.main_window.temporary_share``.
 from __future__ import annotations
 
 import secrets
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -27,6 +28,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QDialog,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -44,10 +46,12 @@ from hsync_desktop.temporary_share.invite import (
     decode_invite,
     qr_matrix,
 )
-from hsync_desktop.temporary_share.model import ShareDirection, TemporarySharePlan
+from hsync_desktop.temporary_share.model import SelectionMode, ShareDirection, TemporarySharePlan
+from hsync_desktop.temporary_share.session import suggested_receive_folder
 
 __all__ = [
     "EndShareDialog",
+    "FolderSelectionControls",
     "InviteDialog",
     "JoinDialog",
     "TemporaryShareDialog",
@@ -67,10 +71,113 @@ def generate_safety_code() -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
 
 
+class FolderSelectionControls(QWidget):
+    """Folder-or-files selector shared by creator and joiner flows.
+
+    Files are only offered when the role sends; receive/Exchange always use a
+    folder. The widget validates presence only; session validation checks
+    writability, overlap and snapshot rules.
+    """
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        allow_files: bool,
+        initial_folder: Path | None = None,
+        default_folder: Path | None = None,
+        folder_label: str = "",
+    ) -> None:
+        super().__init__(parent)
+        self._allow_files = allow_files
+        self._default_folder = default_folder or suggested_receive_folder()
+        self._initial_folder = initial_folder
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.folder_radio = QRadioButton(tr("temporary.select.folder"), self)
+        self.files_radio = QRadioButton(tr("temporary.select.files"), self)
+        self.folder_radio.setChecked(True)
+        row = QHBoxLayout()
+        row.addWidget(self.folder_radio)
+        row.addWidget(self.files_radio)
+        layout.addLayout(row)
+        self.folder_label = QLabel(folder_label, self)
+        self.folder_label.setWordWrap(True)
+        layout.addWidget(self.folder_label)
+        self.folder_edit = QLineEdit(self)
+        self.folder_edit.setReadOnly(True)
+        browse = QPushButton(tr("temporary.select.browse"), self)
+        browse.clicked.connect(self._browse_folder)
+        folder_row = QHBoxLayout()
+        folder_row.addWidget(self.folder_edit, 1)
+        folder_row.addWidget(browse)
+        layout.addLayout(folder_row)
+        self.files_button = QPushButton(tr("temporary.select.choose_files"), self)
+        self.files_button.clicked.connect(self._choose_files)
+        self.files_label = QLabel(tr("temporary.select.no_files"), self)
+        self.files_label.setWordWrap(True)
+        files_row = QHBoxLayout()
+        files_row.addWidget(self.files_button)
+        files_row.addWidget(self.files_label, 1)
+        layout.addLayout(files_row)
+        self._sources: tuple[Path, ...] = ()
+        self.set_allow_files(allow_files)
+        self.set_folder(self._initial_folder or self._default_folder)
+        self.folder_radio.toggled.connect(self._sync_mode)
+
+    def set_allow_files(self, allowed: bool) -> None:
+        self._allow_files = allowed
+        self.files_radio.setVisible(allowed)
+        if not allowed:
+            self.folder_radio.setChecked(True)
+        self._sync_mode()
+
+    def set_folder_label(self, text: str) -> None:
+        self.folder_label.setText(text)
+
+    def set_folder(self, folder: Path | str | None) -> None:
+        self.folder_edit.setText(str(folder) if folder else "")
+
+    def _sync_mode(self) -> None:
+        files = self._allow_files and self.files_radio.isChecked()
+        self.folder_edit.setEnabled(not files)
+        self.files_button.setEnabled(files)
+        self.files_label.setVisible(files)
+        self.folder_label.setVisible(not files)
+
+    def _browse_folder(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self, tr("temporary.select.browse_title"), self.folder_edit.text()
+        )
+        if chosen:
+            self.folder_radio.setChecked(True)
+            self.set_folder(chosen)
+
+    def _choose_files(self) -> None:
+        chosen, _ = QFileDialog.getOpenFileNames(self, tr("temporary.select.files_title"))
+        if chosen:
+            self._sources = tuple(Path(item) for item in chosen)
+            self.files_label.setText(
+                tr("temporary.select.files_count").replace("{count}", str(len(self._sources)))
+            )
+
+    def selection(self) -> tuple[str, Path | None, tuple[Path, ...], str | None]:
+        if self._allow_files and self.files_radio.isChecked():
+            if not self._sources:
+                return "files", None, (), tr("temporary.select.error_no_files")
+            return "files", None, self._sources, None
+        folder_text = self.folder_edit.text().strip()
+        if not folder_text:
+            return "folder", None, (), tr("temporary.select.error_no_folder")
+        return "folder", Path(folder_text), (), None
+
+
 class TemporaryShareDialog(QDialog):
     """Create a share: pick the direction, choose protected or open."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, *, initial_folder: Path | None = None
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("temporary.create.title"))
         self.setModal(True)
@@ -90,6 +197,7 @@ class TemporaryShareDialog(QDialog):
         ):
             button = QRadioButton(tr(key))
             self._direction_buttons[direction] = button
+            button.toggled.connect(self._update_selection_ui)
             layout.addWidget(button)
             description = QLabel(tr(f"{key}.desc"))
             description.setWordWrap(True)
@@ -97,6 +205,16 @@ class TemporaryShareDialog(QDialog):
             description.setProperty("directionFor", direction)
             layout.addWidget(description)
         self._direction_buttons["bidirectional"].setChecked(True)
+
+        self._selection = FolderSelectionControls(
+            self,
+            allow_files=True,
+            initial_folder=initial_folder,
+            default_folder=suggested_receive_folder(),
+            folder_label=tr("temporary.select.share_folder"),
+        )
+        layout.addWidget(self._selection)
+        self._update_selection_ui()
 
         self._protect = QCheckBox(tr("temporary.create.protect"))
         self._protect.setChecked(True)
@@ -152,6 +270,19 @@ class TemporaryShareDialog(QDialog):
             QLineEdit.EchoMode.Normal if revealed else QLineEdit.EchoMode.Password
         )
 
+    def _update_selection_ui(self) -> None:
+        if not hasattr(self, "_selection"):
+            return
+        direction = self._selected_direction()
+        sender_only = direction == "upload-only"
+        self._selection.set_allow_files(sender_only)
+        if sender_only:
+            self._selection.set_folder_label(tr("temporary.select.share_folder"))
+        elif direction == "download-only":
+            self._selection.set_folder_label(tr("temporary.select.receive_folder"))
+        else:
+            self._selection.set_folder_label(tr("temporary.select.exchange_folder"))
+
     def _selected_direction(self) -> str:
         for direction, button in self._direction_buttons.items():
             if button.isChecked():
@@ -177,10 +308,12 @@ class TemporaryShareDialog(QDialog):
 
         home = Path.home()
         try:
-            free_bytes = shutil.disk_usage(home).free
+            free_bytes = shutil.disk_usage(plan.receive_folder or home).free
         except OSError:
             free_bytes = None
-        dialog = TemporaryShareSummaryDialog(plan, home=home, free_bytes=free_bytes, parent=self)
+        dialog = TemporaryShareSummaryDialog(
+            plan, home=home, free_bytes=free_bytes, folder=plan.receive_folder, parent=self
+        )
         return dialog.exec() == QDialog.DialogCode.Accepted
 
     def _on_create(self) -> None:
@@ -194,11 +327,19 @@ class TemporaryShareDialog(QDialog):
             except WeakGroupPassphrase:
                 self._show_error(tr("temporary.create.weak_password"))
                 return
+        mode, folder, sources, selection_error = self._selection.selection()
+        if selection_error:
+            self._show_error(selection_error)
+            return
+        direction = cast(ShareDirection, self._selected_direction())
         plan = TemporarySharePlan(
             role="host",
-            direction=cast(ShareDirection, self._selected_direction()),
+            direction=direction,
             password=password,
             code=generate_safety_code() if self._code.isChecked() else None,
+            selection_mode=cast(SelectionMode, mode),
+            source_paths=sources,
+            receive_folder=folder,
         )
         if not self._confirm_summary(plan):
             return
@@ -227,6 +368,7 @@ class TemporaryShareSummaryDialog(QDialog):
         *,
         home: Path,
         free_bytes: int | None,
+        folder: Path | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -252,14 +394,37 @@ class TemporaryShareSummaryDialog(QDialog):
         layout.addWidget(QLabel(protection))
         code = tr("temporary.summary.code_on") if plan.code else tr("temporary.summary.code_off")
         layout.addWidget(QLabel(code))
-        folder = tr("temporary.summary.folder").replace("{home}", str(home))
-        layout.addWidget(QLabel(folder))
+        if plan.selection_mode == "files":
+            summary_folder = tr("temporary.summary.files").replace(
+                "{count}", str(len(plan.source_paths))
+            )
+        elif folder is not None:
+            summary_folder = tr("temporary.summary.folder_path").replace("{path}", str(folder))
+        else:
+            summary_folder = tr("temporary.summary.folder").replace("{home}", str(home))
+        layout.addWidget(QLabel(summary_folder))
         if free_bytes is not None:
             free_mb = free_bytes // (1024 * 1024)
             layout.addWidget(QLabel(tr("temporary.summary.free").replace("{free}", str(free_mb))))
         warning = QLabel(tr("temporary.summary.warning"))
         warning.setWordWrap(True)
         layout.addWidget(warning)
+        if plan.selection_mode == "folder" and folder is not None and folder.exists():
+            sentinel = QLabel(tr("temporary.summary.sentinel"))
+            sentinel.setWordWrap(True)
+            layout.addWidget(sentinel)
+            try:
+                non_empty = any(folder.iterdir())
+            except OSError:
+                non_empty = False
+            if non_empty:
+                existing = QLabel(tr("temporary.summary.non_empty"))
+                existing.setWordWrap(True)
+                layout.addWidget(existing)
+        if plan.direction == "bidirectional":
+            exchange_note = QLabel(tr("temporary.summary.exchange_no_delete"))
+            exchange_note.setWordWrap(True)
+            layout.addWidget(exchange_note)
         note = QLabel(tr("temporary.summary.stop_warning"))
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -336,7 +501,9 @@ class InviteDialog(QDialog):
 class JoinDialog(QDialog):
     """Paste an invite, validate it and return the participant plan."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, *, initial_folder: Path | None = None
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("temporary.join.title"))
         self.setModal(True)
@@ -355,6 +522,16 @@ class JoinDialog(QDialog):
         self._preview.setWordWrap(True)
         self._preview.hide()
         layout.addWidget(self._preview)
+        self._selection = FolderSelectionControls(
+            self,
+            allow_files=False,
+            initial_folder=initial_folder,
+            default_folder=suggested_receive_folder(),
+            folder_label=tr("temporary.select.receive_folder"),
+        )
+        self._selection.setVisible(False)
+        self._selection_direction = ""
+        layout.addWidget(self._selection)
         stop_note = QLabel(tr("temporary.summary.stop_warning"), self)
         stop_note.setWordWrap(True)
         layout.addWidget(stop_note)
@@ -400,6 +577,22 @@ class JoinDialog(QDialog):
             text = f"{text} · {tr('temporary.invite.code')}: {plan.code}"
         self._preview.setText(text)
         self._preview.show()
+        self._configure_selection(plan.participant_direction)
+
+    def _configure_selection(self, participant_direction: str) -> None:
+        if participant_direction == self._selection_direction:
+            self._selection.setVisible(True)
+            return
+        self._selection_direction = participant_direction
+        self._selection.set_allow_files(participant_direction == "upload-only")
+        if participant_direction == "upload-only":
+            self._selection.set_folder_label(tr("temporary.select.share_folder"))
+        elif participant_direction == "download-only":
+            self._selection.set_folder_label(tr("temporary.select.receive_folder"))
+            self._selection.set_folder(suggested_receive_folder())
+        else:
+            self._selection.set_folder_label(tr("temporary.select.exchange_folder"))
+        self._selection.setVisible(True)
 
     def _paste(self) -> None:
         clipboard = QApplication.clipboard()
@@ -408,12 +601,27 @@ class JoinDialog(QDialog):
 
     def _on_join(self) -> None:
         try:
-            self._plan = decode_invite(self._text.toPlainText())
+            plan = decode_invite(self._text.toPlainText())
         except InviteError as exc:
             key = f"temporary.join.error.{exc.reason}"
             self._error.setText(_translate_or(key, tr("temporary.join.error.generic")))
             self._error.show()
             return
+        mode, folder, sources, selection_error = self._selection.selection()
+        if selection_error:
+            self._error.setText(selection_error)
+            self._error.show()
+            return
+        if mode == "files" and plan.participant_direction != "upload-only":
+            self._error.setText(tr("temporary.select.error_files_not_allowed"))
+            self._error.show()
+            return
+        self._plan = replace(
+            plan,
+            selection_mode=cast(SelectionMode, mode),
+            source_paths=sources,
+            receive_folder=folder,
+        )
         self.accept()
 
     def result_plan(self) -> TemporarySharePlan | None:
@@ -421,11 +629,10 @@ class JoinDialog(QDialog):
 
 
 class EndShareDialog(QDialog):
-    """Typed end-of-share summary: keep, delete or cancel.
+    """Typed end-of-share summary: cancel or end.
 
-    ``choice`` is ``"keep"``, ``"delete"`` or ``None`` (cancelled). The delete
-    action is never the default and names exactly what is removed, so the
-    participant path cannot copy "just close the window" into data loss.
+    User folders are never deleted; the session's app-owned selected-files
+    snapshot is removed by cleanup. ``choice`` is ``"end"`` or ``None``.
     """
 
     def __init__(
@@ -435,6 +642,7 @@ class EndShareDialog(QDialog):
         *,
         folder: str | None = None,
         details: str = "",
+        folder_owned: bool = False,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("temporary.end.title"))
@@ -449,6 +657,13 @@ class EndShareDialog(QDialog):
             detail_label = QLabel(details)
             detail_label.setWordWrap(True)
             layout.addWidget(detail_label)
+        fate = QLabel(
+            tr("temporary.end.snapshot_removed")
+            if folder_owned
+            else tr("temporary.end.files_remain").replace("{folder}", folder or "")
+        )
+        fate.setWordWrap(True)
+        layout.addWidget(fate)
         if folder:
             open_folder = QPushButton(tr("temporary.banner.open_folder"), self)
             open_folder.clicked.connect(
@@ -461,16 +676,13 @@ class EndShareDialog(QDialog):
         cancel.clicked.connect(self.reject)
         buttons.addWidget(cancel)
         buttons.addStretch(1)
-        delete = QPushButton(tr("temporary.end.delete"), self)
-        delete.clicked.connect(lambda: self._choose("delete"))
-        buttons.addWidget(delete)
-        keep = QPushButton(tr("temporary.end.keep"), self)
-        keep.clicked.connect(lambda: self._choose("keep"))
-        buttons.addWidget(keep)
+        end = QPushButton(tr("temporary.end.action"), self)
+        end.clicked.connect(self._choose)
+        buttons.addWidget(end)
         layout.addLayout(buttons)
 
-    def _choose(self, choice: str) -> None:
-        self.choice = choice
+    def _choose(self) -> None:
+        self.choice = "end"
         self.accept()
 
 

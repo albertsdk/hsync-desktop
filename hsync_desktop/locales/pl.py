@@ -4,7 +4,6 @@
 """Polish translations for HSYNC Desktop."""
 
 translations: dict[str, str] = {
-    # App
     "app.name": "HSYNC Desktop",
     "app.tagline": "Synchronizuj swoje urządzenia",
     "about.copyright": "Copyright © 2022-2026",
@@ -18,10 +17,8 @@ translations: dict[str, str] = {
     "about.credits.full_list": "Pełna lista na GitHubie",
     "common.checking": "Sprawdzanie…",
     "app.loading": "Ładowanie…",
-    # Status
     "status.connected": "Połączono",
     "status.disconnected": "Rozłączono",
-    # When the last sync ran, and whether it worked
     "status.last_sync": "Ostatnia synchronizacja {when}",
     "status.last_sync_failed": "Ostatnia synchronizacja {when} · ostatnia próba nie powiodła się",
     "status.sync_never": "Brak zapisanej synchronizacji",
@@ -47,12 +44,10 @@ translations: dict[str, str] = {
     "sync.log_start": "--- Synchronizacja rozpoczęta ---",
     "tip.start": "Rozpocznij synchronizację — najpierw pojawia się plan do potwierdzenia",
     "tip.start_simulation": "Tryb symulacji: to uruchomienie tylko pokazuje podgląd, nic nie jest stosowane.",
-    # Roles
     "role.master": "Urządzenie główne",
     "role.client": "Urządzenie podrzędne",
     "role.master_tip": "To urządzenie jest główne",
     "role.client_tip": "To urządzenie jest podrzędne",
-    # Labels
     "label.bucket": "Nazwa udziału:",
     "label.group": "Grupa:",
     "label.peers": "Urządzenia:",
@@ -67,16 +62,13 @@ translations: dict[str, str] = {
     "label.sent": "↑ Wysłano:",
     "label.received": "↓ Odebrano:",
     "label.files": "plików",
-    # Buttons
     "btn.start": "▶  Uruchom",
     "btn.stop": "■  Zatrzymaj",
     "btn.settings": "⚙  Ustawienia",
     "btn.browse": "…",
     "btn.browse_tip": "Przeglądaj",
-    # Panels
     "panel.files": "Pliki",
     "panel.log": "Dziennik",
-    # File table headers
     "file.name": "Nazwa",
     "file.type": "Typ",
     "file.size": "Rozmiar",
@@ -98,7 +90,6 @@ translations: dict[str, str] = {
     "file.show_hidden": "Pokaż ukryte pliki",
     "file.reset_columns": "Zresetuj kolumny",
     "tip.reset_columns": "Przywróć domyślny układ kolumn: kolejność, widoczność i dopasowane szerokości.",
-    # File type categories
     "ftype.folder": "Folder",
     "ftype.image": "Obraz",
     "ftype.audio": "Audio",
@@ -112,7 +103,6 @@ translations: dict[str, str] = {
     "ftype.font": "Czcionka",
     "ftype.executable": "Plik wykonywalny",
     "ftype.other": "Inne",
-    # File detail panel
     "detail.title": "Właściwości",
     "detail.filepath": "Lokalizacja:",
     "detail.filename": "Nazwa pliku:",
@@ -169,7 +159,6 @@ translations: dict[str, str] = {
     "detail.downloading": "Pobieranie",
     "detail.uploading": "Wysyłanie",
     "detail.deleted": "Usunięto",
-    # Settings tabs
     "settings.title": "Ustawienia",
     "settings.connection": "Połączenie",
     "settings.server_mode": "Tryb serwera",
@@ -181,7 +170,6 @@ translations: dict[str, str] = {
     "settings.p2p": "Tryb bezpośredni",
     "settings.log": "Dziennik",
     "settings.appearance": "Wygląd",
-    # Settings connection
     "settings.server_url": "Adres serwera",
     "settings.api_key": "Klucz API",
     "settings.insecure": "Pomiń weryfikację certyfikatu (niebezpieczne)",
@@ -206,7 +194,6 @@ translations: dict[str, str] = {
     "settings.test_rendezvous_failure": "✗ Serwer wyszukiwania nieosiągalny. Sprawdź adres serwera wyszukiwania i sieć.",
     "settings.invalid_rendezvous_endpoint": "Nieprawidłowy adres serwera wyszukiwania. Wprowadź adres taki jak rdv.example.net lub rdv.example.net:8443.",
     "settings.invalid_filter_path": "Nieprawidłowy podfolder. Podaj ścieżkę względną do folderu udostępnionego, np. photos lub media/2024.",
-    # Settings sync
     "settings.bucket": "Nazwa udziału",
     "settings.watch": "Śledź zmiany (ciągle)",
     "settings.resync": "Okresowe pełne sprawdzenie",
@@ -261,7 +248,6 @@ translations: dict[str, str] = {
     "settings.group.transfer": "Transfery",
     "settings.group.sharing": "Udostępnianie urządzeniom",
     "settings.group.maintenance": "Konserwacja",
-    # Settings p2p
     "settings.p2p_group": "Nazwa grupy",
     "settings.p2p_rendezvous": "Serwery wyszukiwania (opcjonalnie)",
     "settings.p2p_rendezvous_trust": "Weryfikacja tożsamości",
@@ -337,12 +323,10 @@ translations: dict[str, str] = {
     "settings.p2p_trust_ask": "Pytaj przy pierwszym użyciu",
     "settings.p2p_trust_accept_new": "Akceptuj automatycznie",
     "settings.p2p_trust_strict": "Wymagaj zapisanej tożsamości",
-    # Settings log
     "settings.verbose": "Szczegółowe dane dziennika",
     "settings.show_log_panel": "Pokaż panel dziennika",
     "settings.quiet": "Cichy (wstrzymaj dane wyjściowe)",
     "settings.logfile": "Plik dziennika",
-    # Settings appearance
     "settings.theme": "Motyw",
     "settings.theme_light": "Jasny",
     "settings.theme_dark": "Ciemny",
@@ -411,7 +395,6 @@ translations: dict[str, str] = {
     "settings.save": "Zapisz",
     "settings.apply": "Zastosuj",
     "settings.cancel": "Anuluj",
-    # Tooltips
     "tip.server_url": "Nazwa hosta, adres IP lub host:port serwera HSYNC; https:// i port 9753 są domyślne. Pozostaw puste, aby używać tylko trybu bezpośredniego.",
     "tip.share_size": "Miejsce zajmowane przez udostępniony folder na tym urządzeniu i łączny rozmiar udostępnienia (pliki na zdalnym serwerze + lokalne pliki jeszcze nieprzesłane).",
     "tip.compare_waiting": "Sprawdzanie rozpoczyna się automatycznie, gdy synchronizacja działa i urządzenie jest osiągalne. Naciśnij F5, aby zobaczyć, czego brakuje.",
@@ -445,7 +428,6 @@ translations: dict[str, str] = {
     "tip.ignore_patterns": "Dodatkowe wzorce plików do pominięcia (ta sama składnia co .gitignore), dodawane do .hsyncignore.",
     "tip.edit_hsyncignore": "Edytuj plik .hsyncignore w katalogu głównym folderu udostępnionego",
     "tip.reset_state": "Zapomnij historię synchronizacji tego folderu, aby następna synchronizacja odtworzyła ją od zera (synchronizowane pliki nigdy nie są ruszane)",
-    # .hsyncignore editor dialog
     "hsyncignore.title": "Reguły ignorowania",
     "hsyncignore.description": "Wzorce używają składni .gitignore. Jeden wzorzec na wiersz. Wiersze zaczynające się od # to komentarze.",
     "hsyncignore.no_path_warning": "Najpierw ustaw ścieżkę folderu udostępnionego.",
@@ -483,7 +465,6 @@ translations: dict[str, str] = {
     "tip.start_at_login": "Uruchamiaj HSYNC zminimalizowany do zasobnika przy logowaniu",
     "tip.check_updates": "Raz dziennie pyta stronę wydań, czy istnieje nowsza stabilna wersja. Wersje przedpremierowe (alpha, beta, rc) nigdy nie są proponowane. Nic nie jest pobierane ani instalowane.",
     "tip.start_at_login_unsupported": "Automatyczne uruchamianie nie jest obsługiwane w tym systemie",
-    # Warnings
     "warn.deletion_policy_title": "Uwaga",
     "warn.deletion_policy_msg": "Po wybraniu „Zastosuj usuwanie” plik usunięty na jednym urządzeniu zostanie usunięty na wszystkich zsynchronizowanych urządzeniach. Kontynuować?",
     "warn.prefer_master_title": "Niezgodność ustawień",
@@ -495,11 +476,9 @@ translations: dict[str, str] = {
     "warn.start_at_login_failed": "Nie udało się zaktualizować wpisu automatycznego uruchamiania: {error}",
     "warn.keyless_p2p_title": "Uruchomić bez wspólnego hasła?",
     "warn.keyless_p2p_msg": "Tryb bezpośredni działa bez wspólnego hasła: urządzenia nie są uwierzytelniane, a odczyt jest otwarty dla każdego, kto dotrze do tego urządzenia. Kontynuować?",
-    # Connection active warnings
     "settings.connection_active_warning": "Niektóre ustawienia są wyłączone podczas działania synchronizacji. Zatrzymaj synchronizację, aby je zmienić.",
     "tip.disabled_during_sync": "Tego ustawienia nie można zmienić podczas działania synchronizacji.",
     "tip.capability_unsupported": "Ta opcja nie jest obsługiwana przez zainstalowany silnik synchronizacji.",
-    # Tray menu
     "tray.show": "Pokaż",
     "tray.hide": "Ukryj",
     "tray.minimize": "Zminimalizuj do zasobnika",
@@ -513,7 +492,6 @@ translations: dict[str, str] = {
     "tray.stop": "Zatrzymaj",
     "tray.settings": "Ustawienia…",
     "tray.quit": "Zakończ",
-    # Notifications
     "notif.download_complete": "Pobieranie zakończone: {filename}",
     "notif.error": "Błąd",
     "notif.warning": "Ostrzeżenie",
@@ -616,17 +594,14 @@ translations: dict[str, str] = {
     "notif.security_rejected_msg": "Odrzucono niebezpieczną ścieżkę zdalną: {path}",
     "notif.conflict_resolved_title": "Konflikt plików rozwiązany",
     "notif.conflict_resolved_msg": "{file} został zmodyfikowany po obu stronach. Zachowano wersję zdalną; Twoja wersja lokalna została zapisana jako {conflict_copy}.",
-    # Preview
     "preview.no_actions": "Brak działań do wykonania — wszystko jest zsynchronizowane.",
     "compare.no_devices": "Żadne inne urządzenie nie jest osiągalne, więc nie ma jeszcze czego porównywać. Sprawdzanie uruchomi się automatycznie, gdy dołączy urządzenie.",
     "preview.simulation_no_changes": "Tryb symulacji: nie zastosowano żadnych zmian. Wyłącz go w Ustawienia → Synchronizacja, aby wykonać naprawdę.",
-    # Disclaimer
     "disclaimer.title": "Zastrzeżenie",
     "disclaimer.message": "Korzystanie z tego oprogramowania odbywa się wyłącznie na ryzyko użytkownika. Autor i wszyscy współtwórcy nie ponoszą żadnej odpowiedzialności za jakiekolwiek szkody spowodowane jego użyciem.\n\nKontynuując, potwierdzasz, że przeczytałeś i zrozumiałeś to zastrzeżenie.",
     "disclaimer.acknowledge": "Rozumiem",
     "disclaimer.not_now": "Nie teraz",
     "disclaimer.dont_show": "Nie pokazuj ponownie tego komunikatu",
-    # Preview Summary Dialog
     "preview_summary.title": "Podgląd synchronizacji",
     "preview_summary.title_plan": "Plan synchronizacji",
     "preview_summary.summary_changes": "Zmiany: {count}",
@@ -667,16 +642,13 @@ translations: dict[str, str] = {
     "preview_summary.sync": "Synchronizuj",
     "preview_summary.sync_now": "Synchronizuj teraz",
     "preview_summary.ok": "OK",
-    # Settings appearance - log panel
     "settings.show_log": "Pokaż panel dziennika",
-    # API Key dialog
     "apikey.title": "Wymagany klucz API",
     "apikey.error_message": "Uwierzytelnianie nie powiodło się. Klucz API jest nieprawidłowy lub go brakuje.",
     "apikey.prompt": "Wprowadź prawidłowy klucz API, aby kontynuować.",
     "apikey.label": "Klucz API",
     "apikey.save": "Zapisz i ponów",
     "apikey.cancel": "Anuluj",
-    # p2p auth error
     "p2pauth.title": "Uwierzytelnianie w trybie bezpośrednim nie powiodło się",
     "p2pauth.error_message": "Uwierzytelnianie w trybie bezpośrednim nie powiodło się. Wspólne hasło jest nieprawidłowe lub go brak.",
     "p2pauth.error.too_short": "Wspólne hasło musi mieć co najmniej 12 znaków.",
@@ -688,9 +660,7 @@ translations: dict[str, str] = {
     "p2pauth.rdv_key_update_title": "Klucz serwera wyszukiwania",
     "p2pauth.rdv_key_update_msg": "Skonfigurowano serwer wyszukiwania, który rozpoznaje Twoją grupę na podstawie klucza pochodzącego z tego hasła. Zmieniłeś hasło, więc serwer ma teraz inny klucz. Przekaż operatorowi serwera nową linię przez „Pokaż klucz grupy…”, w przeciwnym razie serwer odrzuci grupę tego urządzenia.",
     "p2pauth.retrying": "Ponawianie ze zaktualizowanym wspólnym hasłem…",
-    # Info banner
     "banner.reconnecting": "Ponowne łączenie ze zaktualizowanymi poświadczeniami…",
-    # Log context menu
     "log.select_all": "Zaznacz wszystko",
     "log.copy": "Kopiuj",
     "log.clear": "Wyczyść dziennik",
@@ -705,10 +675,8 @@ translations: dict[str, str] = {
     "log.search_placeholder": "Filtruj komunikaty dziennika…",
     "tip.log_search": "Pokaż tylko wpisy zawierające ten tekst.",
     "tip.log_levels": "Wybierz poziomy dziennika do pokazania.",
-    # File context menu
     "ctx.open": "Otwórz",
     "ctx.open_containing": "Otwórz zawierający folder",
-    # Path bar (breadcrumb): open the folder shown, including an empty one
     "ctx.open_folder": "Otwórz folder w menedżerze plików",
     "file.empty_folder": "Ten folder jest pusty",
     "tip.breadcrumb": "Kliknij segment, aby go otworzyć, lub kliknij prawym przyciskiem myszy, aby otworzyć folder w menedżerze plików albo skopiować jego ścieżkę.",
@@ -756,7 +724,6 @@ translations: dict[str, str] = {
     "dnd.import_cancelled": "Import anulowany: zaimportowano {done} z {total} element(ów).",
     "dnd.error_no_folder": "Nie skonfigurowano folderu udostępnionego.",
     "dnd.error_invalid": "Tych elementów nie można zaimportować do folderu udostępnionego.",
-    # Folder navigation
     "folder.items": "{count} elementów",
     "folder.status.error": "Błąd",
     "folder.status.syncing": "Synchronizacja",
@@ -772,14 +739,11 @@ translations: dict[str, str] = {
     "nav.forward": "Dalej",
     "nav.up": "W górę",
     "nav.root": "Katalog główny",
-    # Dialog buttons
     "btn.cancel": "Anuluj",
     "btn.yes": "Tak",
     "btn.no": "Nie",
-    # Overwrite confirmation
     "ctx.confirm_overwrite_title": "Potwierdź nadpisanie",
     "ctx.confirm_overwrite": "«{name}» już istnieje w «{dest}». Nadpisać?",
-    # Menu bar
     "menu.sync": "&Synchronizacja",
     "menu.sync.start": "Uruchom",
     "menu.sync.preview": "Porównaj",
@@ -837,7 +801,6 @@ translations: dict[str, str] = {
     "menu.help.github": "Projekt na GitHubie",
     "menu.help.about": "O programie",
     "menu.help.updates": "Sprawdź aktualizacje…",
-    # Release update check (ADR-0048)
     "updates.dialog_title": "Aktualizacja oprogramowania",
     "updates.available_msg": "HSYNC Desktop {latest} jest dostępna. Używasz wersji {current}.",
     "updates.up_to_date_msg": "HSYNC Desktop {current} to najnowsza wersja.",
@@ -848,7 +811,6 @@ translations: dict[str, str] = {
     "updates.check_at_startup": "Sprawdzaj aktualizacje przy uruchomieniu",
     "updates.dont_remind": "Nie przypominaj o tej wersji",
     "license.unavailable": "Tekst licencji niedostępny.",
-    # Bandwidth dialog
     "bandwidth.title": "Limity przepustowości",
     "details.button": "Szczegóły",
     "tip.details_button": "Pokaż rozmiar folderu, uczestniczące urządzenia, sumy sesji i limit przepustowości.",
@@ -861,10 +823,8 @@ translations: dict[str, str] = {
     "bandwidth.click_to_edit": "Kliknij, aby edytować limity przepustowości",
     "bandwidth.applied": "Zaktualizowano limity przepustowości: wysyłanie {upload} MB/s, pobieranie {download} MB/s",
     "bandwidth.saved": "Zapisano limity przepustowości: wysyłanie {upload} MB/s, pobieranie {download} MB/s",
-    # Disk space errors
     "error.insufficient_disk_space": "Niewystarczające miejsce na dysku",
     "error.insufficient_disk_space_msg": "Do rozpoczęcia synchronizacji wymagane jest co najmniej {required} MB wolnego miejsca na dysku.\nDostępne: {available} MB.",
-    # Setup wizard
     "wizard.title": "Skonfiguruj HSYNC",
     "wizard.subtitle": "Kilka pytań i możesz synchronizować.",
     "wizard.step_counter": "Krok {current} z {total}",
@@ -1008,7 +968,6 @@ translations: dict[str, str] = {
     "conn.menu.settings": "Server settings",
     "detail.elements": "Zawartość:",
     "folder.item": "{count} item",
-    # Shares (named shares)
     "shares.menu.title": "Udziały",
     "shares.menu.new": "Nowy udział…",
     "shares.menu.open_folder": "Otwórz folder",
@@ -1080,7 +1039,6 @@ translations: dict[str, str] = {
     "tip.trash_retention": "Jak długo zastosowane usunięcie pozostaje do przywrócenia z kosza.",
     "settings.trash_max_size": "Limit rozmiaru kosza (GB)",
     "tip.trash_max_size": "Ile miejsca na dysku może zająć kosz. Auto rezerwuje część dysku, z minimum.",
-    # Ignore-rule report
     "file.show_exclusions": "Co jest wykluczone…",
     "tip.show_exclusions": "Pokazuje, co reguły wykluczeń pomijają w synchronizacji, reguła po regule. Nic nie zmienia na dysku.",
     "exclusions.title": "Co jest wykluczone",
@@ -1103,14 +1061,12 @@ translations: dict[str, str] = {
     "tip.exclusions_edit_rules": "Otwiera plik reguł wykluczeń; po zapisaniu lista jest tworzona od nowa.",
     "hsyncignore.preview": "Sprawdź, co wykluczają te reguły…",
     "tip.hsyncignore_preview": "Pokazuje elementy wykluczone przez te wzorce, także wiersze jeszcze niezapisane.",
-    # Excluded-items view
     "detail.excluded": "Wykluczone",
     "file.show_excluded": "Pokaż wykluczone elementy",
     "tip.show_excluded": "Pokazuje też, co reguły wykluczeń pomijają — wyszarzone. Te elementy nigdy nie są synchronizowane; menu nagłówka otwiera raport reguł.",
     "tip.show_not_applied": "Wyświetla także pliki, których synchronizacja jednokierunkowa nie stosuje, na szaro. W bieżącym kierunku nigdy nie są przesyłane.",
     "file.show_not_applied": "Pokaż niezastosowane elementy",
     "tip.excluded_action": "Ten element jest wykluczony przez regułę, więc nigdy nie jest przesyłany.",
-    # Row action: exclude / include an entry
     "ctx.exclude": "Wyklucz z synchronizacji…",
     "tip.ctx_exclude": "Dodaje regułę pomijającą ten element: pozostaje na dysku i nie jest już przesyłany.",
     "ctx.include": "Włącz ponownie do synchronizacji…",
@@ -1128,165 +1084,131 @@ translations: dict[str, str] = {
     "ctx.confirm_include": "Dodać te reguły do .hsyncignore? Elementy będą znów synchronizowane.",
     "ctx.confirm_include_builtin": "Był wykluczony przez regułę wbudowaną ({rule}): włączenie uczyni go częścią synchronizacji.",
     "ctx.confirm_more": "… i {count} więcej",
+    "temporary.menu.title": "Udostępnianie tymczasowe",
+    "temporary.menu.create": "Udostępnij tymczasowo",
+    "temporary.menu.join": "Dołącz do udostępniania",
+    "temporary.menu.end": "Zakończ udostępnianie",
+    "temporary.role.host": "twórca",
+    "temporary.role.joiner": "uczestnik",
+    "temporary.direction.send_only": "Tylko wysyłaj",
+    "temporary.direction.send_only.desc": "Inni pobierają Twoje pliki. Nie mogą zmieniać Twoich.",
+    "temporary.direction.receive_only": "Tylko odbieraj",
+    "temporary.direction.receive_only.desc": "Inni dodają nowe pliki i foldery. Nie mogą zmieniać ani usuwać Twoich.",
+    "temporary.direction.exchange": "Wymiana",
+    "temporary.direction.exchange.desc": "Obie strony mogą zmieniać pliki.",
+    "temporary.banner.open": "udostępnianie otwarte",
+    "temporary.banner.participants": "{count} połączonych",
+    "temporary.banner.remaining": "pozostało {time}",
+    "temporary.banner.invite": "Zaproś",
+    "temporary.banner.end": "Zakończ",
+    "temporary.create.title": "Udostępnij tymczasowo",
+    "temporary.create.intro": "Wybierz, co mogą robić inni. Udostępnianie kończy się po zakończeniu lub po godzinie.",
+    "temporary.create.protect": "Chroń hasłem",
+    "temporary.create.regenerate": "Nowe hasło",
+    "temporary.create.open_warning": "Udostępnianie otwarte: każdy w tej sieci może dołączyć bez hasła.",
+    "temporary.create.action": "Rozpocznij udostępnianie",
+    "temporary.create.weak_password": "Wybierz silniejsze hasło (co najmniej 12 znaków).",
+    "temporary.create.stop_current": "Rozpoczęcie udostępniania zatrzyma bieżącą synchronizację. Kontynuować?",
+    "temporary.create.error": "Nie można rozpocząć udostępniania: {reason}",
+    "temporary.invite.title": "Zaproś do udostępniania",
+    "temporary.invite.intro": "Wyślij to zaproszenie na drugie urządzenie. Zawiera hasło sesji — udostępniaj je tylko wybranym osobom.",
+    "temporary.invite.no_qr": "Skanowanie niedostępne; skopiuj tekst poniżej.",
+    "temporary.invite.code": "Kod bezpieczeństwa",
+    "temporary.invite.copy": "Kopiuj zaproszenie",
+    "temporary.invite.open_hint": "To udostępnianie otwarte: każdy w sieci może dołączyć bez zaproszenia.",
+    "temporary.invite.not_ready": "Udostępnianie jeszcze się uruchamia. Zaproszenie pojawi się, gdy będzie gotowe.",
+    "temporary.join.title": "Dołącz do udostępniania",
+    "temporary.join.intro": "Wklej otrzymane zaproszenie.",
+    "temporary.join.placeholder": "Treść zaproszenia",
+    "temporary.join.paste": "Wklej",
+    "temporary.join.action": "Dołącz",
+    "temporary.join.error.generic": "To zaproszenie jest nieprawidłowe lub zostało zmienione.",
+    "temporary.complete.title": "Udostępnianie aktualne",
+    "temporary.complete.text": "Wszystko wygląda na zsynchronizowane. Możesz zakończyć udostępnianie.",
+    "temporary.complete.end": "Zakończ teraz",
+    "temporary.complete.keep": "Kontynuuj",
+    "temporary.end.title": "Zakończ udostępnianie",
+    "temporary.end.cleanup_failed": "Sesja została zatrzymana, ale folder pozostał: {reason}",
+    "temporary.log.ready": "Udostępnianie jest gotowe dla uczestników",
+    "temporary.log.ended": "Udostępnianie zakończone",
+    "temporary.active.hint": "Udostępnianie tymczasowe jest już aktywne. Zakończ je przed rozpoczęciem nowego.",
+    "temporary.locked.start": "Zakończ udostępnianie tymczasowe przed rozpoczęciem zwykłej synchronizacji.",
+    "temporary.locked.settings": "Ustawienia są zablokowane podczas udostępniania tymczasowego.",
+    "temporary.recovery.title": "Pozostałe udostępnianie tymczasowe",
+    "temporary.recovery.text": "Poprzednia sesja tymczasowa pozostawiła stan: {folder}. Wyczyścić tylko dane tymczasowe? Pliki i foldery pozostaną.",
+    "temporary.recovery.keep": "Zachowaj",
+    "temporary.create.code": "Dodaj 6-cyfrowy kod weryfikacyjny",
+    "temporary.create.reveal": "Pokaż",
+    "temporary.create.open_confirmation": "Każdy w tej sieci będzie mógł uzyskać dostęp do udostępniania bez zaproszenia, w tym odczyt i dozwolone w tym kierunku zmiany. Kontynuować?",
+    "temporary.create.open_confirm": "Udostępnij bez hasła",
+    "temporary.banner.generic": "Udostępnianie tymczasowe",
+    "temporary.banner.open_folder": "Otwórz folder",
+    "temporary.window.title": "Udostępnianie tymczasowe",
+    "temporary.window.lan": "Sieć lokalna",
+    "temporary.state.starting": "Uruchamianie…",
+    "temporary.state.client_exited": "Klient zatrzymany — Uruchom ponownie lub Zakończ",
+    "temporary.state.blocked": "Uwierzytelnianie lub zaufanie nie powiodło się — zakończ udostępnianie",
+    "temporary.state.ending": "Kończenie…",
+    "temporary.state.cleanup_failed": "Czyszczenie nie powiodło się — Zakończ, aby ponowić",
+    "temporary.end.stop_unconfirmed": "Klient nie potwierdził zakończenia. Folder i dane zachowano; spróbuj ponownie.",
+    "temporary.log.restarted": "Klient udostępniania uruchomiony ponownie",
+    "temporary.log.client_exited": "Klient udostępniania zakończony",
+    "temporary.log.blocked": "Udostępnianie zablokowane przez uwierzytelnianie lub zaufanie",
+    "temporary.log.started": "Rozpoczęto udostępnianie jako {role}",
+    "temporary.orphan.blocked": "Pozostałe udostępnianie tymczasowe trzeba rozwiązać przed rozpoczęciem synchronizacji.",
+    "temporary.capability.unsupported": "Udostępnianie tymczasowe niedostępne: {reason}.",
+    "temporary.preflight.capability": "Zainstalowany klient nie obsługuje udostępniania tymczasowego ({reason}). Zaktualizuj HSYNC.",
+    "temporary.preflight.path_conflict": "Trwałe udostępnianie obejmuje katalog domowy. Przenieś je lub usuń przed udostępnianiem tymczasowym.",
+    "temporary.preflight.name_conflict": "Nazwa udostępniania z zaproszenia odpowiada zapisanemu udostępnianiu. Usuń je lub użyj nowego zaproszenia.",
+    "wizard.temporary.title": "Udostępnianie tymczasowe",
+    "wizard.temporary.desc": "Udostępnij jednorazowy folder urządzeniu w pobliżu na krótką sesję; zostanie usunięty po zakończeniu.",
+    "wizard.temporary.unavailable": "Udostępnianie tymczasowe niedostępne: {reason}",
+    "temporary.summary.title": "Sprawdź udostępnianie tymczasowe",
+    "temporary.summary.direction": "Kierunek: {direction}",
+    "temporary.summary.open": "Udostępnianie otwarte (bez hasła)",
+    "temporary.summary.protected": "Chronione wygenerowanym hasłem",
+    "temporary.summary.code_on": "6-cyfrowy kod bezpieczeństwa: włączony",
+    "temporary.summary.code_off": "6-cyfrowy kod bezpieczeństwa: wyłączony",
+    "temporary.summary.folder": "Nowy prywatny folder zostanie utworzony w {home}.",
+    "temporary.summary.free": "Wolne miejsce: {free} MB",
+    "temporary.summary.warning": "Kopie na innych urządzeniach nie są usuwane po zakończeniu. Przeciąganie zawsze kopiuje; linki i pliki specjalne są odrzucane.",
+    "temporary.summary.stop_warning": "Rozpoczęcie zatrzymuje bieżącą synchronizację. Nie uruchomi się ponownie automatycznie po zakończeniu udostępniania.",
+    "temporary.disclaimer": "HSYNC jest dostarczany bez gwarancji. Sprawdź ważne pliki, zanim zaufasz synchronizacji.",
+    "temporary.recovery.continue": "Kontynuuj",
+    "temporary.log.pin_failed": "Nie można przypiąć twórcy; udostępnianie nie zostało uruchomione.",
+    "temporary.end.details": "Widok z pamięci: {files} plików, około {size} MB.",
+    "temporary.end.in_flight": "{count} transferów było w toku.",
+    "temporary.select.folder": "Udostępnij folder",
+    "temporary.select.files": "Wyślij wybrane pliki",
+    "temporary.select.browse": "Wybierz…",
+    "temporary.select.choose_files": "Wybierz pliki…",
+    "temporary.select.no_files": "Nie wybrano plików",
+    "temporary.select.files_count": "Wybrano {count} plików",
+    "temporary.select.share_folder": "Folder do udostępnienia",
+    "temporary.select.receive_folder": "Odbieraj pliki do",
+    "temporary.select.exchange_folder": "Folder do wymiany",
+    "temporary.select.error_no_folder": "Najpierw wybierz folder.",
+    "temporary.select.error_no_files": "Wybierz co najmniej jeden plik.",
+    "temporary.select.error_files_not_allowed": "Ta rola nie może wysyłać pojedynczych plików; wybierz folder.",
+    "temporary.select.browse_title": "Wybierz folder",
+    "temporary.select.files_title": "Wybierz pliki do wysłania",
+    "temporary.summary.files": "{count} wybranych plików zostanie skopiowanych do usuwalnego folderu sesji; oryginały pozostaną.",
+    "temporary.summary.folder_path": "Folder: {path}",
+    "temporary.end.files_remain": "Pliki pozostają w {folder}; End usuwa tylko tymczasowy stan sesji.",
+    "temporary.end.snapshot_removed": "Skopiowane pliki tej sesji zostaną usunięte; oryginały pozostaną.",
+    "temporary.end.action": "Zakończ",
+    "temporary.end.summary_kept": "Zakończyć udostępnianie? Pliki pozostaną w {folder}.",
+    "temporary.end.summary_snapshot": "Zakończyć udostępnianie? Skopiowane pliki sesji w {folder} zostaną usunięte; oryginały pozostaną.",
+    "temporary.preflight.persistent_folder": "Ten folder należy do zapisanej share. Synchronizacja stała zostanie zatrzymana i nie uruchomi się ponownie. Kontynuować?",
+    "temporary.banner.sharing": "Udostępnianie: {path}",
+    "temporary.banner.receiving_into": "Odbieranie do: {path}",
+    "temporary.banner.exchange_folder": "Folder wymiany: {path}",
+    "temporary.banner.sending_files": "Wysyłanie plików z: {path}",
+    "temporary.complete.location": "Pliki są w: {path}",
+    "temporary.recovery.cleanup": "Wyczyść stan",
+    "temporary.copy.progress": "Kopiowanie wybranych plików…",
+    "temporary.copy.file": "{name}",
+    "temporary.summary.sentinel": "HSYNC dodaje ukryty znacznik .hsyncfolder do tego folderu; aplikacja nie modyfikuje Twoich plików.",
+    "temporary.summary.exchange_no_delete": "Wymiana tymczasowa pozwala tylko dodawać i zmieniać zawartość: usuwanie, kosz, zmiana nazw i uprawnienia są wyłączone.",
+    "temporary.summary.non_empty": "Ten folder już zawiera pliki; odebrane pliki mogą kolidować.",
 }
-
-
-translations.update(
-    {
-        "temporary.menu.title": "Udostępnianie tymczasowe",
-        "temporary.menu.create": "Udostępnij tymczasowo",
-        "temporary.menu.join": "Dołącz do udostępniania",
-        "temporary.menu.end": "Zakończ udostępnianie",
-        "temporary.role.host": "twórca",
-        "temporary.role.joiner": "uczestnik",
-        "temporary.direction.send_only": "Tylko wysyłaj",
-        "temporary.direction.send_only.desc": "Inni pobierają Twoje pliki. Nie mogą zmieniać Twoich.",
-        "temporary.direction.receive_only": "Tylko odbieraj",
-        "temporary.direction.receive_only.desc": "Inni dodają nowe pliki i foldery. Nie mogą zmieniać ani usuwać Twoich.",
-        "temporary.direction.exchange": "Wymiana",
-        "temporary.direction.exchange.desc": "Obie strony mogą zmieniać pliki.",
-        "temporary.banner.open": "udostępnianie otwarte",
-        "temporary.banner.participants": "{count} połączonych",
-        "temporary.banner.remaining": "pozostało {time}",
-        "temporary.banner.invite": "Zaproś",
-        "temporary.banner.end": "Zakończ",
-        "temporary.create.title": "Udostępnij tymczasowo",
-        "temporary.create.intro": "Wybierz, co mogą robić inni. Udostępnianie kończy się po zakończeniu lub po godzinie.",
-        "temporary.create.protect": "Chroń hasłem",
-        "temporary.create.regenerate": "Nowe hasło",
-        "temporary.create.open_warning": "Udostępnianie otwarte: każdy w tej sieci może dołączyć bez hasła.",
-        "temporary.create.action": "Rozpocznij udostępnianie",
-        "temporary.create.weak_password": "Wybierz silniejsze hasło (co najmniej 12 znaków).",
-        "temporary.create.stop_current": "Rozpoczęcie udostępniania zatrzyma bieżącą synchronizację. Kontynuować?",
-        "temporary.create.error": "Nie można rozpocząć udostępniania: {reason}",
-        "temporary.invite.title": "Zaproś do udostępniania",
-        "temporary.invite.intro": "Wyślij to zaproszenie na drugie urządzenie. Zawiera hasło sesji — udostępniaj je tylko wybranym osobom.",
-        "temporary.invite.no_qr": "Skanowanie niedostępne; skopiuj tekst poniżej.",
-        "temporary.invite.code": "Kod bezpieczeństwa",
-        "temporary.invite.copy": "Kopiuj zaproszenie",
-        "temporary.invite.open_hint": "To udostępnianie otwarte: każdy w sieci może dołączyć bez zaproszenia.",
-        "temporary.invite.not_ready": "Udostępnianie jeszcze się uruchamia. Zaproszenie pojawi się, gdy będzie gotowe.",
-        "temporary.join.title": "Dołącz do udostępniania",
-        "temporary.join.intro": "Wklej otrzymane zaproszenie.",
-        "temporary.join.placeholder": "Treść zaproszenia",
-        "temporary.join.paste": "Wklej",
-        "temporary.join.action": "Dołącz",
-        "temporary.join.error.generic": "To zaproszenie jest nieprawidłowe lub zostało zmienione.",
-        "temporary.complete.title": "Udostępnianie aktualne",
-        "temporary.complete.text": "Wszystko wygląda na zsynchronizowane. Możesz zakończyć udostępnianie.",
-        "temporary.complete.end": "Zakończ teraz",
-        "temporary.complete.keep": "Kontynuuj",
-        "temporary.end.title": "Zakończ udostępnianie",
-        "temporary.end.summary_host": "Udostępnianie kończy się, a dane sesji są usuwane. Zachować pliki w {folder}?",
-        "temporary.end.summary_joiner": "Udostępnianie kończy się, a dane sesji są usuwane. Zachować pliki w {folder}?",
-        "temporary.end.keep": "Zachowaj",
-        "temporary.end.delete": "Usuń",
-        "temporary.end.cleanup_failed": "Sesja została zatrzymana, ale folder pozostał: {reason}",
-        "temporary.log.ready": "Udostępnianie jest gotowe dla uczestników",
-        "temporary.log.ended": "Udostępnianie zakończone",
-        "temporary.active.hint": "Udostępnianie tymczasowe jest już aktywne. Zakończ je przed rozpoczęciem nowego.",
-        "temporary.locked.start": "Zakończ udostępnianie tymczasowe przed rozpoczęciem zwykłej synchronizacji.",
-        "temporary.locked.settings": "Ustawienia są zablokowane podczas udostępniania tymczasowego.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.recovery.title": "Pozostałe udostępnianie tymczasowe",
-        "temporary.recovery.text": "Poprzednie udostępnianie nie zostało uprzątnięte: {folder}. Usunąć?",
-        "temporary.recovery.delete": "Usuń",
-        "temporary.recovery.keep": "Zachowaj",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.create.code": "Dodaj 6-cyfrowy kod weryfikacyjny",
-        "temporary.create.reveal": "Pokaż",
-        "temporary.create.open_confirmation": "Każdy w tej sieci będzie mógł uzyskać dostęp do udostępniania bez zaproszenia, w tym odczyt i dozwolone w tym kierunku zmiany. Kontynuować?",
-        "temporary.create.open_confirm": "Udostępnij bez hasła",
-        "temporary.banner.generic": "Udostępnianie tymczasowe",
-        "temporary.banner.open_folder": "Otwórz folder",
-        "temporary.window.title": "Udostępnianie tymczasowe",
-        "temporary.window.lan": "Sieć lokalna",
-        "temporary.state.starting": "Uruchamianie…",
-        "temporary.state.client_exited": "Klient zatrzymany — Uruchom ponownie lub Zakończ",
-        "temporary.state.blocked": "Uwierzytelnianie lub zaufanie nie powiodło się — zakończ udostępnianie",
-        "temporary.state.ending": "Kończenie…",
-        "temporary.state.cleanup_failed": "Czyszczenie nie powiodło się — Zakończ, aby ponowić",
-        "temporary.end.stop_unconfirmed": "Klient nie potwierdził zakończenia. Folder i dane zachowano; spróbuj ponownie.",
-        "temporary.log.restarted": "Klient udostępniania uruchomiony ponownie",
-        "temporary.log.client_exited": "Klient udostępniania zakończony",
-        "temporary.log.blocked": "Udostępnianie zablokowane przez uwierzytelnianie lub zaufanie",
-        "temporary.log.started": "Rozpoczęto udostępnianie jako {role}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.orphan.blocked": "Pozostałe udostępnianie tymczasowe trzeba rozwiązać przed rozpoczęciem synchronizacji."
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.capability.unsupported": "Udostępnianie tymczasowe niedostępne: {reason}.",
-        "temporary.preflight.capability": "Zainstalowany klient nie obsługuje udostępniania tymczasowego ({reason}). Zaktualizuj HSYNC.",
-        "temporary.preflight.path_conflict": "Trwałe udostępnianie obejmuje katalog domowy. Przenieś je lub usuń przed udostępnianiem tymczasowym.",
-        "temporary.preflight.name_conflict": "Nazwa udostępniania z zaproszenia odpowiada zapisanemu udostępnianiu. Usuń je lub użyj nowego zaproszenia.",
-    }
-)
-
-
-translations.update(
-    {
-        "wizard.temporary.title": "Udostępnianie tymczasowe",
-        "wizard.temporary.desc": "Udostępnij jednorazowy folder urządzeniu w pobliżu na krótką sesję; zostanie usunięty po zakończeniu.",
-        "wizard.temporary.unavailable": "Udostępnianie tymczasowe niedostępne: {reason}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.summary.title": "Sprawdź udostępnianie tymczasowe",
-        "temporary.summary.direction": "Kierunek: {direction}",
-        "temporary.summary.open": "Udostępnianie otwarte (bez hasła)",
-        "temporary.summary.protected": "Chronione wygenerowanym hasłem",
-        "temporary.summary.code_on": "6-cyfrowy kod bezpieczeństwa: włączony",
-        "temporary.summary.code_off": "6-cyfrowy kod bezpieczeństwa: wyłączony",
-        "temporary.summary.folder": "Nowy prywatny folder zostanie utworzony w {home}.",
-        "temporary.summary.free": "Wolne miejsce: {free} MB",
-        "temporary.summary.warning": "Kopie na innych urządzeniach nie są usuwane po zakończeniu. Przeciąganie zawsze kopiuje; linki i pliki specjalne są odrzucane.",
-        "temporary.summary.stop_warning": "Rozpoczęcie zatrzymuje bieżącą synchronizację. Nie uruchomi się ponownie automatycznie po zakończeniu udostępniania.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.disclaimer": "HSYNC jest dostarczany bez gwarancji. Sprawdź ważne pliki, zanim zaufasz synchronizacji."
-    }
-)
-
-
-translations.update({"temporary.recovery.continue": "Kontynuuj"})
-
-
-translations.update(
-    {
-        "temporary.log.pin_failed": "Nie można przypiąć twórcy; udostępnianie nie zostało uruchomione."
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.end.details": "Widok z pamięci: {files} plików, około {size} MB.",
-        "temporary.end.in_flight": "{count} transferów było w toku.",
-    }
-)
