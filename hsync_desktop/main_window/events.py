@@ -10,6 +10,12 @@ import os
 import time
 
 from hsync_common.format import format_bytes
+from hsync_common.models.presence import (
+    ActivityState,
+    ConnectionState,
+    DevicePresence,
+    InventoryState,
+)
 from PySide6.QtCore import QSettings, Qt, Slot
 from PySide6.QtWidgets import (
     QMessageBox,
@@ -505,9 +511,7 @@ class EventsMixin:
             names = self._roster_names()
             ordered = self._roster_ordered()
             shown, hidden = self._cap_roster_rows(ordered, dict.fromkeys(ordered, (0, 0, 0)))
-            rows = [
-                f"{names[cid]} · {_device_state_label(dict(view.devices[cid]))}" for cid in shown
-            ]
+            rows = [f"{names[cid]} · {_device_state_label(view.devices[cid])}" for cid in shown]
             if hidden:
                 rows.append(tr("roster.more").replace("{count}", str(hidden)))
         if view.state == "current":
@@ -547,11 +551,16 @@ class EventsMixin:
             return
         if self_cid:
             self._self_cid = self_cid
-        view = GroupRosterView.from_presence(
-            presence, self_cid=self._self_cid, received_at=time.monotonic()
-        )
+        try:
+            view = GroupRosterView.from_presence(
+                presence, self_cid=self._self_cid, received_at=time.monotonic()
+            )
+        except ValueError:
+            return
         self._group_roster = view
-        devices: dict[str, dict] = {cid: dict(device) for cid, device in view.devices.items()}
+        devices: dict[str, dict] = {
+            device.cid: device.to_payload() for device in view.presence.devices
+        }
         self._group_devices = devices
         connected = view.connected
         known = view.known
@@ -2115,21 +2124,18 @@ def _inventory_counts(meta: dict | None) -> tuple[int, int] | None:
     return (int((meta or {}).get("published") or 0), expected)
 
 
-def _device_state_label(device: dict) -> str:
+def _device_state_label(device: DevicePresence) -> str:
     """Derive the display state from the orthogonal presence axes."""
-    connection = str(device.get("connection") or "unknown")
-    if connection == "offline":
+    if device.connection is ConnectionState.OFFLINE:
         return tr("state.offline")
-    if connection != "connected":
+    if device.connection is not ConnectionState.CONNECTED:
         return tr("state.discovered")
-    if str(device.get("activity") or "") == "transferring":
+    if device.activity is ActivityState.TRANSFERRING:
         return tr("state.syncing")
-    if str(device.get("inventory") or "") == "pending":
+    if device.inventory is InventoryState.PENDING:
         return tr("state.indexing")
-    backlog = device.get("backlog")
-    if isinstance(backlog, dict) and all(
-        int(backlog.get(key) or 0) == 0 for key in ("pending_here", "pending_there")
-    ):
+    backlog = device.backlog
+    if backlog is not None and backlog.pending_here == 0 and backlog.pending_there == 0:
         return tr("state.up_to_date")
     return tr("state.connected")
 
