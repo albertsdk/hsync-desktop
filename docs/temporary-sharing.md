@@ -2,7 +2,9 @@
 
 A temporary share moves files directly between devices on the same network for a
 short session. It is not a saved share: it has its own identity and passphrase,
-and the app removes the session state when it ends (or after one hour).
+and the app removes the session state when it ends (or after one hour). Unlike
+normal P2P, a temporary session is discovered over mDNS only and does not use a
+rendezvous server.
 
 You can share an existing folder **in place** — nothing is copied — or, when you
 only send, select individual files that the app copies into a temporary session
@@ -66,6 +68,9 @@ screen: they must match. Received files stay in your chosen folder after End.
 - **Exchange**: both sides use their own chosen local folder. Additions and
   content changes flow both ways; **delete, trash, rename and permission
   changes are disabled** in a temporary session.
+
+The no-destructive policy is independent of `--sync-direction`: it applies to
+all three temporary directions, not only to one-way shares.
 
 Dropping files always copies; links and special files are refused. Drops and
 staging are never visible as partial files: a temporary import is staged next to

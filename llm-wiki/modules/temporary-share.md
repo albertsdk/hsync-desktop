@@ -66,6 +66,10 @@ receive-only still stages uploads per submission and publishes with
 `utils/fs_ops.py::publish_without_replace` (same bytes idempotent, different
 bytes `409 conflict_lost`).
 
+`--sync-direction` selects only the transfer direction; the no-destructive
+policy and mDNS-only discovery are properties of the temporary session, not of
+the direction. Normal P2P keeps rendezvous and mDNS support.
+
 `file_event_handler.py` suppresses local delete/rename/permission propagation in
 a temporary session (editor safe-save hidden-temp renames remain content
 modifications). Imports are staged on the destination filesystem
