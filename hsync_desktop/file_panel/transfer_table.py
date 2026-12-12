@@ -2904,6 +2904,8 @@ class FileTransferTable(QTableView):
         self._trash_many([transfer])
 
     def _trash_many(self, transfers: Sequence[FileTransfer]) -> None:
+        if not self._mutations_enabled:
+            return
         """Move every entry into the app's trash behind ONE confirmation.
 
         The bytes go to the device-local store the sync engine uses for its own

@@ -4,7 +4,6 @@
 """Simplified Chinese translations for HSYNC Desktop."""
 
 translations: dict[str, str] = {
-    # App
     "app.name": "HSYNC Desktop",
     "app.tagline": "让您的设备保持同步",
     "about.copyright": "Copyright © 2022-2026",
@@ -18,10 +17,8 @@ translations: dict[str, str] = {
     "about.credits.full_list": "GitHub 上的完整列表",
     "common.checking": "正在检查…",
     "app.loading": "正在加载…",
-    # Status
     "status.connected": "已连接",
     "status.disconnected": "未连接",
-    # When the last sync ran, and whether it worked
     "status.last_sync": "上次同步：{when}",
     "status.last_sync_failed": "上次同步：{when} · 最后一次尝试失败",
     "status.sync_never": "尚未记录同步",
@@ -47,12 +44,10 @@ translations: dict[str, str] = {
     "sync.log_start": "--- 同步已启动 ---",
     "tip.start": "开始同步 — 先显示计划供确认",
     "tip.start_simulation": "模拟模式：本次运行仅显示预览，不会应用任何内容。",
-    # Roles
     "role.master": "主设备",
     "role.client": "从设备",
     "role.master_tip": "此设备为主设备",
     "role.client_tip": "此设备为从设备",
-    # Labels
     "label.bucket": "共享名称：",
     "label.group": "组：",
     "label.peers": "设备：",
@@ -67,16 +62,13 @@ translations: dict[str, str] = {
     "label.sent": "↑ 已发送：",
     "label.received": "↓ 已接收：",
     "label.files": "个文件",
-    # Buttons
     "btn.start": "▶  启动",
     "btn.stop": "■  停止",
     "btn.settings": "⚙  设置",
     "btn.browse": "…",
     "btn.browse_tip": "浏览",
-    # Panels
     "panel.files": "文件",
     "panel.log": "日志",
-    # File table headers
     "file.name": "名称",
     "file.type": "类型",
     "file.size": "大小",
@@ -98,7 +90,6 @@ translations: dict[str, str] = {
     "file.show_hidden": "显示隐藏文件",
     "file.reset_columns": "重置列",
     "tip.reset_columns": "恢复默认列布局：顺序、可见性和自适应宽度。",
-    # File type categories
     "ftype.folder": "文件夹",
     "ftype.image": "图像",
     "ftype.audio": "音频",
@@ -112,7 +103,6 @@ translations: dict[str, str] = {
     "ftype.font": "字体",
     "ftype.executable": "可执行文件",
     "ftype.other": "其他",
-    # File detail panel
     "detail.title": "属性",
     "detail.filepath": "位置：",
     "detail.filename": "文件名：",
@@ -169,7 +159,6 @@ translations: dict[str, str] = {
     "detail.downloading": "下载中",
     "detail.uploading": "上传中",
     "detail.deleted": "已删除",
-    # Settings tabs
     "settings.title": "设置",
     "settings.connection": "连接",
     "settings.server_mode": "服务器模式",
@@ -181,7 +170,6 @@ translations: dict[str, str] = {
     "settings.p2p": "直连模式",
     "settings.log": "日志",
     "settings.appearance": "外观",
-    # Settings connection
     "settings.server_url": "服务器地址",
     "settings.api_key": "API 密钥",
     "settings.insecure": "跳过证书检查（不安全）",
@@ -206,7 +194,6 @@ translations: dict[str, str] = {
     "settings.test_rendezvous_failure": "✗ 无法访问搜索服务器。请检查搜索服务器地址和网络。",
     "settings.invalid_rendezvous_endpoint": "搜索服务器地址无效。请输入类似 rdv.example.net 或 rdv.example.net:8443 的地址。",
     "settings.invalid_filter_path": "子文件夹无效。请输入相对于共享文件夹的路径，例如 photos 或 media/2024。",
-    # Settings sync
     "settings.bucket": "共享名称",
     "settings.watch": "监视更改（持续）",
     "settings.resync": "定期完整检查",
@@ -261,7 +248,6 @@ translations: dict[str, str] = {
     "settings.group.transfer": "传输",
     "settings.group.sharing": "与设备共享",
     "settings.group.maintenance": "维护",
-    # Settings p2p
     "settings.p2p_group": "组名称",
     "settings.p2p_rendezvous": "搜索服务器（可选）",
     "settings.p2p_rendezvous_trust": "身份验证",
@@ -337,12 +323,10 @@ translations: dict[str, str] = {
     "settings.p2p_trust_ask": "首次使用时询问",
     "settings.p2p_trust_accept_new": "自动接受",
     "settings.p2p_trust_strict": "要求已保存的身份",
-    # Settings log
     "settings.verbose": "详细日志输出",
     "settings.show_log_panel": "显示日志面板",
     "settings.quiet": "静默（抑制输出）",
     "settings.logfile": "日志文件",
-    # Settings appearance
     "settings.theme": "主题",
     "settings.theme_light": "浅色",
     "settings.theme_dark": "深色",
@@ -411,7 +395,6 @@ translations: dict[str, str] = {
     "settings.save": "保存",
     "settings.apply": "应用",
     "settings.cancel": "取消",
-    # Tooltips
     "tip.server_url": "HSYNC 服务器的主机名、IP 或 host:port；https:// 和端口 9753 为默认。仅使用直连模式时留空。",
     "tip.share_size": "此设备上共享文件夹占用的空间，以及共享总大小（远程服务器上的文件 + 尚未上传的本地文件）。",
     "tip.compare_waiting": "同步运行且可连接设备后会自动检查。按 F5 查看仍缺少的内容。",
@@ -445,7 +428,6 @@ translations: dict[str, str] = {
     "tip.ignore_patterns": "要跳过的文件的额外模式（语法同 .gitignore），会添加到 .hsyncignore。",
     "tip.edit_hsyncignore": "编辑共享文件夹根目录下的 .hsyncignore 文件",
     "tip.reset_state": "忘记此文件夹的同步历史，使下次同步从头重建（已同步的文件永远不会被改动）",
-    # .hsyncignore editor dialog
     "hsyncignore.title": "忽略规则",
     "hsyncignore.description": "模式使用 .gitignore 语法。每行一个模式。以 # 开头的行是注释。",
     "hsyncignore.no_path_warning": "请先设置共享文件夹路径。",
@@ -483,7 +465,6 @@ translations: dict[str, str] = {
     "tip.start_at_login": "登录时以最小化到托盘的方式启动 HSYNC",
     "tip.check_updates": "每天向发布页查询一次是否有更新的稳定版本。预发布版本 (alpha、beta、rc) 永远不会被推荐。不会下载或安装任何内容。",
     "tip.start_at_login_unsupported": "此系统不支持自动启动",
-    # Warnings
     "warn.deletion_policy_title": "警告",
     "warn.deletion_policy_msg": "切换到“应用删除”后，在一台设备上删除的文件会在所有已同步设备上删除。是否继续？",
     "warn.prefer_master_title": "设置不兼容",
@@ -495,11 +476,9 @@ translations: dict[str, str] = {
     "warn.start_at_login_failed": "无法更新自动启动项：{error}",
     "warn.keyless_p2p_title": "在没有共享密码的情况下运行？",
     "warn.keyless_p2p_msg": "直连模式正在无共享密码的情况下运行：设备不进行验证，任何能连接到该设备的人都可以读取。是否继续？",
-    # Connection active warnings
     "settings.connection_active_warning": "同步运行期间某些设置被禁用。停止同步以修改它们。",
     "tip.disabled_during_sync": "同步运行期间无法更改此设置。",
     "tip.capability_unsupported": "已安装的同步引擎不支持此选项。",
-    # Tray menu
     "tray.show": "显示",
     "tray.hide": "隐藏",
     "tray.minimize": "最小化到托盘",
@@ -513,7 +492,6 @@ translations: dict[str, str] = {
     "tray.stop": "停止",
     "tray.settings": "设置…",
     "tray.quit": "退出",
-    # Notifications
     "notif.download_complete": "下载完成：{filename}",
     "notif.error": "错误",
     "notif.warning": "警告",
@@ -616,17 +594,14 @@ translations: dict[str, str] = {
     "notif.security_rejected_msg": "已拒绝不安全的远程路径：{path}",
     "notif.conflict_resolved_title": "文件冲突已解决",
     "notif.conflict_resolved_msg": "{file} 在两端都被修改。保留了远程版本；您的本地版本已保存为 {conflict_copy}。",
-    # Preview
     "preview.no_actions": "没有要执行的操作 — 一切已同步。",
     "compare.no_devices": "没有其他可连接的设备，因此暂时没有可比较的内容。有设备加入后会自动检查。",
     "preview.simulation_no_changes": "模拟模式：未应用任何更改。在“设置 → 同步”中关闭它即可实际执行。",
-    # Disclaimer
     "disclaimer.title": "免责声明",
     "disclaimer.message": "使用本软件完全由用户自行承担风险。作者及任何贡献者对因使用本软件造成的任何损害概不负责。\n\n继续即表示您已阅读并理解本免责声明。",
     "disclaimer.acknowledge": "我明白了",
     "disclaimer.not_now": "现在不要",
     "disclaimer.dont_show": "不再显示此消息",
-    # Preview Summary Dialog
     "preview_summary.title": "同步预览",
     "preview_summary.title_plan": "同步计划",
     "preview_summary.summary_changes": "更改：{count}",
@@ -667,16 +642,13 @@ translations: dict[str, str] = {
     "preview_summary.sync": "同步",
     "preview_summary.sync_now": "立即同步",
     "preview_summary.ok": "确定",
-    # Settings appearance - log panel
     "settings.show_log": "显示日志面板",
-    # API Key dialog
     "apikey.title": "需要 API 密钥",
     "apikey.error_message": "身份验证失败。API 密钥无效或缺失。",
     "apikey.prompt": "请输入有效的 API 密钥以继续。",
     "apikey.label": "API 密钥",
     "apikey.save": "保存并重试",
     "apikey.cancel": "取消",
-    # p2p auth error
     "p2pauth.title": "直连模式验证失败",
     "p2pauth.error_message": "直连模式验证失败。共享密码不正确或缺失。",
     "p2pauth.error.too_short": "共享密码必须至少包含 12 个字符。",
@@ -688,9 +660,7 @@ translations: dict[str, str] = {
     "p2pauth.rdv_key_update_title": "搜索服务器密钥",
     "p2pauth.rdv_key_update_msg": "已配置搜索服务器，它通过由此密码派生的密钥识别您的群组。您更改了密码，服务器现在持有另一个密钥。请通过“显示组密钥…”将新行提供给服务器运营者，否则服务器将拒绝此设备的群组。",
     "p2pauth.retrying": "正在使用更新的共享密码重试…",
-    # Info banner
     "banner.reconnecting": "正在使用更新的凭据重新连接…",
-    # Log context menu
     "log.select_all": "全选",
     "log.copy": "复制",
     "log.clear": "清除日志",
@@ -705,10 +675,8 @@ translations: dict[str, str] = {
     "log.search_placeholder": "筛选日志消息…",
     "tip.log_search": "仅显示包含此文本的日志记录。",
     "tip.log_levels": "选择要显示的日志级别。",
-    # File context menu
     "ctx.open": "打开",
     "ctx.open_containing": "打开所在文件夹",
-    # Path bar (breadcrumb): open the folder shown, including an empty one
     "ctx.open_folder": "在文件管理器中打开文件夹",
     "file.empty_folder": "此文件夹为空",
     "tip.breadcrumb": "点击路径段即可打开它；右键可在文件管理器中打开该文件夹或复制其路径。",
@@ -756,7 +724,6 @@ translations: dict[str, str] = {
     "dnd.import_cancelled": "导入已取消：已导入 {total} 个项目中的 {done} 个。",
     "dnd.error_no_folder": "未配置共享文件夹。",
     "dnd.error_invalid": "这些项目无法导入共享文件夹。",
-    # Folder navigation
     "folder.items": "{count} 个项目",
     "folder.status.error": "错误",
     "folder.status.syncing": "同步中",
@@ -772,14 +739,11 @@ translations: dict[str, str] = {
     "nav.forward": "前进",
     "nav.up": "向上",
     "nav.root": "根目录",
-    # Dialog buttons
     "btn.cancel": "取消",
     "btn.yes": "是",
     "btn.no": "否",
-    # Overwrite confirmation
     "ctx.confirm_overwrite_title": "确认覆盖",
     "ctx.confirm_overwrite": "「{name}」已存在于「{dest}」中。是否覆盖？",
-    # Menu bar
     "menu.sync": "&同步",
     "menu.sync.start": "启动",
     "menu.sync.preview": "比较",
@@ -837,7 +801,6 @@ translations: dict[str, str] = {
     "menu.help.github": "GitHub 上的项目",
     "menu.help.about": "关于",
     "menu.help.updates": "检查更新…",
-    # Release update check (ADR-0048)
     "updates.dialog_title": "软件更新",
     "updates.available_msg": "HSYNC Desktop {latest} 已可用。您当前使用的是 {current}。",
     "updates.up_to_date_msg": "HSYNC Desktop {current} 已是最新版本。",
@@ -848,7 +811,6 @@ translations: dict[str, str] = {
     "updates.check_at_startup": "启动时检查更新",
     "updates.dont_remind": "不再提示此版本",
     "license.unavailable": "许可证文本不可用。",
-    # Bandwidth dialog
     "bandwidth.title": "带宽限制",
     "details.button": "详情",
     "tip.details_button": "显示文件夹大小、参与设备、会话总计和带宽限制。",
@@ -861,10 +823,8 @@ translations: dict[str, str] = {
     "bandwidth.click_to_edit": "点击以编辑带宽限制",
     "bandwidth.applied": "带宽限制已更新：上传 {upload} MB/s，下载 {download} MB/s",
     "bandwidth.saved": "带宽限制已保存：上传 {upload} MB/s，下载 {download} MB/s",
-    # Disk space errors
     "error.insufficient_disk_space": "磁盘空间不足",
     "error.insufficient_disk_space_msg": "启动同步至少需要 {required} MB 的可用磁盘空间。\n可用：{available} MB。",
-    # Setup wizard
     "wizard.title": "设置 HSYNC",
     "wizard.subtitle": "回答几个问题即可开始同步。",
     "wizard.step_counter": "第 {current} 步，共 {total} 步",
@@ -1008,7 +968,6 @@ translations: dict[str, str] = {
     "conn.menu.settings": "Server settings",
     "detail.elements": "内容：",
     "folder.item": "{count} item",
-    # Shares (named shares)
     "shares.menu.title": "共享",
     "shares.menu.new": "新建共享…",
     "shares.menu.open_folder": "打开文件夹",
@@ -1080,7 +1039,6 @@ translations: dict[str, str] = {
     "tip.trash_retention": "应用的删除可从回收站恢复的时长。",
     "settings.trash_max_size": "回收站容量上限 (GB)",
     "tip.trash_max_size": "回收站可占用的磁盘空间。自动会按磁盘比例保留，并设有下限。",
-    # Ignore-rule report
     "file.show_exclusions": "哪些内容被排除…",
     "tip.show_exclusions": "按规则列出被排除同步的内容。不会更改磁盘上的任何文件。",
     "exclusions.title": "哪些内容被排除",
@@ -1103,14 +1061,12 @@ translations: dict[str, str] = {
     "tip.exclusions_edit_rules": "打开排除规则文件；保存后会重新生成列表。",
     "hsyncignore.preview": "检查这些规则排除了什么…",
     "tip.hsyncignore_preview": "显示这些模式排除的项目，包括尚未保存的行。",
-    # Excluded-items view
     "detail.excluded": "已排除",
     "file.show_excluded": "显示被排除的项目",
     "tip.show_excluded": "同时以灰色列出被排除规则跳过的内容。这些项目不会被同步；在表头菜单中可打开规则报告。",
     "tip.show_not_applied": "同时以灰色列出单向同步不会应用的文件。它们在当前方向下永远不会被传输。",
     "file.show_not_applied": "显示未应用的项目",
     "tip.excluded_action": "该项目被排除规则排除，因此不会被传输。",
-    # Row action: exclude / include an entry
     "ctx.exclude": "从同步中排除…",
     "tip.ctx_exclude": "添加一条跳过此项目的规则：文件仍保留在磁盘上，但不再传输。",
     "ctx.include": "重新纳入同步…",
@@ -1128,153 +1084,131 @@ translations: dict[str, str] = {
     "ctx.confirm_include": "将这些规则添加到 .hsyncignore？项目将重新参与同步。",
     "ctx.confirm_include_builtin": "它被内置规则（{rule}）排除：纳入后会开始同步。",
     "ctx.confirm_more": "… 另有 {count} 条",
+    "temporary.menu.title": "临时共享",
+    "temporary.menu.create": "临时共享",
+    "temporary.menu.join": "加入临时共享",
+    "temporary.menu.end": "结束临时共享",
+    "temporary.role.host": "创建者",
+    "temporary.role.joiner": "参与者",
+    "temporary.direction.send_only": "仅发送",
+    "temporary.direction.send_only.desc": "其他人下载你的文件，但不能修改你的文件。",
+    "temporary.direction.receive_only": "仅接收",
+    "temporary.direction.receive_only.desc": "其他人添加新文件和文件夹，但不能修改或删除你的文件。",
+    "temporary.direction.exchange": "双向交换",
+    "temporary.direction.exchange.desc": "双方都可以修改文件。",
+    "temporary.banner.open": "开放共享",
+    "temporary.banner.participants": "{count} 个已连接",
+    "temporary.banner.remaining": "剩余 {time}",
+    "temporary.banner.invite": "邀请",
+    "temporary.banner.end": "结束",
+    "temporary.create.title": "临时共享",
+    "temporary.create.intro": "选择其他人可以做什么。共享会在你结束时或一小时后停止。",
+    "temporary.create.protect": "用密码保护",
+    "temporary.create.regenerate": "新密码",
+    "temporary.create.open_warning": "开放共享：此网络中的任何人都可以免密码加入。",
+    "temporary.create.action": "开始共享",
+    "temporary.create.weak_password": "请选择更强的密码（至少 12 个字符）。",
+    "temporary.create.stop_current": "开始临时共享会停止当前同步。是否继续？",
+    "temporary.create.error": "无法开始共享：{reason}",
+    "temporary.invite.title": "邀请加入共享",
+    "temporary.invite.intro": "将此邀请发送到另一台设备。其中包含会话密码，请只与你选择的人分享。",
+    "temporary.invite.no_qr": "无法扫描；请复制下面的文本。",
+    "temporary.invite.code": "安全码",
+    "temporary.invite.copy": "复制邀请",
+    "temporary.invite.open_hint": "这是开放共享：网络中的任何人都可以无需邀请加入。",
+    "temporary.invite.not_ready": "共享正在启动，准备就绪后会显示邀请。",
+    "temporary.join.title": "加入临时共享",
+    "temporary.join.intro": "粘贴你收到的邀请。",
+    "temporary.join.placeholder": "邀请文本",
+    "temporary.join.paste": "粘贴",
+    "temporary.join.action": "加入",
+    "temporary.join.error.generic": "此邀请无效或已被修改。",
+    "temporary.complete.title": "共享已同步",
+    "temporary.complete.text": "一切似乎已同步。你可以结束共享。",
+    "temporary.complete.end": "立即结束",
+    "temporary.complete.keep": "继续运行",
+    "temporary.end.title": "结束临时共享",
+    "temporary.end.cleanup_failed": "会话已停止，但文件夹被保留：{reason}",
+    "temporary.log.ready": "临时共享已准备好，可供参与者加入",
+    "temporary.log.ended": "临时共享已结束",
+    "temporary.active.hint": "已有临时共享处于活动状态。请先结束它再开始新的共享。",
+    "temporary.locked.start": "开始普通同步前，请先结束临时共享。",
+    "temporary.locked.settings": "临时共享期间设置已锁定。",
+    "temporary.recovery.title": "遗留的临时共享",
+    "temporary.recovery.text": "之前的临时会话留下了状态：{folder}。仅清理临时数据吗？文件和文件夹会保留。",
+    "temporary.recovery.keep": "保留",
+    "temporary.create.code": "添加 6 位验证码",
+    "temporary.create.reveal": "显示",
+    "temporary.create.open_confirmation": "此网络中的任何人都可以无需邀请访问共享，包括读取和此方向允许的修改。是否继续？",
+    "temporary.create.open_confirm": "无密码共享",
+    "temporary.banner.generic": "临时共享",
+    "temporary.banner.open_folder": "打开文件夹",
+    "temporary.window.title": "临时共享",
+    "temporary.window.lan": "局域网",
+    "temporary.state.starting": "正在启动…",
+    "temporary.state.client_exited": "客户端已停止 — 重新启动或结束",
+    "temporary.state.blocked": "身份验证或信任失败 — 结束共享",
+    "temporary.state.ending": "正在结束…",
+    "temporary.state.cleanup_failed": "清理失败 — 结束以重试",
+    "temporary.end.stop_unconfirmed": "客户端未确认退出。文件夹和数据已保留；请重试。",
+    "temporary.log.restarted": "临时共享客户端已重新启动",
+    "temporary.log.client_exited": "临时共享客户端已退出",
+    "temporary.log.blocked": "临时共享因身份验证或信任被阻止",
+    "temporary.log.started": "临时共享已作为{role}开始",
+    "temporary.orphan.blocked": "开始同步前必须先处理遗留的临时共享。",
+    "temporary.capability.unsupported": "临时共享不可用：{reason}。",
+    "temporary.preflight.capability": "已安装的客户端不支持临时共享（{reason}）。请更新 HSYNC。",
+    "temporary.preflight.path_conflict": "一个永久共享覆盖了你的主目录。请先移动或删除它，再进行临时共享。",
+    "temporary.preflight.name_conflict": "邀请中的共享名与已保存的共享相同。请删除该共享或使用新邀请。",
+    "wizard.temporary.title": "临时共享",
+    "wizard.temporary.desc": "与附近设备临时共享一个一次性文件夹，结束时会删除。",
+    "wizard.temporary.unavailable": "临时共享不可用：{reason}",
+    "temporary.summary.title": "检查临时共享",
+    "temporary.summary.direction": "方向：{direction}",
+    "temporary.summary.open": "开放共享（无密码）",
+    "temporary.summary.protected": "由生成的密码保护",
+    "temporary.summary.code_on": "6 位安全码：开启",
+    "temporary.summary.code_off": "6 位安全码：关闭",
+    "temporary.summary.folder": "将在 {home} 中创建新的私有文件夹。",
+    "temporary.summary.free": "可用空间：{free} MB",
+    "temporary.summary.warning": "结束共享不会删除其他设备上的副本。拖放始终为复制；链接和特殊文件会被拒绝。",
+    "temporary.summary.stop_warning": "开始会停止当前同步，结束时不会自动重新启动。",
+    "temporary.disclaimer": "HSYNC 按原样提供。依赖同步前请验证重要文件。",
+    "temporary.recovery.continue": "继续",
+    "temporary.log.pin_failed": "无法固定创建者，共享未启动。",
+    "temporary.end.details": "缓存视图：{files} 个文件，约 {size} MB",
+    "temporary.end.in_flight": "{count} 个传输仍在进行中。",
+    "temporary.select.folder": "共享文件夹",
+    "temporary.select.files": "发送所选文件",
+    "temporary.select.browse": "选择…",
+    "temporary.select.choose_files": "选择文件…",
+    "temporary.select.no_files": "未选择文件",
+    "temporary.select.files_count": "已选择 {count} 个文件",
+    "temporary.select.share_folder": "要共享的文件夹",
+    "temporary.select.receive_folder": "接收文件到",
+    "temporary.select.exchange_folder": "用于交换的文件夹",
+    "temporary.select.error_no_folder": "请先选择一个文件夹。",
+    "temporary.select.error_no_files": "请至少选择一个文件。",
+    "temporary.select.error_files_not_allowed": "此角色不能发送单个文件，请选择文件夹。",
+    "temporary.select.browse_title": "选择文件夹",
+    "temporary.select.files_title": "选择要发送的文件",
+    "temporary.summary.files": "将把 {count} 个所选文件复制到可删除的会话文件夹；原文件保留。",
+    "temporary.summary.folder_path": "文件夹：{path}",
+    "temporary.end.files_remain": "文件保留在 {folder}；End 只删除临时会话状态。",
+    "temporary.end.snapshot_removed": "此次会话的副本将被删除；原文件保留。",
+    "temporary.end.action": "结束共享",
+    "temporary.end.summary_kept": "现在结束共享？文件保留在 {folder}。",
+    "temporary.end.summary_snapshot": "现在结束共享？{folder} 中的会话副本将被删除；原文件保留。",
+    "temporary.preflight.persistent_folder": "此文件夹属于已保存的共享。永久同步将停止且不会自动重启。是否继续？",
+    "temporary.banner.sharing": "共享：{path}",
+    "temporary.banner.receiving_into": "接收至：{path}",
+    "temporary.banner.exchange_folder": "交换文件夹：{path}",
+    "temporary.banner.sending_files": "发送文件自：{path}",
+    "temporary.complete.location": "文件位于：{path}",
+    "temporary.recovery.cleanup": "清理状态",
+    "temporary.copy.progress": "正在复制所选文件…",
+    "temporary.copy.file": "{name}",
+    "temporary.summary.sentinel": "HSYNC 会向此文件夹添加隐藏的 .hsyncfolder 标记；应用不会修改你的文件。",
+    "temporary.summary.exchange_no_delete": "临时交换仅允许添加和修改内容：删除、回收站、重命名和权限更改已禁用。",
+    "temporary.summary.non_empty": "此文件夹已有文件；接收的文件可能冲突。",
 }
-
-
-translations.update(
-    {
-        "temporary.menu.title": "临时共享",
-        "temporary.menu.create": "临时共享",
-        "temporary.menu.join": "加入临时共享",
-        "temporary.menu.end": "结束临时共享",
-        "temporary.role.host": "创建者",
-        "temporary.role.joiner": "参与者",
-        "temporary.direction.send_only": "仅发送",
-        "temporary.direction.send_only.desc": "其他人下载你的文件，但不能修改你的文件。",
-        "temporary.direction.receive_only": "仅接收",
-        "temporary.direction.receive_only.desc": "其他人添加新文件和文件夹，但不能修改或删除你的文件。",
-        "temporary.direction.exchange": "双向交换",
-        "temporary.direction.exchange.desc": "双方都可以修改文件。",
-        "temporary.banner.open": "开放共享",
-        "temporary.banner.participants": "{count} 个已连接",
-        "temporary.banner.remaining": "剩余 {time}",
-        "temporary.banner.invite": "邀请",
-        "temporary.banner.end": "结束",
-        "temporary.create.title": "临时共享",
-        "temporary.create.intro": "选择其他人可以做什么。共享会在你结束时或一小时后停止。",
-        "temporary.create.protect": "用密码保护",
-        "temporary.create.regenerate": "新密码",
-        "temporary.create.open_warning": "开放共享：此网络中的任何人都可以免密码加入。",
-        "temporary.create.action": "开始共享",
-        "temporary.create.weak_password": "请选择更强的密码（至少 12 个字符）。",
-        "temporary.create.stop_current": "开始临时共享会停止当前同步。是否继续？",
-        "temporary.create.error": "无法开始共享：{reason}",
-        "temporary.invite.title": "邀请加入共享",
-        "temporary.invite.intro": "将此邀请发送到另一台设备。其中包含会话密码，请只与你选择的人分享。",
-        "temporary.invite.no_qr": "无法扫描；请复制下面的文本。",
-        "temporary.invite.code": "安全码",
-        "temporary.invite.copy": "复制邀请",
-        "temporary.invite.open_hint": "这是开放共享：网络中的任何人都可以无需邀请加入。",
-        "temporary.invite.not_ready": "共享正在启动，准备就绪后会显示邀请。",
-        "temporary.join.title": "加入临时共享",
-        "temporary.join.intro": "粘贴你收到的邀请。",
-        "temporary.join.placeholder": "邀请文本",
-        "temporary.join.paste": "粘贴",
-        "temporary.join.action": "加入",
-        "temporary.join.error.generic": "此邀请无效或已被修改。",
-        "temporary.complete.title": "共享已同步",
-        "temporary.complete.text": "一切似乎已同步。你可以结束共享。",
-        "temporary.complete.end": "立即结束",
-        "temporary.complete.keep": "继续运行",
-        "temporary.end.title": "结束临时共享",
-        "temporary.end.summary_host": "共享将停止并删除会话数据。保留 {folder} 中的文件吗？",
-        "temporary.end.summary_joiner": "共享将停止并删除会话数据。保留 {folder} 中的文件吗？",
-        "temporary.end.keep": "保留文件",
-        "temporary.end.delete": "删除文件",
-        "temporary.end.cleanup_failed": "会话已停止，但文件夹被保留：{reason}",
-        "temporary.log.ready": "临时共享已准备好，可供参与者加入",
-        "temporary.log.ended": "临时共享已结束",
-        "temporary.active.hint": "已有临时共享处于活动状态。请先结束它再开始新的共享。",
-        "temporary.locked.start": "开始普通同步前，请先结束临时共享。",
-        "temporary.locked.settings": "临时共享期间设置已锁定。",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.recovery.title": "遗留的临时共享",
-        "temporary.recovery.text": "之前的临时共享未清理：{folder}。现在删除吗？",
-        "temporary.recovery.delete": "删除",
-        "temporary.recovery.keep": "保留",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.create.code": "添加 6 位验证码",
-        "temporary.create.reveal": "显示",
-        "temporary.create.open_confirmation": "此网络中的任何人都可以无需邀请访问共享，包括读取和此方向允许的修改。是否继续？",
-        "temporary.create.open_confirm": "无密码共享",
-        "temporary.banner.generic": "临时共享",
-        "temporary.banner.open_folder": "打开文件夹",
-        "temporary.window.title": "临时共享",
-        "temporary.window.lan": "局域网",
-        "temporary.state.starting": "正在启动…",
-        "temporary.state.client_exited": "客户端已停止 — 重新启动或结束",
-        "temporary.state.blocked": "身份验证或信任失败 — 结束共享",
-        "temporary.state.ending": "正在结束…",
-        "temporary.state.cleanup_failed": "清理失败 — 结束以重试",
-        "temporary.end.stop_unconfirmed": "客户端未确认退出。文件夹和数据已保留；请重试。",
-        "temporary.log.restarted": "临时共享客户端已重新启动",
-        "temporary.log.client_exited": "临时共享客户端已退出",
-        "temporary.log.blocked": "临时共享因身份验证或信任被阻止",
-        "temporary.log.started": "临时共享已作为{role}开始",
-    }
-)
-
-
-translations.update({"temporary.orphan.blocked": "开始同步前必须先处理遗留的临时共享。"})
-
-
-translations.update(
-    {
-        "temporary.capability.unsupported": "临时共享不可用：{reason}。",
-        "temporary.preflight.capability": "已安装的客户端不支持临时共享（{reason}）。请更新 HSYNC。",
-        "temporary.preflight.path_conflict": "一个永久共享覆盖了你的主目录。请先移动或删除它，再进行临时共享。",
-        "temporary.preflight.name_conflict": "邀请中的共享名与已保存的共享相同。请删除该共享或使用新邀请。",
-    }
-)
-
-
-translations.update(
-    {
-        "wizard.temporary.title": "临时共享",
-        "wizard.temporary.desc": "与附近设备临时共享一个一次性文件夹，结束时会删除。",
-        "wizard.temporary.unavailable": "临时共享不可用：{reason}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.summary.title": "检查临时共享",
-        "temporary.summary.direction": "方向：{direction}",
-        "temporary.summary.open": "开放共享（无密码）",
-        "temporary.summary.protected": "由生成的密码保护",
-        "temporary.summary.code_on": "6 位安全码：开启",
-        "temporary.summary.code_off": "6 位安全码：关闭",
-        "temporary.summary.folder": "将在 {home} 中创建新的私有文件夹。",
-        "temporary.summary.free": "可用空间：{free} MB",
-        "temporary.summary.warning": "结束共享不会删除其他设备上的副本。拖放始终为复制；链接和特殊文件会被拒绝。",
-        "temporary.summary.stop_warning": "开始会停止当前同步，结束时不会自动重新启动。",
-    }
-)
-
-
-translations.update({"temporary.disclaimer": "HSYNC 按原样提供。依赖同步前请验证重要文件。"})
-
-
-translations.update({"temporary.recovery.continue": "继续"})
-
-
-translations.update({"temporary.log.pin_failed": "无法固定创建者，共享未启动。"})
-
-
-translations.update(
-    {
-        "temporary.end.details": "缓存视图：{files} 个文件，约 {size} MB",
-        "temporary.end.in_flight": "{count} 个传输仍在进行中。",
-    }
-)

@@ -4,7 +4,6 @@
 """English translations for HSYNC Desktop."""
 
 translations: dict[str, str] = {
-    # App
     "app.name": "HSYNC Desktop",
     "app.tagline": "Keep your devices in sync",
     "about.copyright": "Copyright © 2022-2026",
@@ -18,10 +17,8 @@ translations: dict[str, str] = {
     "about.credits.full_list": "Full list on GitHub",
     "common.checking": "Checking…",
     "app.loading": "Loading…",
-    # Status
     "status.connected": "Connected",
     "status.disconnected": "Disconnected",
-    # When the last sync ran, and whether it worked
     "status.last_sync": "Last sync {when}",
     "status.last_sync_failed": "Last sync {when} · last attempt failed",
     "status.sync_never": "No sync recorded yet",
@@ -47,12 +44,10 @@ translations: dict[str, str] = {
     "sync.log_start": "--- Sync started ---",
     "tip.start": "Start syncing — a confirmation shows the plan first",
     "tip.start_simulation": "Simulation Mode: this run only previews, nothing is applied.",
-    # Roles
     "role.master": "Primary device",
     "role.client": "Secondary device",
     "role.master_tip": "This device is the primary device",
     "role.client_tip": "This device is a secondary device",
-    # Labels
     "label.bucket": "Share name:",
     "label.group": "Group:",
     "label.peers": "Devices:",
@@ -67,16 +62,13 @@ translations: dict[str, str] = {
     "label.sent": "↑ Sent:",
     "label.received": "↓ Received:",
     "label.files": "files",
-    # Buttons
     "btn.start": "▶  Start",
     "btn.stop": "■  Stop",
     "btn.settings": "⚙  Settings",
     "btn.browse": "…",
     "btn.browse_tip": "Browse",
-    # Panels
     "panel.files": "Files",
     "panel.log": "Log",
-    # File table headers
     "file.name": "Name",
     "file.type": "Type",
     "file.size": "Size",
@@ -98,7 +90,6 @@ translations: dict[str, str] = {
     "file.show_hidden": "Show hidden files",
     "file.reset_columns": "Reset columns",
     "tip.reset_columns": "Restore the default column layout: order, visibility and fitted widths.",
-    # File type categories
     "ftype.folder": "Folder",
     "ftype.image": "Image",
     "ftype.audio": "Audio",
@@ -112,7 +103,6 @@ translations: dict[str, str] = {
     "ftype.font": "Font",
     "ftype.executable": "Executable",
     "ftype.other": "Other",
-    # File detail panel
     "detail.title": "Properties",
     "detail.filepath": "Location:",
     "detail.filename": "File Name:",
@@ -169,7 +159,6 @@ translations: dict[str, str] = {
     "detail.downloading": "Downloading",
     "detail.uploading": "Uploading",
     "detail.deleted": "Deleted",
-    # Settings tabs
     "settings.title": "Settings",
     "settings.connection": "Connection",
     "settings.server_mode": "Server mode",
@@ -181,7 +170,6 @@ translations: dict[str, str] = {
     "settings.p2p": "Direct mode",
     "settings.log": "Log",
     "settings.appearance": "Appearance",
-    # Settings connection
     "settings.server_url": "Server address",
     "settings.api_key": "API key",
     "settings.insecure": "Skip certificate check (insecure)",
@@ -206,7 +194,6 @@ translations: dict[str, str] = {
     "settings.test_rendezvous_failure": "✗ Search server not reachable. Check the search server address and your network.",
     "settings.invalid_rendezvous_endpoint": "Invalid search server address. Enter an address like rdv.example.net or rdv.example.net:8443.",
     "settings.invalid_filter_path": "Invalid subfolder. Enter a path relative to the shared folder, for example photos or media/2024.",
-    # Settings sync
     "settings.bucket": "Share name",
     "settings.watch": "Watch for changes (continuous)",
     "settings.resync": "Periodic full check",
@@ -261,7 +248,6 @@ translations: dict[str, str] = {
     "settings.group.transfer": "Transfers",
     "settings.group.sharing": "Sharing with devices",
     "settings.group.maintenance": "Maintenance",
-    # Settings p2p
     "settings.p2p_group": "Group name",
     "settings.p2p_rendezvous": "Search servers (optional)",
     "settings.p2p_rendezvous_trust": "Identity check",
@@ -337,12 +323,10 @@ translations: dict[str, str] = {
     "settings.p2p_trust_ask": "Ask on first use",
     "settings.p2p_trust_accept_new": "Accept automatically",
     "settings.p2p_trust_strict": "Require the saved identity",
-    # Settings log
     "settings.verbose": "Detailed log output",
     "settings.show_log_panel": "Show log panel",
     "settings.quiet": "Quiet (suppress output)",
     "settings.logfile": "Log file",
-    # Settings appearance
     "settings.theme": "Theme",
     "settings.theme_light": "Light",
     "settings.theme_dark": "Dark",
@@ -411,7 +395,6 @@ translations: dict[str, str] = {
     "settings.save": "Save",
     "settings.apply": "Apply",
     "settings.cancel": "Cancel",
-    # Tooltips
     "tip.server_url": "Hostname, IP or host:port of the HSYNC server; https:// and port 9753 are implied. Leave empty for Direct mode only.",
     "tip.share_size": "Space used by the shared folder on this device, and the total share size (remote/server files plus local files not yet uploaded).",
     "tip.compare_waiting": "The comparison starts automatically once the sync is running and a device is reachable. Press F5 to be told what is still missing.",
@@ -445,7 +428,6 @@ translations: dict[str, str] = {
     "tip.ignore_patterns": "Extra patterns for files to skip (same syntax as .gitignore), added to .hsyncignore.",
     "tip.edit_hsyncignore": "Edit the .hsyncignore file at the root of the shared folder",
     "tip.reset_state": "Forget this folder's sync history so the next sync rebuilds it from scratch (the synced files are never touched)",
-    # .hsyncignore editor dialog
     "hsyncignore.title": "Ignore rules",
     "hsyncignore.description": "Patterns use .gitignore syntax. One pattern per line. Lines starting with # are comments.",
     "hsyncignore.no_path_warning": "Please set the shared folder path first.",
@@ -483,7 +465,6 @@ translations: dict[str, str] = {
     "tip.start_at_login": "Start HSYNC minimized to the tray when you log in",
     "tip.check_updates": "Ask the project's release page once a day whether a newer stable version exists. Prereleases (alpha, beta, rc) are never offered. Nothing is downloaded or installed.",
     "tip.start_at_login_unsupported": "Automatic startup is not supported on this system",
-    # Warnings
     "warn.deletion_policy_title": "Warning",
     "warn.deletion_policy_msg": 'Switching to "Apply deletions" means a file deleted on one device will be deleted on all synced devices. Continue?',
     "warn.prefer_master_title": "Settings incompatibility",
@@ -495,11 +476,9 @@ translations: dict[str, str] = {
     "warn.start_at_login_failed": "Could not update the automatic startup entry: {error}",
     "warn.keyless_p2p_title": "Run without a shared password?",
     "warn.keyless_p2p_msg": "Direct mode is running without a shared password: devices are not authenticated and reads are open to anyone who can reach this device. Continue?",
-    # Connection active warnings
     "settings.connection_active_warning": "Some settings are disabled while synchronization is running. Stop the sync to modify them.",
     "tip.disabled_during_sync": "This setting cannot be changed while synchronization is running.",
     "tip.capability_unsupported": "This option is not supported by the installed sync engine.",
-    # Tray menu
     "tray.show": "Show",
     "tray.hide": "Hide",
     "tray.minimize": "Minimize to tray",
@@ -513,7 +492,6 @@ translations: dict[str, str] = {
     "tray.stop": "Stop",
     "tray.settings": "Settings…",
     "tray.quit": "Quit",
-    # Notifications
     "notif.download_complete": "Download complete: {filename}",
     "notif.error": "Error",
     "notif.warning": "Warning",
@@ -570,7 +548,6 @@ translations: dict[str, str] = {
     "notif.engine_err_unknown": "The sync engine reported an unknown problem.",
     "notif.success": "Done",
     "notif.transfers_failed": "{count} transfer(s) failed",
-    # The conditions that currently hold, listed by the status-bar badge.
     "problems.badge": "⚠ {count}",
     "problems.failures": "{count} failed transfer(s)",
     "problems.warnings": "{count} active warning(s)",
@@ -617,17 +594,14 @@ translations: dict[str, str] = {
     "notif.security_rejected_msg": "An unsafe remote path was refused: {path}",
     "notif.conflict_resolved_title": "File Conflict Resolved",
     "notif.conflict_resolved_msg": "{file} was modified on both sides. The remote version was kept; your local version was saved as {conflict_copy}.",
-    # Preview
     "preview.no_actions": "No actions to perform — everything is in sync.",
     "compare.no_devices": "No other device is reachable, so there is nothing to compare yet. The comparison runs automatically when one joins.",
     "preview.simulation_no_changes": "Simulation Mode: nothing was applied. Turn it off in Settings → Sync to run for real.",
-    # Disclaimer
     "disclaimer.title": "Disclaimer",
     "disclaimer.message": "The use of this software is entirely at the user's own risk. The author and any contributors assume no responsibility for any damage caused by its use.\n\nBy continuing, you acknowledge that you have read and understood this disclaimer.",
     "disclaimer.acknowledge": "I understand",
     "disclaimer.not_now": "Not now",
     "disclaimer.dont_show": "Don't show this message again",
-    # Preview Summary Dialog
     "preview_summary.title": "Sync Preview",
     "preview_summary.title_plan": "Sync plan",
     "preview_summary.summary_changes": "Changes: {count}",
@@ -668,16 +642,13 @@ translations: dict[str, str] = {
     "preview_summary.sync": "Synchronize",
     "preview_summary.sync_now": "Sync now",
     "preview_summary.ok": "OK",
-    # Settings appearance - log panel
     "settings.show_log": "Show log panel",
-    # API Key dialog
     "apikey.title": "API Key Required",
     "apikey.error_message": "Authentication failed. The API key is invalid or missing.",
     "apikey.prompt": "Please enter a valid API key to continue.",
     "apikey.label": "API Key",
     "apikey.save": "Save & Retry",
     "apikey.cancel": "Cancel",
-    # p2p auth error
     "p2pauth.title": "Direct mode authentication failed",
     "p2pauth.error_message": "Direct mode authentication failed. The shared password is incorrect or missing.",
     "p2pauth.error.too_short": "The shared password must be at least 12 characters.",
@@ -689,9 +660,7 @@ translations: dict[str, str] = {
     "p2pauth.rdv_key_update_title": "Search server key",
     "p2pauth.rdv_key_update_msg": "A search server is configured and recognises your group through the key derived from this password. You changed the password: the server now has a different key. Give the server operator the new line from “Show group key…”, otherwise the server will refuse this device’s group.",
     "p2pauth.retrying": "Retrying with the updated shared password…",
-    # Info banner
     "banner.reconnecting": "Reconnecting with updated credentials…",
-    # Log context menu
     "log.select_all": "Select All",
     "log.copy": "Copy",
     "log.clear": "Clear Log",
@@ -706,10 +675,8 @@ translations: dict[str, str] = {
     "log.search_placeholder": "Filter log messages…",
     "tip.log_search": "Show only the log records that contain this text.",
     "tip.log_levels": "Choose the log levels to show.",
-    # File context menu
     "ctx.open": "Open",
     "ctx.open_containing": "Open containing folder",
-    # Path bar (breadcrumb): open the folder shown, including an empty one
     "ctx.open_folder": "Open folder in file manager",
     "file.empty_folder": "This folder is empty",
     "tip.breadcrumb": "Click a segment to open it, or right-click to open the folder in the file manager or copy its path.",
@@ -757,7 +724,6 @@ translations: dict[str, str] = {
     "dnd.import_cancelled": "Import cancelled: {done} of {total} item(s) were imported.",
     "dnd.error_no_folder": "No shared folder is configured.",
     "dnd.error_invalid": "These items cannot be imported into the shared folder.",
-    # Folder navigation
     "folder.items": "{count} items",
     "folder.status.error": "Error",
     "folder.status.syncing": "Syncing",
@@ -773,14 +739,11 @@ translations: dict[str, str] = {
     "nav.forward": "Forward",
     "nav.up": "Up",
     "nav.root": "Root",
-    # Dialog buttons
     "btn.cancel": "Cancel",
     "btn.yes": "Yes",
     "btn.no": "No",
-    # Overwrite confirmation
     "ctx.confirm_overwrite_title": "Confirm overwrite",
     "ctx.confirm_overwrite": "«{name}» already exists in «{dest}». Overwrite?",
-    # Menu bar
     "menu.sync": "&Sync",
     "menu.sync.start": "Start",
     "menu.sync.preview": "Compare",
@@ -838,7 +801,6 @@ translations: dict[str, str] = {
     "menu.help.github": "Project on GitHub",
     "menu.help.about": "About",
     "menu.help.updates": "Check for Updates…",
-    # Release update check (ADR-0048)
     "updates.dialog_title": "Software Update",
     "updates.available_msg": "HSYNC Desktop {latest} is available. You are running {current}.",
     "updates.up_to_date_msg": "HSYNC Desktop {current} is the latest version.",
@@ -849,7 +811,6 @@ translations: dict[str, str] = {
     "updates.check_at_startup": "Check for updates at startup",
     "updates.dont_remind": "Don't remind me about this version",
     "license.unavailable": "License text not available.",
-    # Bandwidth dialog
     "bandwidth.title": "Bandwidth Limits",
     "details.button": "Details",
     "tip.details_button": "Show the share size, the participating devices, the session totals and the bandwidth limit.",
@@ -862,10 +823,8 @@ translations: dict[str, str] = {
     "bandwidth.click_to_edit": "Click to edit bandwidth limits",
     "bandwidth.applied": "Bandwidth limits updated: upload {upload} MB/s, download {download} MB/s",
     "bandwidth.saved": "Bandwidth limits saved: upload {upload} MB/s, download {download} MB/s",
-    # Disk space errors
     "error.insufficient_disk_space": "Insufficient Disk Space",
     "error.insufficient_disk_space_msg": "At least {required} MB of free disk space is required to start sync.\nAvailable: {available} MB.",
-    # Setup wizard
     "wizard.title": "Set up HSYNC",
     "wizard.subtitle": "A few questions and you are ready to sync.",
     "wizard.step_counter": "Step {current} of {total}",
@@ -1009,7 +968,6 @@ translations: dict[str, str] = {
     "conn.menu.settings": "Server settings",
     "detail.elements": "Contents:",
     "folder.item": "{count} item",
-    # Shares (named shares)
     "shares.menu.title": "Shares",
     "shares.menu.new": "New share…",
     "shares.menu.open_folder": "Open folder",
@@ -1081,7 +1039,6 @@ translations: dict[str, str] = {
     "tip.trash_retention": "How long an applied deletion stays restorable from the trash.",
     "settings.trash_max_size": "Trash size limit (GB)",
     "tip.trash_max_size": "How much disk the trash may use. Auto keeps a share of the disk, with a floor.",
-    # Ignore-rule report
     "file.show_exclusions": "What is excluded…",
     "tip.show_exclusions": "Report what the ignore rules keep out of the sync, rule by rule. Changes nothing on disk.",
     "exclusions.title": "What is excluded",
@@ -1104,14 +1061,12 @@ translations: dict[str, str] = {
     "tip.exclusions_edit_rules": "Open the ignore-rules file, then report again once it is saved.",
     "hsyncignore.preview": "Check what these rules exclude…",
     "tip.hsyncignore_preview": "Report the entries these patterns exclude, including the lines you have not saved yet.",
-    # Excluded-items view
     "detail.excluded": "Excluded",
     "file.show_excluded": "Show excluded items",
     "tip.show_excluded": "Also list what the ignore rules keep out, greyed out. Those entries are never synchronised; the header menu opens the rule report.",
     "tip.show_not_applied": "Also list the files a one-way sync leaves untouched, greyed out. They are never transferred in the current direction.",
     "file.show_not_applied": "Show not applied items",
     "tip.excluded_action": "This entry is excluded by an ignore rule, so it is never transferred.",
-    # Row action: exclude / include an entry
     "ctx.exclude": "Exclude from sync…",
     "tip.ctx_exclude": "Adds a rule that skips this entry: it stays on disk and is no longer transferred.",
     "ctx.include": "Include in sync again…",
@@ -1129,163 +1084,131 @@ translations: dict[str, str] = {
     "ctx.confirm_include": "Add these rules to .hsyncignore? The entries will be synchronised again.",
     "ctx.confirm_include_builtin": "It was excluded by a built-in rule ({rule}): including it makes it part of the sync.",
     "ctx.confirm_more": "… and {count} more",
+    "temporary.menu.title": "Temporary share",
+    "temporary.menu.create": "Temporary sharing",
+    "temporary.menu.join": "Join temporary share",
+    "temporary.menu.end": "End temporary share",
+    "temporary.role.host": "creator",
+    "temporary.role.joiner": "participant",
+    "temporary.direction.send_only": "Send only",
+    "temporary.direction.send_only.desc": "Others download your files. They cannot change yours.",
+    "temporary.direction.receive_only": "Receive only",
+    "temporary.direction.receive_only.desc": "Others add new files and folders. They cannot change or delete yours.",
+    "temporary.direction.exchange": "Exchange",
+    "temporary.direction.exchange.desc": "Both sides can change the files.",
+    "temporary.banner.open": "open share",
+    "temporary.banner.participants": "{count} connected",
+    "temporary.banner.remaining": "{time} left",
+    "temporary.banner.invite": "Invite",
+    "temporary.banner.end": "End share",
+    "temporary.create.title": "Share temporarily",
+    "temporary.create.intro": "Choose what others may do. The share stops when you end it or after one hour.",
+    "temporary.create.protect": "Protect with a password",
+    "temporary.create.regenerate": "New password",
+    "temporary.create.open_warning": "Open share: anyone on this network can join without a password.",
+    "temporary.create.action": "Start sharing",
+    "temporary.create.weak_password": "Choose a stronger password (at least 12 characters).",
+    "temporary.create.stop_current": "Starting a temporary share stops the current sync. Continue?",
+    "temporary.create.error": "Could not start the share: {reason}",
+    "temporary.invite.title": "Invite to the share",
+    "temporary.invite.intro": "Send this invite to the other device. It contains the session password, so share it only with the people you choose.",
+    "temporary.invite.no_qr": "Scanning is unavailable; copy the text below.",
+    "temporary.invite.code": "Safety code",
+    "temporary.invite.copy": "Copy invite",
+    "temporary.invite.open_hint": "This is an open share: anyone on the network can join without an invite.",
+    "temporary.invite.not_ready": "The share is still starting. The invite will appear when it is ready.",
+    "temporary.join.title": "Join a temporary share",
+    "temporary.join.intro": "Paste the invite you received.",
+    "temporary.join.placeholder": "Invite text",
+    "temporary.join.paste": "Paste",
+    "temporary.join.action": "Join",
+    "temporary.join.error.generic": "This invite is not valid or has been edited.",
+    "temporary.complete.title": "Share up to date",
+    "temporary.complete.text": "Everything appears synchronized. You can end the share now.",
+    "temporary.complete.end": "End now",
+    "temporary.complete.keep": "Keep running",
+    "temporary.end.title": "End temporary share",
+    "temporary.end.cleanup_failed": "The session stopped, but its folder was left in place: {reason}",
+    "temporary.log.ready": "Temporary share is ready for participants",
+    "temporary.log.ended": "Temporary share ended",
+    "temporary.active.hint": "A temporary share is already active. End it before starting another one.",
+    "temporary.locked.start": "End the temporary share before starting a normal sync.",
+    "temporary.locked.settings": "Settings are locked while a temporary share is active.",
+    "temporary.recovery.title": "Leftover temporary share",
+    "temporary.recovery.text": "A previous temporary session left state behind: {folder}. Clean up only its temporary data? Files and folders are kept.",
+    "temporary.recovery.keep": "Keep",
+    "temporary.create.code": "Add a 6-digit verification code",
+    "temporary.create.reveal": "Show",
+    "temporary.create.open_confirmation": "Anyone who can reach this network will be able to access the share, including reads and the mutations this direction allows, without the invite. Continue?",
+    "temporary.create.open_confirm": "Share without password",
+    "temporary.banner.generic": "Temporary sharing",
+    "temporary.banner.open_folder": "Open folder",
+    "temporary.window.title": "Temporary sharing",
+    "temporary.window.lan": "LAN",
+    "temporary.state.starting": "Starting…",
+    "temporary.state.client_exited": "Client stopped — Start to restart or End",
+    "temporary.state.blocked": "Authentication or trust failed — End the share",
+    "temporary.state.ending": "Ending…",
+    "temporary.state.cleanup_failed": "Cleanup failed — End to retry",
+    "temporary.end.stop_unconfirmed": "The client did not confirm exit. The folder and its data were kept for recovery; try ending again.",
+    "temporary.log.restarted": "Temporary share client restarted",
+    "temporary.log.client_exited": "Temporary share client exited",
+    "temporary.log.blocked": "Temporary share blocked by authentication or trust",
+    "temporary.log.started": "Temporary share started as {role}",
+    "temporary.orphan.blocked": "A leftover temporary share must be resolved before starting a sync.",
+    "temporary.capability.unsupported": "Temporary sharing is unavailable: {reason}.",
+    "temporary.preflight.capability": "The installed client does not support temporary sharing ({reason}). Update HSYNC.",
+    "temporary.preflight.path_conflict": "A persistent share covers your home folder. Move or remove it before sharing temporarily.",
+    "temporary.preflight.name_conflict": "The invite's share name matches a saved share. Delete that saved share or use a new invite.",
+    "wizard.temporary.title": "Temporary sharing",
+    "wizard.temporary.desc": "Share a disposable folder with a nearby device for a short session; it is removed when you end it.",
+    "wizard.temporary.unavailable": "Temporary sharing is unavailable: {reason}",
+    "temporary.summary.title": "Review the temporary share",
+    "temporary.summary.direction": "Direction: {direction}",
+    "temporary.summary.open": "Open share (no password)",
+    "temporary.summary.protected": "Protected by a generated password",
+    "temporary.summary.code_on": "6-digit safety code: on",
+    "temporary.summary.code_off": "6-digit safety code: off",
+    "temporary.summary.folder": "A new private folder will be created in {home}.",
+    "temporary.summary.free": "Free space: {free} MB",
+    "temporary.summary.warning": "Copies held by other devices are not removed when this share ends. Dropping always copies; links and special files are refused.",
+    "temporary.summary.stop_warning": "Starting stops the current sync. It will not restart automatically when the temporary share ends.",
+    "temporary.disclaimer": "HSYNC is provided as is. Verify important files before relying on any synchronization.",
+    "temporary.recovery.continue": "Continue",
+    "temporary.log.pin_failed": "Could not pin the creator; the share was not started.",
+    "temporary.end.details": "Cached view: {files} files, about {size} MB.",
+    "temporary.end.in_flight": "{count} transfers were still in progress.",
+    "temporary.select.folder": "Share a folder",
+    "temporary.select.files": "Send selected files",
+    "temporary.select.browse": "Choose…",
+    "temporary.select.choose_files": "Choose files…",
+    "temporary.select.no_files": "No files selected",
+    "temporary.select.files_count": "{count} files selected",
+    "temporary.select.share_folder": "Folder to share",
+    "temporary.select.receive_folder": "Receive files into",
+    "temporary.select.exchange_folder": "Folder to exchange",
+    "temporary.select.error_no_folder": "Choose a folder first.",
+    "temporary.select.error_no_files": "Choose at least one file.",
+    "temporary.select.error_files_not_allowed": "This role cannot send selected files; choose a folder.",
+    "temporary.select.browse_title": "Choose a folder",
+    "temporary.select.files_title": "Choose files to send",
+    "temporary.summary.files": "{count} selected files will be copied to a removable session folder; the originals stay.",
+    "temporary.summary.folder_path": "Folder: {path}",
+    "temporary.end.files_remain": "Files remain in {folder}; End removes only temporary session state.",
+    "temporary.end.snapshot_removed": "This session's copied files will be removed; the originals stay where they are.",
+    "temporary.end.action": "End share",
+    "temporary.end.summary_kept": "End the share now? Files remain in {folder}.",
+    "temporary.end.summary_snapshot": "End the share now? The copied session files in {folder} will be removed; originals stay.",
+    "temporary.preflight.persistent_folder": "This folder belongs to a saved share. The persistent sync will stop and will not auto-restart. Continue?",
+    "temporary.banner.sharing": "Sharing: {path}",
+    "temporary.banner.receiving_into": "Receiving into: {path}",
+    "temporary.banner.exchange_folder": "Exchange folder: {path}",
+    "temporary.banner.sending_files": "Sending selected files from: {path}",
+    "temporary.complete.location": "Files are in: {path}",
+    "temporary.recovery.cleanup": "Clean up state",
+    "temporary.copy.progress": "Copying selected files…",
+    "temporary.copy.file": "{name}",
+    "temporary.summary.sentinel": "HSYNC adds its hidden .hsyncfolder marker to this folder; your files are not modified by the app.",
+    "temporary.summary.exchange_no_delete": "Exchange in a temporary session allows additions and content changes only: delete, trash, rename and permission changes are disabled.",
+    "temporary.summary.non_empty": "This folder already contains files; received files may conflict with them.",
 }
-
-
-translations.update(
-    {
-        "temporary.menu.title": "Temporary share",
-        "temporary.menu.create": "Temporary sharing",
-        "temporary.menu.join": "Join temporary share",
-        "temporary.menu.end": "End temporary share",
-        "temporary.role.host": "creator",
-        "temporary.role.joiner": "participant",
-        "temporary.direction.send_only": "Send only",
-        "temporary.direction.send_only.desc": "Others download your files. They cannot change yours.",
-        "temporary.direction.receive_only": "Receive only",
-        "temporary.direction.receive_only.desc": "Others add new files and folders. They cannot change or delete yours.",
-        "temporary.direction.exchange": "Exchange",
-        "temporary.direction.exchange.desc": "Both sides can change the files.",
-        "temporary.banner.open": "open share",
-        "temporary.banner.participants": "{count} connected",
-        "temporary.banner.remaining": "{time} left",
-        "temporary.banner.invite": "Invite",
-        "temporary.banner.end": "End share",
-        "temporary.create.title": "Share temporarily",
-        "temporary.create.intro": "Choose what others may do. The share stops when you end it or after one hour.",
-        "temporary.create.protect": "Protect with a password",
-        "temporary.create.regenerate": "New password",
-        "temporary.create.open_warning": "Open share: anyone on this network can join without a password.",
-        "temporary.create.action": "Start sharing",
-        "temporary.create.weak_password": "Choose a stronger password (at least 12 characters).",
-        "temporary.create.stop_current": "Starting a temporary share stops the current sync. Continue?",
-        "temporary.create.error": "Could not start the share: {reason}",
-        "temporary.invite.title": "Invite to the share",
-        "temporary.invite.intro": "Send this invite to the other device. It contains the session password, so share it only with the people you choose.",
-        "temporary.invite.no_qr": "Scanning is unavailable; copy the text below.",
-        "temporary.invite.code": "Safety code",
-        "temporary.invite.copy": "Copy invite",
-        "temporary.invite.open_hint": "This is an open share: anyone on the network can join without an invite.",
-        "temporary.invite.not_ready": "The share is still starting. The invite will appear when it is ready.",
-        "temporary.join.title": "Join a temporary share",
-        "temporary.join.intro": "Paste the invite you received.",
-        "temporary.join.placeholder": "Invite text",
-        "temporary.join.paste": "Paste",
-        "temporary.join.action": "Join",
-        "temporary.join.error.generic": "This invite is not valid or has been edited.",
-        "temporary.complete.title": "Share up to date",
-        "temporary.complete.text": "Everything appears synchronized. You can end the share now.",
-        "temporary.complete.end": "End now",
-        "temporary.complete.keep": "Keep running",
-        "temporary.end.title": "End temporary share",
-        "temporary.end.summary_host": "The share stops and its private session data is removed. Keep the files in {folder}?",
-        "temporary.end.summary_joiner": "The share stops and its private session data is removed. Keep the files in {folder}?",
-        "temporary.end.keep": "Keep files",
-        "temporary.end.delete": "Delete files",
-        "temporary.end.cleanup_failed": "The session stopped, but its folder was left in place: {reason}",
-        "temporary.log.ready": "Temporary share is ready for participants",
-        "temporary.log.ended": "Temporary share ended",
-        "temporary.active.hint": "A temporary share is already active. End it before starting another one.",
-        "temporary.locked.start": "End the temporary share before starting a normal sync.",
-        "temporary.locked.settings": "Settings are locked while a temporary share is active.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.recovery.title": "Leftover temporary share",
-        "temporary.recovery.text": "A previous temporary share was not cleaned up: {folder}. Delete it now?",
-        "temporary.recovery.delete": "Delete",
-        "temporary.recovery.keep": "Keep",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.create.code": "Add a 6-digit verification code",
-        "temporary.create.reveal": "Show",
-        "temporary.create.open_confirmation": "Anyone who can reach this network will be able to access the share, including reads and the mutations this direction allows, without the invite. Continue?",
-        "temporary.create.open_confirm": "Share without password",
-        "temporary.banner.generic": "Temporary sharing",
-        "temporary.banner.open_folder": "Open folder",
-        "temporary.window.title": "Temporary sharing",
-        "temporary.window.lan": "LAN",
-        "temporary.state.starting": "Starting…",
-        "temporary.state.client_exited": "Client stopped — Start to restart or End",
-        "temporary.state.blocked": "Authentication or trust failed — End the share",
-        "temporary.state.ending": "Ending…",
-        "temporary.state.cleanup_failed": "Cleanup failed — End to retry",
-        "temporary.end.stop_unconfirmed": "The client did not confirm exit. The folder and its data were kept for recovery; try ending again.",
-        "temporary.log.restarted": "Temporary share client restarted",
-        "temporary.log.client_exited": "Temporary share client exited",
-        "temporary.log.blocked": "Temporary share blocked by authentication or trust",
-        "temporary.log.started": "Temporary share started as {role}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.orphan.blocked": "A leftover temporary share must be resolved before starting a sync."
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.capability.unsupported": "Temporary sharing is unavailable: {reason}.",
-        "temporary.preflight.capability": "The installed client does not support temporary sharing ({reason}). Update HSYNC.",
-        "temporary.preflight.path_conflict": "A persistent share covers your home folder. Move or remove it before sharing temporarily.",
-        "temporary.preflight.name_conflict": "The invite's share name matches a saved share. Delete that saved share or use a new invite.",
-    }
-)
-
-
-translations.update(
-    {
-        "wizard.temporary.title": "Temporary sharing",
-        "wizard.temporary.desc": "Share a disposable folder with a nearby device for a short session; it is removed when you end it.",
-        "wizard.temporary.unavailable": "Temporary sharing is unavailable: {reason}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.summary.title": "Review the temporary share",
-        "temporary.summary.direction": "Direction: {direction}",
-        "temporary.summary.open": "Open share (no password)",
-        "temporary.summary.protected": "Protected by a generated password",
-        "temporary.summary.code_on": "6-digit safety code: on",
-        "temporary.summary.code_off": "6-digit safety code: off",
-        "temporary.summary.folder": "A new private folder will be created in {home}.",
-        "temporary.summary.free": "Free space: {free} MB",
-        "temporary.summary.warning": "Copies held by other devices are not removed when this share ends. Dropping always copies; links and special files are refused.",
-        "temporary.summary.stop_warning": "Starting stops the current sync. It will not restart automatically when the temporary share ends.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.disclaimer": "HSYNC is provided as is. Verify important files before relying on any synchronization."
-    }
-)
-
-
-translations.update({"temporary.recovery.continue": "Continue"})
-
-
-translations.update(
-    {"temporary.log.pin_failed": "Could not pin the creator; the share was not started."}
-)
-
-
-translations.update(
-    {
-        "temporary.end.details": "Cached view: {files} files, about {size} MB.",
-        "temporary.end.in_flight": "{count} transfers were still in progress.",
-    }
-)

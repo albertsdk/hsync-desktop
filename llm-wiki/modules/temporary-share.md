@@ -1,102 +1,96 @@
 # Temporary sharing (desktop)
 
 A temporary share is an **ephemeral session**, not a saved profile. One creator
-(`host`) owns the only eligible coordinator role; any number of participants
-join with a versioned invite. The engine runs on an isolated state directory and
-a generated folder, and both are removed when the session ends.
+(`host`) owns the only eligible coordinator role; participants join with a
+versioned invite. The session state is isolated and removed at End; user-chosen
+folders are never deleted by the app.
+
+## Directory model
+
+| Mode | Engine root | Ownership |
+| --- | --- | --- |
+| Folder in place (sender) | the chosen folder | user-owned; never removed by End |
+| Receive/Exchange folder | the chosen folder (created on request) | user-owned; never removed by End |
+| Selected files (sender only) | `~/HSYNC Sessions/<date time>/files` | app-owned snapshot; End removes the `<date time>` directory |
+
+Every session also owns `.hsync-desktop-share-<id>` under the user's home (state:
+identity, pins, sync DB, locks, trash) and a v2 marker under
+`CacheLocation/temporary-shares/<session_id>.json`. The marker carries
+`folder_owned`, `owned_root`, `folder_created`, `display_label`,
+`selection_mode`, direction, role, creator coordinates and `launch_phase`; it
+never contains the password or invite.
+
+`share_name` is always a generated `hsync_<32 hex>` bucket independent of the
+folder basename; the UI never shows it.
 
 ## Components
 
 | File | Responsibility |
 | --- | --- |
-| `hsync_desktop/temporary_share/model.py::TemporarySharePlan` | what the user chose: role, creator direction, generated passphrase (hidden from `repr`), optional safety code and creator coordinates |
-| `hsync_desktop/temporary_share/model.py::TemporaryShareSession` | the plan plus the resolved folder, state directory, marker path and creator identity; `engine_direction` maps a joiner to the complementary direction |
-| `hsync_desktop/temporary_share/invite.py::encode_invite` | canonical `hsync-share:v1:` text (unpadded URL-safe base64 of key-sorted JSON); creator sessions only; an open share encodes an empty password (the invite still carries the coordinates) |
-| `hsync_desktop/temporary_share/invite.py::decode_invite` | strict decoder: bounded length, canonical base64, no duplicate/unknown fields, validated CID, fingerprint, name, direction and passphrase; never echoes the secret |
-| `hsync_desktop/temporary_share/session.py::create_session` | exclusive `0700` folder + state directory under the user's home, non-secret `0600` marker in the cache directory |
-| `hsync_desktop/temporary_share/session.py::cleanup_session` | fail-closed deletion: symlink, mount, non-direct-child and changed-identity checks; `keep_folder` removes only the state; deletes folder, state, then marker |
-| `hsync_desktop/temporary_share/session.py::update_marker_phase` | records `allocated`/`prepared`/`client_started`/`stopped`; recovery only deletes `allocated`/`stopped` records whose existing client lock is free |
-| `hsync_desktop/temporary_share/capabilities.py::probe_temporary_capabilities` | affirmative `--capabilities-json` probe: required p2p options + `events_schema_version`; a missing document/binary is unsupported, never permissive |
-| `hsync_desktop/temporary_share/session.py::discover_orphans` | recovery scan (read-only) of previous markers; `cleanup_orphan` deletes only roots that pass the identity checks; `adopt_recovered_session` continues a host with a fresh invite (same folder/state, new password for protected shares) |
-| `hsync_desktop/temporary_share/args.py::build_temporary_share_args` | engine argv: `--temporary-host` or `--temporary-creator-cid` + `--never-master`/`--p2p-trust strict`, mapped direction, no delta/mesh, deletion policy, keyless opt-in only when permitted writes exist |
-| `hsync_desktop/temporary_share/args.py::build_launch_profile` | `HSYNC_STATE_DIR`/`HSYNC_LOCKS_DIR` in the ephemeral state and the session passphrase (or `None` for an open share) |
-| `hsync_desktop/temporary_share/dialog.py` | create, summary, invite (QR via the `segno` dependency with a text fallback), join and typed end dialogs |
-| `hsync_desktop/temporary_share/banner.py::TemporaryShareBanner` | persistent session banner: direction, participants, remaining time, Invite/End |
-| `hsync_desktop/main_window/temporary_share.py::TemporaryShareMixin` | state machine: create/join → start → readiness/invite → completion prompt → typed end/cleanup; recovery offer; ordinary-control lock |
+| `model.py::TemporarySharePlan` | role, direction, password (repr-hidden), optional code, selection mode/files, chosen/receive folder and creator coordinates |
+| `model.py::TemporaryShareSession` | plan, bucket, engine root, state, marker, creator identity, `folder_owned`, `owned_root`, `display_label`, `folder_created`; `engine_direction` maps a joiner |
+| `session.py::create_session_in_place` | validate a user folder and create state + marker; no copy |
+| `session.py::create_receive_session` | validate/create the user receive folder and state + marker |
+| `session.py::create_file_session` | create `~/HSYNC Sessions/<date time>/files`, write the marker first, snapshot-copy files (`copy2`, case-insensitive suffix, free-space preflight) and roll back on error |
+| `session.py::suggested_receive_folder` | `Downloads/HSYNC YYYY-MM-DD HH-MM` with collision suffix |
+| `session.py::cleanup_session` / `cleanup_orphan` | remove only state, marker and the app-owned snapshot; user folders are never deleted |
+| `session.py::discover_orphans` / `adopt_recovered_session` | v2 recovery; Continue reuses a host folder/state with a fresh invite/password |
+| `invite.py::encode_invite/decode_invite` | canonical `hsync-share:v1:` codec; no path, strict CID/fingerprint/name/direction/password |
+| `args.py::build_temporary_share_args` | `p2p -p <root> --group <bucket>`, direction mapping, no mesh/delta, `--deletion-policy keep` in every mode |
+| `args.py::build_launch_profile` | isolated `HSYNC_STATE_DIR`/locks and the secret; no QSettings |
+| `dialog.py::FolderSelectionControls` | shared folder/files selector; files only for sending roles |
+| `banner.py::TemporaryShareBanner` | generic label, direction, path, participants, time, Invite/Open folder/End |
+| `main_window/temporary_share.py::TemporaryShareMixin` | create/join, start, readiness/invite, completion, typed end/quit, recovery, UI lock |
 
-## Engine contract
+## Engine/profile
 
-`hsync_desktop/engine/launch.py::EngineLaunchProfile` carries the isolated
-environment and secret for one run. `hsync_desktop/engine/process.py::HsyncEngine.start`
-with a profile **does not read QSettings**: it starts from the system environment,
-removes every inherited `HSYNC_*` key, inserts only the profile values, and sends
-the passphrase through the pipe-fd transport (or `HSYNC_P2P_PASSPHRASE` on
-Windows). A `None` passphrase is an open share; the profile path never injects a
-keyless approval flag — `args.py` chooses the exact acknowledgement.
+`EngineLaunchProfile` starts the client without QSettings: inherited `HSYNC_*`
+are removed, only the profile env is inserted, and the passphrase uses the
+pipe-fd transport (Windows env). A joiner is pinned through the public
+`trust peer add` in the isolated state and runs `--p2p-trust strict`; no TOFU.
+The creator publishes an invite only after `temporary_host_ready`, which carries
+the live CID and serving fingerprint.
 
-A joining participant starts its engine with `--p2p-trust strict`, so the
-window pins the invite's CID + fingerprint into the session's isolated state
-before spawning it, using the client's public ``trust peer add`` subcommand
-(`_pin_temporary_creator`). A failed pin aborts the start; there is no TOFU
-fallback.
-
-The creator never publishes an invite before the engine reports
-`temporary_host_ready` (`hsync-common/hsync_common/protocol/events.py::UiEventName`,
-emitted by `hsync-client/hsync_client/p2p_handler.py::_run_as_master`). The event
-carries the live CID and serving certificate fingerprint; the window replaces
-the placeholder coordinates with those values and only then encodes the invite.
-
-## Direction and enforcement
+## Direction and mutation policy
 
 | Creator choice | Creator engine | Participant engine | Serving policy |
 | --- | --- | --- | --- |
-| Send only | `upload-only` | `download-only` | downloads + metadata, no mutations |
-| Receive only | `download-only` | `upload-only` | new regular files/folders, idempotent same bytes, conflict on different bytes, no downloads; read-only tombstone metadata is served for the participant's initial pass but never applied |
-| Exchange | `bidirectional` | `bidirectional` | the guarded ordinary operations |
+| Send only | `upload-only` | `download-only` | downloads + metadata; no mutations |
+| Receive only | `download-only` | `upload-only` | new files/dirs, idempotent same bytes, conflict on different bytes; no downloads |
+| Exchange | `bidirectional` | `bidirectional` | additions, directory creation and content modifications only |
 
-The creator's data plane enforces the table (`hsync-client/hsync_client/temporary.py::temporary_operation_allowed`);
-the invite configures, it never authorizes. A receive-only host stages each
-submission in its own `.part` file with resume disabled and publishes with
-`hsync-client/hsync_client/utils/fs_ops.py::publish_without_replace`, so a
-concurrent or different version is a `409` conflict, not a replacement.
+All modes keep deletions local (`--deletion-policy keep`, no
+`--allow-deletions`). The temporary host denies DELETE, rename, permission-only
+changes and tombstone merge in every direction (`hsync-client/hsync_client/temporary.py::temporary_operation_allowed`);
+receive-only still stages uploads per submission and publishes with
+`utils/fs_ops.py::publish_without_replace` (same bytes idempotent, different
+bytes `409 conflict_lost`).
 
-## Lifecycle
+`file_event_handler.py` suppresses local delete/rename/permission propagation in
+a temporary session (editor safe-save hidden-temp renames remain content
+modifications). Imports are staged on the destination filesystem
+(`<root>/.hsync-import-<id>` or the state `imports/`) and published by rename.
 
-States: `idle` → `starting` → `running`; an unexpected client exit becomes
-`client_exited` (Start restarts the same session/identity, End finishes), an
-auth/trust failure becomes `blocked` (End only), and `ending`/`cleanup_failed`
-correctly gate deletion. Stop routes to the typed end flow; a stop that cannot
-prove exit enters `cleanup_failed` and keeps the data/marker. `sync_complete` +
-`status_pass_ended` are required evidence for completion: current roster, zero
-per-device backlog, non-empty content and a connected remote CID not already
-prompted; a new CID re-arms, the same one does not.
+## Lifecycle and cleanup
 
-Quitting the app while a session is active goes through the same typed end
-choice: Keep stops the client and leaves folder/state/marker for recovery,
-Delete removes them, and cancelling cancels the quit. No quit path deletes
-without a verified client/worker exit.
+States: `idle` → `starting` → `running`; unexpected exit → `client_exited`
+(Start restarts, End finishes); auth/trust → `blocked` (End only);
+`ending`/`cleanup_failed` gate deletion. Stop, End and Quit use the same typed
+dialog: Cancel or End; **no delete option for user folders**. End removes
+temporary state, marker and only an app-owned selected-files snapshot, then
+restores the previous UI/path.
 
-`hsync-desktop/hsync_desktop/file_panel/workers.py::ImportWorker` stages a
-temporary import in `<state>/imports` and publishes by rename (directory replace
-keeps a backup until the new tree is in place); receiving roles (engine
-`download-only`) forbid drops and mutations. The create flow has a second
-summary step and the optional 6-digit code is off by default; an open share
-requires an explicit destructive confirmation. The create/join actions are
-disabled with a capability reason, and a persistent share rooted at home (or
-above it) blocks a temporary share.
+Recovery is offered at launch and never automatic: a kept record blocks
+overlapping persistent starts; Delete cleans state/marker/app-owned snapshot only.
+A host can Continue with the same folder/state and a new invite.
 
 ## Invariants
 
-- One active session per window; Start/Stop/Preview, scoped Send/Receive, trash
-  recovery and settings are locked while it runs (`_apply_temporary_lock`).
-- Session folders are never written to `path/local` (`_prepare_engine_run(...,
-  persist_path=False)`), so the next launch does not point at a deleted folder.
-- Ending stops the engine before deleting anything; the typed dialog defaults to
-  **Keep files** and only the explicit **Delete files** removes the folder.
-- Cleanup never runs automatically; recovery is offered at launch and only safe
-  roots are removed. A host record with a free client lock can be continued
-  (new invite, same folder/state); a participant record cannot.
-- Windows roots get an owner-only ACL (``icacls``) because the POSIX mode is not
-  an ACL; a failure rolls the allocation back.
-- No passphrase in argv, logs, the marker, `repr`, or a message box.
-- The banner never shows the passphrase; the invite carries it.
+- One active session per window; Start/Stop/Preview, scoped Send/Receive, trash,
+  settings and the share selector are locked; the banner remains the control.
+- No user folder or user file is deleted by the app; cleanup only removes
+  verified app-owned roots.
+- No delete/trash/rename/permission action is available in a temporary session;
+  Exchange permits additions/content edits only.
+- Paths are shown locally with Open folder; the invite carries no path or name.
+- No passphrase in argv, logs, marker, `repr` or message boxes.

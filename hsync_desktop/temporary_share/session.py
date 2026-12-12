@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Ephemeral directories and crash recovery for temporary shares.
+"""Session folders, ownership and crash recovery for temporary sharing.
 
-A share owns two roots: the synced folder under the user's home and a state
-directory (device identity, pins, sync DB, locks, trash) beside it. Both are
-created exclusively with mode ``0700`` and are deleted when the share ends.
+Temporary sessions have two kinds of file root:
 
-The cache marker written under the desktop cache directory is the only durable
-piece. It records the paths, the session id and the identity (``st_dev``/
-``st_ino``) of both roots so a later launch can offer recovery without ever
-guessing what to delete. Cleanup is fail-closed: it refuses a symlink, a mount
-point, a path outside the home directory or a root whose identity changed, and
-it never runs automatically at startup.
+- a **user-owned folder** chosen for in-place sharing or as a receive/Exchange
+  destination; the app never deletes it;
+- an **app-owned snapshot** for selected files under
+  ``~/HSYNC Sessions/<date time>/files``; End removes that snapshot.
 
-Consumers: ``hsync_desktop.main_window.temporary_share`` (create/end/recover).
+Every session also owns a hidden state directory beside the home
+(``.hsync-desktop-share-<id>``) and a marker in the desktop cache. Cleanup is
+fail-closed and removes only verified app-owned roots plus the state/marker;
+user folders are display/recovery metadata and are never removed.
+
+Consumers: ``hsync_desktop.main_window.temporary_share``.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import secrets
 import shutil
 import stat
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +34,7 @@ from hsync_desktop.temporary_share.model import TemporarySharePlan, TemporarySha
 
 __all__ = [
     "FOLDER_PREFIX",
+    "SESSIONS_DIRNAME",
     "STATE_PREFIX",
     "OrphanedShare",
     "SessionError",
@@ -40,20 +43,26 @@ __all__ = [
     "cache_dir",
     "cleanup_orphan",
     "cleanup_session",
-    "create_session",
+    "create_file_session",
+    "create_receive_session",
+    "create_session_in_place",
+    "default_downloads_dir",
     "discover_orphans",
+    "remove_created_receive_folder",
+    "suggested_receive_folder",
     "update_marker_phase",
     "write_marker",
 ]
 
 FOLDER_PREFIX = "hsync_"
 STATE_PREFIX = ".hsync-desktop-share-"
-MARKER_VERSION = 1
+SESSIONS_DIRNAME = "HSYNC Sessions"
+MARKER_VERSION = 2
 _MAX_MARKERS = 64
 
 
 class SessionError(RuntimeError):
-    """A temporary-share directory could not be created."""
+    """A temporary-share folder could not be created or validated."""
 
 
 class UnsafeCleanup(RuntimeError):
@@ -62,21 +71,26 @@ class UnsafeCleanup(RuntimeError):
 
 @dataclass(frozen=True, slots=True)
 class OrphanedShare:
-    """One marker left behind by a previous run that did not clean up."""
+    """One v2 marker left behind by a previous run that did not clean up."""
 
     session_id: str
     share_name: str
     folder: Path
+    owned_root: Path | None
     state_dir: Path
     marker_path: Path
     created_at: float
+    folder_owned: bool
     folder_safe: bool
+    owned_safe: bool
     state_safe: bool
     phase: str
     deletable: bool
     role: str
     direction: str
     open: bool
+    selection_mode: str
+    display_label: str
     continuable: bool
 
 
@@ -94,172 +108,88 @@ def cache_dir() -> Path:
     return Path(location)
 
 
-def _new_folder_name(reserved: set[str] | None = None) -> str:
-    # ``hsync_`` plus 32 lowercase hex keeps the folder name a legal group name,
-    # which is what the engine receives as ``--group``.
-    while True:
-        name = f"{FOLDER_PREFIX}{secrets.token_hex(16)}"
-        if not reserved or name not in reserved:
-            return name
-
-
-def _mkdir_exclusive(parent: Path, name: str) -> Path:
-    path = parent / name
+def default_downloads_dir() -> Path:
+    """The platform Downloads directory, with a home fallback."""
     try:
-        path.mkdir(mode=stat.S_IRWXU)
-    except FileExistsError as exc:
-        raise SessionError("destination already exists") from exc
-    return path
+        from PySide6.QtCore import QStandardPaths
+
+        location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+    except Exception:  # pragma: no cover - headless fallback
+        location = ""
+    if not location:
+        location = str(Path.home() / "Downloads")
+    return Path(location)
 
 
-def create_session(
-    plan: TemporarySharePlan,
-    *,
-    share_name: str | None = None,
-    creator_cid: str,
-    creator_fingerprint: str,
-    home: Path | None = None,
-    cache_root: Path | None = None,
-    reserved_names: set[str] | None = None,
-) -> TemporaryShareSession:
-    """Create the folder, state directory and marker for one share.
+def _new_bucket() -> str:
+    return f"{FOLDER_PREFIX}{secrets.token_hex(16)}"
 
-    For a creator the folder name is generated and becomes the share name; for a
-    participant the name comes from the validated invite, while its own folder is
-    still a random ``hsync_*`` directory (the same name on both devices would be
-    harmless but needlessly identifies them).
-    """
-    base_home = (home or Path.home()).resolve()
-    session_id = secrets.token_hex(8)
-    folder_name = share_name if share_name is not None else _new_folder_name(reserved_names)
-    if not folder_name.startswith(FOLDER_PREFIX):
-        raise SessionError("share name is not a temporary-share name")
 
-    folder = _mkdir_exclusive(base_home, folder_name)
-    state_dir = base_home / f"{STATE_PREFIX}{session_id}"
+def _safe_state_root(path: Path, *, home: Path) -> bool:
     try:
-        state_dir.mkdir(mode=stat.S_IRWXU)
-        _restrict_windows_acl(folder)
-        _restrict_windows_acl(state_dir)
-    except OSError as exc:
-        _remove_tree(folder)
-        raise SessionError(f"could not create the share state directory: {exc}") from exc
-
-    created_at = time.time()
-    marker_dir = (cache_root or cache_dir()) / "temporary-shares"
-    marker_path = marker_dir / f"{session_id}.json"
-    session = TemporaryShareSession(
-        session_id=session_id,
-        plan=plan,
-        share_name=folder_name,
-        folder=folder,
-        state_dir=state_dir,
-        marker_path=marker_path,
-        creator_cid=creator_cid,
-        creator_fingerprint=creator_fingerprint,
-        created_at=created_at,
-    )
-    try:
-        write_marker(session, phase="allocated")
-    except OSError:
-        _remove_tree(state_dir)
-        _remove_tree(folder)
-        raise
-    return session
-
-
-def write_marker(
-    session: TemporaryShareSession,
-    *,
-    cache_root: Path | None = None,
-    phase: str | None = None,
-) -> Path:
-    """Persist the non-secret recovery record for *session* atomically (0600).
-
-    ``phase`` is the launch/ownership phase: ``allocated`` (empty roots, no
-    writer yet), ``prepared`` (a writer is about to start), ``client_started``
-    (spawned, exit unverified), ``stopped`` (verified exited), ``ending``.
-    """
-    marker_dir = cache_root or session.marker_path.parent
-    marker_dir.mkdir(parents=True, exist_ok=True, mode=stat.S_IRWXU)
-    marker = marker_dir / f"{session.session_id}.json"
-    payload = {
-        "version": MARKER_VERSION,
-        "session_id": session.session_id,
-        "share_name": session.share_name,
-        "folder": str(session.folder),
-        "state_dir": str(session.state_dir),
-        "created_at": session.created_at,
-        "creator_cid": session.creator_cid,
-        "creator_fingerprint": session.creator_fingerprint,
-        "role": session.plan.role,
-        "direction": session.plan.direction,
-        "open": session.plan.is_open,
-        "launch_phase": phase or _read_phase(session.marker_path) or "allocated",
-        "folder_identity": _identity(session.folder),
-        "state_identity": _identity(session.state_dir),
-    }
-    tmp = marker_dir / f".{session.session_id}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, ensure_ascii=True, sort_keys=True)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp, marker)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-    return marker
-
-
-def update_marker_phase(session: TemporaryShareSession, phase: str) -> None:
-    """Record the writer phase before a process that can write the roots starts."""
-    write_marker(session, phase=phase)
-
-
-def _read_phase(marker_path: Path) -> str | None:
-    record = _read_marker(marker_path)
-    phase = record.get("launch_phase") if record else None
-    return phase if isinstance(phase, str) else None
-
-
-def _lock_is_free(state_dir: Path, folder: Path) -> bool:
-    """Whether the session's client instance lock is currently unheld.
-
-    Uses the client's own canonical lock naming and OS primitive from
-    ``hsync_common.filelock``; a free lock does not prove a process never
-    started, so callers combine it with the recorded phase.
-    """
-    from hsync_common.filelock import lock_path_for, try_lock, unlock
-
-    lock_path = lock_path_for(state_dir / "locks", str(folder))
-    if not lock_path.exists():
-        return False
-    try:
-        fd = os.open(lock_path, os.O_RDWR)
+        info = path.lstat()
     except OSError:
         return False
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return False
+    if os.name == "nt" and int(getattr(info, "st_file_attributes", 0)) & 0x400:
+        return False
+    if ".." in path.parts or path.parent != home or not path.name.startswith(STATE_PREFIX):
+        return False
     try:
-        if not try_lock(fd):
+        if path.resolve() != path:
             return False
-        unlock(fd)
-        return True
-    finally:
-        os.close(fd)
+    except OSError:
+        return False
+    if os.path.ismount(path):
+        return False
+    for current, _dirs, _files in os.walk(path, followlinks=False):
+        if current != str(path) and os.path.ismount(current):
+            return False
+    return True
+
+
+def _safe_owned_snapshot_root(path: Path, *, home: Path) -> bool:
+    """A direct child of the app-owned ``~/HSYNC Sessions`` directory."""
+    sessions_parent = (home / SESSIONS_DIRNAME).resolve()
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return False
+    if os.name == "nt" and int(getattr(info, "st_file_attributes", 0)) & 0x400:
+        return False
+    if path.parent != sessions_parent or not path.name.startswith("HSYNC "):
+        return False
+    try:
+        if path.resolve() != path:
+            return False
+    except OSError:
+        return False
+    return not os.path.ismount(path)
+
+
+def _identity(path: Path) -> list[int | None]:
+    try:
+        info = path.lstat()
+    except OSError:
+        return [None, None]
+    return [info.st_dev, info.st_ino]
+
+
+def _same_identity(path: Path, expected: object) -> bool:
+    if not isinstance(expected, list) or len(expected) != 2:
+        return False
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    return [info.st_dev, info.st_ino] == expected
 
 
 def _restrict_windows_acl(path: Path) -> None:
-    """Give only the current user full access to a session root on Windows.
-
-    POSIX ``0700`` is the private mode; on Windows the mode bits are not an ACL,
-    so the inherited access is removed and only the current account is granted.
-    A failure is fatal (the caller rolls the allocation back) rather than
-    leaving a session root readable by other local users.
-    """
+    """Give only the current user full access to an app-owned root on Windows."""
     if os.name != "nt":
         return
     import subprocess
@@ -285,83 +215,388 @@ def _restrict_windows_acl(path: Path) -> None:
         raise OSError(f"could not restrict the temporary-share ACL: {result.stderr.strip()}")
 
 
-def _identity(path: Path) -> list[int | None]:
+def _remove_tree(path: Path) -> None:
+    if path.is_symlink():
+        path.unlink()
+        return
+    shutil.rmtree(path)
+
+
+def _new_state_dir(home: Path) -> Path:
+    path = home / f"{STATE_PREFIX}{secrets.token_hex(8)}"
+    path.mkdir(mode=stat.S_IRWXU)
+    _restrict_windows_acl(path)
+    return path
+
+
+def _new_snapshot_root(home: Path, label: str) -> Path:
+    parent = home / SESSIONS_DIRNAME
+    parent.mkdir(mode=stat.S_IRWXU, exist_ok=True)
+    _restrict_windows_acl(parent)
+    candidate = parent / label
+    suffix = 2
+    while candidate.exists():
+        candidate = parent / f"{label} ({suffix})"
+        suffix += 1
+    candidate.mkdir(mode=stat.S_IRWXU)
+    _restrict_windows_acl(candidate)
+    return candidate
+
+
+def _new_session(
+    plan: TemporarySharePlan,
+    *,
+    folder: Path,
+    owned_root: Path | None,
+    folder_owned: bool,
+    display_label: str,
+    share_name: str,
+    creator_cid: str,
+    creator_fingerprint: str,
+    home: Path,
+    cache_root: Path | None,
+    folder_created: bool,
+) -> TemporaryShareSession:
+    session_id = secrets.token_hex(8)
+    state_dir = _new_state_dir(home)
+    marker_dir = (cache_root or cache_dir()) / "temporary-shares"
+    marker_path = marker_dir / f"{session_id}.json"
+    session = TemporaryShareSession(
+        session_id=session_id,
+        plan=plan,
+        share_name=share_name,
+        folder=folder,
+        state_dir=state_dir,
+        marker_path=marker_path,
+        creator_cid=creator_cid,
+        creator_fingerprint=creator_fingerprint,
+        created_at=time.time(),
+        folder_owned=folder_owned,
+        owned_root=owned_root,
+        display_label=display_label,
+        folder_created=folder_created,
+    )
     try:
-        info = path.lstat()
+        write_marker(session, phase="allocated")
     except OSError:
-        return [None, None]
-    return [info.st_dev, info.st_ino]
+        _remove_tree(state_dir)
+        if owned_root is not None and owned_root.exists():
+            _remove_tree(owned_root)
+        if folder_created and folder.exists():
+            try:
+                folder.rmdir()
+            except OSError:
+                pass
+        raise
+    return session
 
 
-def _same_identity(path: Path, expected: object) -> bool:
-    if not isinstance(expected, list) or len(expected) != 2:
-        return False
+def _validate_user_folder(folder: Path, *, home: Path, writable: bool) -> Path:
     try:
-        info = path.lstat()
-    except OSError:
-        return False
-    return [info.st_dev, info.st_ino] == expected
+        resolved = folder.resolve(strict=True)
+    except OSError as exc:
+        raise SessionError("the chosen folder does not exist") from exc
+    if not resolved.is_dir():
+        raise SessionError("the chosen path is not a folder")
+    if resolved == Path(resolved.anchor) or resolved == home:
+        raise SessionError("this folder cannot be used as a temporary-share root")
+    app_root = home / SESSIONS_DIRNAME
+    if resolved == app_root or app_root in resolved.parents:
+        raise SessionError("the app-managed sessions folder cannot be shared")
+    if resolved.parent == home and resolved.name.startswith(STATE_PREFIX):
+        raise SessionError("the session state folder cannot be shared")
+    if writable and not os.access(resolved, os.W_OK | os.X_OK):
+        raise SessionError("the chosen folder is not writable")
+    return resolved
 
 
-def _safe_temp_root(path: Path, *, home: Path) -> bool:
-    """A direct, non-symlink, non-mount child of the user's home directory."""
+def create_session_in_place(
+    plan: TemporarySharePlan,
+    folder: Path,
+    *,
+    creator_cid: str,
+    creator_fingerprint: str,
+    home: Path | None = None,
+    cache_root: Path | None = None,
+    share_name: str | None = None,
+) -> TemporaryShareSession:
+    """Share an existing folder in place; the folder is never app-owned."""
+    base_home = (home or Path.home()).resolve()
+    resolved = _validate_user_folder(folder, home=base_home, writable=True)
+    return _new_session(
+        plan,
+        folder=resolved,
+        owned_root=None,
+        folder_owned=False,
+        display_label=resolved.name,
+        share_name=share_name or _new_bucket(),
+        creator_cid=creator_cid,
+        creator_fingerprint=creator_fingerprint,
+        home=base_home,
+        cache_root=cache_root,
+        folder_created=False,
+    )
+
+
+def create_receive_session(
+    plan: TemporarySharePlan,
+    folder: Path,
+    *,
+    creator_cid: str,
+    creator_fingerprint: str,
+    home: Path | None = None,
+    cache_root: Path | None = None,
+    share_name: str | None = None,
+    create: bool = False,
+) -> TemporaryShareSession:
+    """Receive into a user-owned folder (created on request, never deleted by End)."""
+    base_home = (home or Path.home()).resolve()
+    folder = Path(folder)
+    candidate = folder.expanduser().resolve(strict=False)
+    app_root = (base_home / SESSIONS_DIRNAME).resolve()
+    if candidate == Path(candidate.anchor) or candidate == base_home:
+        raise SessionError("this folder cannot be used as a temporary-share root")
+    if candidate == app_root or app_root in candidate.parents:
+        raise SessionError("the app-managed sessions folder cannot be shared")
+    if candidate.parent == base_home and candidate.name.startswith(STATE_PREFIX):
+        raise SessionError("the session state folder cannot be shared")
+    created = False
+    if not folder.exists():
+        if not create:
+            raise SessionError("the receive folder does not exist")
+        folder.parent.mkdir(mode=stat.S_IRWXU, parents=True, exist_ok=True)
+        folder.mkdir(mode=stat.S_IRWXU, parents=False)
+        created = True
+    resolved = _validate_user_folder(folder, home=base_home, writable=True)
+    return _new_session(
+        plan,
+        folder=resolved,
+        owned_root=None,
+        folder_owned=False,
+        display_label=resolved.name,
+        share_name=share_name or _new_bucket(),
+        creator_cid=creator_cid,
+        creator_fingerprint=creator_fingerprint,
+        home=base_home,
+        cache_root=cache_root,
+        folder_created=created,
+    )
+
+
+def _snapshot_name() -> str:
+    return "HSYNC " + time.strftime("%Y-%m-%d %H-%M-%S")
+
+
+def _copy_snapshot(
+    sources: tuple[Path, ...],
+    destination: Path,
+    progress: Callable[[int, int, Path], bool] | None = None,
+) -> None:
+    total = 0
+    for source in sources:
+        try:
+            info = source.lstat()
+        except OSError as exc:
+            raise SessionError(f"a selected file is unavailable: {source.name}") from exc
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            raise SessionError(f"a selected item is not a regular file: {source.name}")
+        if not os.access(source, os.R_OK):
+            raise SessionError(f"a selected file is unreadable: {source.name}")
+        total += int(info.st_size)
+    free = shutil.disk_usage(destination).free
+    if total > free:
+        raise SessionError("not enough free space for the selected files")
+    used: set[str] = set()
+    for index, source in enumerate(sources, start=1):
+        if progress is not None:
+            keep_going = progress(index, len(sources), source)
+            if keep_going is False:
+                raise SessionError("cancelled")
+        name = source.name
+        stem, suffix = os.path.splitext(name)
+        candidate = name
+        suffix_index = 2
+        while candidate.casefold() in used or (destination / candidate).exists():
+            candidate = f"{stem} ({suffix_index}){suffix}"
+            suffix_index += 1
+        used.add(candidate.casefold())
+        try:
+            shutil.copy2(source, destination / candidate)
+        except OSError as exc:
+            raise SessionError(f"could not copy {source.name}: {exc}") from exc
+
+
+def create_file_session(
+    plan: TemporarySharePlan,
+    *,
+    creator_cid: str,
+    creator_fingerprint: str,
+    home: Path | None = None,
+    cache_root: Path | None = None,
+    share_name: str | None = None,
+    label: str | None = None,
+    progress: Callable[[int, int, Path], bool] | None = None,
+) -> TemporaryShareSession:
+    """Copy the selected files into a removable, app-owned snapshot folder."""
+    if not plan.source_paths:
+        raise SessionError("no files were selected")
+    base_home = (home or Path.home()).resolve()
+    owned_root = _new_snapshot_root(base_home, label or _snapshot_name())
+    files_dir = owned_root / "files"
+    files_dir.mkdir(mode=stat.S_IRWXU)
+    _restrict_windows_acl(files_dir)
+    session = _new_session(
+        plan,
+        folder=files_dir,
+        owned_root=owned_root,
+        folder_owned=True,
+        display_label=owned_root.name,
+        share_name=share_name or _new_bucket(),
+        creator_cid=creator_cid,
+        creator_fingerprint=creator_fingerprint,
+        home=base_home,
+        cache_root=cache_root,
+        folder_created=False,
+    )
     try:
-        info = path.lstat()
-    except OSError:
-        return False
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-        return False
-    # Windows junctions/reparse points are symlink-like redirections.
-    if os.name == "nt" and int(getattr(info, "st_file_attributes", 0)) & 0x400:
-        return False
-    if ".." in path.parts or path.parent != home:
-        return False
-    if not path.name.startswith((FOLDER_PREFIX, STATE_PREFIX)):
-        return False
+        update_marker_phase(session, "copying")
+        _copy_snapshot(plan.source_paths, files_dir, progress)
+        update_marker_phase(session, "allocated")
+    except BaseException:
+        cleanup_session(session)
+        raise
+    return session
+
+
+def suggested_receive_folder(
+    *, parent: Path | None = None, now: time.struct_time | None = None
+) -> Path:
+    """A new per-session receive folder under Downloads (not yet created)."""
+    base = parent or default_downloads_dir()
+    stamp = time.strftime("%Y-%m-%d %H-%M", now or time.localtime())
+    candidate = base / f"HSYNC {stamp}"
+    if candidate.exists():
+        candidate = base / f"HSYNC {time.strftime('%Y-%m-%d %H-%M-%S', now or time.localtime())}"
+    index = 2
+    while candidate.exists():
+        candidate = base / f"HSYNC {stamp} ({index})"
+        index += 1
+    return candidate
+
+
+def remove_created_receive_folder(session: TemporaryShareSession) -> None:
+    """Remove only an empty receive folder this session created before starting."""
+    if session.folder_owned or not session.folder_created:
+        return
     try:
-        if path.resolve() != path:
-            return False
+        session.folder.rmdir()
     except OSError:
-        return False
-    if os.path.ismount(path):
-        return False
-    # A bind/remote mount inside the generated tree must not be removed by the
-    # cleanup; scanning is only done for this small, app-owned folder.
-    for current, _dirs, _files in os.walk(path, followlinks=False):
-        if current != str(path) and os.path.ismount(current):
-            return False
-    return True
+        pass
 
 
-def cleanup_session(
+def write_marker(
     session: TemporaryShareSession,
     *,
-    home: Path | None = None,
-    keep_folder: bool = False,
-) -> None:
-    """Delete the session's roots after verifying they are still its own.
+    cache_root: Path | None = None,
+    phase: str | None = None,
+) -> Path:
+    """Persist the v2 recovery record atomically (0600); no secrets."""
+    marker_dir = cache_root or session.marker_path.parent
+    marker_dir.mkdir(parents=True, exist_ok=True, mode=stat.S_IRWXU)
+    marker = marker_dir / f"{session.session_id}.json"
+    payload = {
+        "version": MARKER_VERSION,
+        "session_id": session.session_id,
+        "share_name": session.share_name,
+        "folder": str(session.folder),
+        "owned_root": str(session.owned_root) if session.owned_root else None,
+        "folder_owned": session.folder_owned,
+        "folder_created": session.folder_created,
+        "state_dir": str(session.state_dir),
+        "display_label": session.display_label,
+        "selection_mode": session.plan.selection_mode,
+        "receive_folder": str(session.plan.receive_folder) if session.plan.receive_folder else None,
+        "created_at": session.created_at,
+        "creator_cid": session.creator_cid,
+        "creator_fingerprint": session.creator_fingerprint,
+        "role": session.plan.role,
+        "direction": session.plan.direction,
+        "open": session.plan.is_open,
+        "launch_phase": phase or _read_phase(session.marker_path) or "allocated",
+        "folder_identity": _identity(session.folder),
+        "owned_identity": _identity(session.owned_root) if session.owned_root else None,
+        "state_identity": _identity(session.state_dir),
+    }
+    tmp = marker_dir / f".{session.session_id}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=True, sort_keys=True)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, marker)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return marker
 
-    ``keep_folder`` removes only the ephemeral state directory (identity, pins,
-    sync DB, locks, trash) and leaves the synced files for the user. Missing
-    roots are already clean. Anything that no longer matches the marker's
-    identity, or is not a plain direct child of the home directory, raises
-    :class:`UnsafeCleanup` and is left untouched for the user to inspect.
-    """
+
+def update_marker_phase(session: TemporaryShareSession, phase: str) -> None:
+    write_marker(session, phase=phase)
+
+
+def _read_phase(marker_path: Path) -> str | None:
+    record = _read_marker(marker_path)
+    phase = record.get("launch_phase") if record else None
+    return phase if isinstance(phase, str) else None
+
+
+def _lock_is_free(state_dir: Path, folder: Path) -> bool:
+    from hsync_common.filelock import lock_path_for, try_lock, unlock
+
+    lock_path = lock_path_for(state_dir / "locks", str(folder))
+    if not lock_path.exists():
+        return False
+    try:
+        fd = os.open(lock_path, os.O_RDWR)
+    except OSError:
+        return False
+    try:
+        if not try_lock(fd):
+            return False
+        unlock(fd)
+        return True
+    finally:
+        os.close(fd)
+
+
+def cleanup_session(session: TemporaryShareSession, *, home: Path | None = None) -> None:
+    """Remove app-owned roots, state and marker; never a user folder."""
     marker = _read_marker(session.marker_path)
-    base_home = (home or Path.home()).resolve()
+    base_home = (home or session.state_dir.parent).resolve()
     expected = marker or {}
-    roots = []
-    if not keep_folder:
-        roots.append((session.folder, "folder_identity"))
-    roots.append((session.state_dir, "state_identity"))
-    for path, key in roots:
+    roots: list[tuple[Path, str, bool]] = [(session.state_dir, "state_identity", True)]
+    if session.folder_owned:
+        owned = session.owned_root or session.folder.parent
+        roots.insert(0, (owned, "owned_identity", False))
+    for path, key, is_state in roots:
         if not path.exists():
             continue
-        if not _safe_temp_root(path, home=base_home):
+        if is_state:
+            safe = _safe_state_root(path, home=base_home)
+        else:
+            safe = _safe_owned_snapshot_root(path, home=base_home)
+        if not safe:
             raise UnsafeCleanup(f"refusing to delete an unsafe path: {path}")
         if expected and not _same_identity(path, expected.get(key)):
             raise UnsafeCleanup(f"refusing to delete a path that changed identity: {path}")
         _remove_tree(path)
+    staging = session.folder / f".hsync-import-{session.session_id}"
+    if staging.exists() and not staging.is_symlink():
+        _remove_tree(staging)
     try:
         session.marker_path.unlink()
     except FileNotFoundError:
@@ -374,13 +609,7 @@ def adopt_recovered_session(
     home: Path | None = None,
     cache_root: Path | None = None,
 ) -> TemporaryShareSession:
-    """Rebuild a host session over a recovered folder/state with a fresh invite.
-
-    Only the non-secret shape is recovered: the folder, the isolated identity
-    state and the creator direction. A protected share gets a new password (the
-    old one was never stored), so participants need the new invite; an open
-    share stays open. The caller must have verified ``orphan.continuable``.
-    """
+    """Rebuild a host session over a recovered folder/state with a fresh invite."""
     del home
     if not orphan.continuable:
         raise UnsafeCleanup("the recovered share cannot be continued safely")
@@ -392,6 +621,9 @@ def adopt_recovered_session(
         role="host",
         direction=orphan.direction,  # type: ignore[arg-type]
         password="" if orphan.open else token_urlsafe(18),
+        share_name=orphan.share_name,
+        selection_mode=orphan.selection_mode,  # type: ignore[arg-type]
+        receive_folder=orphan.folder if not orphan.folder_owned else None,
     )
     session_id = secrets.token_hex(8)
     marker_dir = (cache_root or cache_dir()) / "temporary-shares"
@@ -406,6 +638,9 @@ def adopt_recovered_session(
         creator_cid="",
         creator_fingerprint="",
         created_at=time.time(),
+        folder_owned=orphan.folder_owned,
+        owned_root=orphan.owned_root,
+        display_label=orphan.display_label,
     )
     write_marker(session, phase="allocated")
     try:
@@ -416,26 +651,26 @@ def adopt_recovered_session(
 
 
 def cleanup_orphan(orphan: OrphanedShare, *, home: Path | None = None) -> None:
-    """Delete a recovered marker's safe roots and the marker itself.
-
-    Only a record whose phase and free lock exclude a possible writer and whose
-    roots passed the identity checks is removed; anything uncertain is kept for
-    the user, with its marker, so recovery never deletes under a live client.
-    """
+    """Remove only verified app-owned roots, state and marker; never a user folder."""
     if not orphan.deletable:
         raise UnsafeCleanup("the recovered share cannot prove that no writer is alive")
     base_home = (home or Path.home()).resolve()
     unsafe = False
-    for path, safe in (
-        (orphan.state_dir, orphan.state_safe),
-        (orphan.folder, orphan.folder_safe),
-    ):
-        if not path.exists():
-            continue
-        if not safe or not _safe_temp_root(path, home=base_home):
+    if orphan.folder_owned:
+        owned = orphan.owned_root or orphan.folder.parent
+        if owned.exists():
+            if not orphan.owned_safe or not _safe_owned_snapshot_root(owned, home=base_home):
+                unsafe = True
+            else:
+                _remove_tree(owned)
+    if orphan.state_dir.exists():
+        if not orphan.state_safe or not _safe_state_root(orphan.state_dir, home=base_home):
             unsafe = True
-            continue
-        _remove_tree(path)
+        else:
+            _remove_tree(orphan.state_dir)
+    staging = orphan.folder / f".hsync-import-{orphan.session_id}"
+    if staging.exists() and not staging.is_symlink():
+        _remove_tree(staging)
     if unsafe:
         return
     try:
@@ -444,27 +679,16 @@ def cleanup_orphan(orphan: OrphanedShare, *, home: Path | None = None) -> None:
         pass
 
 
-def _remove_tree(path: Path) -> None:
-    if path.is_symlink():
-        path.unlink()
-        return
-    shutil.rmtree(path)
-
-
 def discover_orphans(
     cache_root: Path | None = None, *, home: Path | None = None
 ) -> list[OrphanedShare]:
-    """Return the recovery records left by previous runs, newest first.
-
-    Discovery only reads and validates; it never deletes. A record whose fields
-    do not resolve to two safe roots is still returned, with the unsafe side
-    flagged so the UI can offer inspection rather than deletion.
-    """
+    """Read v2 recovery records; never deletes or guesses ownership."""
     root = (cache_root or cache_dir()) / "temporary-shares"
     try:
         candidates = sorted(root.glob("*.json"))[:_MAX_MARKERS]
     except OSError:
         return []
+    base_home = (home or Path.home()).resolve()
     orphans: list[OrphanedShare] = []
     for marker_path in candidates:
         record = _read_marker(marker_path)
@@ -476,28 +700,45 @@ def discover_orphans(
             session_id = str(record["session_id"])
             share_name = str(record["share_name"])
             created_at = float(record.get("created_at", 0.0))
+            folder_owned = record.get("folder_owned") is True
+            owned_raw = record.get("owned_root")
+            owned_root = Path(str(owned_raw)) if owned_raw else None
+            role = str(record.get("role") or "")
+            direction = str(record.get("direction") or "")
+            is_open = record.get("open") is True
+            selection_mode = str(record.get("selection_mode") or "folder")
+            display_label = str(record.get("display_label") or folder.name)
+            if selection_mode not in ("folder", "files"):
+                continue
         except (KeyError, TypeError, ValueError):
             continue
         if not session_id or marker_path.stem != session_id:
             continue
-        base_home = (home or Path.home()).resolve()
-        folder_safe = _safe_temp_root(folder, home=base_home) and _same_identity(
-            folder, record.get("folder_identity")
-        )
-        state_safe = _safe_temp_root(state_dir, home=base_home) and _same_identity(
+        state_safe = _safe_state_root(state_dir, home=base_home) and _same_identity(
             state_dir, record.get("state_identity")
         )
+        owned_safe = bool(
+            owned_root
+            and _safe_owned_snapshot_root(owned_root, home=base_home)
+            and _same_identity(owned_root, record.get("owned_identity"))
+        )
+        folder_safe = folder.is_dir()
         phase = str(record.get("launch_phase") or "")
-        role = str(record.get("role") or "")
-        direction = str(record.get("direction") or "")
-        is_open = record.get("open") is True
         lock_free = _lock_is_free(state_dir, folder)
-        # Only a phase that excludes a possible writer (or a verified stop) and a
-        # free client lock make deletion safe; a crash record stays for recovery.
-        deletable = folder_safe and state_safe and phase in ("allocated", "stopped") and lock_free
+        roots_safe = state_safe and (not folder_owned or owned_safe)
+        # ``allocated`` and ``copying`` have no client writer yet; a free lock after
+        # ``client_started``/``stopped`` proves the writer exited. ``prepared``
+        # remains uncertain (spawn may be in flight) and is kept for inspection.
+        if phase in ("allocated", "copying"):
+            deletable = roots_safe
+        elif phase in ("client_started", "stopped"):
+            deletable = roots_safe and lock_free
+        else:
+            deletable = False
         continuable = (
-            folder_safe
-            and state_safe
+            state_safe
+            and folder_safe
+            and (not folder_owned or owned_safe)
             and lock_free
             and role == "host"
             and direction in ("upload-only", "download-only", "bidirectional")
@@ -507,16 +748,21 @@ def discover_orphans(
                 session_id=session_id,
                 share_name=share_name,
                 folder=folder,
+                owned_root=owned_root,
                 state_dir=state_dir,
                 marker_path=marker_path,
                 created_at=created_at,
+                folder_owned=folder_owned,
                 folder_safe=folder_safe,
+                owned_safe=owned_safe,
                 state_safe=state_safe,
                 phase=phase,
                 deletable=deletable,
                 role=role,
                 direction=direction,
                 open=is_open,
+                selection_mode=selection_mode,
+                display_label=display_label,
                 continuable=continuable,
             )
         )

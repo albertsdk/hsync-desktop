@@ -106,4 +106,5 @@ you removed, re-add a share for it.
 A [temporary share](temporary-sharing.md) is a session, not a named
 configuration: it is not added to the shares list, is never persisted as
 `path/local`, and leaves your persistent shares untouched. The session ends
-through its banner and only the session's own folder/state are removed.
+through its banner; only temporary state and an app-owned selected-files snapshot
+are removed, never your chosen folders or files.

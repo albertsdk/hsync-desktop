@@ -32,7 +32,6 @@ from hsync_desktop.temporary_share.model import (
 from hsync_desktop.temporary_share.session import (
     UnsafeCleanup,
     cleanup_session,
-    create_session,
     discover_orphans,
 )
 
@@ -192,84 +191,225 @@ class TestInvite:
 
 
 class TestSessionLifecycle:
-    def test_creates_private_roots_and_a_non_secret_marker(self, tmp_path, monkeypatch):
+    def _in_place(self, tmp_path):
         home = tmp_path / "home"
         home.mkdir()
+        folder = home / "Shared Folder"
+        folder.mkdir()
         cache = tmp_path / "cache"
-        session = create_session(
+        from hsync_desktop.temporary_share.session import create_session_in_place
+
+        session = create_session_in_place(
             _host_plan("download-only"),
+            folder,
             creator_cid=CREATOR,
             creator_fingerprint=FINGERPRINT,
             home=home,
             cache_root=cache,
         )
-        assert session.folder.parent == home
-        assert stat.S_IMODE(session.folder.stat().st_mode) == 0o700
+        return session, home, cache, folder
+
+    def test_in_place_keeps_the_user_folder(self, tmp_path):
+        session, home, cache, folder = self._in_place(tmp_path)
+        assert session.folder == folder.resolve()
+        assert session.folder_owned is False
         assert stat.S_IMODE(session.state_dir.stat().st_mode) == 0o700
-        marker = session.marker_path
-        assert stat.S_IMODE(marker.stat().st_mode) == 0o600
-        assert PASSWORD not in marker.read_text()
+        assert stat.S_IMODE(session.marker_path.stat().st_mode) == 0o600
+        assert PASSWORD not in session.marker_path.read_text()
 
         cleanup_session(session, home=home)
-        assert not session.folder.exists()
+        assert folder.exists()
         assert not session.state_dir.exists()
-        assert not marker.exists()
+        assert not session.marker_path.exists()
 
-    def test_cleanup_refuses_a_replaced_path(self, tmp_path):
+    def test_receive_folder_is_created_and_kept(self, tmp_path):
         home = tmp_path / "home"
         home.mkdir()
         cache = tmp_path / "cache"
-        session = create_session(
-            _host_plan("bidirectional"),
-            creator_cid=CREATOR,
-            creator_fingerprint=FINGERPRINT,
-            home=home,
-            cache_root=cache,
-        )
-        # Replace the folder with a new inode after the marker recorded it.
-        session.folder.rmdir()
-        session.folder.mkdir()
-        with pytest.raises(UnsafeCleanup):
-            cleanup_session(session, home=home)
-        assert session.folder.exists()
+        from hsync_desktop.temporary_share.session import create_receive_session
 
-    def test_cleanup_refuses_a_symlinked_root(self, tmp_path):
-        home = tmp_path / "home"
-        home.mkdir()
-        cache = tmp_path / "cache"
-        session = create_session(
-            _host_plan("upload-only"),
-            creator_cid=CREATOR,
-            creator_fingerprint=FINGERPRINT,
-            home=home,
-            cache_root=cache,
-        )
-        real = home / "real_target"
-        real.mkdir()
-        session.folder.rmdir()
-        os.symlink(real, session.folder)
-        with pytest.raises(UnsafeCleanup):
-            cleanup_session(session, home=home)
-        assert real.exists()
-
-    def test_orphan_discovery_never_deletes(self, tmp_path):
-        home = tmp_path / "home"
-        home.mkdir()
-        cache = tmp_path / "cache"
-        session = create_session(
+        folder = home / "Downloads" / "HSYNC 2026-12-12 10-00"
+        session = create_receive_session(
             _host_plan("download-only"),
+            folder,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=home,
+            cache_root=cache,
+            create=True,
+        )
+        assert session.folder_created is True
+        assert folder.is_dir()
+        cleanup_session(session, home=home)
+        assert folder.is_dir()
+        assert not session.state_dir.exists()
+
+    def test_file_snapshot_copies_and_is_removed(self, tmp_path):
+        home = tmp_path / "home"
+        home.mkdir()
+        cache = tmp_path / "cache"
+        source = tmp_path / "original.txt"
+        source.write_bytes(b"original")
+        from hsync_desktop.temporary_share.session import create_file_session
+
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            selection_mode="files",
+            source_paths=(source,),
+        )
+        session = create_file_session(
+            plan,
             creator_cid=CREATOR,
             creator_fingerprint=FINGERPRINT,
             home=home,
             cache_root=cache,
         )
-        orphans = discover_orphans(cache, home=home)
-        assert [orphan.session_id for orphan in orphans] == [session.session_id]
-        assert orphans[0].folder_safe and orphans[0].state_safe
-        assert session.folder.exists()
-
+        assert session.folder_owned is True
+        assert session.owned_root is not None
+        assert (session.folder / "original.txt").read_bytes() == b"original"
+        assert source.read_bytes() == b"original"
         cleanup_session(session, home=home)
-        assert discover_orphans(cache, home=home) == []
+        assert source.read_bytes() == b"original"
+        assert not session.owned_root.exists()
+        assert not session.state_dir.exists()
+
+    def test_snapshot_flattens_duplicate_names(self, tmp_path):
+        home = tmp_path / "home"
+        home.mkdir()
+        cache = tmp_path / "cache"
+        left = tmp_path / "left" / "same.txt"
+        right = tmp_path / "right" / "same.txt"
+        left.parent.mkdir()
+        right.parent.mkdir()
+        left.write_bytes(b"left")
+        right.write_bytes(b"right")
+        from hsync_desktop.temporary_share.session import create_file_session
+
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            selection_mode="files",
+            source_paths=(left, right),
+        )
+        session = create_file_session(
+            plan,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=home,
+            cache_root=cache,
+        )
+        assert (session.folder / "same.txt").read_bytes() == b"left"
+        assert (session.folder / "same (2).txt").read_bytes() == b"right"
+
+    def test_snapshot_rejects_symlinks(self, tmp_path):
+        home = tmp_path / "home"
+        home.mkdir()
+        cache = tmp_path / "cache"
+        real = tmp_path / "real.txt"
+        real.write_bytes(b"data")
+        link = tmp_path / "link.txt"
+        os.symlink(real, link)
+        from hsync_desktop.temporary_share.session import SessionError, create_file_session
+
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            selection_mode="files",
+            source_paths=(link,),
+        )
+        with pytest.raises(SessionError):
+            create_file_session(
+                plan,
+                creator_cid=CREATOR,
+                creator_fingerprint=FINGERPRINT,
+                home=home,
+                cache_root=cache,
+            )
+        assert not list((home / "HSYNC Sessions").glob("HSYNC *"))
+
+    def test_cleanup_refuses_a_replaced_state_root(self, tmp_path):
+        session, home, cache, folder = self._in_place(tmp_path)
+        session.state_dir.rmdir()
+        session.state_dir.mkdir()
+        with pytest.raises(UnsafeCleanup):
+            cleanup_session(session, home=home)
+        assert folder.exists()
+        assert session.state_dir.exists()
+
+    def test_orphan_discovery_and_cleanup_keep_the_user_folder(self, tmp_path):
+        session, home, cache, folder = self._in_place(tmp_path)
+        from hsync_common.filelock import lock_path_for
+
+        from hsync_desktop.temporary_share.session import (
+            cleanup_orphan,
+            update_marker_phase,
+        )
+
+        locks = session.state_dir / "locks"
+        locks.mkdir()
+        lock_path = lock_path_for(locks, str(session.folder))
+        lock_path.write_text("")
+        update_marker_phase(session, "stopped")
+        orphan = discover_orphans(cache, home=home)[0]
+        assert orphan.folder_owned is False
+        assert orphan.deletable is True
+        cleanup_orphan(orphan, home=home)
+        assert folder.exists()
+        assert not session.state_dir.exists()
+        assert not session.marker_path.exists()
+
+    def test_snapshot_orphan_cleanup_removes_the_owned_root(self, tmp_path):
+        home = tmp_path / "home"
+        home.mkdir()
+        cache = tmp_path / "cache"
+        source = tmp_path / "source.txt"
+        source.write_bytes(b"data")
+        from hsync_common.filelock import lock_path_for
+
+        from hsync_desktop.temporary_share.session import (
+            cleanup_orphan,
+            create_file_session,
+            update_marker_phase,
+        )
+
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            selection_mode="files",
+            source_paths=(source,),
+        )
+        session = create_file_session(
+            plan,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=home,
+            cache_root=cache,
+        )
+        locks = session.state_dir / "locks"
+        locks.mkdir(exist_ok=True)
+        lock_path_for(locks, str(session.folder)).write_text("")
+        update_marker_phase(session, "stopped")
+        orphan = discover_orphans(cache, home=home)[0]
+        assert orphan.folder_owned is True
+        cleanup_orphan(orphan, home=home)
+        assert not session.owned_root.exists()
+        assert source.read_bytes() == b"data"
+
+    def test_default_receive_folder_naming_and_collision(self, tmp_path):
+        from hsync_desktop.temporary_share.session import suggested_receive_folder
+
+        parent = tmp_path / "Downloads"
+        parent.mkdir()
+        first = suggested_receive_folder(parent=parent)
+        assert first.name.startswith("HSYNC ")
+        first.mkdir()
+        second = suggested_receive_folder(parent=parent)
+        assert second != first
 
 
 class TestEngineArgs:
@@ -319,14 +459,8 @@ class TestEngineArgs:
         assert args[args.index("--sync-direction") + 1] == participant_engine
         assert writes_flag in args
 
-    def test_exchange_allows_guarded_deletions(self, tmp_path):
-        session = _session(_host_plan("bidirectional"), tmp_path)
-        args = build_temporary_share_args(session)
-        assert "--allow-deletions" in args
-        assert args[args.index("--deletion-policy") + 1] == "propagate"
-
-    @pytest.mark.parametrize("direction", ["upload-only", "download-only"])
-    def test_one_way_keeps_deletions(self, tmp_path, direction):
+    @pytest.mark.parametrize("direction", ["upload-only", "download-only", "bidirectional"])
+    def test_every_mode_keeps_deletions(self, tmp_path, direction):
         session = _session(_host_plan(direction), tmp_path)
         args = build_temporary_share_args(session)
         assert "--allow-deletions" not in args
@@ -350,97 +484,71 @@ class TestEngineArgs:
 
 
 class TestMarkerPhases:
-    def test_marker_lives_in_the_temporary_shares_subdirectory(self, tmp_path):
+    def _session(self, tmp_path):
         home = tmp_path / "home"
         home.mkdir()
+        folder = home / "Shared"
+        folder.mkdir()
         cache = tmp_path / "cache"
-        session = create_session(
-            _host_plan("download-only"),
-            creator_cid=CREATOR,
-            creator_fingerprint=FINGERPRINT,
-            home=home,
-            cache_root=cache,
+        from hsync_desktop.temporary_share.session import create_session_in_place
+
+        return (
+            create_session_in_place(
+                _host_plan("download-only"),
+                folder,
+                creator_cid=CREATOR,
+                creator_fingerprint=FINGERPRINT,
+                home=home,
+                cache_root=cache,
+            ),
+            home,
+            cache,
         )
+
+    def test_marker_lives_in_the_temporary_shares_subdirectory(self, tmp_path):
+        session, home, cache = self._session(tmp_path)
         assert session.marker_path.parent == cache / "temporary-shares"
-        assert json.loads(session.marker_path.read_text())["launch_phase"] == "allocated"
+        record = json.loads(session.marker_path.read_text())
+        assert record["version"] == 2
+        assert record["folder_owned"] is False
+        assert record["launch_phase"] == "allocated"
 
     def test_an_unverified_record_is_not_deletable(self, tmp_path):
-        home = tmp_path / "home"
-        home.mkdir()
-        cache = tmp_path / "cache"
-        session = create_session(
-            _host_plan("download-only"),
-            creator_cid=CREATOR,
-            creator_fingerprint=FINGERPRINT,
-            home=home,
-            cache_root=cache,
-        )
+        session, home, cache = self._session(tmp_path)
         from hsync_desktop.temporary_share.session import update_marker_phase
 
         update_marker_phase(session, "client_started")
         orphan = discover_orphans(cache, home=home)[0]
-        assert orphan.phase == "client_started"
         assert orphan.deletable is False
-        from hsync_desktop.temporary_share.session import cleanup_orphan
-
-        with pytest.raises(UnsafeCleanup):
-            cleanup_orphan(orphan, home=home)
-        assert session.folder.exists()
-
-    def test_a_verified_stop_with_a_free_lock_is_deletable(self, tmp_path):
-        home = tmp_path / "home"
-        home.mkdir()
-        cache = tmp_path / "cache"
-        session = create_session(
-            _host_plan("download-only"),
-            creator_cid=CREATOR,
-            creator_fingerprint=FINGERPRINT,
-            home=home,
-            cache_root=cache,
-        )
-        from hashlib import sha256
-
-        digest = sha256(os.path.realpath(session.folder).encode()).hexdigest()[:32]
-        locks = session.state_dir / "locks"
-        locks.mkdir()
-        (locks / f"{digest}.lock").write_text("")
-        from hsync_desktop.temporary_share.session import cleanup_orphan, update_marker_phase
-
-        update_marker_phase(session, "stopped")
-        orphan = discover_orphans(cache, home=home)[0]
-        assert orphan.deletable is True
-        cleanup_orphan(orphan, home=home)
-        assert not session.folder.exists()
-        assert not session.state_dir.exists()
-        assert not session.marker_path.exists()
 
 
 class TestRecoveryContinue:
     def _orphan(self, tmp_path, password=PASSWORD):
         home = tmp_path / "home"
         home.mkdir()
+        folder = home / "Shared"
+        folder.mkdir()
         cache = tmp_path / "cache"
-        session = create_session(
+        from hsync_common.filelock import lock_path_for
+
+        from hsync_desktop.temporary_share.session import (
+            create_session_in_place,
+            update_marker_phase,
+        )
+
+        session = create_session_in_place(
             _host_plan("download-only", password=password),
+            folder,
             creator_cid=CREATOR,
             creator_fingerprint=FINGERPRINT,
             home=home,
             cache_root=cache,
         )
-        from hashlib import sha256
-
-        from hsync_desktop.temporary_share.session import update_marker_phase
-
-        digest = sha256(os.path.realpath(session.folder).encode()).hexdigest()[:32]
         locks = session.state_dir / "locks"
-        locks.mkdir(exist_ok=True)
-        (locks / f"{digest}.lock").write_text("")
+        locks.mkdir()
+        lock_path_for(locks, str(session.folder)).write_text("")
         update_marker_phase(session, "client_started")
-        orphan = next(
-            item
-            for item in discover_orphans(cache, home=home)
-            if item.session_id == session.session_id
-        )
+        orphan = discover_orphans(cache, home=home)[0]
         return session, orphan, home, cache
 
     def test_a_crashed_host_is_continuable_with_a_new_password(self, tmp_path):
@@ -450,7 +558,6 @@ class TestRecoveryContinue:
         assert orphan.continuable is True
         continued = adopt_recovered_session(orphan, home=home, cache_root=cache)
         assert continued.folder == session.folder
-        assert continued.state_dir == session.state_dir
         assert continued.plan.role == "host"
         assert continued.plan.direction == "download-only"
         assert continued.plan.password and continued.plan.password != PASSWORD

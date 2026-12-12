@@ -46,6 +46,7 @@ class TemporaryShareBanner(QFrame):
         self._remaining = ""
         self._is_host = False
         self._open = False
+        self._path_text = ""
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
@@ -56,8 +57,11 @@ class TemporaryShareBanner(QFrame):
         self._title.setObjectName("temporaryShareTitle")
         self._detail = QLabel(self)
         self._detail.setWordWrap(True)
+        self._path = QLabel(self)
+        self._path.setWordWrap(True)
         text.addWidget(self._title)
         text.addWidget(self._detail)
+        text.addWidget(self._path)
         layout.addLayout(text, 1)
         self._invite_btn = QPushButton(tr("temporary.banner.invite"), self)
         self._invite_btn.clicked.connect(self.invite_requested)
@@ -79,6 +83,7 @@ class TemporaryShareBanner(QFrame):
         remaining: str,
         is_host: bool,
         is_open: bool,
+        path_text: str = "",
     ) -> None:
         """Apply the session facts; every field is already localized."""
         self._share_name = share_name
@@ -87,6 +92,7 @@ class TemporaryShareBanner(QFrame):
         self._remaining = remaining
         self._is_host = is_host
         self._open = is_open
+        self._path_text = path_text
         self.retranslate()
 
     def set_participants(self, participants: int) -> None:
@@ -112,6 +118,8 @@ class TemporaryShareBanner(QFrame):
         if self._remaining:
             detail = f"{detail} · {self._remaining}"
         self._detail.setText(detail)
+        self._path.setText(self._path_text)
+        self._path.setVisible(bool(self._path_text))
         self._invite_btn.setVisible(self._is_host)
         self._invite_btn.setText(tr("temporary.banner.invite"))
         self._open_folder_btn.setText(tr("temporary.banner.open_folder"))

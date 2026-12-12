@@ -4,7 +4,6 @@
 """Dutch translations for HSYNC Desktop."""
 
 translations: dict[str, str] = {
-    # App
     "app.name": "HSYNC Desktop",
     "app.tagline": "Houd uw apparaten gesynchroniseerd",
     "about.copyright": "Copyright © 2022-2026",
@@ -18,10 +17,8 @@ translations: dict[str, str] = {
     "about.credits.full_list": "Volledige lijst op GitHub",
     "common.checking": "Bezig met controleren…",
     "app.loading": "Laden…",
-    # Status
     "status.connected": "Verbonden",
     "status.disconnected": "Verbroken",
-    # When the last sync ran, and whether it worked
     "status.last_sync": "Laatste synchronisatie {when}",
     "status.last_sync_failed": "Laatste synchronisatie {when} · laatste poging mislukt",
     "status.sync_never": "Nog geen synchronisatie vastgelegd",
@@ -47,12 +44,10 @@ translations: dict[str, str] = {
     "sync.log_start": "--- Synchronisatie gestart ---",
     "tip.start": "Synchroniseren starten — eerst verschijnt het plan ter bevestiging",
     "tip.start_simulation": "Simulatiemodus: deze run toont alleen een voorbeeld, er wordt niets toegepast.",
-    # Roles
     "role.master": "Hoofdapparaat",
     "role.client": "Tweede apparaat",
     "role.master_tip": "Dit apparaat is het hoofdapparaat",
     "role.client_tip": "Dit apparaat is een tweede apparaat",
-    # Labels
     "label.bucket": "Naam van share:",
     "label.group": "Groep:",
     "label.peers": "Apparaten:",
@@ -67,16 +62,13 @@ translations: dict[str, str] = {
     "label.sent": "↑ Verzonden:",
     "label.received": "↓ Ontvangen:",
     "label.files": "bestanden",
-    # Buttons
     "btn.start": "▶  Starten",
     "btn.stop": "■  Stoppen",
     "btn.settings": "⚙  Instellingen",
     "btn.browse": "…",
     "btn.browse_tip": "Bladeren",
-    # Panels
     "panel.files": "Bestanden",
     "panel.log": "Logboek",
-    # File table headers
     "file.name": "Naam",
     "file.type": "Type",
     "file.size": "Grootte",
@@ -98,7 +90,6 @@ translations: dict[str, str] = {
     "file.show_hidden": "Verborgen bestanden tonen",
     "file.reset_columns": "Kolommen resetten",
     "tip.reset_columns": "De standaardkolomindeling herstellen: volgorde, zichtbaarheid en aangepaste breedtes.",
-    # File type categories
     "ftype.folder": "Map",
     "ftype.image": "Afbeelding",
     "ftype.audio": "Audio",
@@ -112,7 +103,6 @@ translations: dict[str, str] = {
     "ftype.font": "Lettertype",
     "ftype.executable": "Uitvoerbaar bestand",
     "ftype.other": "Overig",
-    # File detail panel
     "detail.title": "Eigenschappen",
     "detail.filepath": "Locatie:",
     "detail.filename": "Bestandsnaam:",
@@ -169,7 +159,6 @@ translations: dict[str, str] = {
     "detail.downloading": "Downloaden",
     "detail.uploading": "Uploaden",
     "detail.deleted": "Verwijderd",
-    # Settings tabs
     "settings.title": "Instellingen",
     "settings.connection": "Verbinding",
     "settings.server_mode": "Servermodus",
@@ -181,7 +170,6 @@ translations: dict[str, str] = {
     "settings.p2p": "Directe modus",
     "settings.log": "Logboek",
     "settings.appearance": "Weergave",
-    # Settings connection
     "settings.server_url": "Serveradres",
     "settings.api_key": "API-sleutel",
     "settings.insecure": "Certificaatcontrole overslaan (onveilig)",
@@ -206,7 +194,6 @@ translations: dict[str, str] = {
     "settings.test_rendezvous_failure": "✗ Zoekserver niet bereikbaar. Controleer het adres van de zoekserver en uw netwerk.",
     "settings.invalid_rendezvous_endpoint": "Ongeldig adres van zoekserver. Voer een adres in zoals rdv.example.net of rdv.example.net:8443.",
     "settings.invalid_filter_path": "Ongeldige submap. Voer een pad in ten opzichte van de gedeelde map, bijvoorbeeld photos of media/2024.",
-    # Settings sync
     "settings.bucket": "Naam van share",
     "settings.watch": "Wijzigingen volgen (continu)",
     "settings.resync": "Periodieke volledige controle",
@@ -261,7 +248,6 @@ translations: dict[str, str] = {
     "settings.group.transfer": "Overdrachten",
     "settings.group.sharing": "Delen met apparaten",
     "settings.group.maintenance": "Onderhoud",
-    # Settings p2p
     "settings.p2p_group": "Groepsnaam",
     "settings.p2p_rendezvous": "Zoekservers (optioneel)",
     "settings.p2p_rendezvous_trust": "Identiteitscontrole",
@@ -337,12 +323,10 @@ translations: dict[str, str] = {
     "settings.p2p_trust_ask": "Vragen bij eerste gebruik",
     "settings.p2p_trust_accept_new": "Automatisch accepteren",
     "settings.p2p_trust_strict": "Opgeslagen identiteit vereisen",
-    # Settings log
     "settings.verbose": "Uitgebreide logboekuitvoer",
     "settings.show_log_panel": "Logboekpaneel tonen",
     "settings.quiet": "Stil (uitvoer onderdrukken)",
     "settings.logfile": "Logbestand",
-    # Settings appearance
     "settings.theme": "Thema",
     "settings.theme_light": "Licht",
     "settings.theme_dark": "Donker",
@@ -411,7 +395,6 @@ translations: dict[str, str] = {
     "settings.save": "Opslaan",
     "settings.apply": "Toepassen",
     "settings.cancel": "Annuleren",
-    # Tooltips
     "tip.server_url": "Hostnaam, IP of host:poort van de HSYNC-server; https:// en poort 9753 zijn impliciet. Leeg laten voor alleen directe modus.",
     "tip.share_size": "Ruimte van de gedeelde map op dit apparaat en de totale grootte van de share (bestanden op de externe server + nog niet geüploade lokale bestanden).",
     "tip.compare_waiting": "De controle start automatisch zodra de synchronisatie loopt en een apparaat bereikbaar is. Druk op F5 om te zien wat er nog ontbreekt.",
@@ -445,7 +428,6 @@ translations: dict[str, str] = {
     "tip.ignore_patterns": "Extra patronen voor over te slaan bestanden (zelfde syntaxis als .gitignore), toegevoegd aan .hsyncignore.",
     "tip.edit_hsyncignore": "Het .hsyncignore-bestand in de hoofdmap van de gedeelde map bewerken",
     "tip.reset_state": "Vergeet de synchronisatiegeschiedenis van deze map zodat de volgende synchronisatie die vanaf nul opbouwt (de gesynchroniseerde bestanden worden nooit aangeraakt)",
-    # .hsyncignore editor dialog
     "hsyncignore.title": "Negeerregels",
     "hsyncignore.description": "Patronen gebruiken .gitignore-syntaxis. Eén patroon per regel. Regels die met # beginnen zijn opmerkingen.",
     "hsyncignore.no_path_warning": "Stel eerst het pad van de gedeelde map in.",
@@ -483,7 +465,6 @@ translations: dict[str, str] = {
     "tip.start_at_login": "HSYNC geminimaliseerd naar het systeemvak starten bij aanmelden",
     "tip.check_updates": "Vraagt één keer per dag aan de releasepagina of er een nieuwere stabiele versie is. Vooruitgaven (alpha, beta, rc) worden nooit aangeboden. Er wordt niets gedownload of geïnstalleerd.",
     "tip.start_at_login_unsupported": "Automatisch starten wordt niet ondersteund op dit systeem",
-    # Warnings
     "warn.deletion_policy_title": "Waarschuwing",
     "warn.deletion_policy_msg": "Bij ‘Verwijderingen toepassen’ wordt een bestand dat op één apparaat is verwijderd op alle gesynchroniseerde apparaten verwijderd. Doorgaan?",
     "warn.prefer_master_title": "Instellingen incompatibel",
@@ -495,11 +476,9 @@ translations: dict[str, str] = {
     "warn.start_at_login_failed": "Kan de vermelding voor automatisch starten niet bijwerken: {error}",
     "warn.keyless_p2p_title": "Uitvoeren zonder gedeeld wachtwoord?",
     "warn.keyless_p2p_msg": "Directe modus draait zonder gedeeld wachtwoord: apparaten zijn niet geverifieerd en leesacties staan open voor iedereen die dit apparaat bereikt. Doorgaan?",
-    # Connection active warnings
     "settings.connection_active_warning": "Sommige instellingen zijn uitgeschakeld terwijl de synchronisatie loopt. Stop de synchronisatie om ze te wijzigen.",
     "tip.disabled_during_sync": "Deze instelling kan niet worden gewijzigd terwijl de synchronisatie loopt.",
     "tip.capability_unsupported": "Deze optie wordt niet ondersteund door de geïnstalleerde synchronisatie-engine.",
-    # Tray menu
     "tray.show": "Tonen",
     "tray.hide": "Verbergen",
     "tray.minimize": "Minimaliseren naar systeemvak",
@@ -513,7 +492,6 @@ translations: dict[str, str] = {
     "tray.stop": "Stoppen",
     "tray.settings": "Instellingen…",
     "tray.quit": "Afsluiten",
-    # Notifications
     "notif.download_complete": "Download voltooid: {filename}",
     "notif.error": "Fout",
     "notif.warning": "Waarschuwing",
@@ -616,17 +594,14 @@ translations: dict[str, str] = {
     "notif.security_rejected_msg": "Een onveilig extern pad is geweigerd: {path}",
     "notif.conflict_resolved_title": "Bestandsconflict opgelost",
     "notif.conflict_resolved_msg": "{file} is aan beide zijden gewijzigd. De externe versie is behouden; uw lokale versie is opgeslagen als {conflict_copy}.",
-    # Preview
     "preview.no_actions": "Geen acties uit te voeren — alles is gesynchroniseerd.",
     "compare.no_devices": "Er is geen ander apparaat bereikbaar, dus er valt nog niets te vergelijken. De controle start automatisch zodra er een apparaat bijkomt.",
     "preview.simulation_no_changes": "Simulatiemodus: er is niets toegepast. Schakel hem uit in Instellingen → Synchronisatie om echt uit te voeren.",
-    # Disclaimer
     "disclaimer.title": "Vrijwaring",
     "disclaimer.message": "Het gebruik van deze software is volledig op eigen risico van de gebruiker. De auteur en eventuele bijdragers aanvaarden geen verantwoordelijkheid voor schade veroorzaakt door het gebruik ervan.\n\nDoor verder te gaan bevestigt u dat u deze vrijwaring hebt gelezen en begrepen.",
     "disclaimer.acknowledge": "Ik begrijp het",
     "disclaimer.not_now": "Niet nu",
     "disclaimer.dont_show": "Dit bericht niet meer tonen",
-    # Preview Summary Dialog
     "preview_summary.title": "Synchronisatievoorbeeld",
     "preview_summary.title_plan": "Synchronisatieplan",
     "preview_summary.summary_changes": "Wijzigingen: {count}",
@@ -667,16 +642,13 @@ translations: dict[str, str] = {
     "preview_summary.sync": "Synchroniseren",
     "preview_summary.sync_now": "Nu synchroniseren",
     "preview_summary.ok": "OK",
-    # Settings appearance - log panel
     "settings.show_log": "Logboekpaneel tonen",
-    # API Key dialog
     "apikey.title": "API-sleutel vereist",
     "apikey.error_message": "Verificatie mislukt. De API-sleutel is ongeldig of ontbreekt.",
     "apikey.prompt": "Voer een geldige API-sleutel in om door te gaan.",
     "apikey.label": "API-sleutel",
     "apikey.save": "Opslaan en opnieuw proberen",
     "apikey.cancel": "Annuleren",
-    # p2p auth error
     "p2pauth.title": "Verificatie in directe modus mislukt",
     "p2pauth.error_message": "Verificatie in directe modus mislukt. Het gedeelde wachtwoord is onjuist of ontbreekt.",
     "p2pauth.error.too_short": "Het gedeelde wachtwoord moet minimaal 12 tekens lang zijn.",
@@ -688,9 +660,7 @@ translations: dict[str, str] = {
     "p2pauth.rdv_key_update_title": "Sleutel ontdekkingsserver",
     "p2pauth.rdv_key_update_msg": "Er is een ontdekkingsserver geconfigureerd die uw groep herkent aan de sleutel die uit dit wachtwoord is afgeleid. U hebt het wachtwoord gewijzigd, dus de server heeft nu een andere sleutel. Geef de serverbeheerder de nieuwe regel via „Groepssleutel tonen…”, anders weigert de server de groep van dit apparaat.",
     "p2pauth.retrying": "Opnieuw proberen met bijgewerkt gedeeld wachtwoord…",
-    # Info banner
     "banner.reconnecting": "Opnieuw verbinden met bijgewerkte inloggegevens…",
-    # Log context menu
     "log.select_all": "Alles selecteren",
     "log.copy": "Kopiëren",
     "log.clear": "Logboek wissen",
@@ -705,10 +675,8 @@ translations: dict[str, str] = {
     "log.search_placeholder": "Logberichten filteren…",
     "tip.log_search": "Toon alleen logregels die deze tekst bevatten.",
     "tip.log_levels": "Kies de te tonen logniveaus.",
-    # File context menu
     "ctx.open": "Openen",
     "ctx.open_containing": "Bevattende map openen",
-    # Path bar (breadcrumb): open the folder shown, including an empty one
     "ctx.open_folder": "Map openen in bestandsbeheer",
     "file.empty_folder": "Deze map is leeg",
     "tip.breadcrumb": "Klik op een segment om het te openen, of gebruik de rechtermuisknop om de map in het bestandsbeheer te openen of het pad te kopiëren.",
@@ -756,7 +724,6 @@ translations: dict[str, str] = {
     "dnd.import_cancelled": "Import geannuleerd: {done} van {total} item(s) geïmporteerd.",
     "dnd.error_no_folder": "Er is geen gedeelde map geconfigureerd.",
     "dnd.error_invalid": "Deze items kunnen niet in de gedeelde map worden geïmporteerd.",
-    # Folder navigation
     "folder.items": "{count} items",
     "folder.status.error": "Fout",
     "folder.status.syncing": "Synchroniseren",
@@ -772,14 +739,11 @@ translations: dict[str, str] = {
     "nav.forward": "Vooruit",
     "nav.up": "Omhoog",
     "nav.root": "Hoofdmap",
-    # Dialog buttons
     "btn.cancel": "Annuleren",
     "btn.yes": "Ja",
     "btn.no": "Nee",
-    # Overwrite confirmation
     "ctx.confirm_overwrite_title": "Overschrijven bevestigen",
     "ctx.confirm_overwrite": "«{name}» bestaat al in «{dest}». Overschrijven?",
-    # Menu bar
     "menu.sync": "&Synchronisatie",
     "menu.sync.start": "Starten",
     "menu.sync.preview": "Vergelijken",
@@ -837,7 +801,6 @@ translations: dict[str, str] = {
     "menu.help.github": "Project op GitHub",
     "menu.help.about": "Over",
     "menu.help.updates": "Controleren op updates…",
-    # Release update check (ADR-0048)
     "updates.dialog_title": "Software-update",
     "updates.available_msg": "HSYNC Desktop {latest} is beschikbaar. Je gebruikt {current}.",
     "updates.up_to_date_msg": "HSYNC Desktop {current} is de nieuwste versie.",
@@ -848,7 +811,6 @@ translations: dict[str, str] = {
     "updates.check_at_startup": "Bij het starten controleren op updates",
     "updates.dont_remind": "Niet meer herinneren voor deze versie",
     "license.unavailable": "Licentietekst niet beschikbaar.",
-    # Bandwidth dialog
     "bandwidth.title": "Bandbreedtelimieten",
     "details.button": "Details",
     "tip.details_button": "De mapgrootte, de deelnemende apparaten, de sessietotalen en de bandbreedtelimiet tonen.",
@@ -861,10 +823,8 @@ translations: dict[str, str] = {
     "bandwidth.click_to_edit": "Klik om bandbreedtelimieten te bewerken",
     "bandwidth.applied": "Bandbreedtelimieten bijgewerkt: upload {upload} MB/s, download {download} MB/s",
     "bandwidth.saved": "Bandbreedtelimieten opgeslagen: upload {upload} MB/s, download {download} MB/s",
-    # Disk space errors
     "error.insufficient_disk_space": "Onvoldoende schijfruimte",
     "error.insufficient_disk_space_msg": "Er is ten minste {required} MB vrije schijfruimte nodig om te synchroniseren.\nBeschikbaar: {available} MB.",
-    # Setup wizard
     "wizard.title": "HSYNC instellen",
     "wizard.subtitle": "Een paar vragen en je kunt synchroniseren.",
     "wizard.step_counter": "Stap {current} van {total}",
@@ -1008,7 +968,6 @@ translations: dict[str, str] = {
     "conn.menu.settings": "Server settings",
     "detail.elements": "Inhoud:",
     "folder.item": "{count} item",
-    # Shares (named shares)
     "shares.menu.title": "Delingen",
     "shares.menu.new": "Nieuwe deling…",
     "shares.menu.open_folder": "Map openen",
@@ -1080,7 +1039,6 @@ translations: dict[str, str] = {
     "tip.trash_retention": "Hoe lang een toegepaste verwijdering herstelbaar blijft uit de prullenbak.",
     "settings.trash_max_size": "Maximale grootte van de prullenbak (GB)",
     "tip.trash_max_size": "Hoeveel schijfruimte de prullenbak mag gebruiken. Automatisch reserveert een deel van de schijf, met een minimum.",
-    # Ignore-rule report
     "file.show_exclusions": "Wat is uitgesloten…",
     "tip.show_exclusions": "Toont wat de uitsluitingsregels buiten de synchronisatie houden, regel voor regel. Wijzigt niets op schijf.",
     "exclusions.title": "Wat is uitgesloten",
@@ -1103,14 +1061,12 @@ translations: dict[str, str] = {
     "tip.exclusions_edit_rules": "Opent het bestand met uitsluitingsregels; na opslaan wordt de lijst opnieuw gemaakt.",
     "hsyncignore.preview": "Controleren wat deze regels uitsluiten…",
     "tip.hsyncignore_preview": "Toont de items die deze patronen uitsluiten, ook regels die nog niet zijn opgeslagen.",
-    # Excluded-items view
     "detail.excluded": "Uitgesloten",
     "file.show_excluded": "Uitgesloten items tonen",
     "tip.show_excluded": "Toont ook wat de uitsluitingsregels buiten de synchronisatie houden, grijs weergegeven. Die items worden nooit gesynchroniseerd; het kopmenu opent het regeloverzicht.",
     "tip.show_not_applied": "Toont ook bestanden die een eenrichtingssynchronisatie niet toepast, grijs. Ze worden in de huidige richting nooit overgedragen.",
     "file.show_not_applied": "Niet-toegepaste items tonen",
     "tip.excluded_action": "Dit item is door een uitsluitingsregel uitgesloten en wordt nooit overgedragen.",
-    # Row action: exclude / include an entry
     "ctx.exclude": "Uitsluiten van synchronisatie…",
     "tip.ctx_exclude": "Voegt een regel toe die dit item overslaat: het blijft op schijf staan en wordt niet meer overgedragen.",
     "ctx.include": "Weer opnemen in de synchronisatie…",
@@ -1128,163 +1084,131 @@ translations: dict[str, str] = {
     "ctx.confirm_include": "Deze regels aan .hsyncignore toevoegen? De items worden weer gesynchroniseerd.",
     "ctx.confirm_include_builtin": "Het was uitgesloten door een ingebouwde regel ({rule}): opnemen maakt het deel van de synchronisatie.",
     "ctx.confirm_more": "… en nog {count}",
+    "temporary.menu.title": "Tijdelijke share",
+    "temporary.menu.create": "Tijdelijk delen",
+    "temporary.menu.join": "Deelnemen aan tijdelijke share",
+    "temporary.menu.end": "Tijdelijke share beëindigen",
+    "temporary.role.host": "maker",
+    "temporary.role.joiner": "deelnemer",
+    "temporary.direction.send_only": "Alleen verzenden",
+    "temporary.direction.send_only.desc": "Anderen downloaden je bestanden. Ze kunnen die van jou niet wijzigen.",
+    "temporary.direction.receive_only": "Alleen ontvangen",
+    "temporary.direction.receive_only.desc": "Anderen voegen bestanden en mappen toe. Ze kunnen die van jou niet wijzigen of verwijderen.",
+    "temporary.direction.exchange": "Uitwisselen",
+    "temporary.direction.exchange.desc": "Beide kanten kunnen de bestanden wijzigen.",
+    "temporary.banner.open": "open share",
+    "temporary.banner.participants": "{count} verbonden",
+    "temporary.banner.remaining": "nog {time}",
+    "temporary.banner.invite": "Uitnodigen",
+    "temporary.banner.end": "Beëindigen",
+    "temporary.create.title": "Tijdelijk delen",
+    "temporary.create.intro": "Kies wat anderen mogen. De share stopt als je hem beëindigt of na een uur.",
+    "temporary.create.protect": "Beveiligen met wachtwoord",
+    "temporary.create.regenerate": "Nieuw wachtwoord",
+    "temporary.create.open_warning": "Open share: iedereen op dit netwerk kan zonder wachtwoord deelnemen.",
+    "temporary.create.action": "Delen starten",
+    "temporary.create.weak_password": "Kies een sterker wachtwoord (minimaal 12 tekens).",
+    "temporary.create.stop_current": "Een tijdelijke share starten stopt de huidige synchronisatie. Doorgaan?",
+    "temporary.create.error": "Kan de share niet starten: {reason}",
+    "temporary.invite.title": "Uitnodigen voor de share",
+    "temporary.invite.intro": "Stuur deze uitnodiging naar het andere apparaat. Hij bevat het sessiewachtwoord; deel hem alleen met de mensen die je kiest.",
+    "temporary.invite.no_qr": "Scannen niet beschikbaar; kopieer de tekst hieronder.",
+    "temporary.invite.code": "Veiligheidscode",
+    "temporary.invite.copy": "Uitnodiging kopiëren",
+    "temporary.invite.open_hint": "Dit is een open share: iedereen op het netwerk kan zonder uitnodiging deelnemen.",
+    "temporary.invite.not_ready": "De share start nog. De uitnodiging verschijnt zodra hij klaar is.",
+    "temporary.join.title": "Deelnemen aan een tijdelijke share",
+    "temporary.join.intro": "Plak de ontvangen uitnodiging.",
+    "temporary.join.placeholder": "Uitnodigingstekst",
+    "temporary.join.paste": "Plakken",
+    "temporary.join.action": "Deelnemen",
+    "temporary.join.error.generic": "Deze uitnodiging is ongeldig of is gewijzigd.",
+    "temporary.complete.title": "Share bijgewerkt",
+    "temporary.complete.text": "Alles lijkt gesynchroniseerd. Je kunt de share nu beëindigen.",
+    "temporary.complete.end": "Nu beëindigen",
+    "temporary.complete.keep": "Laten doorlopen",
+    "temporary.end.title": "Tijdelijke share beëindigen",
+    "temporary.end.cleanup_failed": "De sessie is gestopt, maar de map is blijven staan: {reason}",
+    "temporary.log.ready": "De tijdelijke share is klaar voor deelnemers",
+    "temporary.log.ended": "Tijdelijke share beëindigd",
+    "temporary.active.hint": "Er is al een tijdelijke share actief. Beëindig die voordat je een nieuwe start.",
+    "temporary.locked.start": "Beëindig de tijdelijke share voordat je een normale synchronisatie start.",
+    "temporary.locked.settings": "Instellingen zijn vergrendeld tijdens een tijdelijke share.",
+    "temporary.recovery.title": "Achtergebleven tijdelijke share",
+    "temporary.recovery.text": "Een eerdere tijdelijke sessie liet status achter: {folder}. Alleen de tijdelijke gegevens opruimen? Bestanden en mappen blijven.",
+    "temporary.recovery.keep": "Behouden",
+    "temporary.create.code": "6-cijferige verificatiecode toevoegen",
+    "temporary.create.reveal": "Tonen",
+    "temporary.create.open_confirmation": "Iedereen op dit netwerk kan de share zonder uitnodiging bereiken, inclusief lezen en de wijzigingen die deze richting toestaat. Doorgaan?",
+    "temporary.create.open_confirm": "Delen zonder wachtwoord",
+    "temporary.banner.generic": "Tijdelijke share",
+    "temporary.banner.open_folder": "Map openen",
+    "temporary.window.title": "Tijdelijke share",
+    "temporary.window.lan": "LAN",
+    "temporary.state.starting": "Starten…",
+    "temporary.state.client_exited": "Client gestopt: Start om opnieuw te starten of Beëindigen",
+    "temporary.state.blocked": "Authenticatie of vertrouwen mislukt — beëindig de share",
+    "temporary.state.ending": "Beëindigen…",
+    "temporary.state.cleanup_failed": "Opruimen mislukt — Beëindigen om opnieuw te proberen",
+    "temporary.end.stop_unconfirmed": "De client bevestigde het afsluiten niet. Map en gegevens zijn bewaard; probeer opnieuw.",
+    "temporary.log.restarted": "Client van tijdelijke share herstart",
+    "temporary.log.client_exited": "Client van tijdelijke share gestopt",
+    "temporary.log.blocked": "Tijdelijke share geblokkeerd door authenticatie of vertrouwen",
+    "temporary.log.started": "Tijdelijke share gestart als {role}",
+    "temporary.orphan.blocked": "Een achtergebleven tijdelijke share moet worden opgelost voordat je een synchronisatie start.",
+    "temporary.capability.unsupported": "Tijdelijke share niet beschikbaar: {reason}.",
+    "temporary.preflight.capability": "De geïnstalleerde client ondersteunt geen tijdelijke share ({reason}). Werk HSYNC bij.",
+    "temporary.preflight.path_conflict": "Een permanente share omvat je thuismap. Verplaats of verwijder die voordat je tijdelijk deelt.",
+    "temporary.preflight.name_conflict": "De sharenaam van de uitnodiging komt overeen met een opgeslagen share. Verwijder die of gebruik een nieuwe uitnodiging.",
+    "wizard.temporary.title": "Tijdelijke share",
+    "wizard.temporary.desc": "Deel een tijdelijke map met een apparaat in de buurt voor een korte sessie; die wordt bij het beëindigen verwijderd.",
+    "wizard.temporary.unavailable": "Tijdelijke share niet beschikbaar: {reason}",
+    "temporary.summary.title": "Tijdelijke share controleren",
+    "temporary.summary.direction": "Richting: {direction}",
+    "temporary.summary.open": "Open share (geen wachtwoord)",
+    "temporary.summary.protected": "Beveiligd met een gegenereerd wachtwoord",
+    "temporary.summary.code_on": "6-cijferige veiligheidscode: aan",
+    "temporary.summary.code_off": "6-cijferige veiligheidscode: uit",
+    "temporary.summary.folder": "Er wordt een nieuwe privémap aangemaakt in {home}.",
+    "temporary.summary.free": "Vrije ruimte: {free} MB",
+    "temporary.summary.warning": "Kopieën op andere apparaten worden bij het beëindigen niet verwijderd. Slepen kopieert altijd; links en speciale bestanden worden geweigerd.",
+    "temporary.summary.stop_warning": "Starten stopt de huidige synchronisatie. Die start niet automatisch opnieuw als de share eindigt.",
+    "temporary.disclaimer": "HSYNC wordt geleverd zoals het is. Controleer belangrijke bestanden voordat je op synchronisatie vertrouwt.",
+    "temporary.recovery.continue": "Doorgaan",
+    "temporary.log.pin_failed": "Kon de maker niet vastzetten; de share is niet gestart.",
+    "temporary.end.details": "Gecachte weergave: {files} bestanden, ongeveer {size} MB.",
+    "temporary.end.in_flight": "{count} overdrachten waren nog bezig.",
+    "temporary.select.folder": "Een map delen",
+    "temporary.select.files": "Geselecteerde bestanden verzenden",
+    "temporary.select.browse": "Kiezen…",
+    "temporary.select.choose_files": "Bestanden kiezen…",
+    "temporary.select.no_files": "Geen bestanden geselecteerd",
+    "temporary.select.files_count": "{count} bestanden geselecteerd",
+    "temporary.select.share_folder": "Map om te delen",
+    "temporary.select.receive_folder": "Bestanden ontvangen in",
+    "temporary.select.exchange_folder": "Map om uit te wisselen",
+    "temporary.select.error_no_folder": "Kies eerst een map.",
+    "temporary.select.error_no_files": "Kies minstens één bestand.",
+    "temporary.select.error_files_not_allowed": "Deze rol kan geen losse bestanden verzenden; kies een map.",
+    "temporary.select.browse_title": "Kies een map",
+    "temporary.select.files_title": "Bestanden kiezen om te verzenden",
+    "temporary.summary.files": "{count} geselecteerde bestanden worden naar een verwijderbare sessiemap gekopieerd; de originelen blijven.",
+    "temporary.summary.folder_path": "Map: {path}",
+    "temporary.end.files_remain": "Bestanden blijven in {folder}; End verwijdert alleen tijdelijke sessiestatus.",
+    "temporary.end.snapshot_removed": "De gekopieerde bestanden van deze sessie worden verwijderd; de originelen blijven.",
+    "temporary.end.action": "Beëindigen",
+    "temporary.end.summary_kept": "Share nu beëindigen? Bestanden blijven in {folder}.",
+    "temporary.end.summary_snapshot": "Share nu beëindigen? De gekopieerde sessiebestanden in {folder} worden verwijderd; originelen blijven.",
+    "temporary.preflight.persistent_folder": "Deze map hoort bij een opgeslagen share. De permanente sync stopt en start niet automatisch opnieuw. Doorgaan?",
+    "temporary.banner.sharing": "Delen: {path}",
+    "temporary.banner.receiving_into": "Ontvangen in: {path}",
+    "temporary.banner.exchange_folder": "Uitwisselmap: {path}",
+    "temporary.banner.sending_files": "Geselecteerde bestanden verzenden uit: {path}",
+    "temporary.complete.location": "Bestanden staan in: {path}",
+    "temporary.recovery.cleanup": "Status opruimen",
+    "temporary.copy.progress": "Geselecteerde bestanden kopiëren…",
+    "temporary.copy.file": "{name}",
+    "temporary.summary.sentinel": "HSYNC voegt zijn verborgen .hsyncfolder-markering toe aan deze map; je bestanden worden niet door de app gewijzigd.",
+    "temporary.summary.exchange_no_delete": "Tijdens een tijdelijke uitwisseling zijn alleen toevoegen en inhoudswijzigingen toegestaan: verwijderen, prullenbak, hernoemen en rechten zijn uitgeschakeld.",
+    "temporary.summary.non_empty": "Deze map bevat al bestanden; ontvangen bestanden kunnen conflicteren.",
 }
-
-
-translations.update(
-    {
-        "temporary.menu.title": "Tijdelijke share",
-        "temporary.menu.create": "Tijdelijk delen",
-        "temporary.menu.join": "Deelnemen aan tijdelijke share",
-        "temporary.menu.end": "Tijdelijke share beëindigen",
-        "temporary.role.host": "maker",
-        "temporary.role.joiner": "deelnemer",
-        "temporary.direction.send_only": "Alleen verzenden",
-        "temporary.direction.send_only.desc": "Anderen downloaden je bestanden. Ze kunnen die van jou niet wijzigen.",
-        "temporary.direction.receive_only": "Alleen ontvangen",
-        "temporary.direction.receive_only.desc": "Anderen voegen bestanden en mappen toe. Ze kunnen die van jou niet wijzigen of verwijderen.",
-        "temporary.direction.exchange": "Uitwisselen",
-        "temporary.direction.exchange.desc": "Beide kanten kunnen de bestanden wijzigen.",
-        "temporary.banner.open": "open share",
-        "temporary.banner.participants": "{count} verbonden",
-        "temporary.banner.remaining": "nog {time}",
-        "temporary.banner.invite": "Uitnodigen",
-        "temporary.banner.end": "Beëindigen",
-        "temporary.create.title": "Tijdelijk delen",
-        "temporary.create.intro": "Kies wat anderen mogen. De share stopt als je hem beëindigt of na een uur.",
-        "temporary.create.protect": "Beveiligen met wachtwoord",
-        "temporary.create.regenerate": "Nieuw wachtwoord",
-        "temporary.create.open_warning": "Open share: iedereen op dit netwerk kan zonder wachtwoord deelnemen.",
-        "temporary.create.action": "Delen starten",
-        "temporary.create.weak_password": "Kies een sterker wachtwoord (minimaal 12 tekens).",
-        "temporary.create.stop_current": "Een tijdelijke share starten stopt de huidige synchronisatie. Doorgaan?",
-        "temporary.create.error": "Kan de share niet starten: {reason}",
-        "temporary.invite.title": "Uitnodigen voor de share",
-        "temporary.invite.intro": "Stuur deze uitnodiging naar het andere apparaat. Hij bevat het sessiewachtwoord; deel hem alleen met de mensen die je kiest.",
-        "temporary.invite.no_qr": "Scannen niet beschikbaar; kopieer de tekst hieronder.",
-        "temporary.invite.code": "Veiligheidscode",
-        "temporary.invite.copy": "Uitnodiging kopiëren",
-        "temporary.invite.open_hint": "Dit is een open share: iedereen op het netwerk kan zonder uitnodiging deelnemen.",
-        "temporary.invite.not_ready": "De share start nog. De uitnodiging verschijnt zodra hij klaar is.",
-        "temporary.join.title": "Deelnemen aan een tijdelijke share",
-        "temporary.join.intro": "Plak de ontvangen uitnodiging.",
-        "temporary.join.placeholder": "Uitnodigingstekst",
-        "temporary.join.paste": "Plakken",
-        "temporary.join.action": "Deelnemen",
-        "temporary.join.error.generic": "Deze uitnodiging is ongeldig of is gewijzigd.",
-        "temporary.complete.title": "Share bijgewerkt",
-        "temporary.complete.text": "Alles lijkt gesynchroniseerd. Je kunt de share nu beëindigen.",
-        "temporary.complete.end": "Nu beëindigen",
-        "temporary.complete.keep": "Laten doorlopen",
-        "temporary.end.title": "Tijdelijke share beëindigen",
-        "temporary.end.summary_host": "De share stopt en de sessiegegevens worden verwijderd. Bestanden in {folder} behouden?",
-        "temporary.end.summary_joiner": "De share stopt en de sessiegegevens worden verwijderd. Bestanden in {folder} behouden?",
-        "temporary.end.keep": "Behouden",
-        "temporary.end.delete": "Verwijderen",
-        "temporary.end.cleanup_failed": "De sessie is gestopt, maar de map is blijven staan: {reason}",
-        "temporary.log.ready": "De tijdelijke share is klaar voor deelnemers",
-        "temporary.log.ended": "Tijdelijke share beëindigd",
-        "temporary.active.hint": "Er is al een tijdelijke share actief. Beëindig die voordat je een nieuwe start.",
-        "temporary.locked.start": "Beëindig de tijdelijke share voordat je een normale synchronisatie start.",
-        "temporary.locked.settings": "Instellingen zijn vergrendeld tijdens een tijdelijke share.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.recovery.title": "Achtergebleven tijdelijke share",
-        "temporary.recovery.text": "Een eerdere tijdelijke share is niet opgeruimd: {folder}. Nu verwijderen?",
-        "temporary.recovery.delete": "Verwijderen",
-        "temporary.recovery.keep": "Behouden",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.create.code": "6-cijferige verificatiecode toevoegen",
-        "temporary.create.reveal": "Tonen",
-        "temporary.create.open_confirmation": "Iedereen op dit netwerk kan de share zonder uitnodiging bereiken, inclusief lezen en de wijzigingen die deze richting toestaat. Doorgaan?",
-        "temporary.create.open_confirm": "Delen zonder wachtwoord",
-        "temporary.banner.generic": "Tijdelijke share",
-        "temporary.banner.open_folder": "Map openen",
-        "temporary.window.title": "Tijdelijke share",
-        "temporary.window.lan": "LAN",
-        "temporary.state.starting": "Starten…",
-        "temporary.state.client_exited": "Client gestopt: Start om opnieuw te starten of Beëindigen",
-        "temporary.state.blocked": "Authenticatie of vertrouwen mislukt — beëindig de share",
-        "temporary.state.ending": "Beëindigen…",
-        "temporary.state.cleanup_failed": "Opruimen mislukt — Beëindigen om opnieuw te proberen",
-        "temporary.end.stop_unconfirmed": "De client bevestigde het afsluiten niet. Map en gegevens zijn bewaard; probeer opnieuw.",
-        "temporary.log.restarted": "Client van tijdelijke share herstart",
-        "temporary.log.client_exited": "Client van tijdelijke share gestopt",
-        "temporary.log.blocked": "Tijdelijke share geblokkeerd door authenticatie of vertrouwen",
-        "temporary.log.started": "Tijdelijke share gestart als {role}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.orphan.blocked": "Een achtergebleven tijdelijke share moet worden opgelost voordat je een synchronisatie start."
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.capability.unsupported": "Tijdelijke share niet beschikbaar: {reason}.",
-        "temporary.preflight.capability": "De geïnstalleerde client ondersteunt geen tijdelijke share ({reason}). Werk HSYNC bij.",
-        "temporary.preflight.path_conflict": "Een permanente share omvat je thuismap. Verplaats of verwijder die voordat je tijdelijk deelt.",
-        "temporary.preflight.name_conflict": "De sharenaam van de uitnodiging komt overeen met een opgeslagen share. Verwijder die of gebruik een nieuwe uitnodiging.",
-    }
-)
-
-
-translations.update(
-    {
-        "wizard.temporary.title": "Tijdelijke share",
-        "wizard.temporary.desc": "Deel een tijdelijke map met een apparaat in de buurt voor een korte sessie; die wordt bij het beëindigen verwijderd.",
-        "wizard.temporary.unavailable": "Tijdelijke share niet beschikbaar: {reason}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.summary.title": "Tijdelijke share controleren",
-        "temporary.summary.direction": "Richting: {direction}",
-        "temporary.summary.open": "Open share (geen wachtwoord)",
-        "temporary.summary.protected": "Beveiligd met een gegenereerd wachtwoord",
-        "temporary.summary.code_on": "6-cijferige veiligheidscode: aan",
-        "temporary.summary.code_off": "6-cijferige veiligheidscode: uit",
-        "temporary.summary.folder": "Er wordt een nieuwe privémap aangemaakt in {home}.",
-        "temporary.summary.free": "Vrije ruimte: {free} MB",
-        "temporary.summary.warning": "Kopieën op andere apparaten worden bij het beëindigen niet verwijderd. Slepen kopieert altijd; links en speciale bestanden worden geweigerd.",
-        "temporary.summary.stop_warning": "Starten stopt de huidige synchronisatie. Die start niet automatisch opnieuw als de share eindigt.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.disclaimer": "HSYNC wordt geleverd zoals het is. Controleer belangrijke bestanden voordat je op synchronisatie vertrouwt."
-    }
-)
-
-
-translations.update({"temporary.recovery.continue": "Doorgaan"})
-
-
-translations.update(
-    {"temporary.log.pin_failed": "Kon de maker niet vastzetten; de share is niet gestart."}
-)
-
-
-translations.update(
-    {
-        "temporary.end.details": "Gecachte weergave: {files} bestanden, ongeveer {size} MB.",
-        "temporary.end.in_flight": "{count} overdrachten waren nog bezig.",
-    }
-)

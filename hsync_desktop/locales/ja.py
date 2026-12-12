@@ -4,7 +4,6 @@
 """Japanese translations for HSYNC Desktop."""
 
 translations: dict[str, str] = {
-    # App
     "app.name": "HSYNC Desktop",
     "app.tagline": "デバイスを常に同期",
     "about.copyright": "Copyright © 2022-2026",
@@ -18,10 +17,8 @@ translations: dict[str, str] = {
     "about.credits.full_list": "GitHub の完全なリスト",
     "common.checking": "確認中…",
     "app.loading": "読み込み中…",
-    # Status
     "status.connected": "接続済み",
     "status.disconnected": "切断済み",
-    # When the last sync ran, and whether it worked
     "status.last_sync": "最終同期：{when}",
     "status.last_sync_failed": "最終同期：{when} · 最後の試行は失敗",
     "status.sync_never": "同期の記録はまだありません",
@@ -47,12 +44,10 @@ translations: dict[str, str] = {
     "sync.log_start": "--- 同期を開始しました ---",
     "tip.start": "同期を開始 — 先に確認用のプランを表示します",
     "tip.start_simulation": "シミュレーションモード：この実行はプレビューのみで、何も適用されません。",
-    # Roles
     "role.master": "プライマリデバイス",
     "role.client": "セカンダリデバイス",
     "role.master_tip": "このデバイスがプライマリです",
     "role.client_tip": "このデバイスはセカンダリです",
-    # Labels
     "label.bucket": "共有名：",
     "label.group": "グループ：",
     "label.peers": "デバイス：",
@@ -67,16 +62,13 @@ translations: dict[str, str] = {
     "label.sent": "↑ 送信：",
     "label.received": "↓ 受信：",
     "label.files": "ファイル",
-    # Buttons
     "btn.start": "▶  開始",
     "btn.stop": "■  停止",
     "btn.settings": "⚙  設定",
     "btn.browse": "…",
     "btn.browse_tip": "参照",
-    # Panels
     "panel.files": "ファイル",
     "panel.log": "ログ",
-    # File table headers
     "file.name": "名前",
     "file.type": "種類",
     "file.size": "サイズ",
@@ -98,7 +90,6 @@ translations: dict[str, str] = {
     "file.show_hidden": "隠しファイルを表示",
     "file.reset_columns": "列をリセット",
     "tip.reset_columns": "既定の列レイアウトに戻します（順序・表示・幅の自動調整）。",
-    # File type categories
     "ftype.folder": "フォルダー",
     "ftype.image": "画像",
     "ftype.audio": "音声",
@@ -112,7 +103,6 @@ translations: dict[str, str] = {
     "ftype.font": "フォント",
     "ftype.executable": "実行ファイル",
     "ftype.other": "その他",
-    # File detail panel
     "detail.title": "プロパティ",
     "detail.filepath": "場所：",
     "detail.filename": "ファイル名：",
@@ -169,7 +159,6 @@ translations: dict[str, str] = {
     "detail.downloading": "ダウンロード中",
     "detail.uploading": "アップロード中",
     "detail.deleted": "削除済み",
-    # Settings tabs
     "settings.title": "設定",
     "settings.connection": "接続",
     "settings.server_mode": "サーバーモード",
@@ -181,7 +170,6 @@ translations: dict[str, str] = {
     "settings.p2p": "直接モード",
     "settings.log": "ログ",
     "settings.appearance": "外観",
-    # Settings connection
     "settings.server_url": "サーバーアドレス",
     "settings.api_key": "API キー",
     "settings.insecure": "証明書チェックをスキップ（安全でない）",
@@ -206,7 +194,6 @@ translations: dict[str, str] = {
     "settings.test_rendezvous_failure": "✗ 検索サーバーに到達できません。検索サーバーのアドレスとネットワークを確認してください。",
     "settings.invalid_rendezvous_endpoint": "無効な検索サーバーアドレスです。rdv.example.net や rdv.example.net:8443 のようなアドレスを入力してください。",
     "settings.invalid_filter_path": "無効なサブフォルダーです。共有フォルダーからの相対パスを入力してください（例: photos や media/2024）。",
-    # Settings sync
     "settings.bucket": "共有名",
     "settings.watch": "変更を監視（継続的）",
     "settings.resync": "定期フルチェック",
@@ -261,7 +248,6 @@ translations: dict[str, str] = {
     "settings.group.transfer": "転送",
     "settings.group.sharing": "デバイスとの共有",
     "settings.group.maintenance": "メンテナンス",
-    # Settings p2p
     "settings.p2p_group": "グループ名",
     "settings.p2p_rendezvous": "検索サーバー（任意）",
     "settings.p2p_rendezvous_trust": "身元確認",
@@ -337,12 +323,10 @@ translations: dict[str, str] = {
     "settings.p2p_trust_ask": "初回使用時に確認",
     "settings.p2p_trust_accept_new": "自動的に受け入れる",
     "settings.p2p_trust_strict": "保存済みの身元を要求",
-    # Settings log
     "settings.verbose": "詳細なログ出力",
     "settings.show_log_panel": "ログパネルを表示",
     "settings.quiet": "サイレント（出力を抑制）",
     "settings.logfile": "ログファイル",
-    # Settings appearance
     "settings.theme": "テーマ",
     "settings.theme_light": "ライト",
     "settings.theme_dark": "ダーク",
@@ -411,7 +395,6 @@ translations: dict[str, str] = {
     "settings.save": "保存",
     "settings.apply": "適用",
     "settings.cancel": "キャンセル",
-    # Tooltips
     "tip.server_url": "HSYNC サーバーのホスト名、IP、または host:port。https:// とポート 9753 は省略できます。直接モードのみの場合は空欄にします。",
     "tip.share_size": "このデバイスの共有フォルダーが使用する容量と、共有の合計サイズ（リモートサーバー上のファイル + 未アップロードのローカルファイル）。",
     "tip.compare_waiting": "同期が実行中でデバイスに接続できると、自動でチェックします。F5 で不足している内容を確認できます。",
@@ -445,7 +428,6 @@ translations: dict[str, str] = {
     "tip.ignore_patterns": "スキップするファイルの追加パターン（.gitignore と同じ構文）。.hsyncignore に追加されます。",
     "tip.edit_hsyncignore": "共有フォルダーのルートにある .hsyncignore ファイルを編集",
     "tip.reset_state": "このフォルダーの同期履歴を忘れて、次回の同期で最初から再構築します（同期対象のファイルは一切変更されません）",
-    # .hsyncignore editor dialog
     "hsyncignore.title": "除外ルール",
     "hsyncignore.description": "パターンは .gitignore 構文を使用します。1 行に 1 パターン。# で始まる行はコメントです。",
     "hsyncignore.no_path_warning": "先に共有フォルダーのパスを設定してください。",
@@ -483,7 +465,6 @@ translations: dict[str, str] = {
     "tip.start_at_login": "ログイン時に HSYNC をトレイに最小化して起動",
     "tip.check_updates": "1 日 1 回、リリースページに新しい安定版があるか問い合わせます。プレリリース (alpha、beta、rc) は提示されません。ダウンロードやインストールは行いません。",
     "tip.start_at_login_unsupported": "このシステムでは自動起動はサポートされていません",
-    # Warnings
     "warn.deletion_policy_title": "警告",
     "warn.deletion_policy_msg": "「削除を適用」に切り替えると、1 台で削除したファイルが同期しているすべてのデバイスで削除されます。続行しますか？",
     "warn.prefer_master_title": "設定の非互換",
@@ -495,11 +476,9 @@ translations: dict[str, str] = {
     "warn.start_at_login_failed": "自動起動のエントリを更新できませんでした：{error}",
     "warn.keyless_p2p_title": "共有パスワードなしで実行しますか？",
     "warn.keyless_p2p_msg": "直接モードが共有パスワードなしで動作しています。デバイスは認証されず、このデバイスに到達できる誰もが読み取れます。続行しますか？",
-    # Connection active warnings
     "settings.connection_active_warning": "同期の実行中は一部の設定が無効になります。変更するには同期を停止してください。",
     "tip.disabled_during_sync": "この設定は同期の実行中は変更できません。",
     "tip.capability_unsupported": "このオプションはインストールされている同期エンジンではサポートされていません。",
-    # Tray menu
     "tray.show": "表示",
     "tray.hide": "非表示",
     "tray.minimize": "トレイに最小化",
@@ -513,7 +492,6 @@ translations: dict[str, str] = {
     "tray.stop": "停止",
     "tray.settings": "設定…",
     "tray.quit": "終了",
-    # Notifications
     "notif.download_complete": "ダウンロード完了：{filename}",
     "notif.error": "エラー",
     "notif.warning": "警告",
@@ -616,17 +594,14 @@ translations: dict[str, str] = {
     "notif.security_rejected_msg": "安全でないリモートパスを拒否しました: {path}",
     "notif.conflict_resolved_title": "ファイルの競合を解決しました",
     "notif.conflict_resolved_msg": "{file} が両側で変更されました。リモートバージョンが保持され、ローカルバージョンは {conflict_copy} として保存されました。",
-    # Preview
     "preview.no_actions": "実行する操作はありません — すべて同期済みです。",
     "compare.no_devices": "接続できる他のデバイスがないため、まだ比較する内容はありません。デバイスが参加すると自動でチェックします。",
     "preview.simulation_no_changes": "シミュレーションモード：変更は適用されていません。実際に実行するには「設定 → 同期」でオフにしてください。",
-    # Disclaimer
     "disclaimer.title": "免責事項",
     "disclaimer.message": "このソフトウェアの使用は完全にユーザー自身の責任で行ってください。作者および貢献者は、その使用によって生じたいかなる損害についても責任を負いません。\n\n続行すると、この免責事項を読み、理解したことを確認したものとみなされます。",
     "disclaimer.acknowledge": "理解しました",
     "disclaimer.not_now": "今はしない",
     "disclaimer.dont_show": "このメッセージを今後表示しない",
-    # Preview Summary Dialog
     "preview_summary.title": "同期プレビュー",
     "preview_summary.title_plan": "同期プラン",
     "preview_summary.summary_changes": "変更: {count}",
@@ -667,16 +642,13 @@ translations: dict[str, str] = {
     "preview_summary.sync": "同期",
     "preview_summary.sync_now": "今すぐ同期",
     "preview_summary.ok": "OK",
-    # Settings appearance - log panel
     "settings.show_log": "ログパネルを表示",
-    # API Key dialog
     "apikey.title": "API キーが必要です",
     "apikey.error_message": "認証に失敗しました。API キーが無効か、指定されていません。",
     "apikey.prompt": "続行するには有効な API キーを入力してください。",
     "apikey.label": "API キー",
     "apikey.save": "保存して再試行",
     "apikey.cancel": "キャンセル",
-    # p2p auth error
     "p2pauth.title": "直接モードの認証に失敗しました",
     "p2pauth.error_message": "直接モードの認証に失敗しました。共有パスワードが正しくないか、入力されていません。",
     "p2pauth.error.too_short": "共有パスワードは12文字以上である必要があります。",
@@ -688,9 +660,7 @@ translations: dict[str, str] = {
     "p2pauth.rdv_key_update_title": "検索サーバーのキー",
     "p2pauth.rdv_key_update_msg": "検索サーバーが設定されており、このパスワードから導出されたキーでグループを認識します。パスワードを変更したため、サーバーは別のキーを持つことになります。「グループキーを表示…」で得られる新しい行をサーバー運用者に渡してください。渡さないと、サーバーはこのデバイスのグループを拒否します。",
     "p2pauth.retrying": "更新された共有パスワードで再試行中…",
-    # Info banner
     "banner.reconnecting": "更新された認証情報で再接続中…",
-    # Log context menu
     "log.select_all": "すべて選択",
     "log.copy": "コピー",
     "log.clear": "ログを消去",
@@ -705,10 +675,8 @@ translations: dict[str, str] = {
     "log.search_placeholder": "ログメッセージを絞り込む…",
     "tip.log_search": "このテキストを含むログ記録のみを表示します。",
     "tip.log_levels": "表示するログレベルを選択します。",
-    # File context menu
     "ctx.open": "開く",
     "ctx.open_containing": "格納先フォルダーを開く",
-    # Path bar (breadcrumb): open the folder shown, including an empty one
     "ctx.open_folder": "ファイルマネージャーでフォルダーを開く",
     "file.empty_folder": "このフォルダーは空です",
     "tip.breadcrumb": "セグメントをクリックするとそのフォルダーを開きます。右クリックでフォルダーをファイルマネージャーで開くか、パスをコピーできます。",
@@ -756,7 +724,6 @@ translations: dict[str, str] = {
     "dnd.import_cancelled": "インポートをキャンセルしました: {total} 個中 {done} 個をインポートしました。",
     "dnd.error_no_folder": "共有フォルダーが設定されていません。",
     "dnd.error_invalid": "これらの項目は共有フォルダーへインポートできません。",
-    # Folder navigation
     "folder.items": "{count} 項目",
     "folder.status.error": "エラー",
     "folder.status.syncing": "同期中",
@@ -772,14 +739,11 @@ translations: dict[str, str] = {
     "nav.forward": "進む",
     "nav.up": "上へ",
     "nav.root": "ルート",
-    # Dialog buttons
     "btn.cancel": "キャンセル",
     "btn.yes": "はい",
     "btn.no": "いいえ",
-    # Overwrite confirmation
     "ctx.confirm_overwrite_title": "上書きの確認",
     "ctx.confirm_overwrite": "「{name}」は「{dest}」に既に存在します。上書きしますか？",
-    # Menu bar
     "menu.sync": "&同期",
     "menu.sync.start": "開始",
     "menu.sync.preview": "比較",
@@ -837,7 +801,6 @@ translations: dict[str, str] = {
     "menu.help.github": "GitHub のプロジェクト",
     "menu.help.about": "バージョン情報",
     "menu.help.updates": "アップデートを確認…",
-    # Release update check (ADR-0048)
     "updates.dialog_title": "ソフトウェアアップデート",
     "updates.available_msg": "HSYNC Desktop {latest} が利用可能です。現在は {current} です。",
     "updates.up_to_date_msg": "HSYNC Desktop {current} は最新バージョンです。",
@@ -848,7 +811,6 @@ translations: dict[str, str] = {
     "updates.check_at_startup": "起動時にアップデートを確認する",
     "updates.dont_remind": "このバージョンについて通知しない",
     "license.unavailable": "ライセンス本文を表示できません。",
-    # Bandwidth dialog
     "bandwidth.title": "帯域幅の制限",
     "details.button": "詳細",
     "tip.details_button": "フォルダーのサイズ、参加デバイス、セッション合計、帯域制限を表示します。",
@@ -861,10 +823,8 @@ translations: dict[str, str] = {
     "bandwidth.click_to_edit": "クリックして帯域幅の制限を編集",
     "bandwidth.applied": "帯域幅の制限を更新しました：アップロード {upload} MB/s、ダウンロード {download} MB/s",
     "bandwidth.saved": "帯域幅の制限を保存しました：アップロード {upload} MB/s、ダウンロード {download} MB/s",
-    # Disk space errors
     "error.insufficient_disk_space": "ディスク容量が不足しています",
     "error.insufficient_disk_space_msg": "同期を開始するには少なくとも {required} MB の空きディスク容量が必要です。\n利用可能：{available} MB。",
-    # Setup wizard
     "wizard.title": "HSYNC を設定",
     "wizard.subtitle": "いくつかの質問に答えるだけで同期を開始できます。",
     "wizard.step_counter": "ステップ {current}/{total}",
@@ -1008,7 +968,6 @@ translations: dict[str, str] = {
     "conn.menu.settings": "Server settings",
     "detail.elements": "内容：",
     "folder.item": "{count} item",
-    # Shares (named shares)
     "shares.menu.title": "共有",
     "shares.menu.new": "新しい共有…",
     "shares.menu.open_folder": "フォルダーを開く",
@@ -1080,7 +1039,6 @@ translations: dict[str, str] = {
     "tip.trash_retention": "適用された削除がゴミ箱から復元できる期間。",
     "settings.trash_max_size": "ゴミ箱の容量上限 (GB)",
     "tip.trash_max_size": "ゴミ箱が使用できるディスク容量。自動ではディスクの一部を下限付きで確保します。",
-    # Ignore-rule report
     "file.show_exclusions": "除外されている項目…",
     "tip.show_exclusions": "除外ルールによって同期から外れている項目をルールごとに表示します。ディスク上のファイルは変更しません。",
     "exclusions.title": "除外されている項目",
@@ -1103,14 +1061,12 @@ translations: dict[str, str] = {
     "tip.exclusions_edit_rules": "除外ルールのファイルを開きます。保存後に一覧を作り直します。",
     "hsyncignore.preview": "このルールで何が除外されるか確認…",
     "tip.hsyncignore_preview": "このパターンで除外される項目を、未保存の行も含めて表示します。",
-    # Excluded-items view
     "detail.excluded": "除外",
     "file.show_excluded": "除外項目を表示",
     "tip.show_excluded": "除外ルールで外れている項目を灰色で併せて表示します。これらは同期されません。ヘッダーメニューからルールの一覧を開けます。",
     "tip.show_not_applied": "一方向同期で適用されないファイルもグレー表示します。現在の方向では転送されません。",
     "file.show_not_applied": "未適用の項目を表示",
     "tip.excluded_action": "この項目は除外ルールにより同期されません。",
-    # Row action: exclude / include an entry
     "ctx.exclude": "同期から除外…",
     "tip.ctx_exclude": "この項目をスキップするルールを追加します。ファイルはディスクに残り、転送されなくなります。",
     "ctx.include": "同期に再び含める…",
@@ -1128,161 +1084,131 @@ translations: dict[str, str] = {
     "ctx.confirm_include": "これらのルールを .hsyncignore に追加しますか？項目は再び同期されます。",
     "ctx.confirm_include_builtin": "組み込みルール（{rule}）で除外されていました。含めると同期の対象になります。",
     "ctx.confirm_more": "… 他 {count} 件",
+    "temporary.menu.title": "一時共有",
+    "temporary.menu.create": "一時的に共有",
+    "temporary.menu.join": "一時共有に参加",
+    "temporary.menu.end": "一時共有を終了",
+    "temporary.role.host": "作成者",
+    "temporary.role.joiner": "参加者",
+    "temporary.direction.send_only": "送信のみ",
+    "temporary.direction.send_only.desc": "他の人はあなたのファイルをダウンロードします。変更はできません。",
+    "temporary.direction.receive_only": "受信のみ",
+    "temporary.direction.receive_only.desc": "他の人は新しいファイルやフォルダーを追加します。変更や削除はできません。",
+    "temporary.direction.exchange": "交換",
+    "temporary.direction.exchange.desc": "双方都可以変更できます。",
+    "temporary.banner.open": "オープン共有",
+    "temporary.banner.participants": "{count} 接続",
+    "temporary.banner.remaining": "残り {time}",
+    "temporary.banner.invite": "招待",
+    "temporary.banner.end": "終了",
+    "temporary.create.title": "一時的に共有",
+    "temporary.create.intro": "他の人にできることを選びます。終了するか1時間後に停止します。",
+    "temporary.create.protect": "パスワードで保護",
+    "temporary.create.regenerate": "新しいパスワード",
+    "temporary.create.open_warning": "オープン共有: このネットワークの誰でもパスワードなしで参加できます。",
+    "temporary.create.action": "共有を開始",
+    "temporary.create.weak_password": "より強いパスワードを選んでください（12文字以上）。",
+    "temporary.create.stop_current": "一時共有を開始すると現在の同期が停止します。続行しますか？",
+    "temporary.create.error": "共有を開始できません: {reason}",
+    "temporary.invite.title": "共有に招待",
+    "temporary.invite.intro": "この招待を相手の端末に送ります。セッションのパスワードが含まれるため、選んだ相手だけに共有してください。",
+    "temporary.invite.no_qr": "スキャンは利用できません。下のテキストをコピーしてください。",
+    "temporary.invite.code": "安全コード",
+    "temporary.invite.copy": "招待をコピー",
+    "temporary.invite.open_hint": "これはオープン共有です。ネットワーク上の誰でも招待なしで参加できます。",
+    "temporary.invite.not_ready": "共有を開始しています。準備ができると招待が表示されます。",
+    "temporary.join.title": "一時共有に参加",
+    "temporary.join.intro": "受け取った招待を貼り付けてください。",
+    "temporary.join.placeholder": "招待テキスト",
+    "temporary.join.paste": "貼り付け",
+    "temporary.join.action": "参加",
+    "temporary.join.error.generic": "この招待は無効か、編集されています。",
+    "temporary.complete.title": "共有は最新です",
+    "temporary.complete.text": "すべて同期されたようです。共有を終了できます。",
+    "temporary.complete.end": "今すぐ終了",
+    "temporary.complete.keep": "続行",
+    "temporary.end.title": "一時共有を終了",
+    "temporary.end.cleanup_failed": "セッションは停止しましたが、フォルダーは残っています: {reason}",
+    "temporary.log.ready": "一時共有の準備ができました",
+    "temporary.log.ended": "一時共有を終了しました",
+    "temporary.active.hint": "一時共有がすでに有効です。終了してから新しく開始してください。",
+    "temporary.locked.start": "通常の同期を開始する前に一時共有を終了してください。",
+    "temporary.locked.settings": "一時共有中は設定を変更できません。",
+    "temporary.recovery.title": "残った一時共有",
+    "temporary.recovery.text": "以前の一時セッションが状態を残しました: {folder}。一時データだけを片付けますか？ファイルとフォルダーは残ります。",
+    "temporary.recovery.keep": "保持",
+    "temporary.create.code": "6桁の確認コードを追加",
+    "temporary.create.reveal": "表示",
+    "temporary.create.open_confirmation": "このネットワークの誰でも招待なしで共有にアクセスでき、読み取りとこの方向で許可された変更が可能になります。続行しますか？",
+    "temporary.create.open_confirm": "パスワードなしで共有",
+    "temporary.banner.generic": "一時共有",
+    "temporary.banner.open_folder": "フォルダーを開く",
+    "temporary.window.title": "一時共有",
+    "temporary.window.lan": "LAN",
+    "temporary.state.starting": "開始中…",
+    "temporary.state.client_exited": "クライアント停止 — 再開または終了",
+    "temporary.state.blocked": "認証または信頼に失敗 — 共有を終了",
+    "temporary.state.ending": "終了中…",
+    "temporary.state.cleanup_failed": "クリーンアップ失敗 — 終了して再試行",
+    "temporary.end.stop_unconfirmed": "クライアントの終了を確認できませんでした。フォルダーとデータは保持されています。再試行してください。",
+    "temporary.log.restarted": "一時共有クライアントを再起動しました",
+    "temporary.log.client_exited": "一時共有クライアントが終了しました",
+    "temporary.log.blocked": "認証または信頼により一時共有がブロックされました",
+    "temporary.log.started": "{role} として一時共有を開始",
+    "temporary.orphan.blocked": "残った一時共有を解決してから同期を開始してください。",
+    "temporary.capability.unsupported": "一時共有を利用できません: {reason}。",
+    "temporary.preflight.capability": "インストール済みクライアントは一時共有に対応していません（{reason}）。HSYNC を更新してください。",
+    "temporary.preflight.path_conflict": "永続共有がホームフォルダーを対象にしています。移動または削除してから一時共有してください。",
+    "temporary.preflight.name_conflict": "招待の共有名が保存済みの共有と一致します。削除するか新しい招待を使用してください。",
+    "wizard.temporary.title": "一時共有",
+    "wizard.temporary.desc": "近くの端末と短時間だけ使う一時フォルダーを共有します。終了すると削除されます。",
+    "wizard.temporary.unavailable": "一時共有を利用できません: {reason}",
+    "temporary.summary.title": "一時共有の確認",
+    "temporary.summary.direction": "方向: {direction}",
+    "temporary.summary.open": "オープン共有（パスワードなし）",
+    "temporary.summary.protected": "生成されたパスワードで保護",
+    "temporary.summary.code_on": "6桁の安全コード: オン",
+    "temporary.summary.code_off": "6桁の安全コード: オフ",
+    "temporary.summary.folder": "{home} に新しいプライベートフォルダーを作成します。",
+    "temporary.summary.free": "空き容量: {free} MB",
+    "temporary.summary.warning": "終了しても他の端末のコピーは削除されません。ドロップは常にコピーし、リンクや特殊ファイルは拒否します。",
+    "temporary.summary.stop_warning": "開始すると現在の同期が停止します。一時共有の終了後も自動再開しません。",
+    "temporary.disclaimer": "HSYNC は現状のまま提供されます。重要なファイルは同期を信頼する前に確認してください。",
+    "temporary.recovery.continue": "続行",
+    "temporary.log.pin_failed": "作成者を固定できなかったため、共有は開始されませんでした。",
+    "temporary.end.details": "キャッシュ表示: {files} ファイル、約 {size} MB",
+    "temporary.end.in_flight": "{count} 件の転送が進行中でした。",
+    "temporary.select.folder": "フォルダーを共有",
+    "temporary.select.files": "選択したファイルを送信",
+    "temporary.select.browse": "選択…",
+    "temporary.select.choose_files": "ファイルを選択…",
+    "temporary.select.no_files": "ファイルが選択されていません",
+    "temporary.select.files_count": "{count} ファイルを選択",
+    "temporary.select.share_folder": "共有するフォルダー",
+    "temporary.select.receive_folder": "ファイルの受信先",
+    "temporary.select.exchange_folder": "交換するフォルダー",
+    "temporary.select.error_no_folder": "先にフォルダーを選択してください。",
+    "temporary.select.error_no_files": "少なくとも1つのファイルを選択してください。",
+    "temporary.select.error_files_not_allowed": "この役割では個別ファイルを送信できません。フォルダーを選択してください。",
+    "temporary.select.browse_title": "フォルダーを選択",
+    "temporary.select.files_title": "送信するファイルを選択",
+    "temporary.summary.files": "選択した {count} ファイルを削除可能なセッションフォルダーにコピーします。元のファイルは残ります。",
+    "temporary.summary.folder_path": "フォルダー: {path}",
+    "temporary.end.files_remain": "ファイルは {folder} に残ります。End は一時的なセッション状態だけを削除します。",
+    "temporary.end.snapshot_removed": "このセッションのコピーは削除されます。元のファイルは残ります。",
+    "temporary.end.action": "終了",
+    "temporary.end.summary_kept": "共有を終了しますか？ファイルは {folder} に残ります。",
+    "temporary.end.summary_snapshot": "共有を終了しますか？{folder} のコピーは削除されます。元のファイルは残ります。",
+    "temporary.preflight.persistent_folder": "このフォルダーは保存済み共有のものです。永続同期は停止し、自動再開しません。続行しますか？",
+    "temporary.banner.sharing": "共有: {path}",
+    "temporary.banner.receiving_into": "受信先: {path}",
+    "temporary.banner.exchange_folder": "交換フォルダー: {path}",
+    "temporary.banner.sending_files": "送信元: {path}",
+    "temporary.complete.location": "ファイルの場所: {path}",
+    "temporary.recovery.cleanup": "状態を片付ける",
+    "temporary.copy.progress": "選択したファイルをコピー中…",
+    "temporary.copy.file": "{name}",
+    "temporary.summary.sentinel": "HSYNC はこのフォルダーに隠しマーカー .hsyncfolder を追加します。アプリがファイルを変更することはありません。",
+    "temporary.summary.exchange_no_delete": "一時的な交換では追加と内容の変更のみ可能です。削除、ゴミ箱、名前変更、権限変更は無効です。",
+    "temporary.summary.non_empty": "このフォルダーには既にファイルがあります。受信ファイルと競合する可能性があります。",
 }
-
-
-translations.update(
-    {
-        "temporary.menu.title": "一時共有",
-        "temporary.menu.create": "一時的に共有",
-        "temporary.menu.join": "一時共有に参加",
-        "temporary.menu.end": "一時共有を終了",
-        "temporary.role.host": "作成者",
-        "temporary.role.joiner": "参加者",
-        "temporary.direction.send_only": "送信のみ",
-        "temporary.direction.send_only.desc": "他の人はあなたのファイルをダウンロードします。変更はできません。",
-        "temporary.direction.receive_only": "受信のみ",
-        "temporary.direction.receive_only.desc": "他の人は新しいファイルやフォルダーを追加します。変更や削除はできません。",
-        "temporary.direction.exchange": "交換",
-        "temporary.direction.exchange.desc": "双方都可以変更できます。",
-        "temporary.banner.open": "オープン共有",
-        "temporary.banner.participants": "{count} 接続",
-        "temporary.banner.remaining": "残り {time}",
-        "temporary.banner.invite": "招待",
-        "temporary.banner.end": "終了",
-        "temporary.create.title": "一時的に共有",
-        "temporary.create.intro": "他の人にできることを選びます。終了するか1時間後に停止します。",
-        "temporary.create.protect": "パスワードで保護",
-        "temporary.create.regenerate": "新しいパスワード",
-        "temporary.create.open_warning": "オープン共有: このネットワークの誰でもパスワードなしで参加できます。",
-        "temporary.create.action": "共有を開始",
-        "temporary.create.weak_password": "より強いパスワードを選んでください（12文字以上）。",
-        "temporary.create.stop_current": "一時共有を開始すると現在の同期が停止します。続行しますか？",
-        "temporary.create.error": "共有を開始できません: {reason}",
-        "temporary.invite.title": "共有に招待",
-        "temporary.invite.intro": "この招待を相手の端末に送ります。セッションのパスワードが含まれるため、選んだ相手だけに共有してください。",
-        "temporary.invite.no_qr": "スキャンは利用できません。下のテキストをコピーしてください。",
-        "temporary.invite.code": "安全コード",
-        "temporary.invite.copy": "招待をコピー",
-        "temporary.invite.open_hint": "これはオープン共有です。ネットワーク上の誰でも招待なしで参加できます。",
-        "temporary.invite.not_ready": "共有を開始しています。準備ができると招待が表示されます。",
-        "temporary.join.title": "一時共有に参加",
-        "temporary.join.intro": "受け取った招待を貼り付けてください。",
-        "temporary.join.placeholder": "招待テキスト",
-        "temporary.join.paste": "貼り付け",
-        "temporary.join.action": "参加",
-        "temporary.join.error.generic": "この招待は無効か、編集されています。",
-        "temporary.complete.title": "共有は最新です",
-        "temporary.complete.text": "すべて同期されたようです。共有を終了できます。",
-        "temporary.complete.end": "今すぐ終了",
-        "temporary.complete.keep": "続行",
-        "temporary.end.title": "一時共有を終了",
-        "temporary.end.summary_host": "共有を停止し、セッションデータを削除します。{folder} のファイルを保持しますか？",
-        "temporary.end.summary_joiner": "共有を停止し、セッションデータを削除します。{folder} のファイルを保持しますか？",
-        "temporary.end.keep": "保持",
-        "temporary.end.delete": "削除",
-        "temporary.end.cleanup_failed": "セッションは停止しましたが、フォルダーは残っています: {reason}",
-        "temporary.log.ready": "一時共有の準備ができました",
-        "temporary.log.ended": "一時共有を終了しました",
-        "temporary.active.hint": "一時共有がすでに有効です。終了してから新しく開始してください。",
-        "temporary.locked.start": "通常の同期を開始する前に一時共有を終了してください。",
-        "temporary.locked.settings": "一時共有中は設定を変更できません。",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.recovery.title": "残った一時共有",
-        "temporary.recovery.text": "以前の一時共有が片付いていません: {folder}。削除しますか？",
-        "temporary.recovery.delete": "削除",
-        "temporary.recovery.keep": "保持",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.create.code": "6桁の確認コードを追加",
-        "temporary.create.reveal": "表示",
-        "temporary.create.open_confirmation": "このネットワークの誰でも招待なしで共有にアクセスでき、読み取りとこの方向で許可された変更が可能になります。続行しますか？",
-        "temporary.create.open_confirm": "パスワードなしで共有",
-        "temporary.banner.generic": "一時共有",
-        "temporary.banner.open_folder": "フォルダーを開く",
-        "temporary.window.title": "一時共有",
-        "temporary.window.lan": "LAN",
-        "temporary.state.starting": "開始中…",
-        "temporary.state.client_exited": "クライアント停止 — 再開または終了",
-        "temporary.state.blocked": "認証または信頼に失敗 — 共有を終了",
-        "temporary.state.ending": "終了中…",
-        "temporary.state.cleanup_failed": "クリーンアップ失敗 — 終了して再試行",
-        "temporary.end.stop_unconfirmed": "クライアントの終了を確認できませんでした。フォルダーとデータは保持されています。再試行してください。",
-        "temporary.log.restarted": "一時共有クライアントを再起動しました",
-        "temporary.log.client_exited": "一時共有クライアントが終了しました",
-        "temporary.log.blocked": "認証または信頼により一時共有がブロックされました",
-        "temporary.log.started": "{role} として一時共有を開始",
-    }
-)
-
-
-translations.update(
-    {"temporary.orphan.blocked": "残った一時共有を解決してから同期を開始してください。"}
-)
-
-
-translations.update(
-    {
-        "temporary.capability.unsupported": "一時共有を利用できません: {reason}。",
-        "temporary.preflight.capability": "インストール済みクライアントは一時共有に対応していません（{reason}）。HSYNC を更新してください。",
-        "temporary.preflight.path_conflict": "永続共有がホームフォルダーを対象にしています。移動または削除してから一時共有してください。",
-        "temporary.preflight.name_conflict": "招待の共有名が保存済みの共有と一致します。削除するか新しい招待を使用してください。",
-    }
-)
-
-
-translations.update(
-    {
-        "wizard.temporary.title": "一時共有",
-        "wizard.temporary.desc": "近くの端末と短時間だけ使う一時フォルダーを共有します。終了すると削除されます。",
-        "wizard.temporary.unavailable": "一時共有を利用できません: {reason}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.summary.title": "一時共有の確認",
-        "temporary.summary.direction": "方向: {direction}",
-        "temporary.summary.open": "オープン共有（パスワードなし）",
-        "temporary.summary.protected": "生成されたパスワードで保護",
-        "temporary.summary.code_on": "6桁の安全コード: オン",
-        "temporary.summary.code_off": "6桁の安全コード: オフ",
-        "temporary.summary.folder": "{home} に新しいプライベートフォルダーを作成します。",
-        "temporary.summary.free": "空き容量: {free} MB",
-        "temporary.summary.warning": "終了しても他の端末のコピーは削除されません。ドロップは常にコピーし、リンクや特殊ファイルは拒否します。",
-        "temporary.summary.stop_warning": "開始すると現在の同期が停止します。一時共有の終了後も自動再開しません。",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.disclaimer": "HSYNC は現状のまま提供されます。重要なファイルは同期を信頼する前に確認してください。"
-    }
-)
-
-
-translations.update({"temporary.recovery.continue": "続行"})
-
-
-translations.update(
-    {"temporary.log.pin_failed": "作成者を固定できなかったため、共有は開始されませんでした。"}
-)
-
-
-translations.update(
-    {
-        "temporary.end.details": "キャッシュ表示: {files} ファイル、約 {size} MB",
-        "temporary.end.in_flight": "{count} 件の転送が進行中でした。",
-    }
-)

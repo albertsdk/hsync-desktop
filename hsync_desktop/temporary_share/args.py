@@ -58,14 +58,9 @@ def build_temporary_share_args(session: TemporaryShareSession) -> list[str]:
             ]
         )
 
-    if direction == "bidirectional":
-        # Exchange is the only direction whose deletions may propagate, and the
-        # ordinary mass-deletion guards stay active.
-        args.extend(["--allow-deletions", "--deletion-policy", "propagate"])
-    else:
-        # One-way shares keep deletions local: a peer that never sends them must
-        # not receive them either.
-        args.extend(["--deletion-policy", "keep"])
+    # Temporary sharing never propagates delete/rename/permission-only changes;
+    # Exchange is additions and content modifications only.
+    args.extend(["--deletion-policy", "keep"])
 
     if session.plan.is_open:
         # Open mode acknowledges only the posture it needs: a process with no

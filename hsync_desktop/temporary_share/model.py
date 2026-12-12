@@ -22,6 +22,7 @@ from typing import Literal
 
 __all__ = [
     "PARTICIPANT_DIRECTION",
+    "SELECTION_MODES",
     "SHARE_DIRECTIONS",
     "TemporarySharePlan",
     "TemporaryShareSession",
@@ -31,8 +32,10 @@ __all__ = [
 
 ShareDirection = Literal["upload-only", "download-only", "bidirectional"]
 ShareRole = Literal["host", "joiner"]
+SelectionMode = Literal["folder", "files"]
 
 SHARE_DIRECTIONS: tuple[str, ...] = ("upload-only", "download-only", "bidirectional")
+SELECTION_MODES: tuple[str, ...] = ("folder", "files")
 
 # The creator's direction and the participant's are complementary: the host
 # serves what the participant consumes. Exchange is its own complement.
@@ -77,12 +80,17 @@ class TemporarySharePlan:
     share_name: str | None = None
     creator_cid: str | None = None
     creator_fingerprint: str | None = None
+    selection_mode: SelectionMode = "folder"
+    source_paths: tuple[Path, ...] = ()
+    receive_folder: Path | None = None
 
     def __post_init__(self) -> None:
         if self.role not in ("host", "joiner"):
             raise ValueError(f"unknown role: {self.role!r}")
         if self.direction not in SHARE_DIRECTIONS:
             raise ValueError(f"unknown direction: {self.direction!r}")
+        if self.selection_mode not in SELECTION_MODES:
+            raise ValueError(f"unknown selection mode: {self.selection_mode!r}")
 
     @property
     def is_open(self) -> bool:
@@ -96,11 +104,11 @@ class TemporarySharePlan:
 
 @dataclass(frozen=True, slots=True)
 class TemporaryShareSession:
-    """A started or planned share with its resolved, ephemeral paths.
+    """A started or planned share with its resolved paths.
 
-    ``folder`` and ``state_dir`` are created with tight modes and deleted when
-    the share ends; ``marker_path`` is the durable recovery record used only to
-    clean up after a crash. ``plan`` carries the secret and is therefore never
+    ``folder`` is the engine root (a user folder or the app-owned selected-files
+    snapshot); only ``folder_owned`` roots are removed at End. ``state_dir`` and
+    ``marker_path`` are always ephemeral. ``plan`` carries the secret and is never
     serialized into the marker.
     """
 
@@ -113,6 +121,10 @@ class TemporaryShareSession:
     creator_cid: str
     creator_fingerprint: str
     created_at: float
+    folder_owned: bool = False
+    owned_root: Path | None = None
+    display_label: str = ""
+    folder_created: bool = False
 
     @property
     def is_host(self) -> bool:
@@ -125,6 +137,10 @@ class TemporaryShareSession:
     @property
     def participant_direction(self) -> str:
         return self.plan.participant_direction
+
+    @property
+    def is_selected_files(self) -> bool:
+        return self.plan.selection_mode == "files"
 
     @property
     def engine_direction(self) -> str:

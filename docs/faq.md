@@ -64,9 +64,10 @@ the folder's sync state are left alone.
 
 ## What is a temporary share, and what does ending it delete?
 
-A [temporary share](temporary-sharing.md) is an ephemeral LAN session with a
-generated folder and its own local state. Ending it stops the client, removes the
-session state and, if you confirm **Delete files**, the generated folder as well.
-It never deletes copies held by other devices and never changes your persistent
-shares. If a crash left a session behind, the next launch offers recovery; a
-record that cannot prove the client is gone is never deleted automatically.
+A [temporary share](temporary-sharing.md) is an ephemeral LAN session. You choose
+an existing folder or a receive/Exchange folder; the app never deletes it at End.
+Only the temporary state (identity, pins, sync DB, locks, trash), the recovery
+marker and an app-owned selected-files snapshot are removed. Received files stay
+in the chosen folder, and copies on other devices are never touched. If a crash
+left a session behind, the next launch offers recovery; a record that cannot
+prove the client is gone is never cleaned up automatically.

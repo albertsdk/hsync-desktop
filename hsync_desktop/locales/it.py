@@ -19,7 +19,6 @@ translations: dict[str, str] = {
     "app.loading": "Caricamento…",
     "status.connected": "Connesso",
     "status.disconnected": "Disconnesso",
-    # When the last sync ran, and whether it worked
     "status.last_sync": "Ultima sincronizzazione {when}",
     "status.last_sync_failed": "Ultima sincronizzazione {when} · ultimo tentativo fallito",
     "status.sync_never": "Nessuna sincronizzazione registrata",
@@ -91,7 +90,6 @@ translations: dict[str, str] = {
     "file.show_hidden": "Mostra file nascosti",
     "file.reset_columns": "Ripristina colonne",
     "tip.reset_columns": "Ripristina la disposizione predefinita delle colonne: ordine, visibilità e larghezze adattate.",
-    # File type categories
     "ftype.folder": "Cartella",
     "ftype.image": "Immagine",
     "ftype.audio": "Audio",
@@ -556,7 +554,6 @@ translations: dict[str, str] = {
     "tip.ignore_patterns": "Pattern aggiuntivi per i file da escludere (stessa sintassi di .gitignore), aggiunti a .hsyncignore.",
     "tip.edit_hsyncignore": "Modifica il file .hsyncignore nella radice della cartella condivisa",
     "tip.reset_state": "Dimentica la cronologia di sincronizzazione di questa cartella, così la prossima sincronizzazione la ricostruisce da zero (i file sincronizzati non vengono mai toccati)",
-    # Editor .hsyncignore
     "hsyncignore.title": "Regole di esclusione",
     "hsyncignore.description": "I pattern usano la sintassi .gitignore. Un pattern per riga. Le righe che iniziano con # sono commenti.",
     "hsyncignore.no_path_warning": "Imposta prima il percorso della cartella condivisa.",
@@ -646,14 +643,12 @@ translations: dict[str, str] = {
     "preview_summary.sync_now": "Sincronizza ora",
     "preview_summary.ok": "OK",
     "settings.show_log": "Visualizza pannello log",
-    # API Key dialog
     "apikey.title": "Chiave API richiesta",
     "apikey.error_message": "Autenticazione fallita. La chiave API non è valida o mancante.",
     "apikey.prompt": "Inserisci una chiave API valida per continuare.",
     "apikey.label": "Chiave API",
     "apikey.save": "Salva e riprova",
     "apikey.cancel": "Annulla",
-    # Errore autenticazione p2p
     "p2pauth.title": "Autenticazione della Modalità Diretta non riuscita",
     "p2pauth.error_message": "Autenticazione della Modalità Diretta non riuscita. La password condivisa è errata o assente.",
     "p2pauth.error.too_short": "La password condivisa deve avere almeno 12 caratteri.",
@@ -665,9 +660,7 @@ translations: dict[str, str] = {
     "p2pauth.rdv_key_update_title": "Chiave del server di ricerca",
     "p2pauth.rdv_key_update_msg": "È configurato un server di ricerca che riconosce questo gruppo tramite la chiave derivata da questa password. Hai cambiato la password, quindi il server ha ora una chiave diversa. Fornisci all'operatore del server la nuova riga da “Mostra chiave del gruppo…”, altrimenti il server rifiuterà il gruppo di questo dispositivo.",
     "p2pauth.retrying": "Nuovo tentativo con la password condivisa aggiornata…",
-    # Banner informativo
     "banner.reconnecting": "Riconnessione in corso…",
-    # Menu contestuale log
     "log.select_all": "Seleziona tutto",
     "log.copy": "Copia",
     "log.clear": "Pulisci log",
@@ -682,10 +675,8 @@ translations: dict[str, str] = {
     "log.search_placeholder": "Filtra i messaggi di log…",
     "tip.log_search": "Mostra solo i record di log che contengono questo testo.",
     "tip.log_levels": "Scegli i livelli di log da mostrare.",
-    # Menu contestuale file
     "ctx.open": "Apri",
     "ctx.open_containing": "Apri cartella contenitrice",
-    # Path bar (breadcrumb): open the folder shown, including an empty one
     "ctx.open_folder": "Apri cartella nel file manager",
     "file.empty_folder": "Questa cartella è vuota",
     "tip.breadcrumb": "Fai clic su un segmento per aprirlo, oppure usa il tasto destro per aprire la cartella nel file manager o copiarne il percorso.",
@@ -733,7 +724,6 @@ translations: dict[str, str] = {
     "dnd.import_cancelled": "Importazione annullata: importati {done} di {total} elemento/i.",
     "dnd.error_no_folder": "Nessuna cartella condivisa configurata.",
     "dnd.error_invalid": "Questi elementi non possono essere importati nella cartella condivisa.",
-    # Navigazione cartelle
     "folder.items": "{count} elementi",
     "folder.status.error": "Errore",
     "folder.status.syncing": "In sincronizzazione",
@@ -749,14 +739,11 @@ translations: dict[str, str] = {
     "nav.forward": "Avanti",
     "nav.up": "Su",
     "nav.root": "Radice",
-    # Bottoni dialog
     "btn.cancel": "Annulla",
     "btn.yes": "Sì",
     "btn.no": "No",
-    # Conferma sovrascrittura
     "ctx.confirm_overwrite_title": "Conferma sovrascrittura",
     "ctx.confirm_overwrite": "«{name}» esiste già in «{dest}». Sovrascrivere?",
-    # Barra dei menu
     "menu.sync": "&Sincronizzazione",
     "menu.sync.start": "Avvia",
     "menu.sync.preview": "Confronta",
@@ -814,7 +801,6 @@ translations: dict[str, str] = {
     "menu.help.github": "Progetto su GitHub",
     "menu.help.about": "Informazioni",
     "menu.help.updates": "Verifica aggiornamenti…",
-    # Release update check (ADR-0048)
     "updates.dialog_title": "Aggiornamento software",
     "updates.available_msg": "HSYNC Desktop {latest} è disponibile. Stai usando {current}.",
     "updates.up_to_date_msg": "HSYNC Desktop {current} è l'ultima versione.",
@@ -825,7 +811,6 @@ translations: dict[str, str] = {
     "updates.check_at_startup": "Controlla gli aggiornamenti all'avvio",
     "updates.dont_remind": "Non ricordarmelo per questa versione",
     "license.unavailable": "Testo della licenza non disponibile.",
-    # Bandwidth dialog
     "bandwidth.title": "Limiti di banda",
     "details.button": "Dettagli",
     "tip.details_button": "Mostra la dimensione della cartella, i dispositivi partecipanti, i totali della sessione e il limite di banda.",
@@ -838,10 +823,8 @@ translations: dict[str, str] = {
     "bandwidth.click_to_edit": "Clicca per modificare i limiti di banda",
     "bandwidth.applied": "Limiti di banda aggiornati: upload {upload} MB/s, download {download} MB/s",
     "bandwidth.saved": "Limiti di banda salvati: upload {upload} MB/s, download {download} MB/s",
-    # Errori spazio disco
     "error.insufficient_disk_space": "Spazio su disco insufficiente",
     "error.insufficient_disk_space_msg": "Sono necessari almeno {required} MB di spazio libero per avviare la sincronizzazione.\nDisponibili: {available} MB.",
-    # Setup wizard
     "wizard.title": "Configura HSYNC",
     "wizard.subtitle": "Poche domande e sei pronto a sincronizzare.",
     "wizard.step_counter": "Passo {current} di {total}",
@@ -985,7 +968,6 @@ translations: dict[str, str] = {
     "conn.menu.settings": "Impostazioni server",
     "detail.elements": "Contenuto:",
     "folder.item": "{count} elemento",
-    # Shares (named shares)
     "shares.menu.title": "Condivisioni",
     "shares.menu.new": "Nuova condivisione…",
     "shares.menu.open_folder": "Apri cartella",
@@ -1057,7 +1039,6 @@ translations: dict[str, str] = {
     "tip.trash_retention": "Per quanto tempo una cancellazione applicata resta ripristinabile dal cestino.",
     "settings.trash_max_size": "Limite dimensione cestino (GB)",
     "tip.trash_max_size": "Quanto disco può usare il cestino. Auto ne riserva una quota del disco, con un minimo.",
-    # Ignore-rule report
     "file.show_exclusions": "Cosa è escluso…",
     "tip.show_exclusions": "Mostra cosa le regole di esclusione lasciano fuori dalla sincronizzazione, regola per regola. Non modifica nulla su disco.",
     "exclusions.title": "Cosa è escluso",
@@ -1080,14 +1061,12 @@ translations: dict[str, str] = {
     "tip.exclusions_edit_rules": "Apre il file delle regole di esclusione; al salvataggio l'elenco viene aggiornato.",
     "hsyncignore.preview": "Verifica cosa escludono queste regole…",
     "tip.hsyncignore_preview": "Mostra le voci escluse da questi pattern, comprese le righe non ancora salvate.",
-    # Excluded-items view
     "detail.excluded": "Escluso",
     "file.show_excluded": "Mostra elementi esclusi",
     "tip.show_excluded": "Elenca anche ciò che le regole di esclusione lasciano fuori, in grigio. Queste voci non vengono mai sincronizzate; dal menu dell'intestazione si apre il dettaglio delle regole.",
     "tip.show_not_applied": "Elenca anche i file che una sincronizzazione a senso unico non tocca, in grigio. Non vengono mai trasferiti nella direzione attuale.",
     "file.show_not_applied": "Mostra elementi non applicati",
     "tip.excluded_action": "Questa voce è esclusa da una regola, quindi non viene mai trasferita.",
-    # Row action: exclude / include an entry
     "ctx.exclude": "Escludi dalla sincronizzazione…",
     "tip.ctx_exclude": "Aggiunge una regola che salta questa voce: resta sul disco e non viene più trasferita.",
     "ctx.include": "Includi di nuovo nella sincronizzazione…",
@@ -1105,165 +1084,131 @@ translations: dict[str, str] = {
     "ctx.confirm_include": "Aggiungere queste regole a .hsyncignore? Le voci torneranno a essere sincronizzate.",
     "ctx.confirm_include_builtin": "Era escluso da una regola predefinita ({rule}): includerlo lo farà entrare nella sincronizzazione.",
     "ctx.confirm_more": "… e altre {count}",
+    "temporary.menu.title": "Condivisione temporanea",
+    "temporary.menu.create": "Condividi temporaneamente",
+    "temporary.menu.join": "Partecipa a una condivisione temporanea",
+    "temporary.menu.end": "Termina la condivisione temporanea",
+    "temporary.role.host": "creatore",
+    "temporary.role.joiner": "partecipante",
+    "temporary.direction.send_only": "Solo invio",
+    "temporary.direction.send_only.desc": "Gli altri scaricano i tuoi file. Non possono modificare i tuoi.",
+    "temporary.direction.receive_only": "Solo ricezione",
+    "temporary.direction.receive_only.desc": "Gli altri aggiungono file e cartelle. Non possono modificare o eliminare i tuoi.",
+    "temporary.direction.exchange": "Scambio",
+    "temporary.direction.exchange.desc": "Entrambi i lati possono modificare i file.",
+    "temporary.banner.open": "condivisione aperta",
+    "temporary.banner.participants": "{count} connessi",
+    "temporary.banner.remaining": "{time} rimanenti",
+    "temporary.banner.invite": "Invita",
+    "temporary.banner.end": "Termina",
+    "temporary.create.title": "Condividi temporaneamente",
+    "temporary.create.intro": "Scegli cosa possono fare gli altri. La condivisione termina quando la chiudi o dopo un'ora.",
+    "temporary.create.protect": "Proteggi con password",
+    "temporary.create.regenerate": "Nuova password",
+    "temporary.create.open_warning": "Condivisione aperta: chiunque sulla rete può partecipare senza password.",
+    "temporary.create.action": "Avvia condivisione",
+    "temporary.create.weak_password": "Scegli una password più forte (almeno 12 caratteri).",
+    "temporary.create.stop_current": "Avviare una condivisione temporanea ferma la sincronizzazione corrente. Continuare?",
+    "temporary.create.error": "Impossibile avviare la condivisione: {reason}",
+    "temporary.invite.title": "Invita alla condivisione",
+    "temporary.invite.intro": "Invia questo invito all'altro dispositivo. Contiene la password di sessione: condividilo solo con chi vuoi.",
+    "temporary.invite.no_qr": "Scansione non disponibile; copia il testo sotto.",
+    "temporary.invite.code": "Codice di sicurezza",
+    "temporary.invite.copy": "Copia invito",
+    "temporary.invite.open_hint": "Questa è una condivisione aperta: chiunque sulla rete può partecipare senza invito.",
+    "temporary.invite.not_ready": "La condivisione si sta ancora avviando. L'invito apparirà quando sarà pronta.",
+    "temporary.join.title": "Partecipa a una condivisione temporanea",
+    "temporary.join.intro": "Incolla l'invito ricevuto.",
+    "temporary.join.placeholder": "Testo dell'invito",
+    "temporary.join.paste": "Incolla",
+    "temporary.join.action": "Partecipa",
+    "temporary.join.error.generic": "Questo invito non è valido o è stato modificato.",
+    "temporary.complete.title": "Condivisione aggiornata",
+    "temporary.complete.text": "Tutto sembra sincronizzato. Puoi terminare la condivisione.",
+    "temporary.complete.end": "Termina ora",
+    "temporary.complete.keep": "Continua",
+    "temporary.end.title": "Termina la condivisione temporanea",
+    "temporary.end.cleanup_failed": "La sessione è terminata, ma la cartella è rimasta: {reason}",
+    "temporary.log.ready": "La condivisione temporanea è pronta per i partecipanti",
+    "temporary.log.ended": "Condivisione temporanea terminata",
+    "temporary.active.hint": "Una condivisione temporanea è già attiva. Terminala prima di avviarne un'altra.",
+    "temporary.locked.start": "Termina la condivisione temporanea prima di avviare una sincronizzazione normale.",
+    "temporary.locked.settings": "Le impostazioni sono bloccate durante una condivisione temporanea.",
+    "temporary.recovery.title": "Condivisione temporanea rimasta",
+    "temporary.recovery.text": "Una sessione temporanea precedente ha lasciato dello stato: {folder}. Pulire solo i dati temporanei? File e cartelle restano.",
+    "temporary.recovery.keep": "Mantieni",
+    "temporary.create.code": "Aggiungi un codice di verifica di 6 cifre",
+    "temporary.create.reveal": "Mostra",
+    "temporary.create.open_confirmation": "Chiunque sulla rete potrà accedere alla condivisione, incluse letture e le modifiche consentite da questa direzione, senza invito. Continuare?",
+    "temporary.create.open_confirm": "Condividi senza password",
+    "temporary.banner.generic": "Condivisione temporanea",
+    "temporary.banner.open_folder": "Apri cartella",
+    "temporary.window.title": "Condivisione temporanea",
+    "temporary.window.lan": "LAN",
+    "temporary.state.starting": "Avvio…",
+    "temporary.state.client_exited": "Client fermo: Avvia per riavviare o Termina",
+    "temporary.state.blocked": "Autenticazione o fiducia non riuscite — termina la condivisione",
+    "temporary.state.ending": "Termine…",
+    "temporary.state.cleanup_failed": "Pulizia non riuscita — Termina per riprovare",
+    "temporary.end.stop_unconfirmed": "Il client non ha confermato l'uscita. Cartella e dati sono stati conservati; riprova.",
+    "temporary.log.restarted": "Client della condivisione temporanea riavviato",
+    "temporary.log.client_exited": "Client della condivisione temporanea terminato",
+    "temporary.log.blocked": "Condivisione temporanea bloccata da autenticazione o fiducia",
+    "temporary.log.started": "Condivisione temporanea avviata come {role}",
+    "temporary.orphan.blocked": "Una condivisione temporanea rimasta deve essere risolta prima di avviare una sincronizzazione.",
+    "temporary.capability.unsupported": "Condivisione temporanea non disponibile: {reason}.",
+    "temporary.preflight.capability": "Il client installato non supporta la condivisione temporanea ({reason}). Aggiorna HSYNC.",
+    "temporary.preflight.path_conflict": "Una condivisione permanente copre la tua cartella home. Spostala o rimuovila prima di condividere temporaneamente.",
+    "temporary.preflight.name_conflict": "Il nome della condivisione dell'invito corrisponde a una condivisione salvata. Eliminala o usa un nuovo invito.",
+    "wizard.temporary.title": "Condivisione temporanea",
+    "wizard.temporary.desc": "Condividi una cartella usa e getta con un dispositivo vicino per una breve sessione; viene rimossa alla fine.",
+    "wizard.temporary.unavailable": "Condivisione temporanea non disponibile: {reason}",
+    "temporary.summary.title": "Rivedi la condivisione temporanea",
+    "temporary.summary.direction": "Direzione: {direction}",
+    "temporary.summary.open": "Condivisione aperta (senza password)",
+    "temporary.summary.protected": "Protetta da una password generata",
+    "temporary.summary.code_on": "Codice di sicurezza a 6 cifre: attivo",
+    "temporary.summary.code_off": "Codice di sicurezza a 6 cifre: disattivato",
+    "temporary.summary.folder": "Verrà creata una nuova cartella privata in {home}.",
+    "temporary.summary.free": "Spazio libero: {free} MB",
+    "temporary.summary.warning": "Le copie sugli altri dispositivi non vengono rimosse alla fine. Il trascinamento copia sempre; link e file speciali sono rifiutati.",
+    "temporary.summary.stop_warning": "L'avvio ferma la sincronizzazione corrente. Non ripartirà automaticamente alla fine della condivisione.",
+    "temporary.disclaimer": "HSYNC è fornito così com'è. Verifica i file importanti prima di affidarti a una sincronizzazione.",
+    "temporary.recovery.continue": "Continua",
+    "temporary.log.pin_failed": "Impossibile fissare il creatore; la condivisione non è stata avviata.",
+    "temporary.end.details": "Vista in cache: {files} file, circa {size} MB.",
+    "temporary.end.in_flight": "{count} trasferimenti erano ancora in corso.",
+    "temporary.select.folder": "Condividi una cartella",
+    "temporary.select.files": "Invia file selezionati",
+    "temporary.select.browse": "Scegli…",
+    "temporary.select.choose_files": "Scegli file…",
+    "temporary.select.no_files": "Nessun file selezionato",
+    "temporary.select.files_count": "{count} file selezionati",
+    "temporary.select.share_folder": "Cartella da condividere",
+    "temporary.select.receive_folder": "Ricevi i file in",
+    "temporary.select.exchange_folder": "Cartella per lo scambio",
+    "temporary.select.error_no_folder": "Scegli prima una cartella.",
+    "temporary.select.error_no_files": "Scegli almeno un file.",
+    "temporary.select.error_files_not_allowed": "Questo ruolo non può inviare file singoli; scegli una cartella.",
+    "temporary.select.browse_title": "Scegli una cartella",
+    "temporary.select.files_title": "Scegli i file da inviare",
+    "temporary.summary.files": "{count} file selezionati saranno copiati in una cartella di sessione rimovibile; gli originali restano.",
+    "temporary.summary.folder_path": "Cartella: {path}",
+    "temporary.end.files_remain": "I file restano in {folder}; End rimuove solo lo stato temporaneo della sessione.",
+    "temporary.end.snapshot_removed": "I file copiati di questa sessione verranno rimossi; gli originali restano.",
+    "temporary.end.action": "Termina",
+    "temporary.end.summary_kept": "Terminare la condivisione? I file restano in {folder}.",
+    "temporary.end.summary_snapshot": "Terminare la condivisione? I file di sessione copiati in {folder} verranno rimossi; gli originali restano.",
+    "temporary.preflight.persistent_folder": "Questa cartella appartiene a una condivisione salvata. La sync permanente si fermerà e non ripartirà automaticamente. Continuare?",
+    "temporary.banner.sharing": "Condivisione: {path}",
+    "temporary.banner.receiving_into": "Ricezione in: {path}",
+    "temporary.banner.exchange_folder": "Cartella di scambio: {path}",
+    "temporary.banner.sending_files": "Invio file da: {path}",
+    "temporary.complete.location": "I file sono in: {path}",
+    "temporary.recovery.cleanup": "Pulisci stato",
+    "temporary.copy.progress": "Copia dei file selezionati…",
+    "temporary.copy.file": "{name}",
+    "temporary.summary.sentinel": "HSYNC aggiunge il marcatore nascosto .hsyncfolder a questa cartella; i tuoi file non vengono modificati dall'app.",
+    "temporary.summary.exchange_no_delete": "Lo scambio temporaneo consente solo aggiunte e modifiche al contenuto: eliminazione, cestino, rinomina e permessi sono disabilitati.",
+    "temporary.summary.non_empty": "Questa cartella contiene già file; quelli ricevuti possono entrare in conflitto.",
 }
-
-
-translations.update(
-    {
-        "temporary.menu.title": "Condivisione temporanea",
-        "temporary.menu.create": "Condividi temporaneamente",
-        "temporary.menu.join": "Partecipa a una condivisione temporanea",
-        "temporary.menu.end": "Termina la condivisione temporanea",
-        "temporary.role.host": "creatore",
-        "temporary.role.joiner": "partecipante",
-        "temporary.direction.send_only": "Solo invio",
-        "temporary.direction.send_only.desc": "Gli altri scaricano i tuoi file. Non possono modificare i tuoi.",
-        "temporary.direction.receive_only": "Solo ricezione",
-        "temporary.direction.receive_only.desc": "Gli altri aggiungono file e cartelle. Non possono modificare o eliminare i tuoi.",
-        "temporary.direction.exchange": "Scambio",
-        "temporary.direction.exchange.desc": "Entrambi i lati possono modificare i file.",
-        "temporary.banner.open": "condivisione aperta",
-        "temporary.banner.participants": "{count} connessi",
-        "temporary.banner.remaining": "{time} rimanenti",
-        "temporary.banner.invite": "Invita",
-        "temporary.banner.end": "Termina",
-        "temporary.create.title": "Condividi temporaneamente",
-        "temporary.create.intro": "Scegli cosa possono fare gli altri. La condivisione termina quando la chiudi o dopo un'ora.",
-        "temporary.create.protect": "Proteggi con password",
-        "temporary.create.regenerate": "Nuova password",
-        "temporary.create.open_warning": "Condivisione aperta: chiunque sulla rete può partecipare senza password.",
-        "temporary.create.action": "Avvia condivisione",
-        "temporary.create.weak_password": "Scegli una password più forte (almeno 12 caratteri).",
-        "temporary.create.stop_current": "Avviare una condivisione temporanea ferma la sincronizzazione corrente. Continuare?",
-        "temporary.create.error": "Impossibile avviare la condivisione: {reason}",
-        "temporary.invite.title": "Invita alla condivisione",
-        "temporary.invite.intro": "Invia questo invito all'altro dispositivo. Contiene la password di sessione: condividilo solo con chi vuoi.",
-        "temporary.invite.no_qr": "Scansione non disponibile; copia il testo sotto.",
-        "temporary.invite.code": "Codice di sicurezza",
-        "temporary.invite.copy": "Copia invito",
-        "temporary.invite.open_hint": "Questa è una condivisione aperta: chiunque sulla rete può partecipare senza invito.",
-        "temporary.invite.not_ready": "La condivisione si sta ancora avviando. L'invito apparirà quando sarà pronta.",
-        "temporary.join.title": "Partecipa a una condivisione temporanea",
-        "temporary.join.intro": "Incolla l'invito ricevuto.",
-        "temporary.join.placeholder": "Testo dell'invito",
-        "temporary.join.paste": "Incolla",
-        "temporary.join.action": "Partecipa",
-        "temporary.join.error.generic": "Questo invito non è valido o è stato modificato.",
-        "temporary.complete.title": "Condivisione aggiornata",
-        "temporary.complete.text": "Tutto sembra sincronizzato. Puoi terminare la condivisione.",
-        "temporary.complete.end": "Termina ora",
-        "temporary.complete.keep": "Continua",
-        "temporary.end.title": "Termina la condivisione temporanea",
-        "temporary.end.summary_host": "La condivisione si ferma e i dati di sessione vengono rimossi. Mantenere i file in {folder}?",
-        "temporary.end.summary_joiner": "La condivisione si ferma e i dati di sessione vengono rimossi. Mantenere i file in {folder}?",
-        "temporary.end.keep": "Mantieni",
-        "temporary.end.delete": "Elimina",
-        "temporary.end.cleanup_failed": "La sessione è terminata, ma la cartella è rimasta: {reason}",
-        "temporary.log.ready": "La condivisione temporanea è pronta per i partecipanti",
-        "temporary.log.ended": "Condivisione temporanea terminata",
-        "temporary.active.hint": "Una condivisione temporanea è già attiva. Terminala prima di avviarne un'altra.",
-        "temporary.locked.start": "Termina la condivisione temporanea prima di avviare una sincronizzazione normale.",
-        "temporary.locked.settings": "Le impostazioni sono bloccate durante una condivisione temporanea.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.recovery.title": "Condivisione temporanea rimasta",
-        "temporary.recovery.text": "Una condivisione temporanea precedente non è stata pulita: {folder}. Eliminarla?",
-        "temporary.recovery.delete": "Elimina",
-        "temporary.recovery.keep": "Mantieni",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.create.code": "Aggiungi un codice di verifica di 6 cifre",
-        "temporary.create.reveal": "Mostra",
-        "temporary.create.open_confirmation": "Chiunque sulla rete potrà accedere alla condivisione, incluse letture e le modifiche consentite da questa direzione, senza invito. Continuare?",
-        "temporary.create.open_confirm": "Condividi senza password",
-        "temporary.banner.generic": "Condivisione temporanea",
-        "temporary.banner.open_folder": "Apri cartella",
-        "temporary.window.title": "Condivisione temporanea",
-        "temporary.window.lan": "LAN",
-        "temporary.state.starting": "Avvio…",
-        "temporary.state.client_exited": "Client fermo: Avvia per riavviare o Termina",
-        "temporary.state.blocked": "Autenticazione o fiducia non riuscite — termina la condivisione",
-        "temporary.state.ending": "Termine…",
-        "temporary.state.cleanup_failed": "Pulizia non riuscita — Termina per riprovare",
-        "temporary.end.stop_unconfirmed": "Il client non ha confermato l'uscita. Cartella e dati sono stati conservati; riprova.",
-        "temporary.log.restarted": "Client della condivisione temporanea riavviato",
-        "temporary.log.client_exited": "Client della condivisione temporanea terminato",
-        "temporary.log.blocked": "Condivisione temporanea bloccata da autenticazione o fiducia",
-        "temporary.log.started": "Condivisione temporanea avviata come {role}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.orphan.blocked": "Una condivisione temporanea rimasta deve essere risolta prima di avviare una sincronizzazione."
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.capability.unsupported": "Condivisione temporanea non disponibile: {reason}.",
-        "temporary.preflight.capability": "Il client installato non supporta la condivisione temporanea ({reason}). Aggiorna HSYNC.",
-        "temporary.preflight.path_conflict": "Una condivisione permanente copre la tua cartella home. Spostala o rimuovila prima di condividere temporaneamente.",
-        "temporary.preflight.name_conflict": "Il nome della condivisione dell'invito corrisponde a una condivisione salvata. Eliminala o usa un nuovo invito.",
-    }
-)
-
-
-translations.update(
-    {
-        "wizard.temporary.title": "Condivisione temporanea",
-        "wizard.temporary.desc": "Condividi una cartella usa e getta con un dispositivo vicino per una breve sessione; viene rimossa alla fine.",
-        "wizard.temporary.unavailable": "Condivisione temporanea non disponibile: {reason}",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.summary.title": "Rivedi la condivisione temporanea",
-        "temporary.summary.direction": "Direzione: {direction}",
-        "temporary.summary.open": "Condivisione aperta (senza password)",
-        "temporary.summary.protected": "Protetta da una password generata",
-        "temporary.summary.code_on": "Codice di sicurezza a 6 cifre: attivo",
-        "temporary.summary.code_off": "Codice di sicurezza a 6 cifre: disattivato",
-        "temporary.summary.folder": "Verrà creata una nuova cartella privata in {home}.",
-        "temporary.summary.free": "Spazio libero: {free} MB",
-        "temporary.summary.warning": "Le copie sugli altri dispositivi non vengono rimosse alla fine. Il trascinamento copia sempre; link e file speciali sono rifiutati.",
-        "temporary.summary.stop_warning": "L'avvio ferma la sincronizzazione corrente. Non ripartirà automaticamente alla fine della condivisione.",
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.disclaimer": "HSYNC è fornito così com'è. Verifica i file importanti prima di affidarti a una sincronizzazione."
-    }
-)
-
-
-translations.update({"temporary.recovery.continue": "Continua"})
-
-
-translations.update(
-    {
-        "temporary.log.pin_failed": "Impossibile fissare il creatore; la condivisione non è stata avviata."
-    }
-)
-
-
-translations.update(
-    {
-        "temporary.end.details": "Vista in cache: {files} file, circa {size} MB.",
-        "temporary.end.in_flight": "{count} trasferimenti erano ancora in corso.",
-    }
-)
