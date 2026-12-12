@@ -16,11 +16,11 @@ Consumers: ``hsync_desktop/main_window/actions.py::ActionsMixin._show_trash_dial
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable
 
 from hsync_common.format import format_bytes
 from hsync_common.protocol.cli_report import TrashListRow
+from hsync_common.time_utils import format_local_minutes
 from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -54,13 +54,8 @@ _RESTORABLE_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
 
 def _deleted_label(stamp: int) -> str:
-    """Render a deletion timestamp in the host's locale format."""
-    if stamp <= 0:
-        return ""
-    try:
-        return time.strftime("%Y-%m-%d %H:%M", time.localtime(stamp))
-    except (OSError, ValueError, OverflowError):
-        return ""
+    """Render a deletion timestamp in the shared local display format."""
+    return format_local_minutes(stamp)
 
 
 class TrashDialog(QDialog):

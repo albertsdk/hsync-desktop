@@ -54,7 +54,10 @@ creator chooses once and participants cannot change it: Send only gives them
 download-only, Receive only gives them upload-only, and Exchange is
 bidirectional. In Receive only the creator accepts new files/directories only and
 keeps an existing file on a name conflict; in Send only the creator accepts no
-participant mutations. One-way sessions keep deletions local.
+participant mutations. All temporary sessions keep deletions local and disable
+delete/trash/rename/permission changes independently of the chosen direction,
+including Exchange, where only additions and content modifications flow. Chosen
+folders are kept at End.
 
 ## Related
 

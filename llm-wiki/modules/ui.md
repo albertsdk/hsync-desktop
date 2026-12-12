@@ -5,10 +5,10 @@ driven by `HsyncEngine` signals (see [engine.md](engine.md)).
 
 ## Temporary share surface
 
-`main_window/temporary_share.py::TemporaryShareMixin` adds **File → Temporary
-share** (Share temporarily / Join / End), the persistent
+`main_window/temporary_share.py::TemporaryShareMixin` adds a **Sync → Temporary sharing**
+submenu (Start / Join / End), the persistent
 `temporary_share/banner.py::TemporaryShareBanner` below the action bar, the
-session state machine, completion prompt and the recovery offer. While a session
+session state machine, completion prompt, auto-end option and the recovery offer. While a session
 is active `_apply_temporary_lock` disables Start/Stop/Preview, scoped
 Send/Receive, trash/settings and the share selector; `_begin_start` and
 `_open_settings` refuse as a second line of defence, and Stop routes to the typed
@@ -418,7 +418,8 @@ clears it again.
 
 P2P presence is rendered by `_on_group_presence` from the master's
 `GroupPresence` snapshot, stored as `hsync_desktop/group_roster.py::GroupRosterView`
-(the separate typed view; server mode keeps its two integers). The summary and
+(a thin view that wraps `hsync_common/models/presence.py::GroupPresence` and
+derives the counts/device map from it; server mode keeps its two integers). The summary and
 tooltip count devices by state, self included. When the link drops the label
 reads `–` and the tooltip keeps the last known rows under
 `roster.stale_tip`; before any snapshot it reads `roster.unavailable_tip`, so a

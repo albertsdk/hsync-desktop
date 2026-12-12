@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from hsync_common.format import mbps_to_bps
 from PySide6.QtCore import QSettings, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -985,8 +986,8 @@ class ActionsMixin:
             upload_mbps, download_mbps = dlg.get_bandwidth_values()
 
             # Convert MB/s to bytes/s
-            upload_bps = int(upload_mbps * 1024 * 1024) if upload_mbps else None
-            download_bps = int(download_mbps * 1024 * 1024) if download_mbps else None
+            upload_bps = mbps_to_bps(upload_mbps)
+            download_bps = mbps_to_bps(download_mbps)
 
             # Format human-readable values for log
             upload_display = f"{upload_mbps}" if upload_mbps else "∞"

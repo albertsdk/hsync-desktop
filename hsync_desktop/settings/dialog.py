@@ -24,6 +24,7 @@ from hsync_common.endpoint import (
     parse_endpoint_list,
     server_fallback_url,
 )
+from hsync_common.format import bps_to_mbps
 from hsync_common.protocol.capabilities import supports_cli_option, supports_subcommand
 from hsync_common.protocol.rdv_tokens import (
     WeakGroupPassphrase,
@@ -2593,8 +2594,8 @@ class SettingsDialog(QDialog):
             cast(int, s.value("advanced/mass_delete_percent", DEFAULT_MASS_DELETE_PERCENT, int))
         )
         upload_bps, download_bps = get_bandwidth_limits()
-        self.bandwidth_upload.setValue((upload_bps or 0) / (1024 * 1024))
-        self.bandwidth_download.setValue((download_bps or 0) / (1024 * 1024))
+        self.bandwidth_upload.setValue(bps_to_mbps(upload_bps))
+        self.bandwidth_download.setValue(bps_to_mbps(download_bps))
         # A dialog opened with Simulation Mode already on starts with the inert
         # controls greyed out.
         self._refresh_dependent_controls()

@@ -58,14 +58,9 @@ def build_temporary_share_args(session: TemporaryShareSession) -> list[str]:
             ]
         )
 
-    if direction == "bidirectional":
-        # Exchange is the only direction whose deletions may propagate, and the
-        # ordinary mass-deletion guards stay active.
-        args.extend(["--allow-deletions", "--deletion-policy", "propagate"])
-    else:
-        # One-way shares keep deletions local: a peer that never sends them must
-        # not receive them either.
-        args.extend(["--deletion-policy", "keep"])
+    # Temporary sharing never propagates delete/rename/permission-only changes;
+    # Exchange is additions and content modifications only.
+    args.extend(["--deletion-policy", "keep"])
 
     if session.plan.is_open:
         # Open mode acknowledges only the posture it needs: a process with no
@@ -81,13 +76,14 @@ def build_temporary_share_args(session: TemporaryShareSession) -> list[str]:
 def _accepts_writes(session: TemporaryShareSession) -> bool:
     """Whether this run accepts or initiates mutations that need the write opt-in.
 
-    A creator accepts inbound mutations when it serves receive-only or exchange;
-    a participant pushes mutations when it is upload-only or exchange. A
-    download-only participant of a send-only share only reads, so the lighter
-    keyless-P2P acknowledgement is the correct one.
+    The creator always needs the writes opt-in: an upload-only creator sends
+    local content, a download-only creator receives inbound uploads, and an
+    exchange creator does both. A participant pushes mutations in upload-only or
+    exchange; a download-only participant of a send-only share only reads, so the
+    lighter keyless-P2P acknowledgement is correct.
     """
     if session.is_host:
-        return session.engine_direction in ("download-only", "bidirectional")
+        return True
     return session.engine_direction in ("upload-only", "bidirectional")
 
 
