@@ -1088,7 +1088,6 @@ translations: dict[str, str] = {
     "temporary.menu.title": "Udostępnianie tymczasowe",
     "temporary.menu.create": "Rozpocznij udostępnianie tymczasowe…",
     "temporary.menu.join": "Dołącz do udostępniania tymczasowego…",
-    "temporary.menu.end": "Zakończ udostępnianie tymczasowe…",
     "temporary.role.host": "twórca",
     "temporary.role.joiner": "uczestnik",
     "temporary.direction.send_only": "Udostępnij swoje pliki",

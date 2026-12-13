@@ -221,12 +221,14 @@ class TestBanner:
 
 
 class TestMainWindowLock:
-    def test_the_temporary_menu_exists(self, window, monkeypatch):
+    def test_the_temporary_menu_has_no_end_action(self, window, monkeypatch):
+        # The menu bar is hidden for the whole session, so an End entry there
+        # could never be used; the banner's End button is the control.
         assert hasattr(window, "_act_temporary_create")
+        assert not hasattr(window, "_act_temporary_end")
         monkeypatch.setattr(window, "_temporary_capability_problem", lambda: None)
         window._refresh_temporary_capability()
         assert window._act_temporary_create.isEnabled()
-        assert not window._act_temporary_end.isEnabled()
 
     def test_an_older_client_disables_the_entry_points(self, window, monkeypatch):
         monkeypatch.setattr(
@@ -248,7 +250,6 @@ class TestMainWindowLock:
         assert window._btn_stop.isEnabled()
         assert not window._act_preview_changes.isEnabled()
         assert not window._act_settings.isEnabled()
-        assert window._act_temporary_end.isEnabled()
         window._temporary_session = None
 
     def test_end_flow_keeps_files_and_unlocks(self, window, tmp_path):
@@ -276,7 +277,6 @@ class TestMainWindowLock:
         cleanup.assert_called_once()
         assert "keep_folder" not in cleanup.call_args.kwargs
         assert window._temporary_session is None
-        assert window._act_temporary_end.isEnabled() is False
         assert window._btn_start.isEnabled() or not window._local_path
 
 

@@ -1088,7 +1088,6 @@ translations: dict[str, str] = {
     "temporary.menu.title": "Freigabe auf Zeit",
     "temporary.menu.create": "Freigabe auf Zeit starten…",
     "temporary.menu.join": "Freigabe auf Zeit beitreten…",
-    "temporary.menu.end": "Freigabe auf Zeit beenden…",
     "temporary.role.host": "Ersteller",
     "temporary.role.joiner": "Teilnehmer",
     "temporary.direction.send_only": "Deine Dateien freigeben",

@@ -1088,7 +1088,6 @@ translations: dict[str, str] = {
     "temporary.menu.title": "一時共有",
     "temporary.menu.create": "一時共有を開始…",
     "temporary.menu.join": "一時共有に参加…",
-    "temporary.menu.end": "一時共有を終了…",
     "temporary.role.host": "作成者",
     "temporary.role.joiner": "参加者",
     "temporary.direction.send_only": "ファイルを共有",

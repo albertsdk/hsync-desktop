@@ -1088,7 +1088,6 @@ translations: dict[str, str] = {
     "temporary.menu.title": "Временный доступ",
     "temporary.menu.create": "Начать временный доступ…",
     "temporary.menu.join": "Присоединиться к временному доступу…",
-    "temporary.menu.end": "Завершить временный доступ…",
     "temporary.role.host": "создатель",
     "temporary.role.joiner": "участник",
     "temporary.direction.send_only": "Поделиться своими файлами",

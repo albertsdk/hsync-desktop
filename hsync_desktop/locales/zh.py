@@ -1088,7 +1088,6 @@ translations: dict[str, str] = {
     "temporary.menu.title": "临时共享",
     "temporary.menu.create": "开始临时共享…",
     "temporary.menu.join": "加入临时共享…",
-    "temporary.menu.end": "结束临时共享…",
     "temporary.role.host": "创建者",
     "temporary.role.joiner": "参与者",
     "temporary.direction.send_only": "共享你的文件",

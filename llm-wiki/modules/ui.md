@@ -6,7 +6,8 @@ driven by `HsyncEngine` signals (see [engine.md](engine.md)).
 ## Temporary share surface
 
 `main_window/temporary_share.py::TemporaryShareMixin` adds a **Sync → Temporary sharing**
-submenu (Start / Join / End), the persistent
+submenu (Start / Join; End is the banner button, since the menu bar is hidden
+during a session), the persistent
 `temporary_share/banner.py::TemporaryShareBanner` below the action bar, the
 session state machine, completion prompt, auto-end option and the recovery offer. While a session
 is active `_apply_temporary_lock` disables Start/Stop/Preview, scoped

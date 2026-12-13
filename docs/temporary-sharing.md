@@ -85,8 +85,8 @@ End; the originals are untouched.
 
 ## End the share
 
-Choose **End share** in the banner (or **Sync → Temporary sharing → End**). The
-engine and any import worker stop first, then the app removes only:
+Choose **End share** in the banner (or **Stop**). The engine and any import
+worker stop first, then the app removes only:
 
 - the hidden session state (identity, pins, sync DB, locks, trash);
 - the recovery marker;

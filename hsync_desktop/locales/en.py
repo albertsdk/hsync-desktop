@@ -1088,7 +1088,6 @@ translations: dict[str, str] = {
     "temporary.menu.title": "Temporary sharing",
     "temporary.menu.create": "Start temporary share…",
     "temporary.menu.join": "Join temporary share…",
-    "temporary.menu.end": "End temporary share…",
     "temporary.role.host": "creator",
     "temporary.role.joiner": "participant",
     "temporary.direction.send_only": "Share your files",

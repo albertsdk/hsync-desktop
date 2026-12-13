@@ -230,23 +230,22 @@ class TemporaryShareMixin:
     # ── Menu ─────────────────────────────────────────────────────────────
 
     def _create_temporary_share_menu(self) -> None:
-        """Add the temporary workflow as a Sync submenu (before Trash)."""
+        """Add the create/join workflow as a Sync submenu (before Trash).
+
+        Ending a session is not in the menu: the menu bar is hidden for the
+        whole session, so the banner's End button (and Stop) are the controls.
+        """
         self._menu_temporary = self._menu_sync.addMenu(tr("temporary.menu.title"))
         self._act_temporary_create = self._menu_temporary.addAction(tr("temporary.menu.create"))
         self._act_temporary_create.triggered.connect(self._on_temporary_create)
         self._act_temporary_join = self._menu_temporary.addAction(tr("temporary.menu.join"))
         self._act_temporary_join.triggered.connect(self._on_temporary_join)
-        self._menu_temporary.addSeparator()
-        self._act_temporary_end = self._menu_temporary.addAction(tr("temporary.menu.end"))
-        self._act_temporary_end.setEnabled(False)
-        self._act_temporary_end.triggered.connect(self._on_temporary_end)
 
     def _retranslate_temporary(self) -> None:
         if hasattr(self, "_act_temporary_create"):
             self._menu_temporary.setTitle(tr("temporary.menu.title"))
             self._act_temporary_create.setText(tr("temporary.menu.create"))
             self._act_temporary_join.setText(tr("temporary.menu.join"))
-            self._act_temporary_end.setText(tr("temporary.menu.end"))
         if hasattr(self, "_temporary_banner"):
             self._temporary_banner.retranslate()
             if self._temporary_session is not None:
@@ -1093,10 +1092,9 @@ class TemporaryShareMixin:
         """
         active = self._temporary_session is not None
         state = getattr(self, "_temporary_state", "idle")
-        if hasattr(self, "_act_temporary_end"):
+        if hasattr(self, "_act_temporary_create"):
             self._act_temporary_create.setEnabled(not active and self._temporary_capability_ok)
             self._act_temporary_join.setEnabled(not active and self._temporary_capability_ok)
-            self._act_temporary_end.setEnabled(active and state != "ending")
         tray_lock = getattr(getattr(self, "_tray", None), "set_temporary_locked", None)
         if callable(tray_lock):
             tray_lock(active, can_restart=state == "client_exited")
