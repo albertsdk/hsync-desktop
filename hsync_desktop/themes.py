@@ -303,9 +303,6 @@ QPushButton#actionCard:disabled {{
     border-color: {border};
     background-color: transparent;
 }}
-QPushButton#actionCard:disabled QLabel {{
-    color: {disabled_text};
-}}
 QFrame#radioCard {{
     border: 1px solid {border};
     border-radius: 8px;

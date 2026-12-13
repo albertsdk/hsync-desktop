@@ -9,11 +9,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from hsync_common.ids import mint_cid
-from PySide6.QtWidgets import QDialog, QLineEdit
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QDialog, QLabel, QLineEdit
 
 from hsync_desktop.i18n import tr
 from hsync_desktop.temporary_share.banner import TemporaryShareBanner
-from hsync_desktop.temporary_share.dialog import InviteDialog
+from hsync_desktop.temporary_share.dialog import EndShareDialog, InviteDialog
 from hsync_desktop.temporary_share.invite import encode_invite
 from hsync_desktop.temporary_share.model import TemporarySharePlan, TemporaryShareSession
 from hsync_desktop.temporary_share.session import create_session_in_place
@@ -166,6 +167,31 @@ class TestInviteDialog:
         dialog = InviteDialog(text, "12345")
         qtbot.addWidget(dialog)
         assert dialog.invite_text() == text
+
+    def test_hides_the_qr_code_for_now(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        dialog = InviteDialog(encode_invite(host), None)
+        qtbot.addWidget(dialog)
+        labels = dialog.findChildren(QLabel)
+        assert all(label.pixmap().isNull() for label in labels)
+        assert any(label.text() == tr("temporary.invite.intro") for label in labels)
+
+    def test_copy_confirms_and_restores_the_button(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        text = encode_invite(host)
+        dialog = InviteDialog(text, None)
+        qtbot.addWidget(dialog)
+        dialog._copy()
+        assert QGuiApplication.clipboard().text() == text
+        assert dialog._copy_button.text() == tr("temporary.invite.copied")
+        dialog._reset_copy_feedback()
+        assert dialog._copy_button.text() == tr("temporary.invite.copy")
 
 
 class TestBanner:
@@ -663,3 +689,129 @@ class TestLockRestoration:
         wizard._selection.folder_radio.setChecked(True)
         assert not wizard._selection.folder_edit.isHidden()
         assert wizard._selection.files_button.isHidden()
+
+
+class TestTemporaryHeaderIdentity:
+    def test_host_direction_and_local_users_label(self, window, tmp_path):
+        session = _session(
+            TemporarySharePlan(role="host", direction="upload-only", password=PASSWORD),
+            tmp_path,
+        )
+        window._temporary_session = session
+        window._apply_temporary_header()
+        try:
+            assert window._remote_label.text() == tr("temporary.window.users")
+            assert "hsync_" not in window._remote_label.text()
+            assert window._sync_dir_icon.toolTip() == tr("settings.sync_direction.upload_only")
+        finally:
+            window._temporary_session = None
+            window._restore_temporary_header(session)
+
+    def test_joiner_uses_the_effective_local_direction(self, window, tmp_path):
+        session = _session(
+            TemporarySharePlan(role="joiner", direction="upload-only", password=PASSWORD),
+            tmp_path,
+        )
+        window._temporary_session = session
+        window._apply_temporary_header()
+        try:
+            assert window._sync_dir_icon.toolTip() == tr("settings.sync_direction.download_only")
+        finally:
+            window._temporary_session = None
+            window._restore_temporary_header(session)
+
+    def test_group_event_cannot_replace_the_temporary_identity(self, window, tmp_path):
+        session = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        window._temporary_session = session
+        window._apply_temporary_header()
+        try:
+            window._on_group_detected("hsync_deadbeef")
+            assert window._remote_label.text() == tr("temporary.window.users")
+            assert "hsync_" not in window._remote_label.text()
+        finally:
+            window._temporary_session = None
+            window._restore_temporary_header(session)
+
+    def test_badge_render_keeps_the_temporary_p2p_identity(self, window, tmp_path, monkeypatch):
+        session = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        window._temporary_session = session
+        window._apply_temporary_header()
+        window._local_path = str(tmp_path)
+        seen: list[bool] = []
+        monkeypatch.setattr(window, "_is_p2p_mode", lambda: False)
+        monkeypatch.setattr(window, "_server_configured", lambda: True)
+
+        def derived(p2p: bool) -> tuple[str, str]:
+            seen.append(p2p)
+            return "healthy", ""
+
+        monkeypatch.setattr(window, "_derived_connection_badge", derived)
+        try:
+            window._render_connection_badge()
+            assert seen == [True]
+            assert window._remote_icon.toolTip() == tr("temporary.window.users")
+        finally:
+            window._temporary_session = None
+            window._restore_temporary_header(session)
+
+
+class TestLogPanelToolbar:
+    def test_order_and_close_button(self, window, settings):
+        header = window._log_pane.layout().itemAt(0).layout()
+        widgets = [header.itemAt(i).widget() for i in range(header.count())]
+        assert widgets == [
+            window._log_search,
+            window._log_clear_button,
+            window._log_levels_button,
+            window._log_close_button,
+        ]
+
+        settings.setValue("appearance/show_log", True)
+        window._apply_log_visibility()
+        window._log_close_button.click()
+        assert window._log_pane.isHidden()
+        assert bool(settings.value("appearance/show_log", False, bool)) is False
+
+        window._show_log_panel()
+        assert not window._log_pane.isHidden()
+        assert bool(settings.value("appearance/show_log", False, bool)) is True
+
+    def test_badge_menu_reopens_a_hidden_log_when_healthy(self, window):
+        window._conn_state = "healthy"
+        window._local_path = "/share"
+        window._log_pane.hide()
+        assert window._connection_badge_menu_available()
+
+        window._show_log_panel()
+        assert not window._connection_badge_menu_available()
+
+
+class TestEndShareDialog:
+    def test_title_summary_and_no_detail_label(self, qtbot, window, tmp_path):
+        dialog = EndShareDialog("summary")
+        qtbot.addWidget(dialog)
+        assert dialog.windowTitle() == tr("temporary.end.title")
+        assert [label.text() for label in dialog.findChildren(QLabel)] == ["summary"]
+
+        session = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        assert window._end_summary(session) == tr("temporary.end.summary_kept")
+
+
+class TestJoinWizardStepper:
+    def test_join_uses_the_numbered_stepper(self, qtbot):
+        from hsync_desktop.wizard.stepper import StepIndicator
+
+        wizard = JoinTemporaryShareWizard()
+        qtbot.addWidget(wizard)
+        assert isinstance(wizard._stepper, StepIndicator)
+        assert wizard._stepper._count == 3
+        assert wizard._stack.currentIndex() == 0

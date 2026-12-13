@@ -112,11 +112,11 @@ not a verdict.
 
 A serving comparison can be **waiting for a device to publish its index**, for
 example a device that just joined after the last comparison. When that happens
-the last verified rows stay visible but the list shows a stale banner with the
-last verification time and the device that is still indexing, and the status
-area reports how many devices have published (for example **Devices: 2/3**); the
-rows are not presented as freshly verified. The banner clears when a complete
-comparison updates the verified snapshot.
+the last verified rows stay visible but the list shows a stale banner above the
+path bar with the last verification time and the device that is still indexing,
+and the status area reports how many devices have published (for example
+**Devices: 2/3**); the rows are not presented as freshly verified. The banner
+clears when a complete comparison updates the verified snapshot.
 
 If the group switches to a new serving device (an election handed the role to
 another device), the last verified rows are marked stale with a banner until the

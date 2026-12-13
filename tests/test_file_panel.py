@@ -5495,3 +5495,19 @@ class TestBlockedRowLifecycle:
 
         transfer = table._transfers["gone.bin"]
         assert transfer.status is TransferStatus.TO_DELETE
+
+
+class TestStaleBannerPlacement:
+    def test_banner_sits_above_the_path_bar(self, qtbot):
+        from hsync_desktop.file_panel import FilePanel
+
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        layout = panel._table_container.layout()
+        assert layout is not None
+        assert layout.indexOf(panel._stale_banner) == 0
+        assert panel._stale_banner.isHidden()
+
+        panel.mark_stale("stale")
+        assert not panel._stale_banner.isHidden()
+        assert panel._stale_banner.text().startswith("stale")

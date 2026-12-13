@@ -16,10 +16,9 @@ from __future__ import annotations
 import secrets
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPixmap
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
-    QApplication,
     QDialog,
     QFileDialog,
     QHBoxLayout,
@@ -33,9 +32,6 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.i18n import tr
-from hsync_desktop.temporary_share.invite import (
-    qr_matrix,
-)
 from hsync_desktop.temporary_share.session import suggested_receive_folder
 
 __all__ = [
@@ -55,6 +51,9 @@ def generate_passphrase() -> str:
 def generate_safety_code() -> str:
     """A five-digit numeric code the two screens compare out of band."""
     return f"{secrets.randbelow(100_000):05d}"
+
+
+_COPY_FEEDBACK_MS = 1500
 
 
 class FolderSelectionControls(QWidget):
@@ -162,7 +161,7 @@ class FolderSelectionControls(QWidget):
 
 
 class InviteDialog(QDialog):
-    """Show the copyable invite (and a QR when a backend is installed)."""
+    """Show the copyable invite text."""
 
     def __init__(self, invite: str, code: str | None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -173,14 +172,6 @@ class InviteDialog(QDialog):
         intro = QLabel(tr("temporary.invite.intro"))
         intro.setWordWrap(True)
         layout.addWidget(intro)
-
-        matrix = qr_matrix(invite)
-        if matrix is not None:
-            layout.addWidget(_qr_label(matrix, self))
-        else:
-            note = QLabel(tr("temporary.invite.no_qr"))
-            note.setWordWrap(True)
-            layout.addWidget(note)
 
         self._text = QPlainTextEdit(invite, self)
         self._text.setReadOnly(True)
@@ -198,19 +189,39 @@ class InviteDialog(QDialog):
             layout.addLayout(code_row)
 
         buttons = QHBoxLayout()
-        copy = QPushButton(tr("temporary.invite.copy"), self)
-        copy.clicked.connect(self._copy)
-        buttons.addWidget(copy)
+        self._copy_button = QPushButton(tr("temporary.invite.copy"), self)
+        self._copy_button.clicked.connect(self._copy)
+        buttons.addWidget(self._copy_button)
         buttons.addStretch(1)
         close = QPushButton(tr("action.close"), self)
         close.clicked.connect(self.accept)
         buttons.addWidget(close)
         layout.addLayout(buttons)
+        self._copy_timer = QTimer(self)
+        self._copy_timer.setSingleShot(True)
+        self._copy_timer.timeout.connect(self._reset_copy_feedback)
 
     def _copy(self) -> None:
-        clipboard = QApplication.clipboard()
-        if clipboard is not None:
-            clipboard.setText(self._text.toPlainText())
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is None:
+            return
+        clipboard.setText(self._text.toPlainText())
+        self._show_copy_feedback()
+
+    def _show_copy_feedback(self) -> None:
+        text = tr("temporary.invite.copied")
+        self._copy_button.setText(text)
+        self._copy_button.setAccessibleName(text)
+        self._copy_timer.start(_COPY_FEEDBACK_MS)
+
+    def _reset_copy_feedback(self) -> None:
+        text = tr("temporary.invite.copy")
+        self._copy_button.setText(text)
+        self._copy_button.setAccessibleName(text)
+
+    def closeEvent(self, event) -> None:
+        self._copy_timer.stop()
+        super().closeEvent(event)
 
     def invite_text(self) -> str:
         return self._text.toPlainText()
@@ -229,10 +240,7 @@ class EndShareDialog(QDialog):
         parent: QWidget | None = None,
         *,
         folder: str | None = None,
-        details: str = "",
-        folder_owned: bool = False,
     ) -> None:
-        del folder_owned
         super().__init__(parent)
         self.setWindowTitle(tr("temporary.end.title"))
         self.setModal(True)
@@ -242,10 +250,6 @@ class EndShareDialog(QDialog):
         text = QLabel(summary)
         text.setWordWrap(True)
         layout.addWidget(text)
-        if details:
-            detail_label = QLabel(details)
-            detail_label.setWordWrap(True)
-            layout.addWidget(detail_label)
         if folder:
             open_folder = QPushButton(tr("temporary.banner.open_folder"), self)
             open_folder.clicked.connect(
@@ -266,28 +270,3 @@ class EndShareDialog(QDialog):
     def _choose(self) -> None:
         self.choice = "end"
         self.accept()
-
-
-def _translate_or(key: str, fallback: str) -> str:
-    value = tr(key)
-    return fallback if value == key else value
-
-
-def _qr_label(matrix: list[list[bool]], parent: QWidget) -> QLabel:
-    scale = 6
-    border = 4
-    size = (len(matrix) + border * 2) * scale
-    pixmap = QPixmap(size, size)
-    pixmap.fill(QColor("white"))
-    painter = QPainter(pixmap)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor("black"))
-    for y, row in enumerate(matrix):
-        for x, cell in enumerate(row):
-            if cell:
-                painter.drawRect((x + border) * scale, (y + border) * scale, scale, scale)
-    painter.end()
-    label = QLabel(parent)
-    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    label.setPixmap(pixmap)
-    return label

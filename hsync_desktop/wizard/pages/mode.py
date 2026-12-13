@@ -209,8 +209,6 @@ class ModePage(WizardPage):
     def __init__(self) -> None:
         super().__init__()
         layout = QVBoxLayout(self)
-        self._why = muted_label()
-        layout.addWidget(self._why)
         self._temporary = ActionCard(
             tr("wizard.temporary.title"),
             tr("wizard.temporary.desc"),
@@ -266,7 +264,6 @@ class ModePage(WizardPage):
             self._temporary.setFocus()
 
     def apply_translations(self) -> None:
-        self._why.setText(tr("wizard.why.mode"))
         for mode, card in self._cards.items():
             card.retranslate(
                 tr(f"wizard.mode.{mode.value}.title"), tr(f"wizard.mode.{mode.value}.desc")

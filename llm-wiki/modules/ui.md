@@ -70,9 +70,10 @@ starts during a preview does not own the comparison state and its differing
 that pass buffer (`_abandon_comparison`) and then owns the state. A
 failed/cancelled preview, or a non-complete serving pass, abandons its partial
 rows without `mark_verified`/`stamp_last_check`/`record_cycle_outcome` and
-without clearing the stale banner (`file.stale_cancelled` names a pass whose
-scope changed mid-run). A scope change (new authority instance, new
-generation or membership) invalidates the last verified rows immediately.
+without clearing the stale banner (`FilePanel._stale_banner`, placed above the
+path bar; `file.stale_cancelled` names a pass whose scope changed mid-run). A
+scope change (new authority instance, new generation or membership) invalidates
+the last verified rows immediately.
 The plan dialog sets `self._plan_dialog_open` around `exec()` and the automatic
 previews (`_on_connected_refresh`, `_on_sync_completed`,
 `_on_files_added_on_disk`) are suppressed while it is open; after the modal the
@@ -1841,18 +1842,24 @@ out). Only the context-menu **Clear Log** empties the panel.
 A **toolbar** above the view (Chromium-style, built in
 `hsync_desktop/main_window/ui.py::UiBuildMixin._build_log_panel`) filters the
 panel on two axes: a **search box** (`_log_search`, `setClearButtonEnabled` for
-its clear button) and a **levels menu** (`_log_levels_button` +
-`_log_level_actions`): four grouped, checkable entries — *verbose* (DEBUG), *info*
-(INFO+SUCCESS), *warning* (WARNING), *error* (ERROR+CRITICAL) — plus a *Default
-levels* reset (= every level but DEBUG), per `_LOG_LEVEL_GROUPS` /
-`_LOG_DEFAULT_LEVELS`. The enabled set (`_log_levels`) is persisted as
-`ui/log_levels`; the search text is not. Both are applied at render time in
-`UiBuildMixin._filter_log_lines` over `UiBuildMixin._log_records` (a record starts
-at a `LEVEL:` line and carries its continuation lines, so a multi-line message is
-kept or dropped whole); a change re-renders the active share's buffer
-(`UiBuildMixin._render_active_log`). The toolbar's clear button
-(`UiBuildMixin._clear_log`, also the context menu's **Clear Log**) empties the
-view and the active share's buffer.
+its clear button), a **clear-log** button, a **levels menu** (`_log_levels_button`
++ `_log_level_actions`) and a **close** button at the far right. The levels menu
+has four grouped, checkable entries — *verbose* (DEBUG), *info* (INFO+SUCCESS),
+*warning* (WARNING), *error* (ERROR+CRITICAL) — plus a *Default levels* reset
+(= every level but DEBUG), per `_LOG_LEVEL_GROUPS` / `_LOG_DEFAULT_LEVELS`. The
+enabled set (`_log_levels`) is persisted as `ui/log_levels`; the search text is
+not. Both are applied at render time in `UiBuildMixin._filter_log_lines` over
+`UiBuildMixin._log_records` (a record starts at a `LEVEL:` line and carries its
+continuation lines, so a multi-line message is kept or dropped whole); a change
+re-renders the active share's buffer (`UiBuildMixin._render_active_log`). The
+toolbar's clear button (`UiBuildMixin._clear_log`, also the context menu's
+**Clear Log**) empties the view and the active share's buffer.
+
+The close button hides the pane through `UiBuildMixin._hide_log_panel`, which
+persists `appearance/show_log = false`; `UiBuildMixin._show_log_panel` is the
+inverse and persists `true`. The endpoint badge still offers **Show log** when
+the pane is hidden, even with a healthy connection, so the panel is reachable
+without opening Settings; the Settings toggle remains the persistent control.
 
 Both producers show the timestamp in the same gray: the engine's lines carry the
 client's `<dim>` SGR, and for the SGR-free desktop lines

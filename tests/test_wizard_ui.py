@@ -609,6 +609,21 @@ class TestLayoutImprovements:
         wizard._set_step(1)
         assert "2" in wizard._stepper.accessibleName()
 
+    def test_step_three_labels_share_a_wide_column(self, wizard):
+        """Form labels and the automation group use the wider common column."""
+        page = wizard.connection_page
+        page.apply_translations()
+        labels = [label for (_container, _field, _error, label) in page._rows.values()]
+        labels.extend(label for label, _switch, _key in page._automation_rows)
+        widths = {label.width() for label in labels}
+        assert len(widths) == 1
+        assert next(iter(widths)) > 200
+
+    def test_review_page_has_no_inner_scroll_area(self, wizard):
+        from PySide6.QtWidgets import QScrollArea
+
+        assert wizard.review_page.findChildren(QScrollArea) == []
+
     def test_page_title_follows_the_step(self, wizard):
         wizard._set_step(2)
         assert wizard._page_title.text() == tr("wizard.step.connection")
@@ -954,6 +969,38 @@ class TestTemporaryActionCardPlacement:
         section_index = layout.indexOf(page._permanent_title)
         first_card = layout.indexOf(next(iter(page._cards.values())))
         assert 0 <= temp_index < section_index < first_card
+
+    def test_action_card_description_is_not_clipped_at_the_minimum_size(self, wizard, qtbot):
+        wizard.resize(wizard.minimumWidth(), wizard.minimumHeight())
+        wizard.show()
+        qtbot.wait(20)
+
+        card = wizard.mode_page._temporary
+        description = card._card_description
+        needed = description.heightForWidth(description.width())
+        assert description.height() >= needed
+        assert card.height() >= card.layout().minimumSize().height()
+
+    def test_action_card_title_is_not_greyed_while_enabled(self, qtbot):
+        from hsync_desktop.wizard.widgets import ActionCard
+
+        card = ActionCard("Title", "Description", "network-p2p")
+        qtbot.addWidget(card)
+        card.show()
+        qtbot.wait(10)
+        title = card._card_title
+        enabled_color = title.palette().color(title.foregroundRole())
+        card.setEnabled(False)
+        qtbot.wait(10)
+        disabled_color = title.palette().color(title.foregroundRole())
+        assert enabled_color != disabled_color
+
+    def test_purpose_page_has_no_redundant_explanation(self, qtbot):
+        from hsync_desktop.wizard.pages.mode import ModePage
+
+        page = ModePage()
+        qtbot.addWidget(page)
+        assert not hasattr(page, "_why")
 
     def test_suggested_focus_targets_the_action_card(self, qtbot):
         from hsync_desktop.wizard.pages.mode import ModePage

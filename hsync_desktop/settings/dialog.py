@@ -99,7 +99,6 @@ from hsync_desktop.config import (
     DEFAULT_RESYNC_INTERVAL,
     DEFAULT_RETRY_DELAY,
     DEFAULT_SERVER_TRUST,
-    DEFAULT_SHOW_LOG_PANEL,
     DEFAULT_STABILITY_DELAY,
     DEFAULT_START_AT_LOGIN,
     DEFAULT_SYNC_DIRECTION,
@@ -150,8 +149,10 @@ from hsync_desktop.probe_messages import probe_reason_text
 from hsync_desktop.settings.cli_args import (
     _relative_subdir,
     get_bandwidth_limits,
+    is_log_panel_visible,
     save_bandwidth_limits,
     secure_config_file,
+    set_log_panel_visible,
 )
 from hsync_desktop.settings.credential_dialogs import GroupKeyDialog, resolve_group_key
 from hsync_desktop.settings.form_helpers import (
@@ -2014,7 +2015,7 @@ class SettingsDialog(QDialog):
         from hsync_desktop import updates
 
         updates.set_enabled(self.update_check.isChecked())
-        s.setValue("appearance/show_log", self.show_log_panel.isChecked())
+        set_log_panel_visible(self.show_log_panel.isChecked())
 
     @Slot(str)
     def _on_applied(self, area: str) -> None:
@@ -2714,9 +2715,7 @@ class SettingsDialog(QDialog):
 
         self.update_check.setChecked(updates.is_enabled())
         # Show log panel (default: hidden)
-        self.show_log_panel.setChecked(
-            bool(s.value("appearance/show_log", DEFAULT_SHOW_LOG_PANEL, bool))
-        )
+        self.show_log_panel.setChecked(is_log_panel_visible())
         # The OS entry the dialog opened with: an unchanged switch writes nothing.
         self._start_at_login_loaded = self.start_at_login.isChecked()
 

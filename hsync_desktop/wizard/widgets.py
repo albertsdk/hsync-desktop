@@ -109,6 +109,19 @@ class PrimaryButton(QPushButton):
         )
 
 
+def _sync_wrapped_label_height(label: QLabel) -> None:
+    """Keep a wrapped label at least as tall as its text needs at the real width.
+
+    A word-wrapped ``QLabel`` reports one line as its minimum height, so a short
+    page can squeeze a card until its caption is clipped top and bottom. Pinning
+    the minimum to ``heightForWidth`` makes the card refuse to shrink that far;
+    the page then scrolls instead.
+    """
+    width = label.width()
+    if width > 0:
+        label.setMinimumHeight(label.heightForWidth(width))
+
+
 class ActionCard(QPushButton):
     """A keyboard-accessible action card with icon, title and description."""
 
@@ -123,7 +136,7 @@ class ActionCard(QPushButton):
         self.setObjectName("actionCard")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMinimumHeight(68)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self._card_icon = QLabel(self)
         self._card_icon.setFixedSize(28, 28)
         self._card_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -154,13 +167,39 @@ class ActionCard(QPushButton):
     def set_title(self, title: str) -> None:
         self._card_title.setText(title)
         self.setAccessibleName(title)
+        self._sync_height()
 
     def set_description(self, description: str) -> None:
         self._card_description.setText(description)
         self.setAccessibleDescription(description)
+        self._sync_height()
 
     def set_icon_name(self, icon_name: str) -> None:
         self._card_icon.setPixmap(icon(icon_name).pixmap(24, 24))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._sync_height()
+
+    def _content_size_hint(self) -> QSize:
+        layout = self.layout()
+        if layout is None:
+            return QSize()
+        return layout.sizeHint().expandedTo(layout.minimumSize())
+
+    def sizeHint(self) -> QSize:
+        base = super().sizeHint()
+        hint = self._content_size_hint()
+        return QSize(max(base.width(), hint.width()), max(base.height(), hint.height()))
+
+    def minimumSizeHint(self) -> QSize:
+        base = super().minimumSizeHint()
+        hint = self._content_size_hint()
+        return QSize(max(base.width(), hint.width()), max(self.minimumHeight(), hint.height()))
+
+    def _sync_height(self) -> None:
+        _sync_wrapped_label_height(self._card_description)
+        self.updateGeometry()
 
 
 class RadioCard(QFrame):
@@ -234,17 +273,7 @@ class RadioCard(QFrame):
         self._sync_description_height()
 
     def _sync_description_height(self) -> None:
-        """Keep the wrapped caption at the height its text needs.
-
-        A word-wrapped ``QLabel`` reports one line as its minimum height, so a
-        short wizard page used to squeeze the cards until the description was
-        clipped top and bottom. Pinning the minimum to the wrapped height makes
-        the card refuse to shrink that far; the page then scrolls instead.
-        """
-        width = self._description.width()
-        if width <= 0:
-            return
-        self._description.setMinimumHeight(self._description.heightForWidth(width))
+        _sync_wrapped_label_height(self._description)
 
 
 class SecretField(QWidget):

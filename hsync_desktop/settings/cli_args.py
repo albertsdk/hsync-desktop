@@ -51,6 +51,7 @@ from hsync_desktop.config import (
     DEFAULT_P2P_TRUST,
     DEFAULT_RESYNC_INTERVAL,
     DEFAULT_RETRY_DELAY,
+    DEFAULT_SHOW_LOG_PANEL,
     DEFAULT_SYNC_DIRECTION,
     DEFAULT_TRASH_MAX_SIZE_GB,
     DEFAULT_TRASH_RETENTION_DAYS,
@@ -522,7 +523,14 @@ def get_enabled_notification_categories() -> frozenset[str]:
 def is_log_panel_visible() -> bool:
     """Return whether the log panel should be visible (default: hidden)."""
     s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-    return bool(s.value("appearance/show_log", False, bool))
+    return bool(s.value("appearance/show_log", DEFAULT_SHOW_LOG_PANEL, bool))
+
+
+def set_log_panel_visible(visible: bool) -> None:
+    """Persist the log panel visibility preference."""
+    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s.setValue("appearance/show_log", bool(visible))
+    s.sync()
 
 
 def is_auto_sync_enabled() -> bool:
