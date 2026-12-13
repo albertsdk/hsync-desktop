@@ -101,6 +101,7 @@ class _TemporaryWizard(QDialog):
 
         root = QVBoxLayout(self)
         self._subtitle = QLabel(title, self)
+        self._subtitle.setWordWrap(True)
         self._subtitle.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         root.addWidget(self._subtitle)
         self._stepper = StepIndicator(steps, step_keys=step_keys)
@@ -274,7 +275,9 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         self._review = QLabel(review_page)
         self._review.setWordWrap(True)
         review_layout.addWidget(self._review)
-        review_layout.addWidget(QLabel(tr("temporary.summary.stop_warning"), review_page))
+        stop_warning = QLabel(tr("temporary.summary.stop_warning"), review_page)
+        stop_warning.setWordWrap(True)
+        review_layout.addWidget(stop_warning)
         review_layout.addStretch(1)
         self.add_page(review_page, tr("wizard.review_title"))
 
@@ -370,7 +373,9 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
 
         invite_page = QWidget(self)
         invite_layout = QVBoxLayout(invite_page)
-        invite_layout.addWidget(QLabel(tr("temporary.join.intro"), invite_page))
+        intro = QLabel(tr("temporary.join.intro"), invite_page)
+        intro.setWordWrap(True)
+        invite_layout.addWidget(intro)
         self._invite_text = QPlainTextEdit(invite_page)
         self._invite_text.setPlaceholderText(tr("temporary.join.placeholder"))
         self._invite_text.setFixedHeight(110)
@@ -414,7 +419,9 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
                 tr("temporary.auto_end.desc"),
             )
         )
-        review_layout.addWidget(QLabel(tr("temporary.summary.stop_warning"), review_page))
+        stop_warning = QLabel(tr("temporary.summary.stop_warning"), review_page)
+        stop_warning.setWordWrap(True)
+        review_layout.addWidget(stop_warning)
         review_layout.addStretch(1)
         self.add_page(review_page, tr("wizard.review_title"))
         self._show_page(0)

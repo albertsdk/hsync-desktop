@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from hsync_common.ids import mint_cid
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QDialog, QLabel
+from PySide6.QtWidgets import QDialog, QLabel, QScrollArea, QStackedWidget
 
 from hsync_desktop.i18n import tr
 from hsync_desktop.temporary_share.banner import TemporaryShareBanner
@@ -60,6 +60,25 @@ class TestCreateWizard:
         assert len(plan.password) >= 12
         assert plan.code is not None and len(plan.code) == 5
         assert plan.auto_end_after_sync is False
+
+    @pytest.mark.parametrize(
+        "wizard_factory", [CreateTemporaryShareWizard, JoinTemporaryShareWizard]
+    )
+    def test_pages_fit_the_minimum_width(self, qtbot, wizard_factory):
+        """No page may be wider than the scroll viewport at the minimum size."""
+        wizard = wizard_factory()
+        qtbot.addWidget(wizard)
+        wizard.resize(wizard.minimumSize())
+        wizard.show()
+        qtbot.waitExposed(wizard)
+        scroll = wizard.findChild(QScrollArea)
+        stack = wizard.findChild(QStackedWidget)
+        assert scroll is not None and stack is not None
+        viewport = scroll.viewport().width()
+        assert stack.minimumSizeHint().width() <= viewport
+        for index in range(stack.count()):
+            wizard._show_page(index)
+            assert stack.widget(index).minimumSizeHint().width() <= viewport
 
     def test_the_wizard_has_no_password_controls(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
