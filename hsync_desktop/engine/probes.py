@@ -11,7 +11,6 @@ and the reason codes live here instead of being duplicated.
 from __future__ import annotations
 
 import json
-import socket
 import ssl
 import time
 from dataclasses import dataclass
@@ -25,7 +24,7 @@ from hsync_common.protocol.rest import (
     REST_HEALTH_PATH,
 )
 from hsync_common.ssl_utils import fingerprint_from_der
-from hsync_common.tls_context import unverified_ssl_context
+from hsync_common.tls_context import fetch_peer_certificate, unverified_ssl_context
 
 __all__ = [
     "REASON_QUOTA",
@@ -76,9 +75,7 @@ def fetch_server_certificate(host: str, port: int, timeout: float) -> tuple[str,
     """
     context = unverified_ssl_context()
     try:
-        with socket.create_connection((host, port), timeout=timeout) as raw:
-            with context.wrap_socket(raw, server_hostname=host) as tls:
-                der = tls.getpeercert(binary_form=True)
+        der = fetch_peer_certificate(host, port, context, timeout)
     except (OSError, ssl.SSLError, ValueError):
         return None
     if not der:

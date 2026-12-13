@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import ClassVar
 from urllib.parse import urlparse
 
+from hsync_common.exit_codes import ExitCode
 from hsync_common.logger import LOG_LINE_RE
 from hsync_common.protocol.events import (
     EVENTS_SCHEMA_VERSION,
@@ -73,11 +74,11 @@ _STARTUP_TAIL_LINES = 40
 # trust/connectivity resolution, an unexpected exception).
 _RECENT_ERROR_LINES = 5
 
-# The client's documented exit-code contract (hsync-client/docs/scheduling.md):
-# 1 is a fatal error — invalid configuration, unreachable server, authentication
-# failure, directory lock held by another process, unexpected exception — while
-# 2..5 are verdicts of a *completed* cycle and never a failure to report here.
-_FATAL_EXIT_CODE = 1
+# The client's documented exit-code contract lives in the shared
+# ``hsync_common.exit_codes.ExitCode``: 1 is a fatal error — invalid
+# configuration, unreachable server, authentication failure, directory lock held
+# by another process, unexpected exception — while 2..6 are verdicts of a
+# *completed* cycle and never a failure to report here.
 
 # The shared log-line grammar (``hsync_common.logger.LOG_LINE_RE``) parses the
 # client's ``[pid] [cid]`` lines; the same grammar covers the desktop's own
@@ -1079,7 +1080,7 @@ class HsyncEngine(QObject):
             and not self._stopping
             and not self._startup_error_event
             and exit_status == QProcess.ExitStatus.NormalExit
-            and exit_code == _FATAL_EXIT_CODE
+            and exit_code == int(ExitCode.FATAL)
         )
         tail = "\n".join(self._startup_tail)
         self._stopping = False

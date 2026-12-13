@@ -232,7 +232,8 @@ persistent error banner + tray notification
 client can still refuse once the startup phase is over — the per-directory
 instance lock is taken just before the run loop, and a trust/connectivity gate or
 an unexpected exception can also end the process — always with exit code `1`
-(`ExitCode.FATAL`; `2..5` are verdicts of a completed cycle, never a failure).
+(`hsync-common/hsync_common/exit_codes.py::ExitCode.FATAL`; `2..6` are verdicts of a completed
+cycle, never a failure).
 Since the startup tail is discarded at readiness, `_on_stdout` keeps the run's
 last `ERROR`/`CRITICAL` messages (SGR stripped, level parsed from the documented
 log format) and `_on_finished` emits `fatal_exit(exit_code, last_error)` for that
