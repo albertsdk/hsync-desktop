@@ -3849,6 +3849,28 @@ class TestSetupWizardIntegration:
         window._open_setup_wizard()
         assert started == [True]
 
+    def test_temporary_back_reopens_the_setup_wizard(self, window, monkeypatch):
+        import hsync_desktop.main_window.start as start_mod
+
+        created: list[_SpyWizard] = []
+        back_flags: list[bool] = []
+
+        def factory(parent=None, settings=None, *, folder_in_use=None, **kwargs):
+            wizard = _SpyWizard(parent)
+            wizard.temporary_requested = len(created) == 0
+            created.append(wizard)
+            return wizard
+
+        def run_create(*, back_to_setup=False):
+            back_flags.append(back_to_setup)
+            return True
+
+        monkeypatch.setattr(start_mod, "SetupWizard", factory, raising=False)
+        monkeypatch.setattr(window, "_run_temporary_create", run_create)
+        window._open_setup_wizard()
+        assert back_flags == [True]
+        assert len(created) == 2
+
     def test_stop_confirm_has_translated_labels_and_icons(self, window):
         msg = window._build_stop_sync_dialog()
         yes = msg.button(QMessageBox.StandardButton.Yes)

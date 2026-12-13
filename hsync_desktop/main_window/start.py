@@ -1066,7 +1066,8 @@ class StartMixin:
         finally:
             self._setup_wizard = None
         if dlg.temporary_requested:
-            self._on_temporary_create()
+            if self._run_temporary_create(back_to_setup=True):
+                self._open_setup_wizard(suggest_temporary=suggest_temporary)
             return
         if dlg.applied:
             self._apply_settings_changes()

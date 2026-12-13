@@ -392,16 +392,23 @@ class TemporaryShareMixin:
 
     @Slot()
     def _on_temporary_create(self) -> None:
+        self._run_temporary_create()
+
+    def _run_temporary_create(self, *, back_to_setup: bool = False) -> bool:
+        """Open the create wizard; True when Back asked for the setup wizard."""
         if self._temporary_session is not None:
             self._show_temporary_active_hint()
-            return
+            return False
         initial = Path(self._local_path) if self._local_path else None
-        dialog = CreateTemporaryShareWizard(cast(QWidget, self), initial_folder=initial)
+        dialog = CreateTemporaryShareWizard(
+            cast(QWidget, self), initial_folder=initial, back_to_setup=back_to_setup
+        )
         if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
+            return dialog.return_to_setup()
         plan = dialog.result_plan()
         if plan is not None:
             self._begin_temporary_session(plan)
+        return False
 
     @Slot()
     def _on_temporary_join(self) -> None:

@@ -262,5 +262,7 @@ action card (`ActionCard`) above the four persistent modes, followed by a
 “Permanent sync” section title. It is not a `WizardMode`. It is disabled with a
 capability reason when the client probe fails, and emits `temporary_requested`;
 `SetupWizard` then closes without saving a draft and the main window opens the
-create wizard. First auto-open passes `suggest_temporary=True`, which focuses the
-card when enabled.
+create wizard with `back_to_setup=True`, so its first page keeps **Back**: that
+button returns to a fresh setup wizard instead of silently dismissing the flow.
+First auto-open passes `suggest_temporary=True`, which focuses the card when
+enabled.

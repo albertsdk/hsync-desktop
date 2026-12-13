@@ -90,6 +90,7 @@ class _TemporaryWizard(QDialog):
         *,
         steps: int,
         step_keys: tuple[str, ...],
+        back_to_setup: bool = False,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
@@ -98,14 +99,18 @@ class _TemporaryWizard(QDialog):
         self._steps = steps
         self._index = 0
         self._plan: TemporarySharePlan | None = None
+        self._back_to_setup = back_to_setup
+        self._return_to_setup = False
 
         root = QVBoxLayout(self)
-        self._subtitle = QLabel(title, self)
+        self._subtitle = QLabel(tr("wizard.subtitle"), self)
         self._subtitle.setWordWrap(True)
         self._subtitle.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         root.addWidget(self._subtitle)
+        root.addSpacing(8)
         self._stepper = StepIndicator(steps, step_keys=step_keys)
         root.addWidget(self._stepper)
+        root.addSpacing(8)
         self._page_title = section_title("")
         root.addWidget(self._page_title)
         self._stack = QStackedWidget(self)
@@ -144,7 +149,7 @@ class _TemporaryWizard(QDialog):
         self._stepper.set_current(self._index)
         current = self._stack.currentWidget()
         self._page_title.setText(str(current.property("wizardTitle") or "") if current else "")
-        self._back.setVisible(self._index > 0)
+        self._back.setVisible(self._index > 0 or self._back_to_setup)
         self._next.setTrailingIcon(themed_icon("go-next", "#FFFFFF"))
         self._next.setText(
             tr("temporary.create.action")
@@ -169,6 +174,10 @@ class _TemporaryWizard(QDialog):
         return None
 
     def _on_back(self) -> None:
+        if self._index == 0 and self._back_to_setup:
+            self._return_to_setup = True
+            self.reject()
+            return
         self._show_page(self._index - 1)
 
     def _on_next(self) -> None:
@@ -192,12 +201,20 @@ class _TemporaryWizard(QDialog):
     def result_plan(self) -> TemporarySharePlan | None:
         return self._plan
 
+    def return_to_setup(self) -> bool:
+        """Whether Back on the first page asked to return to the setup wizard."""
+        return self._return_to_setup
+
 
 class CreateTemporaryShareWizard(_TemporaryWizard):
     """Direction → content → options → review."""
 
     def __init__(
-        self, parent: QWidget | None = None, *, initial_folder: Path | None = None
+        self,
+        parent: QWidget | None = None,
+        *,
+        initial_folder: Path | None = None,
+        back_to_setup: bool = False,
     ) -> None:
         super().__init__(
             tr("temporary.create.title"),
@@ -209,6 +226,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
                 "temporary.wizard.step.protection",
                 "temporary.wizard.step.review",
             ),
+            back_to_setup=back_to_setup,
         )
         self._direction = "bidirectional"
 
@@ -252,12 +270,15 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         # 3 — options
         options_page = QWidget(self)
         options_layout = QVBoxLayout(options_page)
-        access_hint = QLabel(tr("wizard.protection_hint"), options_page)
-        access_hint.setWordWrap(True)
-        options_layout.addWidget(access_hint)
         self._code = ToggleSwitch(options_page)
         self._code.setChecked(True)
-        options_layout.addWidget(_toggle_row(tr("temporary.create.code"), self._code))
+        options_layout.addWidget(
+            _toggle_row(
+                tr("temporary.create.code"),
+                self._code,
+                tr("temporary.create.code_desc"),
+            )
+        )
         self._auto_end = ToggleSwitch(options_page)
         options_layout.addWidget(
             _toggle_row(
@@ -289,7 +310,11 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         if not hasattr(self, "_selection"):
             return
         sender_only = self._direction == "upload-only"
+        receiving_only = self._direction == "download-only"
         self._selection.set_allow_files(sender_only)
+        # Receiving has a single target: the folder picker is the whole step, so
+        # the "share a folder" radio is redundant noise.
+        self._selection.set_folder_choice_visible(not receiving_only)
         if sender_only:
             self._selection.set_folder_label(tr("temporary.select.share_folder"))
         elif self._direction == "download-only":
@@ -300,16 +325,20 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
     def on_page_shown(self, index: int) -> None:
         if index == 1:
             sender_only = self._direction == "upload-only"
-            self._content_hint.setText(
-                tr("wizard.content_hint" if sender_only else "wizard.folder_hint")
-            )
+            if self._direction == "download-only":
+                # The folder label below already says where the files land.
+                self._content_hint.hide()
+            else:
+                self._content_hint.setText(
+                    tr("wizard.content_hint" if sender_only else "wizard.folder_hint")
+                )
+                self._content_hint.show()
         if index == 3:
             mode, folder, sources, _problem = self._selection.selection()
             parts = [
                 tr("temporary.summary.direction").replace(
                     "{direction}", tr(_direction_label_key(self._direction))
                 ),
-                tr("temporary.summary.protected"),
                 tr("temporary.summary.code_on")
                 if self._code.isChecked()
                 else tr("temporary.summary.code_off"),
@@ -355,7 +384,11 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
     """Invite → local content → review/options."""
 
     def __init__(
-        self, parent: QWidget | None = None, *, initial_folder: Path | None = None
+        self,
+        parent: QWidget | None = None,
+        *,
+        initial_folder: Path | None = None,
+        back_to_setup: bool = False,
     ) -> None:
         super().__init__(
             tr("temporary.join.title"),
@@ -366,6 +399,7 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
                 "temporary.wizard.step.content",
                 "temporary.wizard.step.review",
             ),
+            back_to_setup=back_to_setup,
         )
         self._invite_plan: TemporarySharePlan | None = None
         self._initial_folder = initial_folder
@@ -450,6 +484,7 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             return
         self._selection_direction = participant_direction
         self._join_selection.set_allow_files(participant_direction == "upload-only")
+        self._join_selection.set_folder_choice_visible(participant_direction != "download-only")
         if participant_direction == "upload-only":
             self._join_selection.set_folder_label(tr("temporary.select.share_folder"))
         elif participant_direction == "download-only":
@@ -479,7 +514,6 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             mode, folder, sources, _problem = self._join_selection.selection()
             parts = [
                 tr("temporary.summary.direction").replace("{direction}", direction),
-                tr("temporary.summary.protected"),
                 tr("temporary.summary.code_on") if plan.code else tr("temporary.summary.code_off"),
                 tr("temporary.summary.auto_end_on")
                 if self._join_auto_end.isChecked()

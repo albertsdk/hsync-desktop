@@ -43,7 +43,7 @@ folder basename; the UI never shows it.
 | `args.py::build_temporary_share_args` | `p2p -p <root> --group <bucket>`, direction mapping, no mesh/delta, `--deletion-policy keep` in every mode |
 | `args.py::build_launch_profile` | isolated `HSYNC_STATE_DIR`/locks and the secret; no QSettings |
 | `hsync_desktop/temporary_share/dialog.py::FolderSelectionControls` | shared folder/files selector; files only for sending roles; invite/end dialogs remain here |
-| `wizard.py::CreateTemporaryShareWizard` / `JoinTemporaryShareWizard` | step-by-step create/join flows with the shared numbered `StepIndicator`, direction `RadioCard`s, Settings `ToggleSwitch` rows (safety code on by default, auto-end off) and review |
+| `wizard.py::CreateTemporaryShareWizard` / `JoinTemporaryShareWizard` | step-by-step create/join flows with the shared numbered `StepIndicator`, `wizard.subtitle` and direction `RadioCard`s; receive-only hides the folder/files choice row, and Settings `ToggleSwitch` rows (safety code with its explanation on by default, auto-end off) lead to the review. A setup-launched create flow keeps Back on page 1 (`back_to_setup`) |
 | `banner.py::TemporaryShareBanner` | generic label, direction, path, participants, Invite/Open folder/End |
 | `main_window/temporary_share.py::TemporaryShareMixin` | create/join wizards, start, readiness/invite, completion/auto-end, typed end/quit, recovery, UI lock, header identity |
 

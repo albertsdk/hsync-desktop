@@ -120,6 +120,10 @@ class FolderSelectionControls(QWidget):
     def set_folder_label(self, text: str) -> None:
         self.folder_label.setText(text)
 
+    def set_folder_choice_visible(self, visible: bool) -> None:
+        """Show or hide the "share a folder" radio when the role has one target."""
+        self.folder_radio.setVisible(visible)
+
     def set_folder(self, folder: Path | str | None) -> None:
         self.folder_edit.setText(str(folder) if folder else "")
 

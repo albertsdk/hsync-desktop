@@ -743,6 +743,30 @@ class TestLockRestoration:
         wizard._show_page(1)
         assert not wizard._back.isHidden()
 
+    def test_download_only_hides_the_folder_choice(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._direction_cards["download-only"].set_selected(True)
+        wizard._show_page(1)
+        assert wizard._content_hint.isHidden()
+        assert wizard._selection.folder_radio.isHidden()
+        assert wizard._selection.files_radio.isHidden()
+        assert not wizard._selection.folder_edit.isHidden()
+
+    def test_the_subtitle_is_the_shared_steps_line(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        assert wizard._subtitle.text() == tr("wizard.subtitle")
+        assert wizard.windowTitle() == tr("temporary.create.title")
+
+    def test_back_to_setup_is_visible_on_the_first_page(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path, back_to_setup=True)
+        qtbot.addWidget(wizard)
+        assert not wizard._back.isHidden()
+        wizard._back.click()
+        assert wizard.return_to_setup()
+        assert wizard.result() == QDialog.DialogCode.Rejected
+
     def test_only_the_chosen_selector_is_visible(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
