@@ -45,7 +45,6 @@ class TemporaryShareBanner(QFrame):
         self._participants = 0
         self._remaining = ""
         self._is_host = False
-        self._open = False
         self._path_text = ""
 
         layout = QHBoxLayout(self)
@@ -82,7 +81,6 @@ class TemporaryShareBanner(QFrame):
         participants: int,
         remaining: str,
         is_host: bool,
-        is_open: bool,
         path_text: str = "",
     ) -> None:
         """Apply the session facts; every field is already localized."""
@@ -91,7 +89,6 @@ class TemporaryShareBanner(QFrame):
         self._participants = participants
         self._remaining = remaining
         self._is_host = is_host
-        self._open = is_open
         self._path_text = path_text
         self.retranslate()
 
@@ -105,12 +102,9 @@ class TemporaryShareBanner(QFrame):
         # dialogs (invite/end/recovery).
         self._title.setText(tr("temporary.banner.generic"))
         detail = tr(self._direction_key)
-        if self._is_host and self._open:
-            detail = f"{detail} · {tr('temporary.banner.open')}"
-        else:
-            detail = f"{detail} · " + tr("temporary.banner.participants").replace(
-                "{count}", str(self._participants)
-            )
+        detail = f"{detail} · " + tr("temporary.banner.participants").replace(
+            "{count}", str(self._participants)
+        )
         if self._remaining:
             detail = f"{detail} · {self._remaining}"
         self._detail.setText(detail)

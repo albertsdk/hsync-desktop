@@ -79,6 +79,10 @@ class TestModel:
         plan = _host_plan("download-only")
         assert PASSWORD not in repr(plan)
 
+    def test_a_plan_without_a_key_is_refused(self):
+        with pytest.raises(ValueError):
+            TemporarySharePlan(role="host", direction="download-only", password="")
+
 
 class TestInvite:
     def test_round_trip_preserves_every_coordinate(self, tmp_path):
@@ -176,6 +180,13 @@ class TestInvite:
             decode_invite(self._raw(payload))
         assert exc.value.reason == reason
 
+    def test_an_empty_password_is_rejected(self):
+        payload = self._payload()
+        payload["password"] = ""
+        with pytest.raises(InviteError) as exc:
+            decode_invite(self._raw(payload))
+        assert exc.value.reason == "invalid_password"
+
     def test_a_qr_matrix_is_available_for_the_invite(self, tmp_path):
         from hsync_desktop.temporary_share.invite import qr_available, qr_matrix
 
@@ -185,10 +196,10 @@ class TestInvite:
         matrix = qr_matrix(text)
         assert matrix and len(matrix) == len(matrix[0])
 
-    def test_an_open_share_still_has_an_invite(self, tmp_path):
-        session = _session(_host_plan("download-only", password=""), tmp_path)
+    def test_the_invite_round_trips_the_session_key(self, tmp_path):
+        session = _session(_host_plan("download-only"), tmp_path)
         plan = decode_invite(encode_invite(session))
-        assert plan.password == ""
+        assert plan.password == PASSWORD
         assert plan.creator_cid == CREATOR
         assert plan.creator_fingerprint == FINGERPRINT
 
@@ -431,40 +442,36 @@ class TestSessionLifecycle:
 
 class TestEngineArgs:
     @pytest.mark.parametrize(
-        ("creator_direction", "host_direction", "writes_flag"),
+        ("creator_direction", "host_direction"),
         [
-            ("upload-only", "upload-only", "--allow-unauthenticated-writes"),
-            ("download-only", "download-only", "--allow-unauthenticated-writes"),
-            ("bidirectional", "bidirectional", "--allow-unauthenticated-writes"),
+            ("upload-only", "upload-only"),
+            ("download-only", "download-only"),
+            ("bidirectional", "bidirectional"),
         ],
     )
-    def test_host_args_follow_the_direction(
-        self, tmp_path, creator_direction, host_direction, writes_flag
-    ):
-        session = _session(_host_plan(creator_direction, password=""), tmp_path)
+    def test_host_args_follow_the_direction(self, tmp_path, creator_direction, host_direction):
+        session = _session(_host_plan(creator_direction), tmp_path)
         args = build_temporary_share_args(session)
         assert "--temporary-host" in args
         assert args[args.index("--sync-direction") + 1] == host_direction
         assert "--temporary-creator-cid" not in args
-        assert writes_flag in args
+        assert not any(arg.startswith("--allow-unauthenticated") for arg in args)
         for flag in ("--no-delta", "--no-serve-peer-blocks", "--no-fetch-from-peers"):
             assert flag in args
 
     @pytest.mark.parametrize(
-        ("creator_direction", "participant_engine", "writes_flag"),
+        ("creator_direction", "participant_engine"),
         [
-            ("upload-only", "download-only", "--allow-unauthenticated-p2p"),
-            ("download-only", "upload-only", "--allow-unauthenticated-writes"),
-            ("bidirectional", "bidirectional", "--allow-unauthenticated-writes"),
+            ("upload-only", "download-only"),
+            ("download-only", "upload-only"),
+            ("bidirectional", "bidirectional"),
         ],
     )
-    def test_joiner_args_map_the_direction(
-        self, tmp_path, creator_direction, participant_engine, writes_flag
-    ):
+    def test_joiner_args_map_the_direction(self, tmp_path, creator_direction, participant_engine):
         plan = TemporarySharePlan(
             role="joiner",
             direction=creator_direction,
-            password="",
+            password=PASSWORD,
             share_name="hsync_" + "0123456789abcdef" * 2,
         )
         session = _session(plan, tmp_path)
@@ -474,7 +481,7 @@ class TestEngineArgs:
         assert "--never-master" in args
         assert args[args.index("--p2p-trust") + 1] == "strict"
         assert args[args.index("--sync-direction") + 1] == participant_engine
-        assert writes_flag in args
+        assert not any(arg.startswith("--allow-unauthenticated") for arg in args)
 
     @pytest.mark.parametrize("direction", ["upload-only", "download-only", "bidirectional"])
     def test_every_mode_keeps_deletions(self, tmp_path, direction):
@@ -483,21 +490,17 @@ class TestEngineArgs:
         assert "--allow-deletions" not in args
         assert args[args.index("--deletion-policy") + 1] == "keep"
 
-    def test_the_passphrase_is_never_in_argv(self, tmp_path):
+    def test_the_session_key_is_never_in_argv(self, tmp_path):
         session = _session(_host_plan("download-only"), tmp_path)
         assert PASSWORD not in " ".join(build_temporary_share_args(session))
 
-    def test_profile_isolates_state_and_carries_the_secret(self, tmp_path):
+    def test_profile_isolates_state_and_carries_the_key(self, tmp_path):
         session = _session(_host_plan("download-only"), tmp_path)
         profile = build_launch_profile(session)
         assert profile.env["HSYNC_STATE_DIR"] == str(session.state_dir)
         assert profile.env["HSYNC_LOCKS_DIR"] == str(session.state_dir / "locks")
         assert profile.p2p_passphrase == PASSWORD
         assert PASSWORD not in repr(profile)
-
-    def test_open_profile_has_no_secret(self, tmp_path):
-        session = _session(_host_plan("download-only", password=""), tmp_path)
-        assert build_launch_profile(session).p2p_passphrase is None
 
 
 class TestMarkerPhases:
@@ -568,7 +571,7 @@ class TestRecoveryContinue:
         orphan = discover_orphans(cache, home=home)[0]
         return session, orphan, home, cache
 
-    def test_a_crashed_host_is_continuable_with_a_new_password(self, tmp_path):
+    def test_a_crashed_host_is_continuable_with_a_new_key(self, tmp_path):
         from hsync_desktop.temporary_share.session import adopt_recovered_session
 
         session, orphan, home, cache = self._orphan(tmp_path)
@@ -581,12 +584,12 @@ class TestRecoveryContinue:
         assert not session.marker_path.exists()
         assert continued.marker_path.exists()
 
-    def test_an_open_host_stays_open(self, tmp_path):
-        from hsync_desktop.temporary_share.session import adopt_recovered_session
+    def test_the_marker_carries_no_open_flag(self, tmp_path):
+        session, _orphan, _home, _cache = self._orphan(tmp_path)
+        import json
 
-        _, orphan, home, cache = self._orphan(tmp_path, password="")
-        continued = adopt_recovered_session(orphan, home=home, cache_root=cache)
-        assert continued.plan.password == ""
+        record = json.loads(session.marker_path.read_text())
+        assert "open" not in record
 
 
 class TestAutoEndMarker:

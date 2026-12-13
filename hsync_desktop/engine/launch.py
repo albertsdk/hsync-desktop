@@ -27,9 +27,10 @@ class EngineLaunchProfile:
     """Environment and p2p secret for a profile-driven run.
 
     ``env`` replaces the inherited ``HSYNC_*`` variables (they are removed, then
-    these are inserted). ``p2p_passphrase`` is ``None`` for an explicit open
-    share; a string is delivered through the platform's secret transport and is
-    never placed in ``repr``, argv or the log.
+    these are inserted). A temporary-share profile always carries a
+    ``p2p_passphrase`` (the session key); when present it is delivered through
+    the platform's secret transport and is never placed in ``repr``, argv or the
+    log.
     """
 
     env: Mapping[str, str] = field(default_factory=dict)

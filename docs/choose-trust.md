@@ -93,6 +93,6 @@ edits the same store the engine uses.
 A [temporary share](temporary-sharing.md) pins only the creator named by the
 invite: the join device runs with strict trust and accepts exactly that
 `(CID, bucket, fingerprint)` in the session's isolated state. There is no
-first-use prompt and no fallback to an open share. Because the pin comes from the
-invite, deliver the invite over a channel you trust; the pin proves the creator,
-not the individual participants.
+first-use prompt and no unauthenticated mode. Because the pin and the session key
+come from the invite, deliver it over a channel you trust; the pin proves the
+creator, not the individual participants.

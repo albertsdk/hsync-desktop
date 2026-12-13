@@ -7,8 +7,8 @@ A temporary share needs more than a binary that starts: the shipped client must
 advertise every option the session relies on and the UI-events schema that
 carries ``temporary_host_ready``. The shared capability helpers treat a missing
 document as permissive; this probe does the opposite and reports a reason, so
-the Desktop can disable the feature instead of silently falling back to an open
-or unprotected run.
+the Desktop can disable the feature instead of silently starting an
+unsupported run.
 
 Consumers: ``hsync_desktop.main_window.temporary_share`` (before a session is
 created) and the File actions (reason shown when unsupported).
@@ -35,8 +35,6 @@ _REQUIRED_P2P_OPTIONS = (
     "--sync-direction",
     "--deletion-policy",
     "--allow-deletions",
-    "--allow-unauthenticated-p2p",
-    "--allow-unauthenticated-writes",
 )
 _MIN_EVENTS_SCHEMA = 4
 

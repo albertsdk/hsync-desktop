@@ -95,7 +95,6 @@ class OrphanedShare:
     deletable: bool
     role: str
     direction: str
-    open: bool
     selection_mode: str
     auto_end_after_sync: bool
     display_label: str
@@ -562,7 +561,6 @@ def write_marker(
         "creator_fingerprint": session.creator_fingerprint,
         "role": session.plan.role,
         "direction": session.plan.direction,
-        "open": session.plan.is_open,
         "launch_phase": phase or _read_phase(session.marker_path) or "allocated",
         "folder_identity": _identity(session.folder),
         "owned_identity": _identity(session.owned_root) if session.owned_root else None,
@@ -652,7 +650,7 @@ def adopt_recovered_session(
     plan = TemporarySharePlan(
         role="host",
         direction=orphan.direction,  # type: ignore[arg-type]
-        password="" if orphan.open else token_urlsafe(18),
+        password=token_urlsafe(18),
         share_name=orphan.share_name,
         selection_mode=orphan.selection_mode,  # type: ignore[arg-type]
         receive_folder=orphan.folder if not orphan.folder_owned else None,
@@ -738,7 +736,6 @@ def discover_orphans(
             owned_root = Path(str(owned_raw)) if owned_raw else None
             role = str(record.get("role") or "")
             direction = str(record.get("direction") or "")
-            is_open = record.get("open") is True
             selection_mode = str(record.get("selection_mode") or "folder")
             auto_end_after_sync = record.get("auto_end_after_sync") is True
             display_label = str(record.get("display_label") or folder.name)
@@ -794,7 +791,6 @@ def discover_orphans(
                 deletable=deletable,
                 role=role,
                 direction=direction,
-                open=is_open,
                 selection_mode=selection_mode,
                 auto_end_after_sync=auto_end_after_sync,
                 display_label=display_label,

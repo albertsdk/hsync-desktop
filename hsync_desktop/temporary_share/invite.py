@@ -5,7 +5,7 @@
 
 The invite is the only text a participant has to receive. It carries the
 coordinates the engine event reported (creator CID + serving certificate
-fingerprint), the generated passphrase, the creator's chosen direction and an
+fingerprint), the generated session key, the creator's chosen direction and an
 optional short safety code. The receiving client never trusts the text: it
 validates every field, and the serving side re-checks the direction at the data
 plane, so a forged or edited invite can only fail closed.
@@ -80,7 +80,7 @@ def _b64decode(text: str) -> bytes:
 def encode_invite(session: TemporaryShareSession) -> str:
     """Serialize *session* into the versioned invite text.
 
-    Only a creator session holds the coordinates and passphrase an invite needs;
+    Only a creator session holds the coordinates and session key an invite needs;
     a participant's session is never re-encoded because it did not choose them.
     """
     if not session.is_host:
@@ -187,12 +187,8 @@ def _valid_password(password: object) -> bool:
     if not isinstance(password, str):
         return False
     size = len(password.encode("utf-8"))
-    if size > 256:
+    if size == 0 or size > 256:
         return False
-    if size == 0:
-        # An empty password is the explicit open share; the invite still carries
-        # the creator coordinates, which is how a participant finds it.
-        return True
     if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in password):
         return False
     try:

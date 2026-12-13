@@ -739,7 +739,6 @@ class TemporaryShareMixin:
             participants=max(getattr(self, "_peers_total", 1) - 1, 0),
             remaining=self._temporary_state_text(),
             is_host=session.is_host,
-            is_open=session.plan.is_open,
             path_text=self._temporary_path_text(session),
         )
 

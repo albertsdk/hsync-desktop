@@ -17,15 +17,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
-from hsync_common.protocol.rdv_tokens import WeakGroupPassphrase, validate_group_passphrase
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -44,7 +41,6 @@ from hsync_desktop.temporary_share.dialog import (
 from hsync_desktop.temporary_share.invite import InviteError, decode_invite
 from hsync_desktop.temporary_share.model import SelectionMode, ShareDirection, TemporarySharePlan
 from hsync_desktop.temporary_share.session import suggested_receive_folder
-from hsync_desktop.widgets.secret_reveal import add_reveal_toggle
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 from hsync_desktop.wizard.stepper import StepIndicator
 from hsync_desktop.wizard.widgets import PrimaryButton, RadioCard, section_title
@@ -197,7 +193,7 @@ class _TemporaryWizard(QDialog):
 
 
 class CreateTemporaryShareWizard(_TemporaryWizard):
-    """Direction → content → protection/options → review."""
+    """Direction → content → options → review."""
 
     def __init__(
         self, parent: QWidget | None = None, *, initial_folder: Path | None = None
@@ -252,40 +248,25 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         content_layout.addStretch(1)
         self.add_page(content_page, tr("wizard.content_title"))
 
-        # 3 — protection and options
-        protection_page = QWidget(self)
-        protection_layout = QVBoxLayout(protection_page)
-        access_hint = QLabel(tr("wizard.protection_hint"), protection_page)
+        # 3 — options
+        options_page = QWidget(self)
+        options_layout = QVBoxLayout(options_page)
+        access_hint = QLabel(tr("wizard.protection_hint"), options_page)
         access_hint.setWordWrap(True)
-        protection_layout.addWidget(access_hint)
-        self._protect = ToggleSwitch(protection_page)
-        self._protect.setChecked(True)
-        protection_layout.addWidget(_toggle_row(tr("temporary.create.protect"), self._protect))
-        password_row = QHBoxLayout()
-        self._password_edit = QLineEdit(generate_passphrase(), protection_page)
-        self._password_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        password_row.addWidget(self._password_edit, 1)
-        self._reveal_action = add_reveal_toggle(self._password_edit)
-        self._regenerate = QPushButton(tr("temporary.create.regenerate"), protection_page)
-        self._regenerate.clicked.connect(lambda: self._password_edit.setText(generate_passphrase()))
-        password_row.addWidget(self._regenerate)
-        protection_layout.addLayout(password_row)
-        self._open_warning = QLabel(tr("temporary.create.open_warning"), protection_page)
-        self._open_warning.setWordWrap(True)
-        self._open_warning.hide()
-        protection_layout.addWidget(self._open_warning)
-        self._code = ToggleSwitch(protection_page)
-        protection_layout.addWidget(_toggle_row(tr("temporary.create.code"), self._code))
-        self._auto_end = ToggleSwitch(protection_page)
-        protection_layout.addWidget(
+        options_layout.addWidget(access_hint)
+        self._code = ToggleSwitch(options_page)
+        self._code.setChecked(True)
+        options_layout.addWidget(_toggle_row(tr("temporary.create.code"), self._code))
+        self._auto_end = ToggleSwitch(options_page)
+        options_layout.addWidget(
             _toggle_row(
                 tr("temporary.auto_end.title"),
                 self._auto_end,
                 tr("temporary.auto_end.desc"),
             )
         )
-        protection_layout.addStretch(1)
-        self.add_page(protection_page, tr("wizard.protection_title"))
+        options_layout.addStretch(1)
+        self.add_page(options_page, tr("wizard.protection_title"))
 
         # 4 — review
         review_page = QWidget(self)
@@ -297,8 +278,6 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         review_layout.addStretch(1)
         self.add_page(review_page, tr("wizard.review_title"))
 
-        self._protect.toggled.connect(self._on_protection)
-        self._on_protection(True)
         self._on_direction("bidirectional")
         self._show_page(0)
 
@@ -315,12 +294,6 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         else:
             self._selection.set_folder_label(tr("temporary.select.exchange_folder"))
 
-    def _on_protection(self, protected: bool) -> None:
-        self._password_edit.setEnabled(protected)
-        self._reveal_action.setEnabled(protected)
-        self._regenerate.setEnabled(protected)
-        self._open_warning.setVisible(not protected)
-
     def on_page_shown(self, index: int) -> None:
         if index == 1:
             sender_only = self._direction == "upload-only"
@@ -333,9 +306,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
                 tr("temporary.summary.direction").replace(
                     "{direction}", tr(_direction_label_key(self._direction))
                 ),
-                tr("temporary.summary.open")
-                if not self._protect.isChecked()
-                else tr("temporary.summary.protected"),
+                tr("temporary.summary.protected"),
                 tr("temporary.summary.code_on")
                 if self._code.isChecked()
                 else tr("temporary.summary.code_off"),
@@ -355,11 +326,6 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             self._review.setText("\n\n".join(parts))
 
     def validate_page(self, index: int) -> str | None:
-        if index == 2 and self._protect.isChecked():
-            try:
-                validate_group_passphrase(self._password_edit.text())
-            except WeakGroupPassphrase:
-                return tr("temporary.create.weak_password")
         if index == 1:
             _mode, _folder, _sources, problem = self._selection.selection()
             return problem
@@ -368,37 +334,18 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             return problem
         return None
 
-    def _build_plan(self) -> TemporarySharePlan:
+    def build_plan(self) -> TemporarySharePlan | None:
         mode, folder, sources, _problem = self._selection.selection()
         return TemporarySharePlan(
             role="host",
             direction=cast(ShareDirection, self._direction),
-            password=self._password_edit.text() if self._protect.isChecked() else "",
+            password=generate_passphrase(),
             code=generate_safety_code() if self._code.isChecked() else None,
             selection_mode=cast(SelectionMode, mode),
             source_paths=sources,
             receive_folder=folder,
             auto_end_after_sync=self._auto_end.isChecked(),
         )
-
-    def build_plan(self) -> TemporarySharePlan | None:
-        plan = self._build_plan()
-        if plan.is_open and not self._confirm_open_share():
-            return None
-        return plan
-
-    def _confirm_open_share(self) -> bool:
-        warning = QMessageBox(self)
-        warning.setIcon(QMessageBox.Icon.Warning)
-        warning.setWindowTitle(tr("temporary.create.title"))
-        warning.setText(tr("temporary.create.open_confirmation"))
-        yes = warning.addButton(
-            tr("temporary.create.open_confirm"), QMessageBox.ButtonRole.DestructiveRole
-        )
-        cancel = warning.addButton(tr("btn.cancel"), QMessageBox.ButtonRole.RejectRole)
-        warning.setDefaultButton(cancel)
-        warning.exec()
-        return warning.clickedButton() is yes
 
 
 class JoinTemporaryShareWizard(_TemporaryWizard):
@@ -485,8 +432,6 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             return
         direction = tr(_direction_label_key(plan.participant_direction))
         text = tr("temporary.summary.direction").replace("{direction}", direction)
-        if plan.is_open:
-            text = f"{text} · {tr('temporary.summary.open')}"
         if plan.code:
             text = f"{text} · {tr('temporary.invite.code')}: {plan.code}"
         self._invite_preview.setText(text)
@@ -527,7 +472,7 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             mode, folder, sources, _problem = self._join_selection.selection()
             parts = [
                 tr("temporary.summary.direction").replace("{direction}", direction),
-                tr("temporary.summary.open") if plan.is_open else tr("temporary.summary.protected"),
+                tr("temporary.summary.protected"),
                 tr("temporary.summary.code_on") if plan.code else tr("temporary.summary.code_off"),
                 tr("temporary.summary.auto_end_on")
                 if self._join_auto_end.isChecked()

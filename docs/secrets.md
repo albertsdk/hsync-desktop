@@ -114,9 +114,10 @@ you to confirm; setting a password stops the prompt. See
 
 ## Temporary shares
 
-A [temporary share](temporary-sharing.md) generates its own password (or starts
-as an explicit open share) and keeps it in the invite, never in your saved
-shares or the normal credential store. The Desktop passes it to the short-lived
-client through the platform secret transport and never writes it to argv, logs
-or settings. Ending the share discards the ephemeral state; copies already held
-by other devices are not removed.
+A [temporary share](temporary-sharing.md) generates its own session key and
+carries it only in the invite; it never touches your saved shares or the normal
+credential store. The Desktop passes it to the short-lived client through the
+platform secret transport and never writes it to argv, logs or settings. Send
+the invite only to the people you choose: whoever holds it can join. Ending the
+share discards the ephemeral state; copies already held by other devices are not
+removed.

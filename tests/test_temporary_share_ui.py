@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from hsync_common.ids import mint_cid
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QDialog, QLabel, QLineEdit
+from PySide6.QtWidgets import QDialog, QLabel
 
 from hsync_desktop.i18n import tr
 from hsync_desktop.temporary_share.banner import TemporaryShareBanner
@@ -45,39 +45,27 @@ def _session(plan: TemporarySharePlan, tmp_path: Path) -> TemporaryShareSession:
 
 
 class TestCreateWizard:
-    def test_protected_default_produces_a_host_plan(self, qtbot, tmp_path):
+    def test_a_generated_key_and_code_produce_a_host_plan(self, qtbot, tmp_path):
         folder = tmp_path / "shared"
         folder.mkdir()
         wizard = CreateTemporaryShareWizard(initial_folder=folder)
         qtbot.addWidget(wizard)
-        assert wizard._protect.isChecked()
+        assert wizard._code.isChecked()
         wizard._direction_cards["download-only"].set_selected(True)
         wizard._selection.set_folder(folder)
-        wizard._password_edit.setText(PASSWORD)
         plan = wizard.build_plan()
         assert plan is not None
         assert plan.role == "host"
         assert plan.direction == "download-only"
-        assert plan.password == PASSWORD
-        assert plan.code is None
+        assert len(plan.password) >= 12
+        assert plan.code is not None and len(plan.code) == 5
         assert plan.auto_end_after_sync is False
 
-    def test_open_share_has_no_password(self, qtbot, tmp_path):
+    def test_the_wizard_has_no_password_controls(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
-        wizard._protect.setChecked(False)
-        assert wizard._password_edit.isEnabled() is False
-        assert not wizard._open_warning.isHidden()
-        wizard._confirm_open_share = lambda: True
-        plan = wizard.build_plan()
-        assert plan is not None and plan.password == "" and plan.code is None
-
-    def test_weak_password_is_refused(self, qtbot, tmp_path):
-        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
-        qtbot.addWidget(wizard)
-        wizard._password_edit.setText("short")
-        assert wizard.validate_page(2) is not None
-        assert wizard.build_plan() is not None  # build is gated by navigation only
+        for attribute in ("_password_edit", "_protect", "_reveal_action", "_regenerate"):
+            assert not hasattr(wizard, attribute), attribute
 
     def test_direction_cards_and_content_step(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
@@ -98,19 +86,19 @@ class TestCreateWizard:
 
 
 class TestOptionalCode:
-    def test_code_is_off_by_default(self, qtbot, tmp_path):
+    def test_code_is_on_by_default(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
-        assert wizard._code.isChecked() is False
-        plan = wizard.build_plan()
-        assert plan is not None and plan.code is None
-
-    def test_code_is_generated_only_when_requested(self, qtbot, tmp_path):
-        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
-        qtbot.addWidget(wizard)
-        wizard._code.setChecked(True)
+        assert wizard._code.isChecked() is True
         plan = wizard.build_plan()
         assert plan is not None and plan.code and len(plan.code) == 5
+
+    def test_code_can_be_disabled(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._code.setChecked(False)
+        plan = wizard.build_plan()
+        assert plan is not None and plan.code is None
 
 
 class TestJoinWizard:
@@ -206,24 +194,10 @@ class TestBanner:
             participants=2,
             remaining="59:00",
             is_host=True,
-            is_open=False,
         )
         assert "hsync_abc" not in banner._title.text()
         assert banner._title.text()
         assert "2" in banner._detail.text()
-        assert not banner._invite_btn.isHidden()
-
-    def test_open_host_still_offers_the_invite(self, qtbot):
-        banner = TemporaryShareBanner()
-        qtbot.addWidget(banner)
-        banner.set_state(
-            share_name="hsync_abc",
-            direction_key="temporary.direction.receive_only",
-            participants=0,
-            remaining="",
-            is_host=True,
-            is_open=True,
-        )
         assert not banner._invite_btn.isHidden()
 
 
@@ -455,10 +429,11 @@ class TestCapabilityProbe:
             "'cli_options': {'p2p': ['--temporary-host', '--temporary-creator-cid', "
             "'--never-master', '--no-delta', '--no-serve-peer-blocks', "
             "'--no-fetch-from-peers', '--p2p-passphrase-fd', '--events-json-fd', "
-            "'--sync-direction', '--deletion-policy', '--allow-deletions', "
-            "'--allow-unauthenticated-p2p', '--allow-unauthenticated-writes']}}))\n"
+            "'--sync-direction', '--deletion-policy', '--allow-deletions']}}))\n"
         )
         script.chmod(0o755)
+        # The unauthenticated flags are no longer required: temporary shares
+        # always run with a session key.
         assert probe_temporary_capabilities(str(script)).supported is True
 
         too_old = tmp_path / "old-client"
@@ -568,6 +543,13 @@ class TestStopRunningSyncPrompt:
         monkeypatch.setattr(window, "_confirm_temporary_folder", lambda plan: True)
         monkeypatch.setattr(window, "_activate_temporary_session", lambda *a, **k: None)
         monkeypatch.setattr(window, "_reset_ui_stopped", lambda: None)
+        # ``_begin_temporary_session`` builds the real session (state dir and
+        # recovery marker in the shared cache) before activating it, so stub the
+        # builder to keep this test from leaving a stale marker behind.
+        monkeypatch.setattr(
+            "hsync_desktop.main_window.temporary_share.create_session_in_place",
+            lambda *a, **k: MagicMock(),
+        )
         monkeypatch.setattr(QMessageBox, "exec", _exec)
         monkeypatch.setattr(
             type(window._engine), "stop_and_wait", lambda self: calls.__setitem__("stop", 1)
@@ -684,7 +666,6 @@ class TestWizardControls:
 
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
-        assert isinstance(wizard._protect, ToggleSwitch)
         assert isinstance(wizard._code, ToggleSwitch)
         assert isinstance(wizard._auto_end, ToggleSwitch)
         assert set(wizard._direction_cards) == {
@@ -693,13 +674,6 @@ class TestWizardControls:
             "bidirectional",
         }
         assert not hasattr(wizard, "_show")
-
-    def test_password_reveal_is_the_inline_action(self, qtbot, tmp_path):
-        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
-        qtbot.addWidget(wizard)
-        assert wizard._password_edit.echoMode() == QLineEdit.EchoMode.Password
-        wizard._reveal_action.setChecked(True)
-        assert wizard._password_edit.echoMode() == QLineEdit.EchoMode.Normal
 
 
 class TestTemporaryMenuPlacement:

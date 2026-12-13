@@ -22,7 +22,7 @@ still matches: inode numbers are reused, so a directory recreated at the same
 path can present the same `(st_dev, st_ino)` as the original. The marker carries
 `folder_owned`, `owned_root`, `folder_created`, `display_label`,
 `selection_mode`, direction, role, creator coordinates and `launch_phase`; it
-never contains the password or invite.
+never contains the session key or invite.
 
 `share_name` is always a generated `hsync_<32 hex>` bucket independent of the
 folder basename; the UI never shows it.
@@ -31,19 +31,19 @@ folder basename; the UI never shows it.
 
 | File | Responsibility |
 | --- | --- |
-| `hsync_desktop/temporary_share/model.py::TemporarySharePlan` | role, direction, password (repr-hidden), optional 5-digit code, selection mode/files, chosen/receive folder, creator coordinates and local `auto_end_after_sync` |
+| `hsync_desktop/temporary_share/model.py::TemporarySharePlan` | role, direction, generated session key (non-empty, repr-hidden), optional 5-digit code, selection mode/files, chosen/receive folder, creator coordinates and local `auto_end_after_sync` |
 | `hsync_desktop/temporary_share/model.py::TemporaryShareSession` | plan, bucket, engine root, state, marker, creator identity, `folder_owned`, `owned_root`, `display_label`, `folder_created`; `engine_direction` maps a joiner |
 | `session.py::create_session_in_place` | validate a user folder and create state + marker; no copy |
 | `session.py::create_receive_session` | validate/create the user receive folder and state + marker |
 | `session.py::create_file_session` | create `~/HSYNC Sessions/<date time>/files`, write the marker first, snapshot-copy files (`copy2`, case-insensitive suffix, free-space preflight) and roll back on error |
 | `session.py::suggested_receive_folder` | `Downloads/HSYNC YYYY-MM-DD HH-MM` with collision suffix |
 | `session.py::cleanup_session` / `cleanup_orphan` | remove only state, marker and the app-owned snapshot; user folders are never deleted |
-| `session.py::discover_orphans` / `adopt_recovered_session` | v3 recovery; Continue reuses a host folder/state with a fresh invite/password |
+| `session.py::discover_orphans` / `adopt_recovered_session` | v3 recovery; Continue reuses a host folder/state with a fresh invite and a new session key |
 | `invite.py::encode_invite/decode_invite` | canonical `hsync-share:v1:` codec; no path, strict CID/fingerprint/name/direction/password |
 | `args.py::build_temporary_share_args` | `p2p -p <root> --group <bucket>`, direction mapping, no mesh/delta, `--deletion-policy keep` in every mode |
 | `args.py::build_launch_profile` | isolated `HSYNC_STATE_DIR`/locks and the secret; no QSettings |
 | `hsync_desktop/temporary_share/dialog.py::FolderSelectionControls` | shared folder/files selector; files only for sending roles; invite/end dialogs remain here |
-| `wizard.py::CreateTemporaryShareWizard` / `JoinTemporaryShareWizard` | step-by-step create/join flows with the shared numbered `StepIndicator`, direction `RadioCard`s, Settings `ToggleSwitch` rows, inline password reveal and review |
+| `wizard.py::CreateTemporaryShareWizard` / `JoinTemporaryShareWizard` | step-by-step create/join flows with the shared numbered `StepIndicator`, direction `RadioCard`s, Settings `ToggleSwitch` rows (safety code on by default, auto-end off) and review |
 | `banner.py::TemporaryShareBanner` | generic label, direction, path, participants, Invite/Open folder/End |
 | `main_window/temporary_share.py::TemporaryShareMixin` | create/join wizards, start, readiness/invite, completion/auto-end, typed end/quit, recovery, UI lock, header identity |
 
@@ -67,8 +67,9 @@ without the cached-files/in-flight detail block, and its title is
 ## Engine/profile
 
 `EngineLaunchProfile` starts the client without QSettings: inherited `HSYNC_*`
-are removed, only the profile env is inserted, and the passphrase uses the
-pipe-fd transport (Windows env). A joiner is pinned through the public
+are removed, only the profile env is inserted, and the generated session key is
+sent as `p2p_passphrase` through the pipe-fd transport (Windows env). A joiner is
+pinned through the public
 `trust peer add` in the isolated state and runs `--p2p-trust strict`; no TOFU.
 The creator publishes an invite only after `temporary_host_ready`, which carries
 the live CID and serving fingerprint.
@@ -123,5 +124,7 @@ A host can Continue with the same folder/state and a new invite.
   verified app-owned roots.
 - No delete/trash/rename/permission action is available in a temporary session;
   Exchange permits additions/content edits only.
-- Paths are shown locally with Open folder; the invite carries no path or name.
-- No passphrase in argv, logs, marker, `repr` or message boxes.
+- Paths are shown locally with Open folder; the invite carries no path or name
+  but it does carry the session key, which is the only credential.
+- No session key in argv, logs, marker, `repr` or message boxes; it exists only
+  in the plan and the invite.

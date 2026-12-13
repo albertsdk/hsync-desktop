@@ -1,10 +1,10 @@
 # Share a folder temporarily
 
 A temporary share moves files directly between devices on the same network for a
-short session. It is not a saved share: it has its own identity and passphrase,
-and the app removes the session state when you end it. Unlike
-normal P2P, a temporary session is discovered over mDNS only and does not use a
-rendezvous server.
+short session. It is not a saved share: it has its own identity and a session key
+carried only by the invite, and the app removes the session state when you end
+it. Unlike normal P2P, a temporary session is discovered over mDNS only and does
+not use a rendezvous server.
 
 You can share an existing folder **in place** — nothing is copied — or, when you
 only send, select individual files that the app copies into a temporary session
@@ -27,11 +27,8 @@ folder. Received files always go to a folder you choose.
      that is removed at End).
    - **Receive files from others**: the folder where incoming files will land.
    - **Exchange**: your local folder; each device has its own synchronized copy.
-4. Leave the **Protect with a password** switch on (use the eye icon to reveal
-   it), or confirm an open share. The optional verification code switch is off
-   by default.
-5. Optionally enable **End automatically after a successful sync**. Review the
-   summary and start.
+4. Optionally turn off the verification code (it is on by default) and enable
+   **End automatically after a successful sync**. Review the summary and start.
 
 When a persistent sync is running, starting a temporary share asks for
 confirmation before stopping it; with no sync running the share starts without
@@ -47,8 +44,8 @@ If the installed client does not advertise the temporary options and events
 contract, the entry points are disabled with the missing capability named.
 When the session is ready, the invite window opens; choose **Copy invite** (the
 button confirms the copy) and send the invite text. The invite contains no
-source path. A protected share also contains the session password, so share it
-only with the people you choose.
+source path but it does contain the session key, so share it only with the
+people you choose.
 
 ## Join a share
 
@@ -105,7 +102,7 @@ If the app crashed, the next launch offers recovery. Cleanup only runs when you
 confirm it, only for a record whose phase and free client lock prove no writer is
 alive, and a folder that no longer matches the record is left in place. A host
 record can be **continued** with the same folder/identity and a new invite and
-password; a participant record cannot be continued without an invite.
+session key; a participant record cannot be continued without an invite.
 
 ## Limits
 
@@ -113,5 +110,5 @@ password; a participant record cannot be continued without an invite.
 - The app never deletes user folders or user files.
 - Auto-end closes only after a verified successful sync and keeps your files.
 - Only regular files and folders travel; symlinks and special files are refused.
-- Open shares (no password) are available on the whole network; use them only on
-  a trusted network.
+- The invite is the only credential: whoever holds it can join, so send it over a
+  channel you trust and only to the people you choose.

@@ -595,8 +595,13 @@ disable unsupported controls) is realized in
   ends it. An opt-in, local “end after a successful sync” switch uses the same
   verified completion evidence; it is never encoded in the invite.
 - **Wizard, not a form**: create and join are step-by-step wizards using the
-  Setup-wizard direction cards and Settings toggle/reveal controls; the invite
+  Setup-wizard direction cards and Settings toggle switches; the invite
   code is five digits and labels do not advertise a digit count.
+- **Invitation model, always authenticated**: every session gets a generated
+  high-entropy key that the user never sets or sees; it lives only in the plan
+  and the invite, so the invite is the sole credential and there is no open,
+  unauthenticated mode. The safety code is on by default so the two screens can
+  compare it out of band.
 - **Local-only end, user data preserved**: stopping is local; no remote wipe.
   End removes temporary state/marker and an app-owned selected-files snapshot only,
   after the client/worker exit is verified. User folders and files remain; Cancel

@@ -826,7 +826,9 @@ class TestSubprocessTransport:
         assert "HSYNC_P2P_KEY" not in proc.env.vars
         assert "HSYNC_P2P_PASSPHRASE" not in proc.env.vars
 
-    def test_an_open_profile_sends_no_secret_and_no_keyless_flag(self, qtbot, monkeypatch, spawn):
+    def test_a_secretless_profile_sends_no_secret_and_no_keyless_flag(
+        self, qtbot, monkeypatch, spawn
+    ):
         monkeypatch.setattr(process_module, "_IS_WINDOWS", True)
         engine = HsyncEngine(binary_path="/fake/hsync")
         profile = EngineLaunchProfile(env={"HSYNC_STATE_DIR": "/tmp/state"})

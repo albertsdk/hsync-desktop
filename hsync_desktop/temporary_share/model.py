@@ -67,15 +67,15 @@ def creator_direction_label(direction: str) -> str:
 class TemporarySharePlan:
     """What the user asked for, before any path or identity exists.
 
-    ``password`` is the generated session passphrase or an empty string for an
-    explicit open share; it is excluded from ``repr`` so a diagnostic can never
-    print the group secret. ``code`` is the short safety code shown on both
-    screens; it is not a credential.
+    ``password`` is the session key generated for this share; the user never
+    sets or sees it, so it is always non-empty. It is excluded from ``repr`` so
+    a diagnostic can never print the group secret. ``code`` is the short safety
+    code shown on both screens; it is not a credential.
     """
 
     role: ShareRole
     direction: ShareDirection
-    password: str = field(default="", repr=False)
+    password: str = field(repr=False)
     code: str | None = None
     share_name: str | None = None
     creator_cid: str | None = None
@@ -92,11 +92,8 @@ class TemporarySharePlan:
             raise ValueError(f"unknown direction: {self.direction!r}")
         if self.selection_mode not in SELECTION_MODES:
             raise ValueError(f"unknown selection mode: {self.selection_mode!r}")
-
-    @property
-    def is_open(self) -> bool:
-        """Whether the share has no passphrase (explicit open mode)."""
-        return not self.password
+        if not self.password:
+            raise ValueError("a temporary share needs a session key")
 
     @property
     def participant_direction(self) -> str:
