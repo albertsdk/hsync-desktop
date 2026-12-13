@@ -14,8 +14,12 @@ folders are never deleted by the app.
 | Selected files (sender only) | `~/HSYNC Sessions/<date time>/files` | app-owned snapshot; End removes the `<date time>` directory |
 
 Every session also owns `.hsync-desktop-share-<id>` under the user's home (state:
-identity, pins, sync DB, locks, trash) and a v2 marker under
-`CacheLocation/temporary-shares/<session_id>.json`. The marker carries
+identity, pins, sync DB, locks, trash) and a v3 marker under
+`CacheLocation/temporary-shares/<session_id>.json`. The state root is stamped
+with an ownership token (`session.py::STATE_OWNER_FILENAME`, 0600) that the
+marker records, and cleanup/recovery delete a state root only while that token
+still matches: inode numbers are reused, so a directory recreated at the same
+path can present the same `(st_dev, st_ino)` as the original. The marker carries
 `folder_owned`, `owned_root`, `folder_created`, `display_label`,
 `selection_mode`, direction, role, creator coordinates and `launch_phase`; it
 never contains the password or invite.
@@ -34,7 +38,7 @@ folder basename; the UI never shows it.
 | `session.py::create_file_session` | create `~/HSYNC Sessions/<date time>/files`, write the marker first, snapshot-copy files (`copy2`, case-insensitive suffix, free-space preflight) and roll back on error |
 | `session.py::suggested_receive_folder` | `Downloads/HSYNC YYYY-MM-DD HH-MM` with collision suffix |
 | `session.py::cleanup_session` / `cleanup_orphan` | remove only state, marker and the app-owned snapshot; user folders are never deleted |
-| `session.py::discover_orphans` / `adopt_recovered_session` | v2 recovery; Continue reuses a host folder/state with a fresh invite/password |
+| `session.py::discover_orphans` / `adopt_recovered_session` | v3 recovery; Continue reuses a host folder/state with a fresh invite/password |
 | `invite.py::encode_invite/decode_invite` | canonical `hsync-share:v1:` codec; no path, strict CID/fingerprint/name/direction/password |
 | `args.py::build_temporary_share_args` | `p2p -p <root> --group <bucket>`, direction mapping, no mesh/delta, `--deletion-policy keep` in every mode |
 | `args.py::build_launch_profile` | isolated `HSYNC_STATE_DIR`/locks and the secret; no QSettings |

@@ -59,7 +59,12 @@ __all__ = [
 FOLDER_PREFIX = "hsync_"
 STATE_PREFIX = ".hsync-desktop-share-"
 SESSIONS_DIRNAME = "HSYNC Sessions"
-MARKER_VERSION = 2
+MARKER_VERSION = 3
+# Ownership stamp written inside the state root. A directory that is removed and
+# recreated at the same path can come back with the *same* (st_dev, st_ino) —
+# inode numbers are reused — so the token file, which a replacement cannot carry,
+# is the only reliable proof that the root is still the one this session made.
+STATE_OWNER_FILENAME = ".hsync-desktop-owner"
 _MAX_MARKERS = 64
 
 
@@ -73,7 +78,7 @@ class UnsafeCleanup(RuntimeError):
 
 @dataclass(frozen=True, slots=True)
 class OrphanedShare:
-    """One v2 marker left behind by a previous run that did not clean up."""
+    """One v3 marker left behind by a previous run that did not clean up."""
 
     session_id: str
     share_name: str
@@ -181,6 +186,24 @@ def _identity(path: Path) -> list[int | None]:
     return [info.st_dev, info.st_ino]
 
 
+def _write_state_token(state_dir: Path) -> None:
+    """Stamp a fresh ownership token inside *state_dir* (0600)."""
+    atomic_write_text(state_dir / STATE_OWNER_FILENAME, secrets.token_hex(16), mode=0o600)
+
+
+def _read_state_token(state_dir: Path) -> str | None:
+    try:
+        token = (state_dir / STATE_OWNER_FILENAME).read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return token or None
+
+
+def _state_root_is_ours(path: Path, expected: object) -> bool:
+    """True when *path* still carries the ownership token the marker recorded."""
+    return isinstance(expected, str) and expected != "" and _read_state_token(path) == expected
+
+
 def _same_identity(path: Path, expected: object) -> bool:
     if not isinstance(expected, list) or len(expected) != 2:
         return False
@@ -189,6 +212,19 @@ def _same_identity(path: Path, expected: object) -> bool:
     except OSError:
         return False
     return [info.st_dev, info.st_ino] == expected
+
+
+def _root_intact(path: Path, expected: object, *, state: bool) -> bool:
+    """True when *path* still matches the ownership proof recorded in the marker.
+
+    The state root is proven by its token (see ``STATE_OWNER_FILENAME``: inode
+    numbers cannot distinguish a recreated directory from the original); the
+    user-visible snapshot root, which cannot carry a stamp, keeps the
+    ``(st_dev, st_ino)`` identity.
+    """
+    if state:
+        return _state_root_is_ours(path, expected)
+    return _same_identity(path, expected)
 
 
 def _restrict_windows_acl(path: Path) -> None:
@@ -229,6 +265,7 @@ def _new_state_dir(home: Path) -> Path:
     path = home / f"{STATE_PREFIX}{secrets.token_hex(8)}"
     path.mkdir(mode=stat.S_IRWXU)
     _restrict_windows_acl(path)
+    _write_state_token(path)
     return path
 
 
@@ -503,7 +540,7 @@ def write_marker(
     cache_root: Path | None = None,
     phase: str | None = None,
 ) -> Path:
-    """Persist the v2 recovery record atomically (0600); no secrets."""
+    """Persist the v3 recovery record atomically (0600); no secrets."""
     marker_dir = cache_root or session.marker_path.parent
     marker = marker_dir / f"{session.session_id}.json"
     payload = {
@@ -528,7 +565,7 @@ def write_marker(
         "launch_phase": phase or _read_phase(session.marker_path) or "allocated",
         "folder_identity": _identity(session.folder),
         "owned_identity": _identity(session.owned_root) if session.owned_root else None,
-        "state_identity": _identity(session.state_dir),
+        "state_token": _read_state_token(session.state_dir),
     }
     atomic_write_text(
         marker,
@@ -572,7 +609,7 @@ def cleanup_session(session: TemporaryShareSession, *, home: Path | None = None)
     marker = _read_marker(session.marker_path)
     base_home = (home or session.state_dir.parent).resolve()
     expected = marker or {}
-    roots: list[tuple[Path, str, bool]] = [(session.state_dir, "state_identity", True)]
+    roots: list[tuple[Path, str, bool]] = [(session.state_dir, "state_token", True)]
     if session.folder_owned:
         owned = session.owned_root or session.folder.parent
         roots.insert(0, (owned, "owned_identity", False))
@@ -585,7 +622,7 @@ def cleanup_session(session: TemporaryShareSession, *, home: Path | None = None)
             safe = _safe_owned_snapshot_root(path, home=base_home)
         if not safe:
             raise UnsafeCleanup(f"refusing to delete an unsafe path: {path}")
-        if expected and not _same_identity(path, expected.get(key)):
+        if expected and not _root_intact(path, expected.get(key), state=is_state):
             raise UnsafeCleanup(f"refusing to delete a path that changed identity: {path}")
         _remove_tree(path)
     staging = session.folder / f".hsync-import-{session.session_id}"
@@ -677,7 +714,7 @@ def cleanup_orphan(orphan: OrphanedShare, *, home: Path | None = None) -> None:
 def discover_orphans(
     cache_root: Path | None = None, *, home: Path | None = None
 ) -> list[OrphanedShare]:
-    """Read v2 recovery records; never deletes or guesses ownership."""
+    """Read v3 recovery records; never deletes or guesses ownership."""
     root = (cache_root or cache_dir()) / "temporary-shares"
     try:
         candidates = sorted(root.glob("*.json"))[:_MAX_MARKERS]
@@ -710,8 +747,8 @@ def discover_orphans(
             continue
         if not session_id or marker_path.stem != session_id:
             continue
-        state_safe = _safe_state_root(state_dir, home=base_home) and _same_identity(
-            state_dir, record.get("state_identity")
+        state_safe = _safe_state_root(state_dir, home=base_home) and _root_intact(
+            state_dir, record.get("state_token"), state=True
         )
         owned_safe = bool(
             owned_root

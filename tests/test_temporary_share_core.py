@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
 import stat
 from pathlib import Path
 
@@ -30,6 +31,8 @@ from hsync_desktop.temporary_share.model import (
     participant_direction,
 )
 from hsync_desktop.temporary_share.session import (
+    MARKER_VERSION,
+    STATE_OWNER_FILENAME,
     UnsafeCleanup,
     cleanup_session,
     discover_orphans,
@@ -216,6 +219,7 @@ class TestSessionLifecycle:
         assert stat.S_IMODE(session.state_dir.stat().st_mode) == 0o700
         assert stat.S_IMODE(session.marker_path.stat().st_mode) == 0o600
         assert PASSWORD not in session.marker_path.read_text()
+        assert (session.state_dir / STATE_OWNER_FILENAME).read_text(encoding="ascii")
 
         cleanup_session(session, home=home)
         assert folder.exists()
@@ -333,8 +337,18 @@ class TestSessionLifecycle:
 
     def test_cleanup_refuses_a_replaced_state_root(self, tmp_path):
         session, home, cache, folder = self._in_place(tmp_path)
-        session.state_dir.rmdir()
+        shutil.rmtree(session.state_dir)
         session.state_dir.mkdir()
+        with pytest.raises(UnsafeCleanup):
+            cleanup_session(session, home=home)
+        assert folder.exists()
+        assert session.state_dir.exists()
+
+    def test_cleanup_trusts_the_owner_token_not_the_inode(self, tmp_path):
+        # A filesystem may hand the same (st_dev, st_ino) back to a directory
+        # recreated at the same path, so the token is the ownership proof.
+        session, home, cache, folder = self._in_place(tmp_path)
+        (session.state_dir / STATE_OWNER_FILENAME).unlink()
         with pytest.raises(UnsafeCleanup):
             cleanup_session(session, home=home)
         assert folder.exists()
@@ -509,7 +523,7 @@ class TestMarkerPhases:
         session, home, cache = self._session(tmp_path)
         assert session.marker_path.parent == cache / "temporary-shares"
         record = json.loads(session.marker_path.read_text())
-        assert record["version"] == 2
+        assert record["version"] == MARKER_VERSION
         assert record["folder_owned"] is False
         assert record["launch_phase"] == "allocated"
 
