@@ -43,7 +43,7 @@ from hsync_desktop.fonts import (
     ui_font,
 )
 from hsync_desktop.i18n import tr
-from hsync_desktop.icons import icon
+from hsync_desktop.icons import HEADER_ICON_PX, icon
 from hsync_desktop.settings import (
     SETTINGS_APP,
     SETTINGS_ORG,
@@ -78,6 +78,27 @@ DISCLAIMER_VERSION = 1
 _DISCLAIMER_VERSION_KEY = "ui/disclaimer_version"
 _LEGACY_DISCLAIMER_KEY = "ui/disclaimer_accepted"
 _LEGACY_DISCLAIMER_VERSION = 1
+
+_DIRECTION_ICON_NAMES = {
+    "bidirectional": "sync-bidirectional",
+    "upload-only": "sync-upload",
+    "download-only": "sync-download",
+}
+_DIRECTION_LABEL_KEYS = {
+    "bidirectional": "settings.sync_direction.bidirectional",
+    "upload-only": "settings.sync_direction.upload_only",
+    "download-only": "settings.sync_direction.download_only",
+}
+
+
+def direction_icon_name(direction: str) -> str:
+    """Header icon for a sync direction (bidirectional when unknown)."""
+    return _DIRECTION_ICON_NAMES.get(direction, "sync-bidirectional")
+
+
+def direction_label_key(direction: str) -> str:
+    """Translation key for a sync direction's user-facing label."""
+    return _DIRECTION_LABEL_KEYS.get(direction, "settings.sync_direction.bidirectional")
 
 
 def _accepted_disclaimer_version(settings: QSettings) -> int:
@@ -142,19 +163,23 @@ class StartMixin:
 
         return _Path(self._local_path).name or self._local_path
 
+    def _apply_sync_direction_indicator(self, direction: str) -> None:
+        """Render the header's direction arrow and its tooltip."""
+        tooltip = tr(direction_label_key(direction))
+        self._sync_dir_icon.setPixmap(
+            icon(direction_icon_name(direction)).pixmap(HEADER_ICON_PX, HEADER_ICON_PX)
+        )
+        self._sync_dir_icon.setToolTip(tooltip)
+        self._sync_dir_icon.setAccessibleName(tooltip)
+        self._sync_dir_icon.show()
+
     def _update_path_display(self) -> None:
         """Update the path label, sync direction icon, and remote endpoint."""
         if getattr(self, "_temporary_session", None) is not None:
             # The temporary surface owns the header: never let a later settings
             # or path refresh reveal the persistent share name again.
-            self._path_label.setText(tr("temporary.window.title"))
-            self._path_label.setToolTip(tr("temporary.window.lan"))
-            self._path_label.show()
-            self._shares_button.setVisible(False)
-            self._remote_label.setText(tr("temporary.window.lan"))
+            self._apply_temporary_identity()
             return
-        from hsync_desktop.icons import HEADER_ICON_PX
-        from hsync_desktop.icons import icon as get_icon
 
         # Primary/secondary is a p2p concept; Server Mode has no such role, so
         # hide the label and its icon there instead of a permanent "Secondary".
@@ -166,7 +191,7 @@ class StartMixin:
         if self._local_path:
             # ── Folder icon + share name (local path in the tooltip) ──────
             self._path_icon_label.setPixmap(
-                get_icon("folder-open").pixmap(HEADER_ICON_PX, HEADER_ICON_PX)
+                icon("folder-open").pixmap(HEADER_ICON_PX, HEADER_ICON_PX)
             )
             self._path_icon_label.show()
             share_name = self._share_display_name()
@@ -195,27 +220,12 @@ class StartMixin:
             # ── Sync direction icon ───────────────────────────────────
             s = QSettings(SETTINGS_ORG, SETTINGS_APP)
             direction = str(s.value("sync/direction", DEFAULT_SYNC_DIRECTION, str))
-            dir_icon_map = {
-                "bidirectional": "sync-bidirectional",
-                "upload-only": "sync-upload",
-                "download-only": "sync-download",
-            }
-            dir_tip_map = {
-                "bidirectional": tr("settings.sync_direction.bidirectional"),
-                "upload-only": tr("settings.sync_direction.upload_only"),
-                "download-only": tr("settings.sync_direction.download_only"),
-            }
-            icon_name = dir_icon_map.get(direction, "sync-bidirectional")
-            self._sync_dir_icon.setPixmap(
-                get_icon(icon_name).pixmap(HEADER_ICON_PX, HEADER_ICON_PX)
-            )
-            self._sync_dir_icon.setToolTip(dir_tip_map.get(direction, ""))
-            self._sync_dir_icon.show()
+            self._apply_sync_direction_indicator(direction)
 
             # ── Remote endpoint icon + label ──────────────────────────
             if p2p_enabled:
                 self._remote_icon.setPixmap(
-                    get_icon("network-p2p").pixmap(HEADER_ICON_PX, HEADER_ICON_PX)
+                    icon("network-p2p").pixmap(HEADER_ICON_PX, HEADER_ICON_PX)
                 )
                 group = str(s.value("p2p/group", DEFAULT_GROUP, str)).strip()
                 if group:
@@ -232,7 +242,7 @@ class StartMixin:
                 self._group_label.hide()
             else:
                 self._remote_icon.setPixmap(
-                    get_icon("network-cloud").pixmap(HEADER_ICON_PX, HEADER_ICON_PX)
+                    icon("network-cloud").pixmap(HEADER_ICON_PX, HEADER_ICON_PX)
                 )
                 server_ip = self._engine.server_ip or ""
                 if not server_ip:

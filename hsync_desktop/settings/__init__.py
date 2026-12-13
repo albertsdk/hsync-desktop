@@ -31,6 +31,7 @@ from hsync_desktop.settings.cli_args import (
     mark_plan_confirmation_seen,
     save_bandwidth_limits,
     secure_config_file,
+    set_log_panel_visible,
     trash_retention_days,
 )
 from hsync_desktop.settings.credential_dialogs import ApiKeyDialog, P2PKeyDialog
@@ -63,5 +64,6 @@ __all__ = [
     "mark_plan_confirmation_seen",
     "save_bandwidth_limits",
     "secure_config_file",
+    "set_log_panel_visible",
     "trash_retention_days",
 ]

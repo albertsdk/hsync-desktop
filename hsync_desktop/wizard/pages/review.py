@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QLabel,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -86,15 +85,8 @@ class ReviewPage(WizardPage):
 
     def __init__(self) -> None:
         super().__init__()
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-
-        # Scrollable so long bodies (behaviour/checks) are never clipped.
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        content = QWidget()
-        layout = QVBoxLayout(content)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
         self._sections: dict[str, tuple[QWidget, QLabel, QPushButton, QLabel]] = {}
         for section in ("mode", "folder", "connection", "behaviour", "checks"):
             box = QWidget()
@@ -126,8 +118,6 @@ class ReviewPage(WizardPage):
         self._note = muted_label()
         layout.addWidget(self._note)
         layout.addStretch(1)
-        scroll.setWidget(content)
-        outer.addWidget(scroll)
         self.apply_translations()
 
     def apply_translations(self) -> None:

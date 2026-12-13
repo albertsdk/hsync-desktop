@@ -3023,17 +3023,6 @@ class FileTransferTable(QTableView):
             direction_font=self._direction_font,
         )
 
-    def temporary_transfer_stats(self) -> tuple[int, int, int]:
-        """(rows, known bytes, in-flight rows) for the cached table state."""
-        snapshot = self.status_snapshot()
-        in_flight = sum(
-            1
-            for transfer in snapshot.values()
-            if transfer.status in (TransferStatus.DOWNLOADING, TransferStatus.UPLOADING)
-        )
-        size = sum(int(getattr(transfer, "size", 0) or 0) for transfer in snapshot.values())
-        return len(snapshot), size, in_flight
-
     def status_snapshot(self) -> dict[str, FileTransfer]:
         """Copies of the rows that carry a classification, keyed by path.
 

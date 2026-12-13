@@ -39,9 +39,26 @@ folder basename; the UI never shows it.
 | `args.py::build_temporary_share_args` | `p2p -p <root> --group <bucket>`, direction mapping, no mesh/delta, `--deletion-policy keep` in every mode |
 | `args.py::build_launch_profile` | isolated `HSYNC_STATE_DIR`/locks and the secret; no QSettings |
 | `hsync_desktop/temporary_share/dialog.py::FolderSelectionControls` | shared folder/files selector; files only for sending roles; invite/end dialogs remain here |
-| `wizard.py::CreateTemporaryShareWizard` / `JoinTemporaryShareWizard` | step-by-step create/join flows with direction `RadioCard`s, Settings `ToggleSwitch` rows, inline password reveal and review |
+| `wizard.py::CreateTemporaryShareWizard` / `JoinTemporaryShareWizard` | step-by-step create/join flows with the shared numbered `StepIndicator`, direction `RadioCard`s, Settings `ToggleSwitch` rows, inline password reveal and review |
 | `banner.py::TemporaryShareBanner` | generic label, direction, path, participants, Invite/Open folder/End |
-| `main_window/temporary_share.py::TemporaryShareMixin` | create/join wizards, start, readiness/invite, completion/auto-end, typed end/quit, recovery, UI lock |
+| `main_window/temporary_share.py::TemporaryShareMixin` | create/join wizards, start, readiness/invite, completion/auto-end, typed end/quit, recovery, UI lock, header identity |
+
+The temporary header never shows the session bucket (`hsync_<id>`):
+`TemporaryShareMixin._apply_temporary_identity` keeps the generic folder label,
+sets the LAN-side label from `temporary.window.users`, forces the `network-p2p`
+icon, and renders the arrow from `TemporaryShareSession.engine_direction`
+(the host's chosen direction, the joiner's mapped local direction).
+`EventsMixin._on_group_detected` ignores the engine group while a temporary
+session is active, and `UiBuildMixin._render_connection_badge` treats the
+session as p2p, so later group/status events cannot replace the generic label or
+icon. `TemporaryShareMixin._restore_temporary_header` returns the header/log
+pane to the persistent settings on exit.
+
+`InviteDialog` shows the copyable invite text only (the QR code is hidden for
+now); **Copy invite** writes the clipboard and briefly renames the button to
+`temporary.invite.copied`. `EndShareDialog` shows `temporary.end.summary_*`
+without the cached-files/in-flight detail block, and its title is
+`temporary.end.title`.
 
 ## Engine/profile
 

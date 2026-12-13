@@ -263,6 +263,11 @@ class FilePanel(QWidget):
         nav_layout.addWidget(self._btn_search)
 
         table_layout.addWidget(nav_bar)
+        self._stale_banner = QLabel(self._table_container)
+        self._stale_banner.setWordWrap(True)
+        self._stale_banner.setStyleSheet("padding: 4px 6px;")
+        self._stale_banner.hide()
+        table_layout.insertWidget(0, self._stale_banner)
         self._activity_label = QLabel(self._table_container)
         self._activity_label.setStyleSheet("padding: 2px 6px;")
         self._activity_label.hide()
@@ -271,11 +276,6 @@ class FilePanel(QWidget):
         self._activity_list.setMaximumHeight(96)
         self._activity_list.hide()
         table_layout.addWidget(self._activity_list)
-        self._stale_banner = QLabel(self._table_container)
-        self._stale_banner.setWordWrap(True)
-        self._stale_banner.setStyleSheet("padding: 4px 6px;")
-        self._stale_banner.hide()
-        table_layout.addWidget(self._stale_banner)
         table_layout.addWidget(self._table)
 
         ui_table.setParent(None)
@@ -783,11 +783,6 @@ class FilePanel(QWidget):
         if not items:
             return
         self._start_import(items)
-
-    def temporary_file_stats(self) -> tuple[int, int, int]:
-        """Cached (files, bytes, in-flight) for the temporary end summary."""
-        stats = getattr(self._table, "temporary_transfer_stats", None)
-        return tuple(stats()) if callable(stats) else (0, 0, 0)  # type: ignore[return-value]
 
     def set_temporary_drop(
         self,

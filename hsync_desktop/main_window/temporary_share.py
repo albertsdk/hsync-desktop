@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 from hsync_desktop.engine import HsyncEngine
 from hsync_desktop.file_panel import FilePanel
 from hsync_desktop.i18n import register_language_callback, tr
+from hsync_desktop.icons import HEADER_ICON_PX, icon
 from hsync_desktop.temporary_share.args import (
     build_launch_profile,
     build_temporary_share_args,
@@ -90,7 +91,6 @@ class TemporaryShareMixin:
     _temporary_invite_text: str | None
     _temporary_previous_title: str
     _temporary_menu_was_visible: bool
-    _temporary_log_was_visible: bool
     _log_pane: Any
     _path_icon_label: Any
     _temporary_prompt_queued: bool
@@ -98,12 +98,16 @@ class TemporaryShareMixin:
     _temporary_prompt_generation: int
     _path_label: Any
     _remote_label: Any
+    _remote_icon: Any
+    _remote_base_tip: str
     _sync_dir_icon: Any
     _share_store: Any
     _temporary_last_counters: dict
     _temporary_copy_dialog: QProgressDialog | None
     _temporary_capability_ok: bool
     _update_path_display: Callable[[], None]
+    _apply_sync_direction_indicator: Callable[[str], None]
+    _apply_log_visibility: Callable[[], None]
     _tray: Any
     _engine: HsyncEngine
     _menu_file: QMenu
@@ -149,7 +153,6 @@ class TemporaryShareMixin:
         self._temporary_invite_text = None
         self._temporary_previous_title = ""
         self._temporary_menu_was_visible = True
-        self._temporary_log_was_visible = False
         self._temporary_prompt_queued = False
         self._temporary_activity_generation = 0
         self._temporary_prompt_generation = 0
@@ -647,16 +650,32 @@ class TemporaryShareMixin:
         window.menuBar().setVisible(False)
         log_pane = getattr(self, "_log_pane", None)
         if log_pane is not None:
-            self._temporary_log_was_visible = bool(log_pane.isVisible())
             log_pane.setVisible(False)
         self._path_icon_label.setEnabled(False)
         self._path_label.setEnabled(False)
         self._remote_label.setEnabled(False)
+        self._apply_temporary_identity()
+
+    def _apply_temporary_identity(self) -> None:
+        """Render the local-network identity without exposing the session bucket."""
+        session = self._temporary_session
+        if session is None:
+            return
+        self._path_icon_label.setPixmap(icon("folder-open").pixmap(HEADER_ICON_PX, HEADER_ICON_PX))
+        self._path_icon_label.show()
         self._path_label.setText(tr("temporary.window.title"))
         self._path_label.setToolTip(tr("temporary.window.lan"))
         self._path_label.show()
         self._shares_button.setVisible(False)
-        self._remote_label.setText(tr("temporary.window.lan"))
+        self._apply_sync_direction_indicator(session.engine_direction)
+        identity = tr("temporary.window.users")
+        self._remote_base_tip = identity
+        self._remote_icon.setPixmap(icon("network-p2p").pixmap(HEADER_ICON_PX, HEADER_ICON_PX))
+        self._remote_icon.setToolTip(identity)
+        self._remote_icon.show()
+        self._remote_label.setText(identity)
+        self._remote_label.setToolTip(identity)
+        self._remote_label.show()
 
     def _restore_temporary_header(self, session: TemporaryShareSession) -> None:
         del session
@@ -664,9 +683,7 @@ class TemporaryShareMixin:
         if self._temporary_previous_title:
             window.setWindowTitle(self._temporary_previous_title)
         window.menuBar().setVisible(self._temporary_menu_was_visible)
-        log_pane = getattr(self, "_log_pane", None)
-        if log_pane is not None:
-            log_pane.setVisible(self._temporary_log_was_visible)
+        self._apply_log_visibility()
         self._path_icon_label.setEnabled(True)
         self._path_label.setEnabled(True)
         self._remote_label.setEnabled(True)
@@ -898,8 +915,6 @@ class TemporaryShareMixin:
                 self._end_summary(session),
                 cast(QWidget, self),
                 folder=str(session.folder),
-                details=self._end_details(),
-                folder_owned=session.folder_owned,
             )
             if dialog.exec() != QDialog.DialogCode.Accepted or dialog.choice is None:
                 # Cancelled: restore the role's normal drop/mutation policy.
@@ -1016,19 +1031,6 @@ class TemporaryShareMixin:
                 tr("temporary.end.stop_unconfirmed"),
             )
 
-    def _end_details(self) -> str:
-        files, size, in_flight = self._file_panel.temporary_file_stats()
-        details = (
-            tr("temporary.end.details")
-            .replace("{files}", str(files))
-            .replace("{size}", f"{size / (1024 * 1024):.1f}")
-        )
-        if in_flight:
-            details = f"{details}\n" + tr("temporary.end.in_flight").replace(
-                "{count}", str(in_flight)
-            )
-        return details
-
     def _end_summary(self, session: TemporaryShareSession) -> str:
         key = (
             "temporary.end.summary_snapshot"
@@ -1050,8 +1052,6 @@ class TemporaryShareMixin:
             self._end_summary(session),
             cast(QWidget, self),
             folder=str(session.folder),
-            details=self._end_details(),
-            folder_owned=session.folder_owned,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.choice is None:
             return False

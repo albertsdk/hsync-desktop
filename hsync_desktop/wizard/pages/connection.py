@@ -100,8 +100,11 @@ def _resolve_server_trust(
 
 
 # Shared form-label width: keeps the share-name field aligned with the
-# mode-specific fields; longer translations wrap instead of squeezing the field.
-_MAX_LABEL_WIDTH = 200
+# mode-specific and automation fields; longer translations wrap instead of
+# squeezing the field. The minimum widens short translations that still read
+# cramped at the old 200 px cap.
+_MIN_LABEL_WIDTH = 220
+_MAX_LABEL_WIDTH = 240
 
 # Tooltips explain the jargon without changing the visible labels.
 _TOOLTIP_KEYS = {
@@ -700,15 +703,16 @@ class ConnectionPage(WizardPage):
         """Give every form label a common width so all fields share a column.
 
         The share-name field lives in its own common form above the
-        mode-specific forms; without this its column (and therefore its width)
-        would differ from the other fields. Long translations wrap instead of
-        squeezing the fields.
+        mode-specific forms and the automation switches sit in their own group;
+        without this their columns (and therefore their widths) would differ from
+        the other fields. Long translations wrap instead of squeezing the fields.
         """
         labels = [label for (_container, _field, _error, label) in self._rows.values()]
+        labels.extend(label for label, _switch, _key in self._automation_rows)
         if not labels:
             return
         natural = max(label.fontMetrics().horizontalAdvance(label.text()) for label in labels)
-        width = min(natural + 6, _MAX_LABEL_WIDTH)
+        width = max(_MIN_LABEL_WIDTH, min(natural + 6, _MAX_LABEL_WIDTH))
         for label in labels:
             label.setWordWrap(True)
             label.setFixedWidth(width)

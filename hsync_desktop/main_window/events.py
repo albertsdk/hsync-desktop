@@ -685,6 +685,10 @@ class EventsMixin:
     @Slot(str)
     def _on_group_detected(self, group: str) -> None:
         """Update the group label in the bottom bar and the remote label in the top bar."""
+        if getattr(self, "_temporary_session", None) is not None:
+            # The temporary header owns its identity; the engine's group is the
+            # generated session bucket and must never replace the generic label.
+            return
         self._group_label.setText(group)
         # Also update the remote label if p2p mode is active
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)

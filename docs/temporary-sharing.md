@@ -43,9 +43,10 @@ The banner shows the local path and connected participants, with **Invite**,
 
 If the installed client does not advertise the temporary options and events
 contract, the entry points are disabled with the missing capability named.
-When the session is ready, the invite window opens; send the invite text or the
-QR code. The invite contains no source path. A protected share also contains the
-session password, so share it only with the people you choose.
+When the session is ready, the invite window opens; choose **Copy invite** (the
+button confirms the copy) and send the invite text. The invite contains no
+source path. A protected share also contains the session password, so share it
+only with the people you choose.
 
 ## Join a share
 

@@ -39,7 +39,7 @@ first step, and Continue/Finish elsewhere.
 | 1 Purpose | `hsync_desktop/wizard/pages/mode.py::ModePage` | four radio cards (one `QButtonGroup`, single choice) + "Help me choose" |
 | 2 Folder | `hsync_desktop/wizard/pages/folder.py::FolderPage` | path, browse, localized suggestions, free space |
 | 3 Connection | `hsync_desktop/wizard/pages/connection.py::ConnectionPage` | mode-specific fields, in-line probe buttons, automation block |
-| 4 Review | `hsync_desktop/wizard/pages/review.py::ReviewPage` | scrollable summary with uniform Edit buttons |
+| 4 Review | `hsync_desktop/wizard/pages/review.py::ReviewPage` | summary sections with uniform Edit buttons; the stack scroll is the only scrollbar |
 | Success | `hsync_desktop/wizard/pages/success.py::SuccessPage` | confirmation, invite, start/dashboard |
 
 "Help me choose" opens `hsync_desktop/wizard/pages/mode.py::HelpChoiceDialog`: three explicit
@@ -118,9 +118,14 @@ and the returned mode so the two can never disagree.
   without relying on the radio dot alone. Icons: `backup` (cloud + up arrow),
   `network-p2p` (local peers), `network-cloud` (search servers/anywhere), `people`
   (team share). The caption is word-wrapped, and a wrapped ``QLabel`` reports one
-  line as its minimum height: `RadioCard._sync_description_height` pins it to
-  ``heightForWidth(width)`` (on resize and re-translation) so a short window
-  cannot squeeze a card until its description is clipped top and bottom.
+  line as its minimum height: `RadioCard._sync_description_height` and
+  `ActionCard._sync_height` use the shared
+  `hsync_desktop/wizard/widgets.py::_sync_wrapped_label_height` to pin it to
+  ``heightForWidth(width)`` (on resize, construction and re-translation) so a short
+  window cannot squeeze a card until its description is clipped top and bottom.
+  `ActionCard.sizeHint`/`minimumSizeHint` also include the inner layout, because
+  its `QPushButton` base ignores it; the temporary-sharing action card is the
+  first element on the page and needs that height.
 - **Page host**: the page stack lives in a frame-less, widget-resizable
   `QScrollArea` (`SetupWizard._stack_scroll`) instead of the dialog layout. A
   page therefore never shrinks below its `minimumSizeHint` — the window scrolls
@@ -133,7 +138,10 @@ and the returned mode so the two can never disagree.
   order instead of interleaved show/hide rows. Field labels carry no trailing
   colon — the label column separates them, as in Settings — and share one fixed
   label-column width (`ConnectionPage._align_labels`), so the share-name field
-  aligns with the mode-specific fields; long translations wrap.
+  aligns with the mode-specific fields and the automation rows inside "When
+  should it run?"; long translations wrap. The cap is
+  `hsync_desktop/wizard/pages/connection.py::_MAX_LABEL_WIDTH`, shared by both
+  sets of labels.
   The p2p "receive only" switch resolves
   `ConnectionPage._current_direction` → `draft.direction = "download-only"`, the
   value Settings shows as **Sync direction → Receive only (from other devices)**.
@@ -143,7 +151,9 @@ and the returned mode so the two can never disagree.
   fields clears it. `_set_step` reloads the page on entry, so the summaries are
   rendered from the current draft (otherwise a stale review would keep the
   previous direction). The page writes its own ``label: value`` separator over the
-  colon-free captions, so each line shows exactly one colon.
+  colon-free captions, so each line shows exactly one colon. `ReviewPage` has no
+  own `QScrollArea`: the review content lives directly in the row layout, so the
+  stack scroll is the single vertical scrollbar.
 - **Success**: `dialog-ok` icon, a centred confirmation line, the p2p invite
   (labelled from `wizard.success.invite`) as a read-only selectable field
   (`SuccessPage._invite_text`) that can also be copied with one click, and the

@@ -57,7 +57,10 @@ What each event looks like in the window is described in
   them off does not change any value; it only hides the explanations.
 - **Show log panel** — show the log panel in the main window. The panel keeps the
   last 10 000 lines, which is where you look first when something does not work
-  (see [Where are the logs?](troubleshooting.md#where-are-the-logs)).
+  (see [Where are the logs?](troubleshooting.md#where-are-the-logs) and
+  [The log panel](tour.md#the-log-panel)). Closing the panel with its own close
+  icon turns this option off; turn it back on here (or use **Show log** on the
+  connection badge while the panel is hidden) to reopen it.
 - **Launch at login** — start HSYNC minimized to the tray when you log in. This
   registers a per-user autostart entry that runs `hsync-desktop --minimized`, and
   turning the option off removes it. It is a desktop preference only: it opens

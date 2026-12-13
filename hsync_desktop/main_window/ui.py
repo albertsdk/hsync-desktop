@@ -58,6 +58,7 @@ from hsync_desktop.settings import (
     get_deletion_policy,
     is_log_panel_visible,
     is_simulation_mode,
+    set_log_panel_visible,
 )
 from hsync_desktop.sync_stamp import format_absolute, to_display
 from hsync_desktop.themes import (
@@ -356,10 +357,10 @@ class UiBuildMixin:
         # SharesMixin swaps them on switch. Each share keeps a bounded history.
         self._log_buffers: dict[str, deque[str]] = {}
         self._log_active_share: str = ""
-        # Log toolbar (Chromium-style): a search box with its own clear button, a
-        # levels menu and a clear-log button, wrapped with the view in one splitter
-        # pane. Built in code rather than in the .ui: the splitter pane must hold
-        # the toolbar + view container, not the bare view.
+        # Log toolbar (Chromium-style): a search box with its own clear button,
+        # a clear-log button, a levels menu and a close button, wrapped with the
+        # view in one splitter pane. Built in code rather than in the .ui: the
+        # splitter pane must hold the toolbar + view container, not the bare view.
         from hsync_desktop.icons import icon as get_icon
 
         self._log_search_text = ""
@@ -377,12 +378,17 @@ class UiBuildMixin:
         self._log_clear_button.setAutoRaise(True)
         self._log_clear_button.setIcon(get_icon("edit-clear"))
         self._log_clear_button.clicked.connect(self._clear_log)
+        self._log_close_button = QToolButton()
+        self._log_close_button.setAutoRaise(True)
+        self._log_close_button.setIcon(get_icon("window-close"))
+        self._log_close_button.clicked.connect(self._hide_log_panel)
 
         header = QHBoxLayout()
         header.setContentsMargins(4, 2, 4, 2)
         header.addWidget(self._log_search, 1)
-        header.addWidget(self._log_levels_button)
         header.addWidget(self._log_clear_button)
+        header.addWidget(self._log_levels_button)
+        header.addWidget(self._log_close_button)
 
         pane = QWidget()
         pane_layout = QVBoxLayout(pane)
@@ -491,6 +497,8 @@ class UiBuildMixin:
         self._log_search.setToolTip(tr("tip.log_search"))
         self._log_clear_button.setToolTip(tr("log.clear"))
         self._log_levels_button.setToolTip(tr("tip.log_levels"))
+        self._log_close_button.setToolTip(tr("tip.log_close"))
+        self._log_close_button.setAccessibleName(tr("log.close"))
         self._build_log_levels_menu()
 
     def _render_active_log(self) -> None:
@@ -1758,7 +1766,9 @@ class UiBuildMixin:
         icon = getattr(self, "_remote_icon", None)
         if icon is None:
             return
-        p2p = self._is_p2p_mode()
+        # A temporary session is always a local p2p share, regardless of the
+        # persistent settings that the engine was launched from.
+        p2p = getattr(self, "_temporary_session", None) is not None or self._is_p2p_mode()
         state, reason_key = self._derived_connection_badge(p2p)
         self._conn_state = state
         self._conn_reason = tr(reason_key) if reason_key else ""
@@ -1802,7 +1812,7 @@ class UiBuildMixin:
 
     def _show_connection_badge_menu(self) -> None:
         """Menu for the endpoint badge: open the log, or the server settings."""
-        if self._conn_state == "healthy" or not self._local_path:
+        if not self._connection_badge_menu_available():
             return
         menu = QMenu(self)
         act_log = menu.addAction(tr("conn.menu.show_log"))
@@ -1816,6 +1826,16 @@ class UiBuildMixin:
             from hsync_desktop.settings.tab_indices import _CONNECTION_TAB_INDEX
 
             self._open_settings(initial_tab=_CONNECTION_TAB_INDEX)
+
+    def _connection_badge_menu_available(self) -> bool:
+        """Whether the badge menu has something to offer.
+
+        A healthy endpoint normally hides the menu, but a hidden log pane must
+        keep ``Show log`` reachable (temporary sessions hide the menu bar).
+        """
+        if not self._local_path:
+            return False
+        return not (self._conn_state == "healthy" and not self._log_pane.isHidden())
 
     @Slot(QPoint)
     def _show_log_context_menu(self, pos: QPoint) -> None:
@@ -2238,27 +2258,28 @@ class UiBuildMixin:
 
     def _apply_log_visibility(self) -> None:
         """Show or hide the log panel based on settings."""
-        show_log = is_log_panel_visible()
-        if show_log:
+        self._set_log_panel_visible(is_log_panel_visible(), persist=False)
+
+    def _show_log_panel(self) -> None:
+        """Reveal the log panel and remember that it is visible."""
+        self._set_log_panel_visible(True, persist=True)
+
+    def _hide_log_panel(self) -> None:
+        """Hide the log panel and remember that it is hidden."""
+        self._set_log_panel_visible(False, persist=True)
+
+    def _set_log_panel_visible(self, visible: bool, *, persist: bool) -> None:
+        if persist:
+            set_log_panel_visible(visible)
+        if visible:
             self._log_pane.show()
             self._log_view.show()
-            # Restore splitter sizes if log was hidden
             sizes = self._main_splitter.sizes()
             if sizes[1] == 0:
                 self._main_splitter.setSizes([400, 200])
-        else:
-            self._log_pane.hide()
-            # Give all space to file panel
-            sizes = self._main_splitter.sizes()
-            total = sum(sizes)
-            self._main_splitter.setSizes([total, 0])
-
-    def _show_log_panel(self) -> None:
-        """Reveal the log panel (the startup-failure dialog's "Show log")."""
-        self._log_pane.show()
-        self._log_view.show()
+            return
+        self._log_pane.hide()
         sizes = self._main_splitter.sizes()
-        if sizes[1] == 0:
-            self._main_splitter.setSizes([400, 200])
+        self._main_splitter.setSizes([sum(sizes), 0])
 
     # ── Window management ────────────────────────────────────────────────
