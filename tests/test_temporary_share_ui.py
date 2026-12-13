@@ -5,9 +5,11 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from hsync_common.ids import mint_cid
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QDialog, QLabel, QLineEdit
@@ -438,6 +440,10 @@ class TestReceivingRoleDrops:
 
 
 class TestCapabilityProbe:
+    @pytest.mark.skipif(
+        sys.platform == "win32",
+        reason="POSIX shebang stub; Windows cannot exec it without an interpreter",
+    )
     def test_probe_requires_every_option_and_the_event_schema(self, tmp_path):
         from hsync_desktop.temporary_share.capabilities import probe_temporary_capabilities
 
