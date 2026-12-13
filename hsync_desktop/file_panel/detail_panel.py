@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QLabel, QToolButton
 
-from hsync_desktop.file_panel.models import FileTransfer, TransferStatus
+from hsync_desktop.file_panel.models import FileTransfer, status_text_key
 from hsync_desktop.file_panel.utils import folder_count_text, format_mtime
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import icon as get_icon
@@ -120,23 +120,7 @@ class FileDetailPanel:
         if folder is not None:
             self._lbl_status.setText(tr(folder["status_key"]))
         else:
-            status_map = {
-                TransferStatus.LOCAL: "detail.local",
-                TransferStatus.SYNCED: "detail.synced",
-                TransferStatus.TO_DOWNLOAD: "detail.to_download",
-                TransferStatus.TO_UPLOAD: "detail.to_upload",
-                TransferStatus.TO_DELETE: "detail.to_delete",
-                TransferStatus.TO_RENAME: "detail.to_rename",
-                TransferStatus.DOWNLOADING: "detail.downloading",
-                TransferStatus.UPLOADING: "detail.uploading",
-                TransferStatus.DELETED: "detail.deleted",
-                TransferStatus.QUEUED: "detail.pending",
-                TransferStatus.TRANSFERRING: "detail.transferring",
-                TransferStatus.COMPLETED: "detail.completed",
-                TransferStatus.ERROR: "status.error",
-                TransferStatus.DEFERRED: "detail.deferred",
-            }
-            self._lbl_status.setText(tr(status_map.get(transfer.status, "status.unknown")))
+            self._lbl_status.setText(tr(status_text_key(transfer.status)))
         holders = folder["holders"] if folder is not None else transfer.holders
         devices = folder["devices"] if folder is not None else transfer.devices
         if devices > 0 and 0 <= holders <= devices:

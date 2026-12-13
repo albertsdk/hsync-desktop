@@ -243,6 +243,34 @@ def write_secret_pipe(secret: str) -> int:
     return read_fd
 
 
+def _close_fd_quietly(fd: int | None) -> None:
+    """Close *fd* if set; an already-closed descriptor is not an error here."""
+    if fd is None:
+        return
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+
+
+def _forward_secret(
+    value: str,
+    *,
+    env_var: str,
+    option: str,
+    env: QProcessEnvironment,
+    pipe_args: list[str],
+    pipe_fds: list[int],
+) -> None:
+    """Deliver a secret via the environment (Windows) or an inherited pipe fd."""
+    if _IS_WINDOWS:
+        env.insert(env_var, value)
+        return
+    read_fd = write_secret_pipe(value)
+    pipe_fds.append(read_fd)
+    pipe_args.extend([option, str(read_fd)])
+
+
 # ─── Stats dataclass ────────────────────────────────────────────────────────
 
 
@@ -666,29 +694,33 @@ class HsyncEngine(QObject):
         """
         api_key = load_secret("connection/api_key", settings=settings)
         if api_key and mode == "server":
-            if _IS_WINDOWS:
-                env.insert("HSYNC_API_KEY", api_key)
-            else:
-                read_fd = write_secret_pipe(api_key)
-                pipe_fds.append(read_fd)
-                pipe_args.extend(["--api-key-fd", str(read_fd)])
+            _forward_secret(
+                api_key,
+                env_var="HSYNC_API_KEY",
+                option="--api-key-fd",
+                env=env,
+                pipe_args=pipe_args,
+                pipe_fds=pipe_fds,
+            )
 
         p2p_key = load_secret("p2p/key", settings=settings)
         p2p_key_mode = str(settings.value("p2p/key_mode", "raw", str)) or "raw"
         if p2p_key and mode == "p2p":
             secret_mode = p2p_secret_mode(p2p_key, p2p_key_mode)
-            if _IS_WINDOWS:
-                env.insert(p2p_secret_env_var(secret_mode), p2p_key)
-            else:
-                read_fd = write_secret_pipe(p2p_key)
-                pipe_fds.append(read_fd)
-                pipe_args.extend([p2p_secret_option(secret_mode), str(read_fd)])
+            _forward_secret(
+                p2p_key,
+                env_var=p2p_secret_env_var(secret_mode),
+                option=p2p_secret_option(secret_mode),
+                env=env,
+                pipe_args=pipe_args,
+                pipe_fds=pipe_fds,
+            )
         elif not p2p_key and mode == "p2p":
             # Keyless P2P: the desktop already confirmed via its own pre-flight
             # dialog, so acknowledge the posture for the CLI subprocess.
             pipe_args.append("--allow-unauthenticated-p2p")
 
-    def start(self, args: list[str], *, profile: EngineLaunchProfile | None = None) -> bool:  # noqa: C901
+    def start(self, args: list[str], *, profile: EngineLaunchProfile | None = None) -> bool:
         """Start the hsync-client with the given CLI arguments.
 
         ``profile`` replaces the QSettings-derived environment and secret with
@@ -787,12 +819,7 @@ class HsyncEngine(QObject):
         if not proc.waitForStarted(5000):
             # Failed to start - close every parent-side fd we opened.
             for fd in (*pipe_fds, events_read_fd, events_write_fd):
-                if fd is None:
-                    continue
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
+                _close_fd_quietly(fd)
             self.error_occurred.emit(tr("notif.engine_spawn_failed"), "start", "", "")
             self._set_status("error")
             return False
@@ -801,18 +828,12 @@ class HsyncEngine(QObject):
         # them. We close after waitForStarted to ensure the child has forked and
         # has access to the inherited file descriptors.
         for fd in pipe_fds:
-            try:
-                os.close(fd)
-            except OSError:
-                pass  # FD may have been closed already
+            _close_fd_quietly(fd)
 
         if events_read_fd is not None and events_write_fd is not None:
             # The child now owns the events write end; close the parent's copy so
             # a child exit surfaces as EOF, then watch the read end for events.
-            try:
-                os.close(events_write_fd)
-            except OSError:
-                pass
+            _close_fd_quietly(events_write_fd)
             self._open_events_channel(events_read_fd)
 
         self._process = proc
@@ -964,14 +985,6 @@ class HsyncEngine(QObject):
     def preview(self) -> None:
         """Trigger a preview (dry-run) by sending a PREVIEW command via stdin."""
         self._send_command({"cmd": "PREVIEW"})
-
-    def set_sync_direction(self, direction: str) -> None:
-        """Change the sync direction at runtime via stdin command.
-
-        Args:
-            direction: One of "bidirectional", "upload-only", "download-only".
-        """
-        self._send_command({"cmd": "SET_SYNC_DIRECTION", "direction": direction})
 
     def allow_empty_folder_deletion(self) -> None:
         """Confirm, once, the deletion of a folder that emptied itself.
@@ -1146,10 +1159,7 @@ class HsyncEngine(QObject):
             self._events_notifier.deleteLater()
             self._events_notifier = None
         if self._events_read_fd is not None:
-            try:
-                os.close(self._events_read_fd)
-            except OSError:
-                pass
+            _close_fd_quietly(self._events_read_fd)
             self._events_read_fd = None
         self._events_buf = ""
 

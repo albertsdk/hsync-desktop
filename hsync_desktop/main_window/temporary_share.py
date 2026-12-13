@@ -935,29 +935,8 @@ class TemporaryShareMixin:
             if self._temporary_state == "cleanup_failed":
                 return
 
-        try:
-            cleanup_session(session)
-        except (UnsafeCleanup, OSError) as exc:
-            self._temporary_state = "cleanup_failed"
-            self._render_temporary_banner()
-            self._update_menu_state()
-            QMessageBox.warning(
-                cast(QWidget, self),
-                tr("temporary.end.title"),
-                tr("temporary.end.cleanup_failed").replace("{reason}", str(exc)),
-            )
+        if not self._finish_temporary_cleanup(session):
             return
-
-        self._clear_temporary_clipboard()
-        self._temporary_session = None
-        self._temporary_state = "idle"
-        self._temporary_ready = False
-        self._temporary_last_signature = None
-        self._temporary_invite_dialog = None
-        self._temporary_prompted_cids.clear()
-        self._temporary_banner.hide()
-        self._file_panel.set_temporary_drop(False)
-        self._restore_temporary_header(session)
         previous = getattr(self, "_temporary_previous_path", "")
         if previous:
             self._set_path(previous)
@@ -1010,9 +989,7 @@ class TemporaryShareMixin:
             return
         if not self._engine.is_running:
             if self._temporary_stop_uncertain:
-                self._temporary_state = "cleanup_failed"
-                self._render_temporary_banner()
-                self._update_menu_state()
+                self._mark_stop_unconfirmed()
             else:
                 try:
                     update_marker_phase(session, "stopped")
@@ -1029,14 +1006,49 @@ class TemporaryShareMixin:
             except (OSError, AttributeError):
                 pass
         if self._engine.is_running or self._temporary_stop_uncertain:
+            self._mark_stop_unconfirmed(warn=True)
+
+    def _mark_stop_unconfirmed(self, *, warn: bool = False) -> None:
+        """Enter the cleanup-failed state; End reports it, quit only records it."""
+        self._temporary_state = "cleanup_failed"
+        self._render_temporary_banner()
+        self._update_menu_state()
+        if warn:
+            QMessageBox.warning(
+                cast(QWidget, self),
+                tr("temporary.end.title"),
+                tr("temporary.end.stop_unconfirmed"),
+            )
+
+    def _finish_temporary_cleanup(self, session: TemporaryShareSession) -> bool:
+        """Remove the session and restore the ordinary UI; False on failure.
+
+        Shared by End and the quit guard: both must warn identically and never
+        leave a half-reset window when cleanup fails.
+        """
+        try:
+            cleanup_session(session)
+        except (UnsafeCleanup, OSError) as exc:
             self._temporary_state = "cleanup_failed"
             self._render_temporary_banner()
             self._update_menu_state()
             QMessageBox.warning(
                 cast(QWidget, self),
                 tr("temporary.end.title"),
-                tr("temporary.end.stop_unconfirmed"),
+                tr("temporary.end.cleanup_failed").replace("{reason}", str(exc)),
             )
+            return False
+        self._clear_temporary_clipboard()
+        self._temporary_session = None
+        self._temporary_state = "idle"
+        self._temporary_ready = False
+        self._temporary_last_signature = None
+        self._temporary_invite_dialog = None
+        self._temporary_prompted_cids.clear()
+        self._temporary_banner.hide()
+        self._file_panel.set_temporary_drop(False)
+        self._restore_temporary_header(session)
+        return True
 
     def _end_summary(self, session: TemporaryShareSession) -> str:
         key = (
@@ -1069,30 +1081,11 @@ class TemporaryShareMixin:
         self._stop_temporary_engine()
         if self._temporary_state == "cleanup_failed":
             return False
-        try:
-            cleanup_session(session)
-        except (UnsafeCleanup, OSError) as exc:
-            self._temporary_state = "cleanup_failed"
-            self._render_temporary_banner()
-            self._update_menu_state()
-            QMessageBox.warning(
-                cast(QWidget, self),
-                tr("temporary.end.title"),
-                tr("temporary.end.cleanup_failed").replace("{reason}", str(exc)),
-            )
-            return False
-        self._clear_temporary_clipboard()
-        self._temporary_session = None
-        self._temporary_state = "idle"
-        self._temporary_ready = False
-        self._temporary_banner.hide()
-        self._file_panel.set_temporary_drop(False)
-        self._restore_temporary_header(session)
-        return True
+        return self._finish_temporary_cleanup(session)
 
     # ── Ordinary-control lock ────────────────────────────────────────────
 
-    def _apply_temporary_lock(self) -> None:  # noqa: C901
+    def _apply_temporary_lock(self) -> None:
         """Apply the temporary state's control set after every menu refresh.
 
         Start exists only to restart a run that exited unexpectedly; Stop and End
@@ -1111,56 +1104,68 @@ class TemporaryShareMixin:
         if not active:
             # The lock disables some ordinary commands that no other refresh path
             # owns; restore them when the session ends.
-            for widget in (
-                getattr(self, "_act_settings", None),
-                getattr(self, "_act_setup_wizard", None),
-                getattr(self, "_shares_button", None),
-            ):
-                if widget is not None:
-                    widget.setEnabled(True)
-            for widget in (
-                getattr(self, "_act_start", None),
-                getattr(self, "_act_stop", None),
-                getattr(self, "_act_preview_changes", None),
-                getattr(self, "_btn_start", None),
-                getattr(self, "_btn_stop", None),
-                getattr(self, "_btn_preview_changes", None),
-            ):
-                if widget is not None:
-                    widget.setVisible(True)
+            self._set_temporary_widgets(
+                ("_act_settings", "_act_setup_wizard", "_shares_button"), enabled=True
+            )
+            self._set_temporary_widgets(
+                (
+                    "_act_start",
+                    "_act_stop",
+                    "_act_preview_changes",
+                    "_btn_start",
+                    "_btn_stop",
+                    "_btn_preview_changes",
+                ),
+                visible=True,
+            )
             return
         can_restart = state == "client_exited"
         can_end = state not in ("starting", "ending")
-        for widget in (
-            getattr(self, "_act_preview_changes", None),
-            getattr(self, "_btn_preview_changes", None),
-            getattr(self, "_act_file_send", None),
-            getattr(self, "_act_file_receive", None),
-            getattr(self, "_act_file_trash", None),
-            getattr(self, "_act_file_rename", None),
-            getattr(self, "_act_trash", None),
-            getattr(self, "_act_settings", None),
-            getattr(self, "_act_setup_wizard", None),
-            getattr(self, "_shares_button", None),
-        ):
-            if widget is not None:
-                widget.setEnabled(False)
-        for widget in (
-            getattr(self, "_act_start", None),
-            getattr(self, "_btn_start", None),
-            getattr(self, "_act_stop", None),
-            getattr(self, "_btn_stop", None),
-            getattr(self, "_act_preview_changes", None),
-            getattr(self, "_btn_preview_changes", None),
-        ):
-            if widget is not None:
-                widget.setVisible(False)
-        for widget in (getattr(self, "_act_start", None), getattr(self, "_btn_start", None)):
-            if widget is not None:
-                widget.setEnabled(can_restart)
-        for widget in (getattr(self, "_act_stop", None), getattr(self, "_btn_stop", None)):
-            if widget is not None:
-                widget.setEnabled(can_end)
+        self._set_temporary_widgets(
+            (
+                "_act_preview_changes",
+                "_btn_preview_changes",
+                "_act_file_send",
+                "_act_file_receive",
+                "_act_file_trash",
+                "_act_file_rename",
+                "_act_trash",
+                "_act_settings",
+                "_act_setup_wizard",
+                "_shares_button",
+            ),
+            enabled=False,
+        )
+        self._set_temporary_widgets(
+            (
+                "_act_start",
+                "_btn_start",
+                "_act_stop",
+                "_btn_stop",
+                "_act_preview_changes",
+                "_btn_preview_changes",
+            ),
+            visible=False,
+        )
+        self._set_temporary_widgets(("_act_start", "_btn_start"), enabled=can_restart)
+        self._set_temporary_widgets(("_act_stop", "_btn_stop"), enabled=can_end)
+
+    def _set_temporary_widgets(
+        self,
+        names: tuple[str, ...],
+        *,
+        enabled: bool | None = None,
+        visible: bool | None = None,
+    ) -> None:
+        """Apply one state to the optional action/button attributes of *names*."""
+        for name in names:
+            widget = getattr(self, name, None)
+            if widget is None:
+                continue
+            if enabled is not None:
+                widget.setEnabled(enabled)
+            if visible is not None:
+                widget.setVisible(visible)
 
     def _continue_recovered_share(self, orphan) -> None:
         """Continue a host recovery with the same folder/state and a new invite."""

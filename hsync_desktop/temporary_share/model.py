@@ -140,10 +140,6 @@ class TemporaryShareSession:
         return self.plan.participant_direction
 
     @property
-    def is_selected_files(self) -> bool:
-        return self.plan.selection_mode == "files"
-
-    @property
     def engine_direction(self) -> str:
         """The direction this run's engine uses (creator from the host, mapped from the joiner)."""
         return self.plan.direction if self.is_host else self.plan.participant_direction

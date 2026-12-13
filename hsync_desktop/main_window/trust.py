@@ -336,11 +336,7 @@ class TrustMixin:
             self._dry_run_unattended = False
             self._pending_sync_path = local_path
             if self._start_engine(args):
-                self._btn_start.setEnabled(False)
-                self._btn_stop.setEnabled(True)
-                if self._tray:
-                    self._tray.set_running(True)
-                self._apply_button_styles()
+                self._reflect_engine_started()
                 self._update_menu_state()
                 # The restarted dry-run is preparing a plan again: without this
                 # the wait would have no progress state at all.

@@ -1304,7 +1304,7 @@ copyable — so the menu never offers an action that would race the transfer or
 fail on a missing file. The same helpers drive the window File menu at selection
 time (`hsync_desktop/main_window/actions.py::ActionsMixin._refresh_file_actions`,
 fed by `selected_rows_changed`) and are re-checked
-inside `_ctx_rename` / `_ctx_trash` / `_ctx_copy_to`, whose enabled state can
+inside `_ctx_rename` / `_trash_many` / `_copy_to_many`, whose enabled state can
 lag a transfer that only just started; Open / Copy path / Properties stay
 available because they are read-only. The rename submission is guarded too
 (`_apply_rename`, called by `_ctx_rename` after the dialog): a free-form new
@@ -1317,7 +1317,7 @@ is writing. The new key keeps the parent prefix and the folder's trailing `/`
 The menu is built by `FileTransferTable._build_file_context_menu` (split from the
 `exec` so its order is asserted in tests) and groups the entries by kind: open ▸
 send/receive ▸ copy ▸ rename ▸ destructive ▸ properties (last, the conventional
-position). The **copy group** holds `Copy to…` (`_ctx_copy_to`, a file copy) and
+position). The **copy group** holds `Copy to…` (`_copy_to_many`, a file copy) and
 the two clipboard commands `Copy path` / `Copy relative path`
 (`FileTransferTable.copy_path`): the first puts the absolute path, the second the
 path inside the shared folder, both through `os.path.normpath` because the wire

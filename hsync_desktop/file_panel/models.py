@@ -52,6 +52,34 @@ class TransferStatus(Enum):
     TO_UPLOAD_BLOCKED = "to_upload_blocked"
 
 
+# Per-file status label i18n keys, resolved with ``tr()`` per row so a live
+# language change is reflected without rebuilding the table or detail view.
+STATUS_TEXT_KEYS: dict[TransferStatus, str] = {
+    TransferStatus.LOCAL: "detail.local",
+    TransferStatus.SYNCED: "detail.synced",
+    TransferStatus.TO_DOWNLOAD: "detail.to_download",
+    TransferStatus.TO_UPLOAD: "detail.to_upload",
+    TransferStatus.TO_DELETE: "detail.to_delete",
+    TransferStatus.TO_RENAME: "detail.to_rename",
+    TransferStatus.DOWNLOADING: "detail.downloading",
+    TransferStatus.UPLOADING: "detail.uploading",
+    TransferStatus.DELETED: "detail.deleted",
+    TransferStatus.QUEUED: "detail.pending",
+    TransferStatus.TRANSFERRING: "detail.transferring",
+    TransferStatus.COMPLETED: "detail.completed",
+    TransferStatus.ERROR: "status.error",
+    TransferStatus.DEFERRED: "detail.deferred",
+    TransferStatus.EXCLUDED: "detail.excluded",
+    TransferStatus.TO_DOWNLOAD_BLOCKED: "detail.blocked_download",
+    TransferStatus.TO_UPLOAD_BLOCKED: "detail.blocked_upload",
+}
+
+
+def status_text_key(status: TransferStatus) -> str:
+    """The i18n key for one per-file status, with a localized unknown fallback."""
+    return STATUS_TEXT_KEYS.get(status, "status.unknown")
+
+
 # A transfer that is under way (or queued to start): the row's direction is the
 # activity happening now, not a plan. One definition shared by the folder
 # aggregation (direction glyph and status) and the window's link-state guard.

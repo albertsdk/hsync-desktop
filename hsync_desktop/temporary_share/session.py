@@ -133,21 +133,33 @@ def _new_bucket() -> str:
     return f"{FOLDER_PREFIX}{secrets.token_hex(16)}"
 
 
-def _safe_state_root(path: Path, *, home: Path) -> bool:
+def _safe_directory_stat(path: Path) -> os.stat_result | None:
+    """Return the lstat of a real, resolved directory; None for a refused path.
+
+    Rejects missing paths, symlinks, non-directories, Windows reparse points and
+    paths that ``resolve()`` would change. Both temporary-share roots share
+    these checks so they cannot drift.
+    """
     try:
         info = path.lstat()
     except OSError:
-        return False
+        return None
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-        return False
+        return None
     if os.name == "nt" and int(getattr(info, "st_file_attributes", 0)) & 0x400:
-        return False
-    if ".." in path.parts or path.parent != home or not path.name.startswith(STATE_PREFIX):
-        return False
+        return None
     try:
         if path.resolve() != path:
-            return False
+            return None
     except OSError:
+        return None
+    return info
+
+
+def _safe_state_root(path: Path, *, home: Path) -> bool:
+    if _safe_directory_stat(path) is None:
+        return False
+    if ".." in path.parts or path.parent != home or not path.name.startswith(STATE_PREFIX):
         return False
     if os.path.ismount(path):
         return False
@@ -160,20 +172,9 @@ def _safe_state_root(path: Path, *, home: Path) -> bool:
 def _safe_owned_snapshot_root(path: Path, *, home: Path) -> bool:
     """A direct child of the app-owned ``~/HSYNC Sessions`` directory."""
     sessions_parent = (home / SESSIONS_DIRNAME).resolve()
-    try:
-        info = path.lstat()
-    except OSError:
-        return False
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-        return False
-    if os.name == "nt" and int(getattr(info, "st_file_attributes", 0)) & 0x400:
+    if _safe_directory_stat(path) is None:
         return False
     if path.parent != sessions_parent or not path.name.startswith("HSYNC "):
-        return False
-    try:
-        if path.resolve() != path:
-            return False
-    except OSError:
         return False
     return not os.path.ismount(path)
 

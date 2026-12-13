@@ -430,7 +430,8 @@ class ConnectionPage(WizardPage):
     def _timeout(self) -> float:
         return float(max(GUI_HTTP_TIMEOUT_MIN, DEFAULT_HTTP_TIMEOUT))
 
-    def _on_test_server(self) -> None:
+    def _read_server_base(self) -> str | None:
+        """Parse the server field, showing its error and returning None when invalid."""
         raw = self.server_url.text().strip()
         try:
             base = normalize_server_endpoint(raw)
@@ -440,6 +441,12 @@ class ConnectionPage(WizardPage):
             set_field_error(
                 self.server_url, self._rows["server_url"][2], tr("wizard.error.server_invalid")
             )
+            return None
+        return base
+
+    def _on_test_server(self) -> None:
+        base = self._read_server_base()
+        if base is None:
             return
         set_field_error(self.server_url, self._rows["server_url"][2], "")
         bucket = self.bucket.text().strip()
@@ -495,15 +502,8 @@ class ConnectionPage(WizardPage):
 
     def _on_create_server_share(self) -> None:
         """Create the share on the server, then re-run the connection test."""
-        raw = self.server_url.text().strip()
-        try:
-            base = normalize_server_endpoint(raw)
-            if base is None:
-                raise ValueError
-        except ValueError:
-            set_field_error(
-                self.server_url, self._rows["server_url"][2], tr("wizard.error.server_invalid")
-            )
+        base = self._read_server_base()
+        if base is None:
             return
         bucket = self.bucket.text().strip()
         api_key = self.api_key.text().strip()

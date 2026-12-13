@@ -1894,8 +1894,8 @@ class TestContextMenuGating:
             lambda *_a, **_k: pytest.fail("the guard must stop before any dialog"),
         )
         table._ctx_rename(transfer)
-        table._ctx_copy_to(transfer)
-        table._ctx_trash(transfer)
+        table._copy_to_many([transfer])
+        table._trash_many([transfer])
 
     def test_the_rename_dialog_is_wide_enough_to_read_the_name(self, qtbot, monkeypatch):
         from PySide6.QtWidgets import QDialog

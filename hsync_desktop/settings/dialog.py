@@ -636,6 +636,34 @@ class SettingsDialog(QDialog):
             if action is not None:
                 refresh_reveal_tooltip(action, tooltips_enabled=tips)
 
+    def _disable_unsupported(
+        self,
+        doc,
+        gates: list[tuple[str, QWidget, QLabel]],
+        *,
+        subcommand: str | None = "p2p",
+        require_p2p: bool = True,
+        uncheck_toggle: bool = False,
+    ) -> None:
+        """Disable the fields whose CLI flag the binary does not advertise.
+
+        ``require_p2p`` is the master gate of the p2p subcommand; ``subcommand``
+        selects the advertised option set (``None`` means the union).
+        """
+        p2p_supported = supports_subcommand(doc, "p2p")
+        for flag, widget, label in gates:
+            if (not require_p2p or p2p_supported) and supports_cli_option(
+                doc, flag, subcommand=subcommand
+            ):
+                continue
+            self._unsupported_widgets.add(widget)
+            self._unsupported_labels.add(label)
+            if uncheck_toggle and isinstance(widget, ToggleSwitch) and widget.isChecked():
+                widget.setChecked(False)
+            widget.setEnabled(False)
+            label.setEnabled(False)
+            _set_field_tooltip(widget, tr("tip.capability_unsupported"))
+
     def _apply_capabilities(self) -> None:
         """Gate p2p controls by the binary's advertised capabilities.
 
@@ -657,16 +685,7 @@ class SettingsDialog(QDialog):
             ("--map-data-port", self.p2p_upnp, self._lbl_p2p_upnp),
             ("--no-mdns", self.no_mdns, self._lbl_no_mdns),
         ]
-        for flag, widget, label in gated:
-            if p2p_supported and supports_cli_option(doc, flag, subcommand="p2p"):
-                continue
-            self._unsupported_widgets.add(widget)
-            self._unsupported_labels.add(label)
-            if isinstance(widget, ToggleSwitch) and widget.isChecked():
-                widget.setChecked(False)
-            widget.setEnabled(False)
-            label.setEnabled(False)
-            _set_field_tooltip(widget, tr("tip.capability_unsupported"))
+        self._disable_unsupported(doc, gated, uncheck_toggle=True)
         # The rendezvous-server field belongs to the cross-network plan: gate it
         # on the client's ``--rendezvous-server`` option.
         if not (
@@ -698,14 +717,7 @@ class SettingsDialog(QDialog):
             ("--no-serve-peer-blocks", self.peer_read_cap, self._lbl_peer_read_cap),
             ("--no-serve-peer-blocks", self.peer_sources_max, self._lbl_peer_sources_max),
         ]
-        for role_flag, role_widget, role_label in role_gates:
-            if p2p_supported and supports_cli_option(doc, role_flag, subcommand="p2p"):
-                continue
-            self._unsupported_widgets.add(role_widget)
-            self._unsupported_labels.add(role_label)
-            role_widget.setEnabled(False)
-            role_label.setEnabled(False)
-            _set_field_tooltip(role_widget, tr("tip.capability_unsupported"))
+        self._disable_unsupported(doc, role_gates)
 
         # Advanced tab: engine-wide knobs are advertised by both subcommands
         # (union check, subcommand=None). Disable a control the binary cannot
@@ -730,14 +742,7 @@ class SettingsDialog(QDialog):
             ("--limit-upload", self.bandwidth_upload, self._lbl_bandwidth_upload),
             ("--limit-download", self.bandwidth_download, self._lbl_bandwidth_download),
         ]
-        for adv_flag, adv_widget, adv_label in advanced_gated:
-            if supports_cli_option(doc, adv_flag):
-                continue
-            self._unsupported_widgets.add(adv_widget)
-            self._unsupported_labels.add(adv_label)
-            adv_widget.setEnabled(False)
-            adv_label.setEnabled(False)
-            _set_field_tooltip(adv_widget, tr("tip.capability_unsupported"))
+        self._disable_unsupported(doc, advanced_gated, subcommand=None, require_p2p=False)
 
         # Sync-state reset: the maintenance ``state`` subcommand is the gate (it
         # is introspected into the capabilities document, so an older bundled

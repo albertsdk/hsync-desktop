@@ -99,10 +99,6 @@ class TemporaryShareBanner(QFrame):
         self._participants = participants
         self.retranslate()
 
-    def set_remaining(self, remaining: str) -> None:
-        self._remaining = remaining
-        self.retranslate()
-
     def retranslate(self) -> None:
         # The generated name is never shown in the main window: the banner says
         # what the session is, and the exact path appears only in operational

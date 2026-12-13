@@ -75,6 +75,7 @@ from hsync_desktop.file_panel.models import (
     RESTING_STATUSES,
     STATUS_COLORS,
     STATUS_COLORS_DARK,
+    STATUS_TEXT_KEYS,
     FileTransfer,
     TransferStatus,
     clamp_upload_progress,
@@ -159,28 +160,6 @@ _SETTLED_STATUSES = {
     TransferStatus.COMPLETED,
     TransferStatus.DELETED,
 }
-# Per-file status label i18n keys, resolved with ``tr()`` per row so a live
-# language change is reflected without rebuilding the table.
-_STATUS_TEXT_KEYS = {
-    TransferStatus.LOCAL: "detail.local",
-    TransferStatus.SYNCED: "detail.synced",
-    TransferStatus.TO_DOWNLOAD: "detail.to_download",
-    TransferStatus.TO_UPLOAD: "detail.to_upload",
-    TransferStatus.TO_DELETE: "detail.to_delete",
-    TransferStatus.TO_RENAME: "detail.to_rename",
-    TransferStatus.DOWNLOADING: "detail.downloading",
-    TransferStatus.UPLOADING: "detail.uploading",
-    TransferStatus.DELETED: "detail.deleted",
-    TransferStatus.QUEUED: "detail.pending",
-    TransferStatus.TRANSFERRING: "detail.transferring",
-    TransferStatus.COMPLETED: "detail.completed",
-    TransferStatus.ERROR: "status.error",
-    TransferStatus.DEFERRED: "detail.deferred",
-    TransferStatus.EXCLUDED: "detail.excluded",
-    TransferStatus.TO_DOWNLOAD_BLOCKED: "detail.blocked_download",
-    TransferStatus.TO_UPLOAD_BLOCKED: "detail.blocked_upload",
-}
-
 # Statuses in which the engine still owns the path: a user rename, move or
 # delete would race a running or planned transfer (a finished download would
 # recreate the renamed-away entry, a tombstone and an in-flight apply fight for
@@ -663,7 +642,7 @@ class FileTransferModel(QAbstractTableModel):
             TransferStatus.TO_UPLOAD_BLOCKED,
         ):
             # Say why this transfer is not applied on every cell.
-            return tr(_STATUS_TEXT_KEYS[transfer.status])
+            return tr(STATUS_TEXT_KEYS[transfer.status])
         if col == COL_STATUS and self._synced_is_stale(
             self._row_status(transfer, folder_data, is_folder)[1]
         ):
@@ -762,7 +741,7 @@ class FileTransferModel(QAbstractTableModel):
             text = tr(status_key)
         elif transfer:
             status = transfer.status
-            status_key = _STATUS_TEXT_KEYS.get(status)
+            status_key = STATUS_TEXT_KEYS.get(status)
             text = tr(status_key) if status_key is not None else "?"
         else:
             return "", TransferStatus.LOCAL
@@ -1771,10 +1750,6 @@ class FileTransferTable(QTableView):
                 sources.append(local)
         return sources
 
-    def set_drop_copy_only(self, copy_only: bool) -> None:
-        """Temporary sessions never move: a drop is always a copy."""
-        self._drop_copy_only = copy_only
-
     def _accepts_drop(self, event) -> bool:
         """True when this drop can be imported where it is being released."""
         if not self._drop_enabled or self._temporary_drops_forbidden or not self._base_directory:
@@ -2714,10 +2689,6 @@ class FileTransferTable(QTableView):
         if reply.type() == QDBusMessage.MessageType.ErrorMessage:
             raise RuntimeError(reply.errorMessage())
 
-    def _ctx_copy_to(self, transfer: FileTransfer) -> None:
-        """Copy one entry to a user-chosen directory (single-row caller)."""
-        self._copy_to_many([transfer])
-
     def _copy_to_many(self, transfers: Sequence[FileTransfer]) -> None:
         """Copy every entry to one user-chosen directory.
 
@@ -2896,12 +2867,6 @@ class FileTransferTable(QTableView):
             self._transfers[new_rel] = transfer
         self._cached_items = None  # Invalidate cache
         self.refresh_view()
-
-    def _ctx_trash(self, transfer: FileTransfer) -> None:
-        if not self._mutations_enabled:
-            return
-        """Move one entry into the app's trash (single-row caller)."""
-        self._trash_many([transfer])
 
     def _trash_many(self, transfers: Sequence[FileTransfer]) -> None:
         if not self._mutations_enabled:

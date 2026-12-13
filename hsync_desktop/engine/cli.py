@@ -125,6 +125,26 @@ def _run_hsync_json(binary: str, args: list[str], timeout: float = 15.0) -> obje
         return None
 
 
+def _capture_json(
+    binary: str, args: list[str], timeout: float, *, fail_on_nonzero: bool = True
+) -> tuple[subprocess.CompletedProcess[str] | None, object | None]:
+    """Run a ``--json`` command and parse stdout.
+
+    The completed process is returned even when the payload is None, so the
+    caller can quote the client's message. ``fail_on_nonzero`` is False for the
+    trash restore/add commands, which answer in JSON even when they refuse.
+    """
+    result = _run_hsync_capture(binary, args, timeout)
+    if result is None:
+        return None, None
+    if fail_on_nonzero and result.returncode != 0:
+        return result, None
+    try:
+        return result, json.loads(result.stdout)
+    except (ValueError, TypeError):
+        return result, None
+
+
 def _only_dict_entries(payload: object) -> list[dict] | None:
     """Return the list if *payload* is a list of dicts, else None."""
     if not isinstance(payload, list):
@@ -240,14 +260,12 @@ def reset_sync_state(binary: str, folder: str, timeout: float = 60.0) -> ResetSt
     "another hsync process is already syncing").
     """
     args = ["state", "reset", "--folder", folder, "--quarantine", "--json"]
-    result = _run_hsync_capture(binary, args, timeout)
+    result, payload = _capture_json(binary, args, timeout)
     if result is None:
         return ResetStateResult(ok=False)
     if result.returncode != 0:
         return ResetStateResult(ok=False, message=_result_message(result))
-    try:
-        payload = json.loads(result.stdout)
-    except (ValueError, TypeError):
+    if payload is None:
         return ResetStateResult(ok=False)
     report = ResetReport.from_payload(payload)
     if report is None:
@@ -352,13 +370,9 @@ def list_trash(
     runs because the command takes no folder lock.
     """
     args = [*_trash_command("list", folder, trash_dir), "--json"]
-    result = _run_hsync_capture(binary, args, timeout)
+    result, payload = _capture_json(binary, args, timeout)
     if result is None or result.returncode != 0:
         return TrashListResult(ok=False, message=_result_message(result))
-    try:
-        payload = json.loads(result.stdout)
-    except (ValueError, TypeError):
-        return TrashListResult(ok=False)
     if not isinstance(payload, list):
         return TrashListResult(ok=False)
     entries = tuple(row for item in payload if (row := TrashListRow.from_payload(item)) is not None)
@@ -413,12 +427,10 @@ def restore_all_from_trash(
         direction,
         "--json",
     ]
-    result = _run_hsync_capture(binary, args, timeout)
+    result, payload = _capture_json(binary, args, timeout, fail_on_nonzero=False)
     if result is None:
         return TrashRestoreAllResult(ok=False)
-    try:
-        payload = json.loads(result.stdout)
-    except (ValueError, TypeError):
+    if payload is None:
         return TrashRestoreAllResult(ok=False, message=_result_message(result))
     report = RestoreAllReport.from_payload(payload)
     if report is None:
@@ -456,12 +468,10 @@ def trash_add(
     if not paths:
         return TrashAddResult(ok=True)
     args = [*_trash_command("add", folder, trash_dir), *paths, "--json"]
-    result = _run_hsync_capture(binary, args, timeout)
+    result, payload = _capture_json(binary, args, timeout, fail_on_nonzero=False)
     if result is None:
         return TrashAddResult(ok=False)
-    try:
-        payload = json.loads(result.stdout)
-    except (ValueError, TypeError):
+    if payload is None:
         return TrashAddResult(ok=False, message=_result_message(result))
     report = TrashAddReport.from_payload(payload)
     if report is None:
@@ -485,14 +495,12 @@ def empty_trash(
     payloads, and the caller runs the call off the UI thread.
     """
     args = [*_trash_command("empty", folder, trash_dir), "--yes", "--json"]
-    result = _run_hsync_capture(binary, args, timeout)
+    result, payload = _capture_json(binary, args, timeout)
     if result is None:
         return TrashActionResult(ok=False)
     if result.returncode != 0:
         return TrashActionResult(ok=False, message=_result_message(result))
-    try:
-        payload = json.loads(result.stdout)
-    except (ValueError, TypeError):
+    if payload is None:
         return TrashActionResult(ok=True)
     report = EmptyReport.from_payload(payload)
     if report is None:

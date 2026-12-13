@@ -307,16 +307,11 @@ class TrustedKeysDialog(QDialog):
             index = next(self._TAB_INDEX[name] for name, shown in visible.items() if shown)
         self._tabs.setCurrentIndex(index)
 
-    def _build_host_tab(self, table: QTableWidget, on_add, on_remove) -> QWidget:
-        """Build a rendezvous/server-style tab: a ``host:port`` table + buttons."""
-        table.setHorizontalHeaderLabels(
-            [
-                tr("trusted_keys.host"),
-                tr("trusted_keys.fingerprint"),
-                tr("trusted_keys.source"),
-                tr("trusted_keys.first_seen"),
-            ]
-        )
+    def _build_table_tab(
+        self, table: QTableWidget, headers: list[str], on_add, on_remove
+    ) -> QWidget:
+        """Build a table tab with its Add/Remove/Refresh row."""
+        table.setHorizontalHeaderLabels(headers)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.horizontalHeader().setStretchLastSection(True)
@@ -340,37 +335,31 @@ class TrustedKeysDialog(QDialog):
         layout.addLayout(row)
         return widget
 
+    def _build_host_tab(self, table: QTableWidget, on_add, on_remove) -> QWidget:
+        """Build a rendezvous/server-style tab: a ``host:port`` table + buttons."""
+        return self._build_table_tab(
+            table,
+            [
+                tr("trusted_keys.host"),
+                tr("trusted_keys.fingerprint"),
+                tr("trusted_keys.source"),
+                tr("trusted_keys.first_seen"),
+            ],
+            on_add,
+            on_remove,
+        )
+
     def _build_peer_tab(self) -> QWidget:
-        table = self._peer_table
-        table.setHorizontalHeaderLabels(
+        return self._build_table_tab(
+            self._peer_table,
             [
                 tr("trusted_keys.peer"),
                 tr("trusted_keys.fingerprint"),
                 tr("trusted_keys.first_seen"),
-            ]
+            ],
+            self._add_peer,
+            self._remove_peer,
         )
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        table.horizontalHeader().setStretchLastSection(True)
-
-        add_btn = QPushButton(tr("trusted_keys.add"), self)
-        add_btn.clicked.connect(self._add_peer)
-        remove_btn = QPushButton(tr("trusted_keys.remove"), self)
-        remove_btn.clicked.connect(self._remove_peer)
-        refresh_btn = QPushButton(tr("trusted_keys.refresh"), self)
-        refresh_btn.clicked.connect(self._refresh)
-
-        row = QHBoxLayout()
-        row.addWidget(add_btn)
-        row.addWidget(remove_btn)
-        row.addWidget(refresh_btn)
-        row.addStretch()
-
-        widget = QWidget(self)
-        layout = QVBoxLayout(widget)
-        layout.addWidget(table)
-        layout.addLayout(row)
-        return widget
 
     # ── Population ─────────────────────────────────────────────────────────
 

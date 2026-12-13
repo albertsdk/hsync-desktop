@@ -174,9 +174,6 @@ class ActionCard(QPushButton):
         self.setAccessibleDescription(description)
         self._sync_height()
 
-    def set_icon_name(self, icon_name: str) -> None:
-        self._card_icon.setPixmap(icon(icon_name).pixmap(24, 24))
-
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._sync_height()

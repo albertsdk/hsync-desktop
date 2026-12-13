@@ -144,6 +144,20 @@ _NETWORK_OFFLINE_REMEDY_KEY = "notif.remedy_network_offline"
 # before it may be trusted again — never silently continue.
 _RENDEZVOUS_UNTRUSTED_REMEDY_KEY = "notif.remedy_rendezvous_untrusted"
 
+# ``(source, reason)`` → remedy key. ``"*"`` matches any source: trust-on-first-
+# use is the same action whichever endpoint presented the identity.
+_REMEDY_KEYS: dict[tuple[str, str], str] = {
+    ("rendezvous", "rendezvous_token_required"): _RENDEZVOUS_TOKEN_REMEDY_KEY,
+    ("rendezvous", "rendezvous_untrusted"): _RENDEZVOUS_UNTRUSTED_REMEDY_KEY,
+    ("network", "network_offline"): _NETWORK_OFFLINE_REMEDY_KEY,
+    ("clock", "clock_mismatch"): _CLOCK_MISMATCH_REMEDY_KEY,
+    ("clock", "clock_unanchored"): _CLOCK_UNANCHORED_REMEDY_KEY,
+    ("relay", "relay_unavailable"): _RELAY_UNAVAILABLE_REMEDY_KEY,
+    ("upnp", "upnp_refused"): _UPNP_REFUSED_REMEDY_KEY,
+    ("*", "tofu_first_use"): _TOFU_REMEDY_KEY,
+    ("path", "folder_marker_missing"): "notif.remedy_folder_marker_missing",
+}
+
 
 def _facts(details: Mapping[str, Any] | None) -> dict[str, str]:
     """The placeholder values a sentence interpolates, from the event payload.
@@ -209,26 +223,9 @@ def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:
     a wrong or partial figure is worse than one without.
     """
     reason = str((details or {}).get("reason") or "")
-    if source == "rendezvous" and reason == "rendezvous_token_required":
-        return tr(_RENDEZVOUS_TOKEN_REMEDY_KEY)
-    if source == "rendezvous" and reason == "rendezvous_untrusted":
-        return tr(_RENDEZVOUS_UNTRUSTED_REMEDY_KEY)
-    if source == "network" and reason == "network_offline":
-        return tr(_NETWORK_OFFLINE_REMEDY_KEY)
-    if source == "clock" and reason == "clock_mismatch":
-        return tr(_CLOCK_MISMATCH_REMEDY_KEY)
-    if source == "clock" and reason == "clock_unanchored":
-        return tr(_CLOCK_UNANCHORED_REMEDY_KEY)
-    if source == "relay" and reason == "relay_unavailable":
-        return tr(_RELAY_UNAVAILABLE_REMEDY_KEY)
-    if source == "upnp" and reason == "upnp_refused":
-        return tr(_UPNP_REFUSED_REMEDY_KEY)
-    if reason == "tofu_first_use":
-        return tr(_TOFU_REMEDY_KEY)
-    # A tracked folder whose .hsyncfolder marker vanished: the client stops it
-    # whole (ADR-0025), so the remedy is remount-or-reset, never a retry.
-    if source == "path" and reason == "folder_marker_missing":
-        return tr("notif.remedy_folder_marker_missing")
+    key = _REMEDY_KEYS.get((source, reason)) or _REMEDY_KEYS.get(("*", reason))
+    if key is not None:
+        return tr(key)
     if source != "watcher":
         return ""
     key = _WATCHER_REMEDY_KEYS.get(reason)

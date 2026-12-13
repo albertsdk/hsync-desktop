@@ -1421,13 +1421,17 @@ class FilePanel(QWidget):
         if self._search.text():
             # A search result points inside a subfolder: clearing the query is
             # what makes the revealed folder show its contents again.
-            self._search.blockSignals(True)
-            self._search.clear()
-            self._search.blockSignals(False)
-            self._sync_clear_button()
-            self._search_timer.stop()
-            self._apply_text_filter()
+            self._clear_search()
         self._table.restore_view(folder, name or None)
+
+    def _clear_search(self) -> None:
+        """Clear the filter and apply it now, without waiting for the debounce."""
+        self._search.blockSignals(True)
+        self._search.clear()
+        self._search.blockSignals(False)
+        self._sync_clear_button()
+        self._search_timer.stop()
+        self._apply_text_filter()
 
     def _search_tooltip(self) -> str:
         """Tooltip with the real platform chord (⌘F on macOS, not "Ctrl+F")."""
@@ -1452,12 +1456,7 @@ class FilePanel(QWidget):
         # Closing the field must not leave an invisible filter behind: clear it
         # and apply the empty filter at once (the debounce would leave the old
         # query active for a moment).
-        self._search.blockSignals(True)
-        self._search.clear()
-        self._search.blockSignals(False)
-        self._sync_clear_button()
-        self._search_timer.stop()
-        self._apply_text_filter()
+        self._clear_search()
 
     @Slot()
     def _apply_text_filter(self) -> None:
@@ -1570,10 +1569,6 @@ class FilePanel(QWidget):
             listing.show()
         else:
             listing.hide()
-
-    def set_activity_summary(self, text: str | None) -> None:
-        """Backward-compatible summary-only entry point."""
-        self.set_activity(text, None)
 
     def refresh_icons_for_theme(self) -> None:
         self._btn_back.setIcon(get_icon("go-previous"))

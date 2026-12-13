@@ -607,8 +607,7 @@ class EventsMixin:
             ):
                 # The last verified snapshot no longer covers this scope; wait
                 # for the next completed pass instead of re-labelling it fresh.
-                if not self._link_down:
-                    self._set_sync_state("checking")
+                self._set_sync_state("checking")
             else:
                 self._derive_roster_bar()
         elif not self._comparison_in_flight and not self._link_down and self._roster_has_pending():

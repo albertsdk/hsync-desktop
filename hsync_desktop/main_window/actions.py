@@ -244,14 +244,18 @@ class ActionsMixin:
                 target = target[len(base) + 1 :]
         return target.split("/", 1)[0] if target else None
 
-    def _enter_running_ui(self) -> None:
-        """Reflect a started engine in the buttons, tray and menus."""
-        self._on_status("connecting")
+    def _reflect_engine_started(self) -> None:
+        """Reflect a started engine in the buttons and tray."""
         self._btn_start.setEnabled(False)
         self._btn_stop.setEnabled(True)
         if self._tray:
             self._tray.set_running(True)
         self._apply_button_styles()
+
+    def _enter_running_ui(self) -> None:
+        """Reflect a started engine in the buttons, tray and menus."""
+        self._on_status("connecting")
+        self._reflect_engine_started()
         # ``_update_menu_state`` derives the comparison action from
         # ``_can_preview_changes`` (single rule for button, menu action and tray):
         # never enable it here.
