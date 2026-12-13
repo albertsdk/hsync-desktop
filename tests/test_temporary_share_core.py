@@ -216,8 +216,11 @@ class TestSessionLifecycle:
         session, home, cache, folder = self._in_place(tmp_path)
         assert session.folder == folder.resolve()
         assert session.folder_owned is False
-        assert stat.S_IMODE(session.state_dir.stat().st_mode) == 0o700
-        assert stat.S_IMODE(session.marker_path.stat().st_mode) == 0o600
+        if os.name != "nt":
+            # POSIX modes only: Windows ignores mkdir(mode=...) and maps chmod to
+            # read-only bits, so `_restrict_windows_acl` is what guards the roots.
+            assert stat.S_IMODE(session.state_dir.stat().st_mode) == 0o700
+            assert stat.S_IMODE(session.marker_path.stat().st_mode) == 0o600
         assert PASSWORD not in session.marker_path.read_text()
         assert (session.state_dir / STATE_OWNER_FILENAME).read_text(encoding="ascii")
 
