@@ -542,6 +542,71 @@ class TestQuitGuard:
         assert window._temporary_session is None
 
 
+class TestStopRunningSyncPrompt:
+    def _plan(self, tmp_path):
+        folder = tmp_path / "shared"
+        folder.mkdir()
+        return TemporarySharePlan(
+            role="host",
+            direction="bidirectional",
+            password=PASSWORD,
+            selection_mode="folder",
+            receive_folder=folder,
+        )
+
+    def _record(self, window, monkeypatch):
+        from PySide6.QtWidgets import QMessageBox
+
+        calls = {"exec": 0, "stop": 0}
+
+        def _exec(box):
+            calls["exec"] += 1
+            calls["text"] = box.text()
+            return QMessageBox.StandardButton.Yes
+
+        monkeypatch.setattr(window, "_temporary_preflight_problem", lambda plan: None)
+        monkeypatch.setattr(window, "_confirm_temporary_folder", lambda plan: True)
+        monkeypatch.setattr(window, "_activate_temporary_session", lambda *a, **k: None)
+        monkeypatch.setattr(window, "_reset_ui_stopped", lambda: None)
+        monkeypatch.setattr(QMessageBox, "exec", _exec)
+        monkeypatch.setattr(
+            type(window._engine), "stop_and_wait", lambda self: calls.__setitem__("stop", 1)
+        )
+        monkeypatch.setattr(
+            type(window._engine), "is_running", property(lambda self: calls.get("running", False))
+        )
+        return calls
+
+    def test_an_idle_engine_starts_without_a_stop_prompt(self, window, tmp_path, monkeypatch):
+        calls = self._record(window, monkeypatch)
+        calls["running"] = False
+        window._begin_temporary_session(self._plan(tmp_path))
+        assert calls["exec"] == 0
+        assert calls["stop"] == 0
+
+    def test_a_running_engine_prompts_and_stops_on_confirm(self, window, tmp_path, monkeypatch):
+        calls = self._record(window, monkeypatch)
+        calls["running"] = True
+        window._begin_temporary_session(self._plan(tmp_path))
+        assert calls["exec"] == 1
+        assert calls["text"] == tr("temporary.create.stop_current")
+        assert calls["stop"] == 1
+
+    def test_declining_keeps_the_running_sync(self, window, tmp_path, monkeypatch):
+        from PySide6.QtWidgets import QMessageBox
+
+        calls = self._record(window, monkeypatch)
+        calls["running"] = True
+        started = []
+        monkeypatch.setattr(
+            window, "_activate_temporary_session", lambda *a, **k: started.append(1)
+        )
+        monkeypatch.setattr(QMessageBox, "exec", lambda box: QMessageBox.StandardButton.No)
+        window._begin_temporary_session(self._plan(tmp_path))
+        assert calls["stop"] == 0
+        assert started == []
+
+
 def _fake_end_init(self, choice):
     from PySide6.QtWidgets import QDialog
 

@@ -281,6 +281,22 @@ class TemporaryShareMixin:
             return "missing " + ", ".join(capabilities.missing_options)
         return capabilities.reason
 
+    def _confirm_stop_running_sync(self) -> bool:
+        """Ask before stopping a live persistent sync; an idle engine never prompts."""
+        if not self._engine.is_running:
+            return True
+        box = QMessageBox(cast(QWidget, self))
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(tr("temporary.create.title"))
+        box.setText(tr("temporary.create.stop_current"))
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        if box.exec() != QMessageBox.StandardButton.Yes:
+            return False
+        self._engine.stop_and_wait()
+        self._reset_ui_stopped()
+        return True
+
     def _temporary_preflight_problem(self, plan: TemporarySharePlan) -> str | None:
         """Refuse an unsupported client, an overlapping root or a name collision."""
         engine_direction = plan.direction if plan.role == "host" else plan.participant_direction
@@ -409,17 +425,8 @@ class TemporaryShareMixin:
             return
         if not self._confirm_temporary_folder(plan):
             return
-        if self._engine.is_running:
-            box = QMessageBox(cast(QWidget, self))
-            box.setIcon(QMessageBox.Icon.Question)
-            box.setWindowTitle(tr("temporary.create.title"))
-            box.setText(tr("temporary.create.stop_current"))
-            box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-            box.setDefaultButton(QMessageBox.StandardButton.No)
-            if box.exec() != QMessageBox.StandardButton.Yes:
-                return
-            self._engine.stop_and_wait()
-            self._reset_ui_stopped()
+        if not self._confirm_stop_running_sync():
+            return
 
         try:
             creator_cid = "" if plan.role == "host" else (plan.creator_cid or "")
@@ -1170,17 +1177,8 @@ class TemporaryShareMixin:
         if problem is not None:
             QMessageBox.critical(cast(QWidget, self), tr("temporary.create.title"), problem)
             return
-        if self._engine.is_running:
-            box = QMessageBox(cast(QWidget, self))
-            box.setIcon(QMessageBox.Icon.Question)
-            box.setWindowTitle(tr("temporary.create.title"))
-            box.setText(tr("temporary.create.stop_current"))
-            box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-            box.setDefaultButton(QMessageBox.StandardButton.No)
-            if box.exec() != QMessageBox.StandardButton.Yes:
-                return
-            self._engine.stop_and_wait()
-            self._reset_ui_stopped()
+        if not self._confirm_stop_running_sync():
+            return
         self._activate_temporary_session(session, adopted=True)
 
     def _temporary_orphan_start_blocked(self) -> bool:

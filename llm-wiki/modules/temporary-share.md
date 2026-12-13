@@ -106,6 +106,11 @@ dialog: Cancel or End; **no delete option for user folders**. End removes
 temporary state, marker and only an app-owned selected-files snapshot, then
 restores the previous UI/path.
 
+Starting a session (create/join or a recovered host) asks
+`TemporaryShareMixin._confirm_stop_running_sync` whether to stop a live
+persistent sync; with an idle engine it returns immediately and no
+`temporary.create.stop_current` prompt is shown.
+
 Recovery is offered at launch and never automatic: a kept record blocks
 overlapping persistent starts; Delete cleans state/marker/app-owned snapshot only.
 A host can Continue with the same folder/state and a new invite.

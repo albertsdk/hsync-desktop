@@ -33,8 +33,10 @@ folder. Received files always go to a folder you choose.
 5. Optionally enable **End automatically after a successful sync**. Review the
    summary and start.
 
-Starting a temporary share stops a running persistent sync; it is not restarted
-automatically when the share ends. A folder already used by a saved share is
+When a persistent sync is running, starting a temporary share asks for
+confirmation before stopping it; with no sync running the share starts without
+any prompt. The stopped sync is not restarted automatically when the share ends.
+A folder already used by a saved share is
 accepted only after this confirmation. An in-place folder receives the engine's
 hidden `.hsyncfolder` sentinel; your files are not modified by the app.
 
