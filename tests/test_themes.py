@@ -46,6 +46,17 @@ def _push_button_border(qss: str) -> str:
     return match.group(1).lower()
 
 
+def _qss_rule(qss: str, selector: str) -> str:
+    """Return the body of exactly *selector*'s block (doubled ``{{``/``}}``).
+
+    ``_COMMON_QSS`` is an ``str.format`` template, so its braces are doubled; the
+    body ends at the closing ``}}`` line, not at the first single ``}``.
+    """
+    rule = re.search(re.escape(selector) + r"\s*\{\{(.*?)\n\}\}", qss, re.DOTALL)
+    assert rule is not None, selector
+    return rule.group(1)
+
+
 def _tooltip_max_width(qss: str) -> int:
     """Return the ``QToolTip`` ``max-width`` in px from *qss*."""
     rule = re.search(r"QToolTip \{[^}]*\}", qss)
@@ -207,6 +218,22 @@ class TestCommonQSS:
         for qss in (themes._light_qss(), themes._dark_qss()):
             assert "QToolButton#problemsBadge" in qss
             assert "{problems_" not in qss  # every placeholder was substituted
+
+    def test_action_card_is_neutral_so_it_never_looks_selected(self):
+        """The action card is an action, not a persisted choice.
+
+        A selected mode card uses the ``card_selected`` fill; the action card
+        must not borrow it, or the wizard looks preselected on open.
+        """
+        block = _qss_rule(themes._COMMON_QSS, "QPushButton#actionCard")
+        assert "background-color: transparent" in block
+        assert "card_selected" not in block
+        assert "border: 1px solid {border}" in block
+
+    def test_action_card_focus_does_not_fill_the_card(self):
+        block = _qss_rule(themes._COMMON_QSS, "QPushButton#actionCard:focus")
+        assert "card_selected" not in block
+        assert "background-color" not in block
 
 
 class TestSystemThemeDetection:

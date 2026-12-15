@@ -233,7 +233,6 @@ class ModePage(WizardPage):
         self._modes_link = help_link("help.connection_modes", CONNECTION_MODES)
         layout.addWidget(self._modes_link)
         layout.addStretch(1)
-        self._suggested = False
         self.apply_translations()
 
     def _on_selected(self, _value: object) -> None:
@@ -258,11 +257,6 @@ class ModePage(WizardPage):
             tr("wizard.temporary.unavailable").replace("{reason}", reason) if reason else ""
         )
 
-    def set_temporary_suggested(self, suggested: bool) -> None:
-        self._suggested = suggested
-        if suggested and self._temporary.isEnabled():
-            self._temporary.setFocus()
-
     def apply_translations(self) -> None:
         for mode, card in self._cards.items():
             card.retranslate(
@@ -282,7 +276,6 @@ class ModePage(WizardPage):
         draft.mode = self._current_mode()
 
     def focus_first(self) -> None:
-        if self._suggested and self._temporary.isEnabled():
-            self._temporary.setFocus()
-            return
+        # Focus the first permanent mode without checking it: a fresh draft opens
+        # with no selection, and the temporary card is an action, not a mode.
         self._cards[_ORDER[0]].radio.setFocus()

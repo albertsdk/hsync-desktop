@@ -627,3 +627,10 @@ disable unsupported controls) is realized in
 - **No share name in the UI**: the generated name is bucket/group and invite
   detail only; the main window/banner show the generic localized label, and the
   exact path appears only in operational dialogs.
+- **Setup wizard opens with nothing selected**: the Purpose step starts with no
+  `WizardMode` checked and no precedence for the Temporary sharing entry. That
+  entry is an `ActionCard` (an action that opens another flow), so it uses the
+  neutral card style, not the `card_selected` fill a checked `RadioCard` uses;
+  `ModePage.focus_first` focuses the first permanent radio without checking it,
+  and the old `suggest_temporary` focus override is gone. Continue still requires
+  an explicit choice; a configured re-run keeps its inferred-mode prefill.

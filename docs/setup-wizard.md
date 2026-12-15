@@ -28,6 +28,8 @@ the main window appears. You can always reopen it later:
 | Sync devices from anywhere | The devices are on different networks (needs a search server address). |
 | Share a folder with my team | Several people edit the same folder on a server. |
 
+The step opens with **nothing selected**: choose one of the modes to continue.
+
 Not sure? Use **Help me choose**: answer a few short questions (are you sharing
 with a team? do you want only a copy or edits from both sides? are your devices on
 the same network?) and the wizard selects the right option for you. Questions that
@@ -104,7 +106,9 @@ folder is configured yet, i.e. when the setup is still pending.
 Above the four permanent mode cards, the **Temporary sharing** action card opens
 the guided one-off share wizard
 instead of saving a mode: it closes the wizard, writes no draft and starts no
-persistent configuration. If the installed client does not advertise the
+persistent configuration. It is an action, not a choice, so it never appears
+selected and the wizard opens with no mode preselected — pick a mode to enable
+**Continue**. If the installed client does not advertise the
 temporary options and events contract, the action card stays visible but disabled
 and explains the missing capability. The four persistent modes sit under the
 “Permanent sync” section below it.

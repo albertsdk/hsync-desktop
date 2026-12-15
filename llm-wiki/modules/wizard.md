@@ -264,5 +264,8 @@ capability reason when the client probe fails, and emits `temporary_requested`;
 `SetupWizard` then closes without saving a draft and the main window opens the
 create wizard with `back_to_setup=True`, so its first page keeps **Back**: that
 button returns to a fresh setup wizard instead of silently dismissing the flow.
-First auto-open passes `suggest_temporary=True`, which focuses the card when
-enabled.
+The card is styled as a neutral action (no selected fill), never as a checked
+mode: the wizard opens with **no** mode selected, and `ModePage.focus_first`
+focuses the first permanent radio without checking it. A configured re-run still
+prefills `WizardDraft.mode` from `infer_mode_from_settings`; only that inferred
+mode is preselected.

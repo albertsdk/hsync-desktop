@@ -286,9 +286,9 @@ QGroupBox::title {{
 }}
 QPushButton#actionCard {{
     text-align: left;
-    border: 1px solid {accent};
+    border: 1px solid {border};
     border-radius: 8px;
-    background-color: {card_selected};
+    background-color: transparent;
     padding: 0;
 }}
 QPushButton#actionCard:hover {{

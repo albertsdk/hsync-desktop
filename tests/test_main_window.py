@@ -1546,13 +1546,14 @@ class TestLogLevelFilter:
         text = window._log_view.toPlainText()
         assert "header" in text and "needle detail" in text
 
-    def test_the_levels_are_persisted_and_restored(self, window, settings, qtbot):
+    def test_the_levels_are_persisted_and_restored(self, window, settings, qtbot, monkeypatch):
         from hsync_desktop.engine import HsyncEngine
         from hsync_desktop.main_window import MainWindow
 
         window._log_level_actions["verbose"].setChecked(True)
         assert "DEBUG" in str(settings.value("ui/log_levels"))
 
+        _isolate_startup_sweep(monkeypatch)
         fresh = MainWindow(HsyncEngine(binary_path="/fake/hsync"))
         qtbot.addWidget(fresh)
 
@@ -1581,6 +1582,7 @@ class TestLogViewerFont:
 
         _patch_all(monkeypatch, "QSettings", lambda *a, **k: settings)
         _patch_all(monkeypatch, "find_hsync_binary", lambda: "/fake/hsync")
+        _isolate_startup_sweep(monkeypatch)
         monkeypatch.setattr(ui_module, "log_monospace_font", lambda: QFont("Probe Log Mono"))
 
         win = MainWindow(HsyncEngine(binary_path="/fake/hsync"))

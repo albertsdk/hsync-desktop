@@ -52,6 +52,17 @@ class TestFirstRun:
         assert wizard._step == 0
         assert wizard._draft.mode is None
 
+    def test_opens_with_no_mode_selected(self, wizard):
+        """A fresh wizard must not look like a mode (or the action) is chosen."""
+        assert wizard.mode_page._current_mode() is None
+        assert not any(card.is_selected() for card in wizard.mode_page._cards.values())
+        assert wizard.mode_page._temporary.isCheckable() is False
+
+    def test_focus_first_does_not_select_a_mode(self, wizard):
+        """Focusing the first control must not check a radio on any platform."""
+        wizard.mode_page.focus_first()
+        assert wizard.mode_page._current_mode() is None
+
     def test_inferred_mode_preselects(self, qtbot, settings, tmp_path):
         settings.setValue("path/local", str(tmp_path))
         settings.setValue("p2p/enabled", False)
@@ -1002,12 +1013,12 @@ class TestTemporaryActionCardPlacement:
         qtbot.addWidget(page)
         assert not hasattr(page, "_why")
 
-    def test_suggested_focus_targets_the_action_card(self, qtbot):
+    def test_suggested_focus_no_longer_targets_the_action_card(self, qtbot):
         from hsync_desktop.wizard.pages.mode import ModePage
 
         page = ModePage()
         qtbot.addWidget(page)
         page.set_temporary_capability(True)
-        page.set_temporary_suggested(True)
         page.focus_first()
-        assert page._suggested is True
+        assert not hasattr(page, "_suggested")
+        assert page._current_mode() is None
