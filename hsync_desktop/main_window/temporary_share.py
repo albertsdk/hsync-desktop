@@ -18,7 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
-from PySide6.QtCore import Qt, QTimer, QUrl, Slot
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -62,6 +62,7 @@ from hsync_desktop.temporary_share.session import (
     create_session_in_place,
     discover_orphans,
     remove_created_receive_folder,
+    start_folder_sweep,
     update_marker_phase,
 )
 from hsync_desktop.temporary_share.wizard import (
@@ -189,6 +190,7 @@ class TemporaryShareMixin:
         register_language_callback(self._retranslate_temporary)
         QTimer.singleShot(0, self._offer_temporary_recovery)
         QTimer.singleShot(0, self._refresh_temporary_capability)
+        QTimer.singleShot(0, lambda: start_folder_sweep(cast(QObject, self)))
 
     def _offer_temporary_recovery(self) -> None:
         """Offer cleanup of a share a previous run left behind (never automatic).

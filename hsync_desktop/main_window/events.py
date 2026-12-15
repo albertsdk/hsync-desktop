@@ -2093,6 +2093,8 @@ class EventsMixin:
                 title=tr("notif.error"),
             )
         self._problems.clear_all()
+        # The run is fully settled: reap the workers the teardown released.
+        self._file_panel.join_released_threads()
 
     @Slot(str)
     def _on_path_not_found(self, path: str) -> None:

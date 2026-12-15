@@ -263,6 +263,7 @@ class FilePanel(QWidget):
         nav_layout.addWidget(self._btn_search)
 
         table_layout.addWidget(nav_bar)
+        self._released_threads: list[QThread] = []
         self._stale_banner = QLabel(self._table_container)
         self._stale_banner.setWordWrap(True)
         self._stale_banner.setStyleSheet("padding: 4px 6px;")
@@ -564,13 +565,38 @@ class FilePanel(QWidget):
         emptied panel cannot claim a comparison, so both go with it.
         """
         self._consistency_timer.stop()
-        self._stop_scan()
-        self._stop_import()
+        self._release_threads_for_teardown()
         self._table.clear_transfers()
         self._table.reset_verification()
         self._hide_stale_banner()
         self._detail.clear()
         self._status_snapshot = None
+
+    def release_threads(self) -> None:
+        """Let the scan/import threads finish on their own across a reset.
+
+        A quit or a stuck stop can reach the window while a worker is still
+        unwinding; destroying it at that point aborts the process (Qt fatal), so
+        the panel lets the running threads end and cleans them up later.
+        """
+        self._release_threads_for_teardown()
+
+    def _release_threads_for_teardown(self) -> None:
+        self._stop_scan()
+        self._stop_import()
+        for attribute, worker_attribute in (
+            ("_scan_thread", "_scan_worker"),
+            ("_import_thread", "_import_worker"),
+        ):
+            thread = getattr(self, attribute, None)
+            if thread is not None and thread.isRunning():
+                self._released_threads.append(thread)
+                setattr(self, attribute, None)
+                setattr(self, worker_attribute, None)
+
+    def join_released_threads(self) -> None:
+        """Forget released workers that have since finished (they delete themselves)."""
+        self._released_threads = [thread for thread in self._released_threads if thread.isRunning()]
 
     def set_connected(self, connected: bool) -> None:
         """Forward the connection state so "Local" rows use the default colour."""

@@ -31,6 +31,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from hsync_common.fs import atomic_write_text, read_json_record
+from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
 from hsync_desktop.temporary_share.model import TemporarySharePlan, TemporaryShareSession
 
@@ -53,7 +54,9 @@ __all__ = [
     "discover_orphans",
     "measure_share_bytes",
     "remove_created_receive_folder",
+    "start_folder_sweep",
     "suggested_receive_folder",
+    "sweep_empty_session_folders",
     "update_marker_phase",
     "write_marker",
 ]
@@ -600,6 +603,82 @@ def suggested_receive_folder(
     return candidate
 
 
+def live_snapshot_roots(
+    cache_root: Path | None = None, *, home: Path | None = None
+) -> tuple[set[Path], set[Path]]:
+    """Snapshot roots a recovery marker still claims, and its current session folders.
+
+    The root set is walked; the folder may be nested inside it or be its only
+    file. A marker whose root no longer matches the ownership checks is not a
+    claim: nothing would clean it up either.
+    """
+    roots: set[Path] = set()
+    folders: set[Path] = set()
+    for orphan in discover_orphans(cache_root, home=home):
+        folders.add(orphan.folder)
+        if not orphan.owned_root or not orphan.owned_safe:
+            continue
+        if orphan.folder_owned or (orphan.owned_root / SESSIONS_SENTINEL).exists():
+            roots.add(orphan.owned_root)
+    return roots, folders
+
+
+def _is_empty_session_folder(path: Path) -> bool:
+    """Whether *path* is a real, unchanged, empty directory (never a symlink)."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return False
+    # A redirected or reparse-point directory must be left for inspection.
+    if _safe_directory_stat(path) is None:
+        return False
+    try:
+        with os.scandir(path) as iterator:
+            next(iterator)
+    except StopIteration:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def sweep_empty_session_folders(*, home: Path | None = None) -> int:
+    """Remove empty per-session folders under ``~/HSYNC Sessions``; returns the count.
+
+    A folder this app creates for a session (Exchange, or a suggested receive
+    destination) is empty until its first file arrives, so one abandoned before
+    that leaves a bare placeholder behind. Only a real, empty directory with no
+    live recovery marker is removed: a folder inside a snapshot root, a folder a
+    marker still claims, a symlink and a non-empty folder are all kept.
+    """
+    base_home = (home or Path.home()).resolve()
+    sessions_root = base_home / SESSIONS_DIRNAME
+    try:
+        if not sessions_root.is_dir() or sessions_root.is_symlink():
+            return 0
+    except OSError:
+        return 0
+    claimed_roots, claimed_folders = live_snapshot_roots(home=base_home)
+    try:
+        candidates = sorted(sessions_root.iterdir())
+    except OSError:
+        return 0
+    removed = 0
+    for candidate in candidates:
+        if any(candidate == root or root in candidate.parents for root in claimed_roots):
+            continue
+        if candidate in claimed_folders or not _is_empty_session_folder(candidate):
+            continue
+        try:
+            candidate.rmdir()
+        except OSError:
+            continue
+        removed += 1
+    return removed
+
+
 def remove_created_receive_folder(session: TemporaryShareSession) -> None:
     """Remove only an empty receive folder this session created before starting."""
     if session.folder_owned or not session.folder_created:
@@ -882,6 +961,43 @@ def discover_orphans(
         )
     orphans.sort(key=lambda orphan: orphan.created_at, reverse=True)
     return orphans
+
+
+class _FolderSweepWorker(QObject):
+    """Run :func:`sweep_empty_session_folders` on a background thread."""
+
+    finished = Signal()
+
+    def __init__(self, home: Path) -> None:
+        super().__init__()
+        self._home = home
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            sweep_empty_session_folders(home=self._home)
+        except OSError:
+            # Housekeeping is best effort: a failed sweep never surfaces.
+            pass
+        finally:
+            self.finished.emit()
+
+
+def start_folder_sweep(parent: QObject) -> None:
+    """Sweep abandoned empty session folders on a short-lived worker thread.
+
+    Removing empty directories is cheap, but the sessions root can live on a
+    slow or network volume, so the walk stays off the UI thread; the worker
+    owns its thread until the sweep ends.
+    """
+    thread = QThread(parent)
+    worker = _FolderSweepWorker(Path.home().resolve())
+    worker.moveToThread(thread)
+    thread.started.connect(worker.run)
+    worker.finished.connect(thread.quit, Qt.ConnectionType.QueuedConnection)
+    thread.finished.connect(worker.deleteLater)
+    thread.finished.connect(thread.deleteLater)
+    thread.start()
 
 
 def _read_marker(marker_path: Path) -> dict | None:

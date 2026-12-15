@@ -5497,6 +5497,49 @@ class TestBlockedRowLifecycle:
         assert transfer.status is TransferStatus.TO_DELETE
 
 
+class TestThreadRelease:
+    """A reset never destroys a worker that is still settling."""
+
+    def test_release_is_idempotent_while_a_thread_settles(self, qtbot):
+        from hsync_desktop.file_panel import FilePanel
+
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        panel.load_local_files(os.getcwd())
+        thread = panel._scan_thread
+        assert thread is not None
+
+        panel.release_threads()
+        assert panel._scan_thread is None
+        # A second release before the worker finished must not crash.
+        panel.release_threads()
+        if thread is not None:
+            thread.wait(5000)
+
+    def test_join_forgets_only_live_threads(self, qtbot):
+        from hsync_desktop.file_panel import FilePanel
+
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+
+        class _Thread:
+            def __init__(self, running):
+                self._running = running
+
+            def isRunning(self):
+                return self._running
+
+        alive = _Thread(True)
+        panel._detached_threads = []
+        panel._released_threads = [alive]
+        panel.join_released_threads()
+        assert panel._released_threads == [alive]
+
+        alive._running = False
+        panel.join_released_threads()
+        assert panel._released_threads == []
+
+
 class TestStaleBannerReset:
     """A cleared panel carries no verdict from the previous run."""
 

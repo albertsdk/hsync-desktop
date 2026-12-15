@@ -30,7 +30,7 @@ from hsync_desktop.fonts import ui_font
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings import InvalidSubdirFilter, SettingsDialog
 from hsync_desktop.sync_stamp import SyncStamp
-from tests._helpers import _patch_all, _resolve_dialog, _settings
+from tests._helpers import _isolate_startup_sweep, _patch_all, _resolve_dialog, _settings
 
 
 def _stop_the_deferred_timer(monkeypatch) -> None:
@@ -4986,6 +4986,7 @@ class TestStartupAutoSync:
 
         monkeypatch.setattr(cli_args_module, "QSettings", lambda *a, **k: settings)
         _patch_all(monkeypatch, "find_hsync_binary", lambda: "/fake/hsync")
+        _isolate_startup_sweep(monkeypatch)
         monkeypatch.setattr(MainWindow, "_check_auto_sync", lambda self: scheduled.append(1))
         win = MainWindow(HsyncEngine(binary_path="/fake/hsync"))
         qtbot.addWidget(win)

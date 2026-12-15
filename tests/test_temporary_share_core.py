@@ -902,3 +902,83 @@ class TestInviteBytes:
     def _raw(self, data):
         raw = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
         return INVITE_PREFIX + base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+class TestEmptySessionSweep:
+    """Abandoned ``HSYNC <date time>`` placeholders are removed at startup."""
+
+    def _sessions_root(self, tmp_path):
+        home = tmp_path / "home"
+        (home / "HSYNC Sessions").mkdir(parents=True)
+        return home, home / "HSYNC Sessions"
+
+    def test_an_empty_session_folder_is_removed(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        _home, root = self._sessions_root(tmp_path)
+        empty = root / "HSYNC 2026-12-15 10-00"
+        empty.mkdir()
+
+        assert sweep_empty_session_folders(home=_home) == 1
+        assert not empty.exists()
+
+    def test_a_folder_with_a_file_is_kept(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        home, root = self._sessions_root(tmp_path)
+        kept = root / "HSYNC 2026-12-15 10-00"
+        kept.mkdir()
+        (kept / "note.txt").write_text("hello")
+
+        assert sweep_empty_session_folders(home=home) == 0
+        assert kept.exists()
+
+    def test_a_stray_empty_directory_is_removed_too(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        home, root = self._sessions_root(tmp_path)
+        stray = root / "empty-elsewhere"
+        stray.mkdir()
+
+        assert sweep_empty_session_folders(home=home) == 1
+        assert not stray.exists()
+
+    @pytest.mark.skipif(not hasattr(os, "symlink"), reason="symlinks unavailable")
+    def test_a_symlink_is_never_followed(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        home, root = self._sessions_root(tmp_path)
+        target = tmp_path / "elsewhere"
+        target.mkdir()
+        link = root / "HSYNC 2026-12-15 10-00"
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except OSError:
+            pytest.skip("symlinks not permitted here")
+
+        assert sweep_empty_session_folders(home=home) == 0
+        assert link.is_symlink() and target.exists()
+
+    def test_a_folder_a_live_marker_claims_is_kept(self, tmp_path):
+        from hsync_desktop.temporary_share.session import (
+            create_receive_session,
+            sweep_empty_session_folders,
+        )
+
+        home, _root = self._sessions_root(tmp_path)
+        cache = tmp_path / "cache"
+        # A receive target outside the app-managed tree: the user picks any folder.
+        receive = tmp_path / "Downloads" / "HSYNC 2026-12-15 10-00"
+        session = create_receive_session(
+            TemporarySharePlan(role="host", direction="download-only", password=PASSWORD),
+            receive,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=home,
+            cache_root=cache,
+            create=True,
+        )
+        assert session.folder_created is True
+
+        assert sweep_empty_session_folders(home=home) == 0
+        assert receive.is_dir()

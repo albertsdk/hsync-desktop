@@ -123,6 +123,9 @@ class StartMixin:
     def _reset_ui_stopped(self) -> None:
         """Reset UI buttons to the stopped state."""
         self._stop_requested = False
+        # A scan or import still unwinding belongs to the run that just ended:
+        # let it finish off-screen instead of destroying it.
+        self._file_panel.release_threads()
         # No run means no plan in flight: the preparing state ends with it.
         self._preparing_plan = False
         self._btn_start.setEnabled(bool(self._local_path))
@@ -1038,7 +1041,7 @@ class StartMixin:
         self._update_peers_label_title()
         self._adopt_log_share()
 
-    def _open_setup_wizard(self, *, suggest_temporary: bool = False) -> None:
+    def _open_setup_wizard(self) -> None:
         """Open the guided setup wizard (stop a running sync first)."""
         if self._setup_wizard is not None:
             self._setup_wizard.raise_()
@@ -1058,7 +1061,6 @@ class StartMixin:
             folder_in_use=self._folder_is_taken,
             temporary_enabled=reason is None,
             temporary_reason=reason or "",
-            suggest_temporary=suggest_temporary,
         )
         self._setup_wizard = dlg
         try:
@@ -1067,7 +1069,7 @@ class StartMixin:
             self._setup_wizard = None
         if dlg.temporary_requested:
             if self._run_temporary_create(back_to_setup=True):
-                self._open_setup_wizard(suggest_temporary=suggest_temporary)
+                self._open_setup_wizard()
             return
         if dlg.applied:
             self._apply_settings_changes()
@@ -1096,4 +1098,4 @@ class StartMixin:
             return
         mark_auto_shown(s)
         s.sync()
-        self._open_setup_wizard(suggest_temporary=True)
+        self._open_setup_wizard()

@@ -19,7 +19,13 @@ from typing import Any
 import pytest
 from PySide6.QtCore import QSettings
 
-from tests._helpers import _FakeKeyring, _patch_all, _patch_settings_qsettings, _settings
+from tests._helpers import (
+    _FakeKeyring,
+    _isolate_startup_sweep,
+    _patch_all,
+    _patch_settings_qsettings,
+    _settings,
+)
 
 # Never let a test reach the developer's real settings file (several tests call
 # ``set_language("en")``, which persists the preference). The app opens
@@ -279,6 +285,7 @@ def window(qtbot, monkeypatch, settings):
         "hsync_desktop.main_window.temporary_share.discover_orphans",
         lambda *a, **k: [],
     )
+    _isolate_startup_sweep(monkeypatch)
     engine = HsyncEngine(binary_path="/fake/hsync")
     win = MainWindow(engine)
     qtbot.addWidget(win)

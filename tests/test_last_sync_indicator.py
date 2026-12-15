@@ -9,6 +9,7 @@ import time
 
 from hsync_desktop.i18n import tr
 from hsync_desktop.sync_stamp import format_relative
+from tests._helpers import _isolate_startup_sweep
 
 
 def _label(window):
@@ -86,6 +87,7 @@ class TestLastSyncIndicator:
         window._on_sync_completed({"failed": 0, "conflicts": 0})
         saved = window._sync_stamp.last_success_at
 
+        _isolate_startup_sweep(monkeypatch)
         again = MainWindow(HsyncEngine(binary_path="/fake/hsync"))
         qtbot.addWidget(again)
         monkeypatch.setattr(again._file_panel, "load_local_files", lambda _path: None)
@@ -102,6 +104,7 @@ class TestLastSyncIndicator:
         window._set_path("/share/folder")
         window._on_sync_completed({"failed": 0, "conflicts": 0})
 
+        _isolate_startup_sweep(monkeypatch)
         again = MainWindow(HsyncEngine(binary_path="/fake/hsync"))
         qtbot.addWidget(again)
         monkeypatch.setattr(again._file_panel, "load_local_files", lambda _path: None)

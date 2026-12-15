@@ -27,6 +27,19 @@ def _patch_all(monkeypatch, name: str, value) -> None:
             monkeypatch.setattr(module, name, value)
 
 
+def _isolate_startup_sweep(monkeypatch) -> None:
+    """Keep window tests out of the user's real ``~/HSYNC Sessions``.
+
+    The window schedules the empty-folder sweep at startup; a test that builds
+    one must not walk the developer's home nor leave a worker thread it never
+    joins.
+    """
+    monkeypatch.setattr(
+        "hsync_desktop.main_window.temporary_share.start_folder_sweep",
+        lambda *_a, **_k: None,
+    )
+
+
 def _patch_settings_qsettings(monkeypatch, settings) -> None:
     """Isolate QSettings in every settings consumer the dialog reaches.
 
