@@ -232,7 +232,7 @@ class TestJoinWizard:
             "{direction}", tr("temporary.direction.receive_only")
         )
 
-    def test_review_shows_the_safety_code_value(self, qtbot, tmp_path):
+    def test_review_hides_the_safety_code_value(self, qtbot, tmp_path):
         wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
         wizard._invite_text.setPlainText(encode_invite(self._host(tmp_path, "upload-only")))
@@ -240,8 +240,9 @@ class TestJoinWizard:
         wizard._show_page(1)
         wizard._show_page(2)
 
-        expected = tr("temporary.summary.code_value").replace("{code}", "12345")
-        assert expected in wizard._join_review.text()
+        text = wizard._join_review.text()
+        assert "12345" not in text
+        assert tr("temporary.summary.code_on") in text
 
     def test_the_content_page_has_no_join_as_hint(self, qtbot, tmp_path):
         wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
@@ -791,6 +792,59 @@ class TestStartGate:
         wizard._on_next()
         assert wizard.result_plan() is not None
         assert wizard.result() == QDialog.DialogCode.Accepted
+
+    def test_the_safety_code_is_checked_before_the_stop_confirmation(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="upload-only", password=PASSWORD), tmp_path
+        )
+        confirmed = []
+        wizard = JoinTemporaryShareWizard(
+            initial_folder=tmp_path,
+            confirm_start=lambda: confirmed.append(True) or True,
+        )
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(host))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+        wizard._show_page(2)
+        wizard._verify_start_code = lambda plan: False
+
+        wizard._on_next()
+
+        assert confirmed == []
+        assert wizard._index == 2
+        assert wizard.result_plan() is None
+
+    def test_a_verified_code_reaches_the_stop_confirmation(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="upload-only", password=PASSWORD), tmp_path
+        )
+        confirmed = []
+        wizard = JoinTemporaryShareWizard(
+            initial_folder=tmp_path,
+            confirm_start=lambda: confirmed.append(True) or True,
+        )
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(host))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+        wizard._show_page(2)
+        wizard._verify_start_code = lambda plan: True
+
+        wizard._on_next()
+
+        assert confirmed == [True]
+        assert wizard.result_plan() is not None
+        assert wizard.result() == QDialog.DialogCode.Accepted
+
+    def test_an_invite_without_a_code_skips_the_prompt(self, qtbot, tmp_path):
+        plan = TemporarySharePlan(
+            role="joiner", direction="upload-only", password=PASSWORD, code=None
+        )
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+
+        assert wizard._verify_start_code(plan) is True
 
     def test_the_join_gate_keeps_the_join_review(self, qtbot, tmp_path):
         host = _session(

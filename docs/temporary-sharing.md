@@ -71,16 +71,20 @@ people you choose.
    choose another existing folder. If it belongs to a saved share, a notice
    appears on this page; you can still continue. An Exchange join also starts
    from a new `Downloads/HSYNC <date time>` folder.
-4. Optionally enable auto-end and review; choose **Join**. When a persistent
-   sync is running, joining asks for confirmation first and declining returns to
-   the review step.
+4. Optionally enable auto-end and review; choose **Join**. If the invite
+   carries a safety code, a dialog asks for its five digits at that point: type
+   the code shown on the creator's screen. A wrong or incomplete code keeps you
+   in the dialog (or, if you cancel, on the review page) and nothing starts.
+   When a persistent sync is running, joining then asks for confirmation;
+   declining returns to the review step.
 
-The app verifies the invite, shows the assigned direction in the wizard and the
-safety code on the review step, pins exactly the creator's fingerprint and
-connects. Compare that code with the creator's screen: they must match. If the
-creator's invite reports how much data it offers and that does not fit the free
-space of the folder you receive into, the wizard warns you and does not let you
-start until you choose a folder with enough space. The size is an estimate taken
+The app verifies the invite, shows the assigned direction in the wizard and
+pins exactly the creator's fingerprint. The wizard never displays the safety
+code: it is asked when you press **Join** and must match the one shown on the
+creator's screen. If the creator's invite reports how much data it offers and
+that does not fit the free space of the folder you receive into, the wizard
+warns you and does not let you start until you choose a folder with enough
+space. The size is an estimate taken
 when the invite was made, so a share that grew afterwards can still fill the
 disk. Received files stay in your chosen folder after End.
 

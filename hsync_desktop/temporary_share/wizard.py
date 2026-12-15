@@ -39,6 +39,7 @@ from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon, themed_icon
 from hsync_desktop.temporary_share.dialog import (
     FolderSelectionControls,
+    SafetyCodeDialog,
     generate_passphrase,
     generate_safety_code,
 )
@@ -295,10 +296,18 @@ class _TemporaryWizard(QDialog):
         if problem:
             self._show_error(problem)
             return
+        # The code check comes before the stop confirmation: a wrong code must
+        # never stop a running sync.
+        if not self._verify_start_code(plan):
+            return
         if self._confirm_start is not None and not self._confirm_start():
             return
         self._plan = plan
         self.accept()
+
+    def _verify_start_code(self, plan: TemporarySharePlan) -> bool:
+        """Hook for a flow that must confirm the invite before starting."""
+        return True
 
     def _show_error(self, message: str) -> None:
         self._error.setText(message)
@@ -756,6 +765,12 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             mode == "folder" and exchange and _exchange_has_files(folder)
         )
 
+    def _verify_start_code(self, plan: TemporarySharePlan) -> bool:
+        if not plan.code:
+            return True
+        dialog = SafetyCodeDialog(plan.code, cast(QWidget, self))
+        return dialog.exec() == QDialog.DialogCode.Accepted
+
     def _review_space_problem(self, plan: TemporarySharePlan, folder: Path | None) -> bool:
         """Whether the invite's size does not fit the destination folder."""
         downloading = plan.participant_direction in ("download-only", "bidirectional")
@@ -776,9 +791,7 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             _mode, folder, _sources, _problem = self._join_selection.selection()
             parts = [
                 tr("temporary.summary.direction").replace("{direction}", direction),
-                tr("temporary.summary.code_value").replace("{code}", plan.code)
-                if plan.code
-                else tr("temporary.summary.code_off"),
+                tr("temporary.summary.code_on") if plan.code else tr("temporary.summary.code_off"),
                 tr("temporary.summary.auto_end_on")
                 if self._join_auto_end.isChecked()
                 else tr("temporary.summary.auto_end_off"),

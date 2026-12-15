@@ -603,6 +603,11 @@ disable unsupported controls) is realized in
   used purely as a local pre-check, so a joiner whose destination cannot hold
   it is warned and blocked before starting. The size is never a trust or
   authorization input.
+- **Join checks the safety code at start, never displays it**: the invite's
+  five-digit code is hidden from the direction preview and the review, and is
+  typed into a PIN-style dialog when the joiner presses Join; the check runs
+  before the stop confirmation so a wrong code changes nothing. It is an
+  out-of-band confirmation, not a password (a decoded invite contains it).
 - **Invitation model, always authenticated**: every session gets a generated
   high-entropy key that the user never sets or sees; it lives only in the plan
   and the invite, so the invite is the sole credential and there is no open,

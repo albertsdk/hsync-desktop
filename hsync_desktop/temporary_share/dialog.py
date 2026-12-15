@@ -13,6 +13,7 @@ Consumers: ``hsync_desktop.main_window.temporary_share``.
 
 from __future__ import annotations
 
+import hmac
 import secrets
 from pathlib import Path
 
@@ -32,12 +33,15 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.i18n import tr
+from hsync_desktop.icons import icon
 from hsync_desktop.temporary_share.session import suggested_receive_folder
+from hsync_desktop.widgets.digit_code import DigitCodeInput
 
 __all__ = [
     "EndShareDialog",
     "FolderSelectionControls",
     "InviteDialog",
+    "SafetyCodeDialog",
     "generate_passphrase",
     "generate_safety_code",
 ]
@@ -286,3 +290,74 @@ class EndShareDialog(QDialog):
     def _choose(self) -> None:
         self.choice = "end"
         self.accept()
+
+
+class SafetyCodeDialog(QDialog):
+    """Ask the joiner for the invite's five-digit code before starting.
+
+    The value is never displayed in the wizard, so typing it is the out-of-band
+    confirmation: a swapped invite carries a different code. A wrong entry stays
+    in the dialog with an inline error and a cleared field; Esc/Cancel returns to
+    the review page without changing any state.
+    """
+
+    def __init__(self, expected: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(tr("temporary.join.code.title"))
+        self.setModal(True)
+        self.setMinimumWidth(360)
+        self._expected = expected
+        layout = QVBoxLayout(self)
+        prompt = QLabel(tr("temporary.join.code.prompt"))
+        prompt.setWordWrap(True)
+        layout.addWidget(prompt)
+        self._input = DigitCodeInput(len(expected), self)
+        self._input.code_completed.connect(self._submit)
+        layout.addWidget(self._input)
+        self._error = QLabel(self)
+        self._error.setObjectName("inlineError")
+        self._error.setWordWrap(True)
+        self._error.hide()
+        layout.addWidget(self._error)
+        for box in self._input.boxes():
+            # ``textEdited`` only fires for user typing, so clearing the field
+            # after a mismatch does not immediately hide its own message.
+            box.textEdited.connect(self._clear_error)
+        buttons = QHBoxLayout()
+        cancel = QPushButton(tr("btn.cancel"), self)
+        cancel.setIcon(icon("dialog-cancel"))
+        cancel.clicked.connect(self.reject)
+        buttons.addWidget(cancel)
+        buttons.addStretch(1)
+        self._join = QPushButton(tr("temporary.join.action"), self)
+        self._join.setIcon(icon("dialog-ok"))
+        self._join.setDefault(True)
+        self._join.clicked.connect(self._submit)
+        buttons.addWidget(self._join)
+        layout.addLayout(buttons)
+        self._input.focus_first()
+
+    def code(self) -> str:
+        """The digits currently entered (for tests and diagnostics; never logged)."""
+        return self._input.code()
+
+    def _submit(self) -> None:
+        code = self._input.code()
+        if len(code) != len(self._expected):
+            self._show_error(tr("temporary.join.code.incomplete"))
+            return
+        if not hmac.compare_digest(code, self._expected):
+            # Clear first: clearing hides the error, then it is shown again.
+            self._input.clear()
+            self._input.focus_first()
+            self._show_error(tr("temporary.join.code.mismatch"))
+            return
+        self._input.clear()
+        self.accept()
+
+    def _clear_error(self) -> None:
+        self._error.hide()
+
+    def _show_error(self, message: str) -> None:
+        self._error.setText(message)
+        self._error.show()
