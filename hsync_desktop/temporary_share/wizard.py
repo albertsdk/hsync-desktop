@@ -114,14 +114,6 @@ def free_space_bytes(folder: Path | None) -> int | None:
         return None
 
 
-def _free_space_text(folder: Path | None) -> str | None:
-    """Review line for the free space at *folder*, in the best-fitting unit."""
-    free = free_space_bytes(folder)
-    if free is None:
-        return None
-    return tr("temporary.summary.free").replace("{free}", format_bytes(free))
-
-
 def insufficient_space_message(required: int, free: int) -> str:
     """Localized "not enough space" line shared by the wizard and the start gate."""
     return (
@@ -455,10 +447,6 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         reach_layout.addWidget(self._reach_endpoints)
         self._reach_error = _warning_label(tr("temporary.reach.endpoints_invalid"))
         reach_layout.addWidget(self._reach_error)
-        self._reach_trust = QLabel(tr("temporary.reach.trust_hint"), reach_page)
-        self._reach_trust.setWordWrap(True)
-        self._reach_trust.setEnabled(False)
-        reach_layout.addWidget(self._reach_trust)
         reach_layout.addStretch(1)
         lan_card.set_selected(True)
         self.add_page(reach_page, tr("wizard.reach_title"))
@@ -549,9 +537,6 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             ]
             if folder is not None:
                 parts.append(tr("temporary.summary.folder_path").replace("{path}", str(folder)))
-            free_text = _free_space_text(folder)
-            if free_text is not None:
-                parts.append(free_text)
             self._review.setText("\n\n".join(parts))
 
     def _on_reach(self, _value: object) -> None:
@@ -807,9 +792,6 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
                         "{required}", format_bytes(required)
                     )
                 )
-            free_text = _free_space_text(folder)
-            if free_text is not None:
-                parts.append(free_text)
             self._join_review.setText("\n\n".join(parts))
 
     def validate_page(self, index: int) -> str | None:

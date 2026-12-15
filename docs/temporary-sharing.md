@@ -43,8 +43,8 @@ folder. Received files always go to a folder you choose.
    discovery server** typed for this session only — it is never saved. The
    invite carries the chosen server; guests use exactly that one. The server
    certificate is accepted on first use for that session and not stored.
-6. Review the summary, which shows the free space in the most fitting unit and
-   the reach, and choose **Start**.
+6. Review the summary, which shows the direction, the options and the reach, and
+   choose **Start**.
 
 Starting a temporary share only asks for confirmation when a persistent sync
 is actually running: the dialog says the running sync will stop and will not

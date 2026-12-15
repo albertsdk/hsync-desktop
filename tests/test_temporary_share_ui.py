@@ -143,24 +143,20 @@ class TestCreateWizard:
         wizard._on_next()  # page 0 -> 1
         wizard.on_page_shown(4)
 
-        # Direction, code, auto-end, reach, free space: no file-copy paragraph.
-        assert len(wizard._review.text().split("\n\n")) == 5
+        # Direction, code, auto-end, reach: no file-copy paragraph.
+        assert len(wizard._review.text().split("\n\n")) == 4
 
-    def test_review_free_space_uses_the_best_unit(self, qtbot, tmp_path, monkeypatch):
-        from hsync_common.format import format_bytes
+    def test_the_review_omits_the_free_space(self, qtbot, tmp_path, monkeypatch):
+        """The start gate checks space where it matters; the review stays short."""
 
-        class _Usage:
-            free = 2 * 1024**3
+        def _denied(_path):
+            raise AssertionError("the review must not measure free space")
 
-        monkeypatch.setattr(
-            "hsync_desktop.temporary_share.wizard.shutil.disk_usage", lambda _p: _Usage()
-        )
+        monkeypatch.setattr("hsync_desktop.temporary_share.wizard.shutil.disk_usage", _denied)
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
         wizard.on_page_shown(4)
-        expected = tr("temporary.summary.free").replace("{free}", format_bytes(_Usage.free))
-        assert expected in wizard._review.text()
-        assert "MB" not in expected
+        assert tr("temporary.summary.reach_lan") in wizard._review.text()
 
 
 class TestOptionalCode:
@@ -221,8 +217,8 @@ class TestJoinWizard:
         wizard._join_selection._sources = (source,)
         wizard._show_page(2)
 
-        # Direction, code, auto-end, free space: no file-copy paragraph.
-        assert len(wizard._join_review.text().split("\n\n")) == 4
+        # Direction, code, auto-end: no file-copy paragraph.
+        assert len(wizard._join_review.text().split("\n\n")) == 3
 
     def test_invite_preview_hides_the_safety_code(self, qtbot, tmp_path):
         wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
