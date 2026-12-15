@@ -376,7 +376,7 @@ disable unsupported controls) is realized in
 - **Platform differences that affect sync**: two desktop-side gaps fixed.
   1. The persisted subfolder filter (`sync/filter_path`) was resolved to an
      absolute path before becoming `--subdir`, but the engine treats `--subdir`
-     as a **bucket-relative prefix** (`hsync_client/sync.py::_in_subdir_rel`), so
+     as a **bucket-relative prefix** (`hsync_client/sync/paths.py::_in_subdir_rel`), so
      the filter matched nothing. `_relative_subdir`
      (`hsync_desktop/settings/cli_args.py::_relative_subdir`) now normalises the
      separators, drops `.`/empty components, and **raises** for a non-empty value

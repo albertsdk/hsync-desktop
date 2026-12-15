@@ -91,7 +91,7 @@ holder and the next Start would be refused with "already syncing". `_read_proces
 (`hsync_desktop/engine/process.py::_read_process_parents`) reads the `pid → ppid` table
 (`/proc` here, `ps` elsewhere). On Windows no console control event or
 `WM_CLOSE` reaches the console-subsystem client, so the graceful step is the
-built-in stdin `STOP` command (`hsync-client/hsync_client/stdin_commands.py::STOP_COMMAND`)
+built-in stdin `STOP` command (`hsync-client/hsync_client/cli/stdin.py::STOP_COMMAND`)
 sent by `hsync_desktop/engine/process.py::HsyncEngine._send_stop_signal`, and the
 grace escalation is `taskkill /T /F`
 (`hsync_desktop/engine/process.py::_taskkill_tree`), and

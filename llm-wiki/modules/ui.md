@@ -980,11 +980,11 @@ locale (`trusted_keys.tabs_peers` = Devices, `trusted_keys.peer` = Device,
 
 The rendezvous/server tabs show host, fingerprint, **source** and **added** date.
 The raw client `source` (`cli` / `tofu` / `prompt` / `flag`, from
-`hsync-client/hsync_client/known_hosts.py::TRUST_SOURCES`) is humanized by
+`hsync-client/hsync_client/trust/known_hosts.py::TRUST_SOURCES`) is humanized by
 `hsync_desktop/trusted_keys.py::_source_label` (`trusted_keys.source_cli` …), and the
 `first_seen` column is labelled **Added on** (`trusted_keys.first_seen`), not the
 SSH jargon "first seen". The devices tab shows device, fingerprint and the
-**Added on** date: the client's peer pin store (`hsync-client/hsync_client/pinning.py::PinStore`)
+**Added on** date: the client's peer pin store (`hsync-client/hsync_client/trust/pinning.py::PinStore`)
 records `{fingerprint, first_seen}` per `(cid, bucket)`, exposed by
 `hsync trust peer list --json`.
 
@@ -1092,7 +1092,7 @@ and its `.hsyncignore` line.
 **Direction-blocked transfers are a third view option, and they are not pending
 work.** A one-way sync (`upload-only`/`download-only`) never applies a transfer
 the other side holds: the client reports it as `to_download_blocked` /
-`to_upload_blocked` (`hsync-client/hsync_client/master_status.py::_blocked_state`),
+`to_upload_blocked` (`hsync-client/hsync_client/p2p/master_status.py::_blocked_state`),
 and `update_file_status` routes it to a second diagnostic map,
 `FileTransferTable._blocked` (never `_transfers`), behind the
 `ui/show_not_applied_items` view option. The set lives for one comparison: a
@@ -1991,7 +1991,7 @@ engine's `failed`/`conflicts` counters, last answered comparison), `to_display`
 `tip.last_sync_warn`), `format_relative`/`format_absolute`, and
 `save_stamp`/`load_stamp` (`QSettings`, per share path). `EventsMixin._record_cycle_outcome`
 stamps a cycle from `sync_complete`'s counters (`EventsMixin._on_sync_completed`,
-i.e. the `sync_complete` that `hsync-client/hsync_client/sync.py::_finalize_cycle`
+i.e. the `sync_complete` that `hsync-client/hsync_client/sync/cycle.py::_finalize_cycle`
 emits) and from a serving master's `EventsMixin._on_status_pass_ended`: any `failed`
 transfer makes it a failed attempt and leaves the success moment alone, while
 conflicts alone keep the success and add the `⚠` to the bar. A preview/simulation

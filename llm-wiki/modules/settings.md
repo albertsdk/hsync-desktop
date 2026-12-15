@@ -397,7 +397,7 @@ keeps each saved value. Two states are inert:
   every deletion path refuses under `keep` (the watcher, the reconcile, the
   remote-mode apply in `hsync_client/event_dispatch.py::_apply_delete`, and a
   peer's `DELETE`, refused with `409` by
-  `hsync_client/p2p_server.py::P2PEndpointMixin.do_DELETE`), so nothing is deleted
+  `hsync_client/p2p/server.py::P2PEndpointMixin.do_DELETE`), so nothing is deleted
   or trashed and the guard never fires. `auto_apply` stays live: it still decides
   whether a no-deletion plan skips the confirmation dialog.
 
@@ -974,8 +974,8 @@ shares** and swaps the projection on switch.
 - **Invariants** — a local folder belongs to **one** share
   (`hsync_desktop/shares/store.py::ShareStore.folder_in_use`, canonical
   `normcase(realpath)`), because the client takes a per-directory instance lock
-  (`hsync_client/identity.py::InstanceLock`) and keeps a per-folder state DB
-  (`hsync_client/state_backend.py::resolve_bucket_folder`). Every entry point
+  (`hsync_client/runtime/identity.py::InstanceLock`) and keeps a per-folder state DB
+  (`hsync_client/state/backend.py::resolve_bucket_folder`). Every entry point
   refuses a claimed folder: `hsync_desktop/main_window/shares.py::SharesMixin._create_share`,
   `hsync_desktop/main_window/shares.py::SharesMixin._duplicate_share`, the folder edit
   in `hsync_desktop/settings/dialog.py::SettingsDialog._validate_shared_path` (scoped to a

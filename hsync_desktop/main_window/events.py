@@ -69,9 +69,9 @@ _STALE_SUPERSEDED_STATES = frozenset({"offline", "idle"})
 # How long a live link must stay silent before its loss is announced. A drop is
 # a *suspicion* at first: the client retries on its own, and a presence heartbeat
 # gap or a Wi-Fi handover heals within seconds. Three missed heartbeats is the
-# classic hold-timer rule (``hsync_client/constants.py::HEARTBEAT_INTERVAL``
+# classic hold-timer rule (``hsync_client/config/constants.py::HEARTBEAT_INTERVAL``
 # is 5 s), and it stays below the master's own 30 s liveness hold
-# (``hsync_client/p2p_link.py::MASTER_LINK_HOLD_SECONDS``), so the two ends agree
+# (``hsync_client/p2p/link.py::MASTER_LINK_HOLD_SECONDS``), so the two ends agree
 # on when a peer is gone.
 LINK_LOSS_CONFIRM_MS = 15_000
 
