@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
     QMenu,
     QMessageBox,
     QSplitter,
@@ -263,14 +262,6 @@ class FilePanel(QWidget):
 
         self._released_threads: list[QThread] = []
         table_layout.addWidget(nav_bar)
-        self._activity_label = QLabel(self._table_container)
-        self._activity_label.setStyleSheet("padding: 2px 6px;")
-        self._activity_label.hide()
-        table_layout.addWidget(self._activity_label)
-        self._activity_list = QListWidget(self._table_container)
-        self._activity_list.setMaximumHeight(96)
-        self._activity_list.hide()
-        table_layout.addWidget(self._activity_list)
         table_layout.addWidget(self._table)
 
         ui_table.setParent(None)
@@ -1568,24 +1559,6 @@ class FilePanel(QWidget):
     def has_verified_snapshot(self) -> bool:
         """Whether the panel currently shows a verified snapshot."""
         return self._table.last_verified_at is not None
-
-    def set_activity(self, summary: str | None, rows: list[str] | None = None) -> None:
-        """Show folder-independent live activity: a summary and per-file rows."""
-        label = getattr(self, "_activity_label", None)
-        listing = getattr(self, "_activity_list", None)
-        if label is None or listing is None:
-            return
-        if summary:
-            label.setText(summary)
-            label.show()
-        else:
-            label.hide()
-        listing.clear()
-        if rows:
-            listing.addItems(rows)
-            listing.show()
-        else:
-            listing.hide()
 
     def refresh_icons_for_theme(self) -> None:
         self._btn_back.setIcon(get_icon("go-previous"))

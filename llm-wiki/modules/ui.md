@@ -1573,12 +1573,11 @@ already reached a settled classification (`hsync_desktop/file_panel/transfer_tab
 sample (`FileTransferTable.update_transfer_progress` returns early). The peer
 echoes progress asynchronously from the upload commit, so over a relay a tail
 sample can arrive after the terminal event; restarting the finished row stranded
-it at the upload cap with no further terminal event to close it. Activity rows
-and their rate windows are keyed by the event's `transfer_id` (the
-`(peer, path, op)` fallback exists only for an untagged direct call or a
-delivery-progress echo, which carries no id; a terminal id also closes the
-path-keyed echoes of that path, so a retry of the same path keeps an independent
-bar.
+it at the upload cap with no further terminal event to close it. Progress is
+rendered only by the table row (there is no duplicate activity list above the
+table); a row whose upload handed over its wire total is settled as completed by
+the short `UPLOAD_COMMIT_GRACE_SECONDS` timer (`FileTransferTable._settle_upload_commits`),
+so a lost terminal event cannot leave it at 99% or keep its folder's rate alive.
 
 A row the engine stops reporting on never stays in flight forever. The periodic
 consistency pass asks for in-flight rows silent longer than

@@ -913,6 +913,12 @@ class FileTransferTable(QTableView):
         self._refresh_timer.setSingleShot(True)
         self._refresh_timer.setInterval(100)  # 100ms debounce
         self._refresh_timer.timeout.connect(self._do_refresh_view)
+        # An upload's wire total being handed over is not its commit; if the
+        # terminal event is lost, settle the row after the short commit grace
+        # instead of leaving it at the 99% cap forever.
+        self._upload_commit_timer = QTimer(self)
+        self._upload_commit_timer.setInterval(500)
+        self._upload_commit_timer.timeout.connect(self._settle_upload_commits)
         self._refresh_pending = False
 
         # Cache for computed items at current level to avoid redundant computation
@@ -3167,10 +3173,11 @@ class FileTransferTable(QTableView):
                     TransferStatus.DOWNLOADING,
                     TransferStatus.UPLOADING,
                 )
+                now = time()
                 stale = (
                     in_flight
                     and t.last_progress_at > 0
-                    and time() - t.last_progress_at >= IN_FLIGHT_STALE_SECONDS
+                    and now - t.last_progress_at >= IN_FLIGHT_STALE_SECONDS
                 )
                 if in_flight and not stale and (preview or transfer_status in _PLANNED_STATUSES):
                     return
@@ -3386,8 +3393,33 @@ class FileTransferTable(QTableView):
                 # reach 100.
                 t.progress_total = -1
             t.note_progress(bytes_transferred)
+            if (
+                op == "upload"
+                and t.status is TransferStatus.UPLOADING
+                and t.progress_total > 0
+                and t.bytes_transferred >= t.progress_total
+            ):
+                self._upload_commit_timer.start()
         self._cached_items = None  # Invalidate cache
         self._schedule_refresh()
+
+    def _settle_upload_commits(self) -> None:
+        """Close uploads whose wire total was handed over but whose terminal event was lost."""
+        now = time()
+        changed = False
+        pending = False
+        with QMutexLocker(self._transfers_mutex):
+            for transfer in self._transfers.values():
+                if transfer.upload_completion_pending(now):
+                    transfer.status = TransferStatus.COMPLETED
+                    changed = True
+                elif transfer.status is TransferStatus.UPLOADING:
+                    pending = True
+        if changed:
+            self._cached_items = None  # Invalidate cache
+            self.refresh_view()
+        if not pending:
+            self._upload_commit_timer.stop()
 
     def stale_in_flight_paths(self, *, now: float, timeout: float) -> list[str]:
         """Paths of in-flight rows the engine has stopped reporting on.
@@ -3395,17 +3427,23 @@ class FileTransferTable(QTableView):
         A row is stale when it is still ``DOWNLOADING``/``UPLOADING`` but its
         last progress sample is older than *timeout*: the engine may have lost
         the terminal event (or be wedged). The caller asks for a status refresh
-        so the row is resolved by the engine's own answer instead of staying in
-        flight forever.
+        so the row is resolved by the engine's own answer. Uploads that handed
+        over their whole wire total are settled separately by the short commit
+        timer, so they do not need this slower re-ask.
         """
         with QMutexLocker(self._transfers_mutex):
-            return sorted(
-                path
-                for path, transfer in self._transfers.items()
-                if transfer.status in (TransferStatus.DOWNLOADING, TransferStatus.UPLOADING)
-                and transfer.last_progress_at > 0
-                and now - transfer.last_progress_at >= timeout
-            )
+            stalled: list[str] = []
+            for path, transfer in self._transfers.items():
+                if transfer.status not in (
+                    TransferStatus.DOWNLOADING,
+                    TransferStatus.UPLOADING,
+                ):
+                    continue
+                if transfer.last_progress_at <= 0:
+                    continue
+                if now - transfer.last_progress_at >= timeout:
+                    stalled.append(path)
+            return sorted(stalled)
 
     def mark_failed(self, filepath: str) -> None:
         """Flag a row whose transfer gave up, so no stale progress bar remains."""

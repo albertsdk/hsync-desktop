@@ -339,6 +339,7 @@ class ActionsMixin:
         self._dry_run_unattended = False
         self._sync_stamp = SyncStamp()
         self._peers_total = 0
+        self._peers_connected = 0
         # A fresh process runs a fresh p2p election: back to the neutral role.
         self._role_known = False
         self._is_master = None

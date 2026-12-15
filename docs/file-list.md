@@ -140,10 +140,9 @@ warning). The notice clears as soon as a complete check updates the list. With n
 other device to compare against, the status bar simply reads **No devices**:
 there is no verdict to invalidate, so no notice is added.
 
-While bytes are moving, a folder-independent activity line above the table shows
-how many files are active and the aggregate local rate. Per-file progress, speed
-and time left remain available in the columns and in the row detail, even if the
-current folder does not contain the file being transferred.
+While bytes are moving, the table is the single progress surface: rows show the
+file status, percentage, speed and time left, and the folder row aggregates its
+children. There is no separate activity line above the table.
 
 ## Pending items
 

@@ -217,6 +217,7 @@ class MainWindow(
         # Devices in the group, self included (0 until the client reports it): a
         # lone device has nothing to compare, and the summary says so.
         self._peers_total = 0
+        self._peers_connected = 0
         # Simulation Mode: read from settings and reflected in badge/title/tray.
         self._simulation_mode = False
         # Theme the log panel's colors are rendered with (updated on a theme change).

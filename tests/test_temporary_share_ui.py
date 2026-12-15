@@ -495,6 +495,19 @@ class TestBanner:
         assert "2" in banner._detail.text()
         assert not banner._invite_btn.isHidden()
 
+    def test_banner_counts_connected_devices_not_known_members(self, window, tmp_path):
+        """The banner matches the roster numerator (2/3), not the known total."""
+        session = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        window._temporary_session = session
+        try:
+            window._on_temporary_peers(2, 3)
+            assert "2" in window._temporary_banner._detail.text()
+        finally:
+            window._temporary_session = None
+
 
 class TestTemporaryPathNormalization:
     """Status paths are relative to the session folder, not the saved share."""

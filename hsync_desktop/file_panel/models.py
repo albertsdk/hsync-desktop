@@ -159,6 +159,7 @@ STATUS_COLORS_DARK = {
 _NO_PROGRESS_STATUSES = {
     TransferStatus.LOCAL,
     TransferStatus.SYNCED,
+    TransferStatus.COMPLETED,
     TransferStatus.TO_DELETE,
     TransferStatus.TO_RENAME,
     TransferStatus.DELETED,
@@ -181,6 +182,11 @@ _UPLOAD_MAX_PROGRESS = 99
 # a dry-run one) may resolve the row instead of leaving a frozen bar. Shared by
 # the stalled-row re-ask and the status-update guard.
 IN_FLIGHT_STALE_SECONDS = 60.0
+# An upload whose wire total is fully handed over is waiting for the receiver's
+# commit, which the terminal event confirms. If that event is lost, waiting the
+# normal stale timeout leaves the row at the 99% cap and its folder showing a
+# stale speed; this shorter grace lets the consistency refresh resolve it.
+UPLOAD_COMMIT_GRACE_SECONDS = 3.0
 
 
 def clamp_upload_progress(percent: int, *, uploading: bool) -> int:
@@ -342,6 +348,18 @@ class FileTransfer:
             # last real rate instead of dividing a burst by a millisecond.
             return
         self._speed_bps = max(0.0, (transferred - b0) / dt)
+
+    def upload_completion_pending(
+        self, now: float, grace: float = UPLOAD_COMMIT_GRACE_SECONDS
+    ) -> bool:
+        """Whether an upload handed over every wire byte and awaits its commit."""
+        return (
+            self.status is TransferStatus.UPLOADING
+            and self.total_bytes > 0
+            and self.bytes_transferred >= self.total_bytes
+            and self.last_progress_at > 0
+            and now - self.last_progress_at >= grace
+        )
 
     @property
     def speed_bps(self) -> float | None:

@@ -166,10 +166,10 @@ class EventsMixin:
     _link_loss_pending: bool
     _sync_stamp: SyncStamp
     _peers_total: int
+    _peers_connected: int
     # Data-movement phase reported by the engine (``syncing``/``idle``): an
     # axis of its own, so a busy link keeps reading ``connected``.
     _activity: str | None
-    _activity_entries: dict[str, dict[str, object]]
 
     @Slot(str)
     def _on_bucket_detected(self, bucket: str) -> None:
@@ -570,6 +570,10 @@ class EventsMixin:
     def _apply_peer_group_counts(self, connected: int, total: int) -> None:
         # Presence includes this device: 1 means nothing to compare against.
         self._peers_total = total
+        self._peers_connected = connected
+        banner = getattr(self, "_temporary_banner", None)
+        if banner is not None and getattr(self, "_temporary_session", None) is not None:
+            banner.set_participants(max(connected, 0))
         if self._p2p_enabled:
             if total <= 1:
                 # Alone in the group: there is no file set to compare against —
@@ -601,6 +605,7 @@ class EventsMixin:
             # Never show an old N/M as if it were current.
             self._peers_label.setText("–")
         self._peers_total = view.known
+        self._peers_connected = view.connected
         rows: list[str] = []
         if view.devices:
             names = self._roster_names()
@@ -692,6 +697,8 @@ class EventsMixin:
 
         self._apply_peer_group_counts(connected, known)
         self._render_group_roster(view)
+        if getattr(self, "_temporary_session", None) is not None:
+            self._on_temporary_peers(connected, known)
         if generation_changed:
             invalidated = (scope_changed or membership_changed) and not self._comparison_in_flight
             if (
@@ -941,63 +948,6 @@ class EventsMixin:
         )
         return downloads, uploads, others
 
-    def _update_activity_summary(self) -> None:
-        """Show aggregate live traffic and per-file rows above the table."""
-        entries = getattr(self, "_activity_entries", {})
-        panel = getattr(self, "_file_panel", None)
-        if panel is None:
-            return
-        active = [entry for entry in entries.values() if entry.get("direction")]
-        if not active:
-            panel.set_activity(None, None)
-            return
-        speed = sum(float(entry.get("rate") or 0.0) for entry in active)
-        summary = tr("file.activity_summary").format(
-            files=len(active), speed=f"{format_bytes(speed)}/s"
-        )
-        rows: list[str] = []
-        for entry in active:
-            total = int(entry.get("total") or 0)
-            done = int(entry.get("transferred") or 0)
-            percent = f"{min(100, int(done * 100 / total))}%" if total > 0 else "…"
-            arrow = "↓" if entry.get("op") == "download" else "↑"
-            peer = str(entry.get("peer") or "local")[:8]
-            row_rate = float(entry.get("rate") or 0.0)
-            rows.append(
-                f"{arrow} {entry.get('path') or '?'} · {percent} · "
-                f"{format_bytes(row_rate)}/s · {peer}"
-            )
-        panel.set_activity(summary, rows)
-
-    def _drop_transfer_sample(self, rel_path: str, transfer_id: str = "") -> None:
-        samples = getattr(self, "_transfer_samples", None)
-        rates = getattr(self, "_transfer_rates", None)
-        entries = getattr(self, "_activity_entries", None)
-        keys: set[str] = set()
-        if entries is not None:
-            for key, entry in entries.items():
-                if entry.get("path") != rel_path:
-                    continue
-                if transfer_id:
-                    # Close this attempt and the path-keyed delivery echoes that
-                    # carry no id of their own; keep other id-keyed attempts.
-                    if key == transfer_id or not entry.get("transfer_id"):
-                        keys.add(key)
-                elif not entry.get("transfer_id"):
-                    keys.add(key)
-        if transfer_id:
-            keys.add(transfer_id)
-        elif not keys:
-            keys.add(rel_path)
-        for key in keys:
-            if samples is not None:
-                samples.pop(key, None)
-            if rates is not None:
-                rates.pop(key, None)
-            if entries is not None:
-                entries.pop(key, None)
-        self._update_activity_summary()
-
     def _rel_path(self, path: str) -> str:
         """Map a client-reported absolute path onto the table's relative key."""
         base = self._local_path
@@ -1011,7 +961,6 @@ class EventsMixin:
     ) -> None:
         self._refresh_transfer_labels()
         rel_path = self._rel_path(filename)
-        self._drop_transfer_sample(rel_path, transfer_id)
         # A success on this path settles whatever failed on it: the problem is a
         # state, and the state no longer holds.
         self._problems.resolve_failure(rel_path)
@@ -1067,31 +1016,7 @@ class EventsMixin:
     ) -> None:
         """Handle real-time file transfer progress updates."""
         rel = self._rel_path(filepath)
-        now = time.monotonic()
-        samples: dict[str, tuple[int, float]] = getattr(self, "_transfer_samples", None) or {}
-        rates: dict[str, float] = getattr(self, "_transfer_rates", None) or {}
-        self._transfer_samples = samples
-        self._transfer_rates = rates
-        key = transfer_id or f"{peer_cid}|{rel}|{op}"
-        previous = samples.get(key)
-        if previous is not None and now > previous[1] and bytes_transferred >= previous[0]:
-            rates[key] = (bytes_transferred - previous[0]) / (now - previous[1])
-        samples[key] = (bytes_transferred, now)
-        entries = getattr(self, "_activity_entries", None)
-        if entries is None:
-            entries = self._activity_entries = {}
-        entries[key] = {
-            "path": rel,
-            "op": op,
-            "direction": op,
-            "peer": peer_cid,
-            "transfer_id": transfer_id,
-            "transferred": bytes_transferred,
-            "total": total_bytes,
-            "rate": rates.get(key, 0.0),
-        }
         self._file_panel.update_transfer_progress(rel, bytes_transferred, total_bytes, op)
-        self._update_activity_summary()
 
     @Slot(str, str)
     def _on_file_renamed(self, old_path: str, new_path: str) -> None:
@@ -1228,7 +1153,6 @@ class EventsMixin:
         self._append_desktop_log("ERROR", f"{arrow} {filepath}: {message}")
         # The row would otherwise keep showing an in-flight progress bar.
         rel_path = self._rel_path(filepath)
-        self._drop_transfer_sample(rel_path, transfer_id)
         self._file_panel.mark_failed(rel_path)
         # A failed row leaves the in-flight set just like a completed one, so it
         # may be the last one: apply the link facts held back during the transfer.
@@ -1279,7 +1203,6 @@ class EventsMixin:
         )
         # The row would otherwise keep showing an in-flight progress bar.
         rel_path = self._rel_path(filepath)
-        self._drop_transfer_sample(rel_path, transfer_id)
         self._file_panel.mark_deferred(rel_path)
         # A row that stops moving leaves the in-flight set just like a completed
         # one, so it may be the last: apply the held-back link facts.
@@ -2149,10 +2072,7 @@ class EventsMixin:
         # next one stop after the first pass.
         self._preview_run_to_stop = False
         self._peers_total = 0
-        getattr(self, "_transfer_samples", {}).clear()
-        getattr(self, "_transfer_rates", {}).clear()
-        getattr(self, "_activity_entries", {}).clear()
-        self._update_activity_summary()
+        self._peers_connected = 0
         # The sync-set total belongs to the engine session; keep the scan local.
         self._share_total_bytes = -1
         self._retranslate_role()

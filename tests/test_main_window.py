@@ -8127,22 +8127,6 @@ class TestComparisonScoping:
         assert verified == []
 
 
-class TestActivityCleanup:
-    def test_an_id_terminal_closes_untagged_delivery_echoes(self, window):
-        window._on_file_progress("/share/f.bin", 50, 100, "upload", "A" * 21)
-        assert any(
-            entry.get("path") == "/share/f.bin" for entry in window._activity_entries.values()
-        )
-
-        window._on_file_transferred("↑", "/share/f.bin", 100, "attempt-1")
-
-        assert not any(
-            entry.get("path") == "/share/f.bin" for entry in window._activity_entries.values()
-        )
-        assert not window._transfer_samples
-        assert not window._transfer_rates
-
-
 class TestTypedGroupRoster:
     @staticmethod
     def _presence(instance: str = "stint") -> dict:

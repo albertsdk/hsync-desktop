@@ -77,7 +77,6 @@ translations: dict[str, str] = {
     "file.eta": "Оставшееся время",
     "file.status": "Статус",
     "file.speed": "Скорость",
-    "file.activity_summary": "Синхронизация {files} файлов · {speed}",
     "file.filter_not_compared": "Ещё не сравнивалось — папка будет классифицирована при подключении приложения",
     "file.filter_comparing": "Сравнение с другими устройствами…",
     "file.filter_placeholder": "Искать в этой папке…",

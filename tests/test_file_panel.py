@@ -345,6 +345,7 @@ class TestNoProgressStatuses:
         """Should contain statuses that don't show progress."""
         assert TransferStatus.LOCAL in _NO_PROGRESS_STATUSES
         assert TransferStatus.SYNCED in _NO_PROGRESS_STATUSES
+        assert TransferStatus.COMPLETED in _NO_PROGRESS_STATUSES
         assert TransferStatus.TO_DELETE in _NO_PROGRESS_STATUSES
         assert TransferStatus.TO_RENAME in _NO_PROGRESS_STATUSES
         assert TransferStatus.DELETED in _NO_PROGRESS_STATUSES
@@ -382,13 +383,13 @@ class TestFileContextMenu:
 
     @staticmethod
     def _table(qtbot, monkeypatch, opened):
-        from hsync_desktop.file_panel import transfer_table as tt
-
         class _FakeQDS:
             @staticmethod
             def openUrl(url):
                 opened.append(url.toLocalFile())
                 return True
+
+        from hsync_desktop.file_panel import transfer_table as tt
 
         monkeypatch.setattr(tt, "QDesktopServices", _FakeQDS)
         table = tt.FileTransferTable()
@@ -3880,6 +3881,16 @@ class TestStalledInFlightRows:
 
         assert table.stale_in_flight_paths(now=1100.0, timeout=60.0) == ["out.bin"]
 
+    def test_an_upload_at_the_wire_total_settles_after_the_commit_grace(self, qtbot):
+        table = self._table(qtbot)
+        table.update_transfer_progress("out.bin", 10, 10, "upload")
+        table._transfers["out.bin"].last_progress_at = time() - 4.0
+
+        table._settle_upload_commits()
+
+        assert table._transfers["out.bin"].status is TransferStatus.COMPLETED
+        assert table._transfers["out.bin"].speed_bps is None
+
     def test_a_row_that_left_flight_is_not_stale(self, qtbot):
         table = self._table(qtbot)
         table.update_transfer_progress("out.bin", 1, 10, "upload")
@@ -4573,6 +4584,12 @@ class TestFolderDirection:
         data = self._folder(table, self._child("dir/a.bin", "↑", TransferStatus.COMPLETED))
 
         assert (data["sending"], data["receiving"]) == (0, 0)
+
+    def test_a_completed_upload_child_has_no_residual_speed(self, qtbot):
+        table = self._table(qtbot)
+        data = self._folder(table, self._child("dir/a.bin", "↑", TransferStatus.COMPLETED))
+
+        assert data["speed"] == 0.0
 
     def test_a_queued_row_counts_with_its_direction(self, qtbot):
         table = self._table(qtbot)

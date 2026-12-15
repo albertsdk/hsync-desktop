@@ -835,7 +835,7 @@ class TemporaryShareMixin:
         self._temporary_banner.set_state(
             share_name=session.share_name,
             direction_key=key,
-            participants=max(getattr(self, "_peers_total", 1) - 1, 0),
+            participants=max(getattr(self, "_peers_connected", 0), 0),
             remaining=self._temporary_state_text(),
             is_host=session.is_host,
             path_text=self._temporary_path_text(session),
@@ -870,13 +870,16 @@ class TemporaryShareMixin:
 
     @Slot(int, int)
     def _on_temporary_peers(self, connected: int, total: int) -> None:
-        del connected
+        self._peers_connected = connected
+        self._peers_total = total
         session = self._temporary_session
         if session is not None:
             if not session.is_host and self._temporary_state == "starting" and total >= 2:
                 self._temporary_state = "running"
                 self._render_temporary_banner()
-            self._temporary_banner.set_participants(max(total - 1, 0))
+            # The banner counts connected devices, self included, so it matches
+            # the roster numerator in Details instead of the known-member total.
+            self._temporary_banner.set_participants(max(connected, 0))
 
     @Slot(str, str, int, str)
     def _on_temporary_activity(self, _direction: str, _path: str, _size: int, _id: str) -> None:
