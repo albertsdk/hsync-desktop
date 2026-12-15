@@ -60,6 +60,12 @@ _DIRECTIONS = (
 )
 
 
+# The stepper clips a step label when its cell falls below the label width:
+# "Raggiungibilità"/"Erreichbarkeit" needs ~85 px, which the five equal cells
+# only provide from this width up.
+_MIN_WIDTH = 640
+_MIN_HEIGHT = 520
+
 # The reach card values ("lan" | "configured" | "another").
 REACH_LAN = "lan"
 REACH_CONFIGURED = "configured"
@@ -189,7 +195,10 @@ class _TemporaryWizard(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setModal(True)
-        self.setMinimumSize(560, 520)
+        # Wider than the setup wizard: the stepper gives every step an equal
+        # share, and the five-step create flow must show "Raggiungibilità"
+        # whole even in the longer translations.
+        self.setMinimumSize(_MIN_WIDTH, _MIN_HEIGHT)
         self._steps = steps
         self._index = 0
         self._plan: TemporarySharePlan | None = None

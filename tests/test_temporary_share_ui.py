@@ -83,6 +83,23 @@ class TestCreateWizard:
             wizard._show_page(index)
             assert stack.widget(index).minimumSizeHint().width() <= viewport
 
+    @pytest.mark.parametrize(
+        "wizard_factory", [CreateTemporaryShareWizard, JoinTemporaryShareWizard]
+    )
+    def test_every_step_label_is_shown_whole(self, qtbot, wizard_factory):
+        """The stepper shows each step name in full at the minimum width."""
+        wizard = wizard_factory()
+        qtbot.addWidget(wizard)
+        wizard.show()
+        qtbot.waitExposed(wizard)
+        stepper = wizard._stepper
+        elided = [
+            label.text()
+            for label, full in zip(stepper._labels, stepper._full_texts, strict=False)
+            if label.text() != full
+        ]
+        assert not elided, elided
+
     def test_the_wizard_has_no_password_controls(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)

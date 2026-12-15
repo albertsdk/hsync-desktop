@@ -21,6 +21,9 @@ _STEP_KEYS = (
 
 _BADGE = 22
 _INNER_SPACING = 6
+# Inter-step gap. Kept small because every step is an equal-share cell: the gap
+# is paid five times, so a wide one eats the label space the badge already takes.
+_STEP_SPACING = 8
 
 
 class StepIndicator(QWidget):
@@ -40,7 +43,7 @@ class StepIndicator(QWidget):
         self._full_texts: list[str] = [""] * count
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(16)
+        layout.setSpacing(_STEP_SPACING)
         for _ in range(count):
             step = QWidget()
             step_layout = QHBoxLayout(step)
