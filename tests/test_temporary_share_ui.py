@@ -64,6 +64,46 @@ class TestCreateWizard:
         assert plan.code is None
         assert plan.auto_end_after_sync is True
 
+    @pytest.mark.parametrize("direction", ["download-only", "bidirectional"])
+    def test_a_receiving_direction_opens_on_a_folder_that_does_not_exist(
+        self, qtbot, tmp_path, direction
+    ):
+        """A receiving card is served by a folder the session creates, never reused."""
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._direction_cards[direction].set_selected(True)
+        folder = wizard._selection.selection()[1]
+        assert folder is not None
+        assert folder != tmp_path
+        assert folder.name.startswith("HSYNC ")
+        assert not folder.exists()
+
+    def test_the_sender_card_keeps_the_folder_in_place(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._direction_cards["upload-only"].set_selected(True)
+        assert wizard._selection.selection()[1] == tmp_path
+
+    def test_a_browsed_folder_survives_the_direction_cards(self, qtbot, tmp_path):
+        chosen = tmp_path / "existing"
+        chosen.mkdir()
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._selection.set_folder(chosen)
+        wizard._direction_cards["download-only"].set_selected(True)
+        assert wizard._selection.selection()[1] == chosen
+        wizard._direction_cards["bidirectional"].set_selected(True)
+        assert wizard._selection.selection()[1] == chosen
+
+    def test_returning_to_the_sender_card_restores_the_caller_folder(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._direction_cards["upload-only"].set_selected(True)
+        wizard._direction_cards["bidirectional"].set_selected(True)
+        assert wizard._selection.selection()[1] != tmp_path
+        wizard._direction_cards["upload-only"].set_selected(True)
+        assert wizard._selection.selection()[1] == tmp_path
+
     def test_the_reach_step_label_is_complete_at_the_minimum_width(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
@@ -188,6 +228,52 @@ class TestJoinWizard:
             TemporarySharePlan(role="host", direction=direction, password=PASSWORD, code="12345"),
             tmp_path,
         )
+
+    @pytest.mark.parametrize(
+        "host_direction,target",
+        [
+            ("bidirectional", "fresh"),
+            # The creator sends, so the participant receives: fresh folder.
+            ("upload-only", "fresh"),
+            # The creator receives, so the participant sends the folder it was
+            # opened with, exactly like the create flow's sender card.
+            ("download-only", "in_place"),
+        ],
+    )
+    def test_the_participant_target_follows_the_shared_policy(
+        self, qtbot, tmp_path, host_direction, target
+    ):
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(self._host(tmp_path, host_direction)))
+        wizard._show_page(1)
+        folder = wizard._join_selection.selection()[1]
+        if target == "fresh":
+            assert folder is not None
+            assert folder != tmp_path
+            assert folder.name.startswith("HSYNC ")
+            assert not folder.exists()
+        else:
+            assert folder == tmp_path
+
+    def test_a_new_invite_direction_resets_the_target(self, qtbot, tmp_path):
+        """A different invite is a different session: its fresh folder wins."""
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(self._host(tmp_path)))
+        wizard._show_page(1)
+        replaced = tmp_path / "existing"
+        replaced.mkdir()
+        wizard._join_selection.set_folder(replaced)
+
+        wizard._invite_text.setPlainText(encode_invite(self._host(tmp_path, "bidirectional")))
+        wizard._show_page(0)
+        wizard._show_page(1)
+
+        folder = wizard._join_selection.selection()[1]
+        assert folder is not None
+        assert folder != replaced
+        assert folder.name.startswith("HSYNC ")
 
     def test_a_valid_invite_reaches_content_and_review(self, qtbot, tmp_path):
         wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
@@ -1343,6 +1429,26 @@ class TestEndShareDialog:
             tmp_path,
         )
         assert window._end_summary(session) == tr("temporary.end.summary_kept")
+
+    def test_a_created_folder_left_empty_is_reported_as_removed(self, window, tmp_path):
+        import uuid
+        from dataclasses import replace
+
+        folder = tmp_path / "Downloads" / "HSYNC 2026-12-12 10-00"
+        folder.mkdir(parents=True)
+        (folder / ".hsyncfolder").write_text(str(uuid.uuid4()), encoding="utf-8")
+        session = replace(
+            _session(
+                TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+                tmp_path,
+            ),
+            folder=folder,
+            folder_created=True,
+        )
+
+        summary = window._end_summary(session)
+
+        assert summary == tr("temporary.end.summary_kept_empty").replace("{folder}", str(folder))
 
 
 class TestJoinWizardStepper:

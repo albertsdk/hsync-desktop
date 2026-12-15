@@ -11,6 +11,7 @@ import os
 import shutil
 import stat
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from hsync_common.ids import mint_cid
@@ -60,6 +61,14 @@ def _session(plan: TemporarySharePlan, tmp_path: Path, **overrides) -> Temporary
     }
     values.update(overrides)
     return TemporaryShareSession(**values)
+
+
+def _fake_standard_paths(location: str) -> SimpleNamespace:
+    """A stand-in for Qt's ``QStandardPaths`` answering one Downloads location."""
+    return SimpleNamespace(
+        StandardLocation=SimpleNamespace(DownloadLocation=0),
+        writableLocation=lambda *_args: location,
+    )
 
 
 def _host_plan(direction: str, password: str = PASSWORD) -> TemporarySharePlan:
@@ -241,7 +250,8 @@ class TestSessionLifecycle:
         assert not session.state_dir.exists()
         assert not session.marker_path.exists()
 
-    def test_receive_folder_is_created_and_kept(self, tmp_path):
+    def _receive(self, tmp_path, *entries: tuple[str, str]):
+        """A receive session whose folder the app created, plus *entries* written into it."""
         home = tmp_path / "home"
         home.mkdir()
         cache = tmp_path / "cache"
@@ -258,10 +268,81 @@ class TestSessionLifecycle:
             create=True,
         )
         assert session.folder_created is True
+        for name, content in entries:
+            (folder / name).write_text(content, encoding="utf-8")
+        return session, home, cache, folder
+
+    def test_a_created_receive_folder_left_empty_is_removed(self, tmp_path):
+        import uuid
+
+        session, home, _cache, folder = self._receive(tmp_path, (".hsyncfolder", str(uuid.uuid4())))
         assert folder.is_dir()
+
         cleanup_session(session, home=home)
-        assert folder.is_dir()
+
+        # The engine writes its sentinel at session start: a share that received
+        # nothing must not leave the folder behind.
+        assert not folder.exists()
         assert not session.state_dir.exists()
+        assert not session.marker_path.exists()
+
+    def test_a_created_receive_folder_without_a_sentinel_is_removed(self, tmp_path):
+        session, home, _cache, folder = self._receive(tmp_path)
+
+        cleanup_session(session, home=home)
+
+        assert not folder.exists()
+
+    def test_a_created_receive_folder_with_a_file_is_kept(self, tmp_path):
+        session, home, _cache, folder = self._receive(tmp_path, ("received.txt", "payload"))
+
+        cleanup_session(session, home=home)
+
+        assert (folder / "received.txt").read_text(encoding="utf-8") == "payload"
+
+    def test_a_folder_the_user_picked_is_never_removed(self, tmp_path):
+        home = tmp_path / "home"
+        home.mkdir()
+        folder = home / "Downloads" / "mine"
+        folder.mkdir(parents=True)
+        cache = tmp_path / "cache"
+        from hsync_desktop.temporary_share.session import create_receive_session
+
+        session = create_receive_session(
+            _host_plan("download-only"),
+            folder,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=home,
+            cache_root=cache,
+        )
+        assert session.folder_created is False
+
+        cleanup_session(session, home=home)
+
+        assert folder.is_dir()
+
+    def test_a_created_receive_folder_with_a_foreign_sentinel_is_kept(self, tmp_path):
+        session, home, _cache, folder = self._receive(
+            tmp_path, (".hsyncfolder", "not-a-folder-identity")
+        )
+
+        cleanup_session(session, home=home)
+
+        # Not an engine marker: leave it for inspection instead of guessing.
+        assert (folder / ".hsyncfolder").read_text(encoding="utf-8") == "not-a-folder-identity"
+
+    def test_a_created_folder_replaced_by_a_symlink_is_kept(self, tmp_path):
+        session, home, _cache, folder = self._receive(tmp_path)
+        target = tmp_path / "elsewhere"
+        target.mkdir()
+        folder.rmdir()
+        os.symlink(target, folder)
+
+        cleanup_session(session, home=home)
+
+        assert folder.is_symlink()
+        assert target.is_dir()
 
     def test_file_snapshot_copies_and_is_removed(self, tmp_path):
         home = tmp_path / "home"
@@ -394,6 +475,48 @@ class TestSessionLifecycle:
         assert not session.state_dir.exists()
         assert not session.marker_path.exists()
 
+    def _orphan(self, tmp_path, *entries: tuple[str, str]):
+        """A stopped session record for an app-created receive folder."""
+        import uuid
+
+        from hsync_common.filelock import lock_path_for
+
+        from hsync_desktop.temporary_share.session import update_marker_phase
+
+        session, home, cache, folder = self._receive(
+            tmp_path,
+            *entries or ((".hsyncfolder", str(uuid.uuid4())),),
+        )
+        locks = session.state_dir / "locks"
+        locks.mkdir()
+        lock_path_for(locks, str(session.folder)).write_text("", encoding="utf-8")
+        update_marker_phase(session, "stopped")
+        orphan = discover_orphans(cache, home=home)[0]
+        assert orphan.deletable is True
+        return orphan, home, session, folder
+
+    def test_orphan_cleanup_removes_a_created_receive_folder_left_empty(self, tmp_path):
+        from hsync_desktop.temporary_share.session import cleanup_orphan
+
+        orphan, home, session, folder = self._orphan(tmp_path)
+        assert orphan.folder_created is True
+
+        cleanup_orphan(orphan, home=home)
+
+        assert not folder.exists()
+        assert not session.state_dir.exists()
+        assert not session.marker_path.exists()
+
+    def test_orphan_cleanup_keeps_a_created_receive_folder_with_files(self, tmp_path):
+        from hsync_desktop.temporary_share.session import cleanup_orphan
+
+        orphan, home, session, folder = self._orphan(tmp_path, ("kept.txt", "payload"))
+
+        cleanup_orphan(orphan, home=home)
+
+        assert (folder / "kept.txt").read_text(encoding="utf-8") == "payload"
+        assert not session.state_dir.exists()
+
     def test_snapshot_orphan_cleanup_removes_the_owned_root(self, tmp_path):
         home = tmp_path / "home"
         home.mkdir()
@@ -504,6 +627,49 @@ class TestSessionLifecycle:
         first.mkdir()
         second = suggested_receive_folder(parent=parent)
         assert second != first
+
+    def test_the_receive_folder_sits_in_the_system_downloads_folder(self):
+        """The parent is the desktop's own folder, localized (e.g. ~/Scaricati).
+
+        Qt resolves the XDG user dirs, so a hardcoded ``~/Downloads`` would put
+        the folder somewhere the user does not recognise.
+        """
+        from PySide6.QtCore import QStandardPaths
+
+        from hsync_desktop.temporary_share.session import (
+            default_downloads_dir,
+            suggested_receive_folder,
+        )
+
+        platform = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        if not platform:
+            pytest.skip("Qt reports no Downloads location on this host")
+        assert default_downloads_dir() == Path(platform)
+        suggested = suggested_receive_folder()
+        assert suggested.parent == Path(platform)
+        assert suggested.name.startswith("HSYNC ")
+
+    def test_the_downloads_folder_follows_a_localized_user_dir(self, monkeypatch):
+        """A non-English XDG download directory is used verbatim."""
+        import PySide6.QtCore as qtcore
+
+        from hsync_desktop.temporary_share import session as session_module
+
+        localized = Path("/home/tester/Scaricati")
+        monkeypatch.setattr(qtcore, "QStandardPaths", _fake_standard_paths(str(localized)))
+
+        assert session_module.default_downloads_dir() == localized
+        assert session_module.suggested_receive_folder().parent == localized
+
+    def test_the_downloads_folder_falls_back_to_the_home_folder(self, monkeypatch):
+        """Only a Qt install that cannot answer at all falls back to ~/Downloads."""
+        import PySide6.QtCore as qtcore
+
+        from hsync_desktop.temporary_share import session as session_module
+
+        monkeypatch.setattr(qtcore, "QStandardPaths", _fake_standard_paths(""))
+
+        assert session_module.default_downloads_dir() == Path.home() / "Downloads"
 
 
 class TestEngineArgs:

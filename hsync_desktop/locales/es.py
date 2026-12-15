@@ -1187,6 +1187,7 @@ translations: dict[str, str] = {
     "temporary.summary.folder_path": "Carpeta: {path}",
     "temporary.end.action": "Finalizar",
     "temporary.end.summary_kept": "¿Finalizar la compartición? Tendrás que crear una nueva.",
+    "temporary.end.summary_kept_empty": "¿Finalizar la compartición? La carpeta vacía {folder} se eliminará.",
     "temporary.end.summary_snapshot": "¿Finalizar la compartición? Los archivos de sesión copiados en {folder} se eliminarán; los originales permanecen.",
     "temporary.banner.sharing": "Compartiendo: {path}",
     "temporary.banner.receiving_into": "Recibiendo en: {path}",

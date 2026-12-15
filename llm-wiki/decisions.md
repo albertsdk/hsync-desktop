@@ -584,8 +584,10 @@ disable unsupported controls) is realized in
   runs `--p2p-trust strict`; there is no TOFU or trust dialog. Each session owns
   an isolated `HSYNC_STATE_DIR`; the launch profile never reads QSettings.
 - **User folders are not disposable**: senders share folders in place; receivers
-  choose a folder (default `Downloads/HSYNC <date time>`); End removes only
-  temporary state/marker and an app-owned selected-files snapshot. File
+  choose a folder (default a new `HSYNC <date time>` in the system Downloads
+  folder, `session.py::default_downloads_dir`, so it is localized); End removes
+  only temporary state/marker, an app-owned selected-files snapshot and a folder
+  the app itself created while nothing was received into it. File
   selection is limited to send-only roles and copies a snapshot; Exchange uses
   two local replicas.
 - **No temporary mutations beyond additions/content edits**: delete, trash,

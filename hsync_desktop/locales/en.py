@@ -1187,6 +1187,7 @@ translations: dict[str, str] = {
     "temporary.summary.folder_path": "Folder: {path}",
     "temporary.end.action": "End share",
     "temporary.end.summary_kept": "End the share? You will need to create a new one.",
+    "temporary.end.summary_kept_empty": "End the share? The empty folder {folder} will be removed.",
     "temporary.end.summary_snapshot": "End the share now? The copied session files in {folder} will be removed; originals stay.",
     "temporary.banner.sharing": "Sharing: {path}",
     "temporary.banner.receiving_into": "Receiving into: {path}",

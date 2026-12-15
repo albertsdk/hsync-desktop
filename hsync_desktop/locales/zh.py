@@ -1187,6 +1187,7 @@ translations: dict[str, str] = {
     "temporary.summary.folder_path": "文件夹：{path}",
     "temporary.end.action": "结束共享",
     "temporary.end.summary_kept": "结束共享？需要重新创建一个。",
+    "temporary.end.summary_kept_empty": "结束共享？空文件夹 {folder} 将被删除。",
     "temporary.end.summary_snapshot": "现在结束共享？{folder} 中的会话副本将被删除；原文件保留。",
     "temporary.banner.sharing": "共享：{path}",
     "temporary.banner.receiving_into": "接收至：{path}",

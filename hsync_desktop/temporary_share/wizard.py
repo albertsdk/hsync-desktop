@@ -11,7 +11,6 @@ wizard: direction cards, Settings toggle switches.
 
 from __future__ import annotations
 
-import os
 import shutil
 from collections.abc import Callable
 from dataclasses import replace
@@ -45,7 +44,7 @@ from hsync_desktop.temporary_share.dialog import (
 )
 from hsync_desktop.temporary_share.invite import InviteError, decode_invite
 from hsync_desktop.temporary_share.model import SelectionMode, ShareDirection, TemporarySharePlan
-from hsync_desktop.temporary_share.session import SESSIONS_SENTINEL, suggested_receive_folder
+from hsync_desktop.temporary_share.session import has_user_content, suggested_receive_folder
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 from hsync_desktop.wizard.stepper import StepIndicator
 from hsync_desktop.wizard.widgets import PrimaryButton, RadioCard, section_title
@@ -79,6 +78,34 @@ def _direction_label_key(direction: str) -> str:
         "download-only": "temporary.direction.receive_only",
         "bidirectional": "temporary.direction.exchange",
     }[direction]
+
+
+def _target_label_key(direction: str) -> str:
+    """Label of the single folder target a receiving direction uses."""
+    return {
+        "upload-only": "temporary.select.share_folder",
+        "download-only": "temporary.select.receive_folder",
+        "bidirectional": "temporary.select.exchange_folder",
+    }[direction]
+
+
+def default_target_folder(
+    direction: str, initial_folder: Path | None, *, fresh: Path | None = None
+) -> Path | None:
+    """The folder a direction starts from.
+
+    A receiving direction (``download-only`` and ``bidirectional``) opens on a
+    folder this session creates, the same rule the participant flow follows: a
+    temporary share never defaults to an existing folder, and the user still
+    reaches one with Browse. Only a sending role (``upload-only``) starts from
+    the folder it was opened with, which is the folder it shares in place.
+
+    ``fresh`` lets the caller reuse the folder it already proposed, so flipping
+    between cards never mints a new timestamp.
+    """
+    if direction == "upload-only":
+        return initial_folder
+    return fresh or suggested_receive_folder()
 
 
 def _toggle_row(label: str, toggle: ToggleSwitch, description: str = "") -> QWidget:
@@ -130,21 +157,6 @@ def insufficient_space(folder: Path | None, required: int | None) -> bool:
         return False
     free = free_space_bytes(folder)
     return free is not None and free < required
-
-
-def _exchange_has_files(folder: Path | None) -> bool:
-    """Whether an Exchange folder already holds files the app would share.
-
-    Only the engine sentinel is ignored; an unreadable folder reports ``False``
-    so a transient error never raises a false warning.
-    """
-    if folder is None or not folder.is_dir():
-        return False
-    try:
-        with os.scandir(folder) as entries:
-            return any(entry.name != SESSIONS_SENTINEL for entry in entries)
-    except OSError:
-        return False
 
 
 def _warning_label(text: str) -> QLabel:
@@ -381,11 +393,15 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         self._content_hint = QLabel(content_page)
         self._content_hint.setWordWrap(True)
         content_layout.addWidget(self._content_hint)
+        # A receiving direction opens on a folder this session creates: the
+        # caller's folder is only the target of the sender card (shared in
+        # place), so it is not the widget's start value.
+        start_folder = default_target_folder("bidirectional", initial_folder)
         self._selection = FolderSelectionControls(
             content_page,
             allow_files=True,
-            initial_folder=initial_folder,
-            default_folder=suggested_receive_folder(),
+            initial_folder=start_folder,
+            default_folder=start_folder,
             folder_label=tr("temporary.select.share_folder"),
         )
         content_layout.addWidget(self._selection)
@@ -469,10 +485,10 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         review_layout.addStretch(1)
         self.add_page(review_page, tr("wizard.review_title"))
 
-        # Exchange opens on a fresh folder: remember the caller's folder only
-        # so switching back to another direction can restore it.
+        # The caller's folder is the sender card's target; a receiving direction
+        # opens on a fresh folder and restores the caller's only on the way back.
         self._initial_folder = initial_folder
-        self._exchange_default: Path | None = None
+        self._fresh_folder: Path | None = start_folder
         self._on_direction("bidirectional")
         self._show_page(0)
 
@@ -485,39 +501,41 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         # Only sending has two targets (a folder in place or selected files);
         # receive and exchange use the single implicit folder below.
         self._selection.set_mode_choice_visible(sender_only)
-        self._apply_exchange_folder()
-        if sender_only:
-            self._selection.set_folder_label(tr("temporary.select.share_folder"))
-        elif self._direction == "download-only":
-            self._selection.set_folder_label(tr("temporary.select.receive_folder"))
-        else:
-            self._selection.set_folder_label(tr("temporary.select.exchange_folder"))
+        self._apply_direction_folder()
+        self._selection.set_folder_label(tr(_target_label_key(self._direction)))
 
-    def _apply_exchange_folder(self) -> None:
-        """Exchange defaults to a fresh folder; an earlier choice is restored otherwise.
+    def _apply_direction_folder(self) -> None:
+        """Apply the direction's target, keeping a folder the user picked.
 
-        Rerouting keeps a user-picked folder and only swaps the generated
-        default in/out, so flipping between cards never discards a real choice
-        nor mints a new timestamp.
+        Only the generated folder is swapped in and out — minted once, so
+        flipping between cards never changes its timestamp — while an explicit
+        choice survives every reroute.
         """
         _mode, current, _sources, _problem = self._selection.selection()
         text = str(current) if current is not None else ""
-        generated: Path | None = self._exchange_default
-        if self._direction == "bidirectional":
-            if text in ("", str(self._initial_folder or "")):
-                generated = generated or suggested_receive_folder()
-                self._exchange_default = generated
-                self._selection.set_folder(generated)
+        initial = self._initial_folder
+        if self._direction != "upload-only":
+            if text in ("", str(initial or "")):
+                self._fresh_folder = default_target_folder(
+                    self._direction, initial, fresh=self._fresh_folder
+                )
+                self._selection.set_folder(self._fresh_folder)
             return
-        if generated is not None and text == str(generated):
-            self._selection.set_folder(self._initial_folder)
+        if (
+            initial is not None
+            and self._fresh_folder is not None
+            and text == str(self._fresh_folder)
+        ):
+            self._selection.set_folder(initial)
 
     def _refresh_content_warning(self) -> None:
         selection = self._selection.selection()
         _apply_saved_share_warning(self._content_warning, selection, self._persistent_folder_probe)
         mode, folder, _sources, _problem = selection
         self._exchange_warning.setVisible(
-            mode == "folder" and self._direction == "bidirectional" and _exchange_has_files(folder)
+            mode == "folder"
+            and self._direction == "bidirectional"
+            and has_user_content(folder) is True
         )
 
     def on_page_shown(self, index: int) -> None:
@@ -740,17 +758,13 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             # A sending participant picks a folder or files; receive and exchange
             # have the single implicit folder below.
             self._join_selection.set_mode_choice_visible(participant_direction == "upload-only")
-            if participant_direction == "upload-only":
-                self._join_selection.set_folder_label(tr("temporary.select.share_folder"))
-            elif participant_direction == "download-only":
-                self._join_selection.set_folder_label(tr("temporary.select.receive_folder"))
-                self._join_selection.set_folder(suggested_receive_folder())
-            else:
-                self._join_selection.set_folder_label(tr("temporary.select.exchange_folder"))
-                # Exchange receives into a fresh folder too; the joiner never
-                # inherits the creator's folder choice, so a pre-filled initial
-                # folder (another direction) is replaced here as well.
-                self._join_selection.set_folder(suggested_receive_folder())
+            self._join_selection.set_folder_label(tr(_target_label_key(participant_direction)))
+            # The participant never inherits the creator's folder choice: a
+            # receiving direction opens on a fresh folder, and only a sender
+            # keeps the folder it was opened with.
+            target = default_target_folder(participant_direction, self._initial_folder)
+            if target is not None:
+                self._join_selection.set_folder(target)
         self._join_selection.setVisible(True)
 
     def _refresh_join_warning(self) -> None:
@@ -762,7 +776,7 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
         self._join_space_warning.setVisible(insufficient_space(folder, required))
         exchange = plan is not None and plan.participant_direction == "bidirectional"
         self._join_exchange_warning.setVisible(
-            mode == "folder" and exchange and _exchange_has_files(folder)
+            mode == "folder" and exchange and has_user_content(folder) is True
         )
 
     def _verify_start_code(self, plan: TemporarySharePlan) -> bool:

@@ -31,6 +31,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from hsync_common.fs import atomic_write_text, read_json_record
+from hsync_common.models.folder import is_folder_id
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
 from hsync_desktop.temporary_share.model import TemporarySharePlan, TemporaryShareSession
@@ -52,6 +53,7 @@ __all__ = [
     "create_session_in_place",
     "default_downloads_dir",
     "discover_orphans",
+    "has_user_content",
     "measure_share_bytes",
     "remove_created_receive_folder",
     "start_folder_sweep",
@@ -99,6 +101,7 @@ class OrphanedShare:
     marker_path: Path
     created_at: float
     folder_owned: bool
+    folder_created: bool
     folder_safe: bool
     owned_safe: bool
     state_safe: bool
@@ -127,7 +130,15 @@ def cache_dir() -> Path:
 
 
 def default_downloads_dir() -> Path:
-    """The platform Downloads directory, with a home fallback."""
+    """The system Downloads folder, as the desktop defines it (localized).
+
+    ``QStandardPaths::DownloadLocation`` resolves the XDG user dirs on Linux, so
+    an Italian Ubuntu answers ``~/Scaricati`` (Qt reads ``user-dirs.dirs``; the
+    localized name is what the user sees in their file manager) and macOS/Windows
+    answer their own system folder. Never replace it with a hardcoded
+    ``~/Downloads``: that name does not exist on a localized desktop. The home
+    fallback only covers a broken Qt install that cannot answer at all.
+    """
     try:
         from PySide6.QtCore import QStandardPaths
 
@@ -590,7 +601,13 @@ def create_file_session(
 def suggested_receive_folder(
     *, parent: Path | None = None, now: time.struct_time | None = None
 ) -> Path:
-    """A new per-session receive folder under Downloads (not yet created)."""
+    """A new per-session receive folder in the system Downloads folder.
+
+    The parent comes from :func:`default_downloads_dir` (localized), never from a
+    hardcoded name, and the folder is not created here. Consumers:
+    ``temporary_share/wizard.py`` (both wizard flows) and
+    ``temporary_share/dialog.py``.
+    """
     base = parent or default_downloads_dir()
     stamp = time.strftime("%Y-%m-%d %H-%M", now or time.localtime())
     candidate = base / f"HSYNC {stamp}"
@@ -679,12 +696,81 @@ def sweep_empty_session_folders(*, home: Path | None = None) -> int:
     return removed
 
 
-def remove_created_receive_folder(session: TemporaryShareSession) -> None:
-    """Remove only an empty receive folder this session created before starting."""
-    if session.folder_owned or not session.folder_created:
-        return
+def has_user_content(folder: Path | None) -> bool | None:
+    """Whether *folder* holds anything besides the engine's ``.hsyncfolder``.
+
+    The client writes that sentinel into the bucket root at session start, so a
+    receive/exchange folder that transferred nothing still contains it and would
+    otherwise read as occupied forever. ``False`` is an empty or sentinel-only
+    real directory, ``True`` is user content, and ``None`` means the state
+    cannot be established (missing folder, symlink, unreadable entry, unknown
+    path): every caller treats ``None`` as "keep". Consumers: the Exchange
+    non-empty warning (`temporary_share/wizard.py`) and
+    :func:`remove_created_receive_folder`.
+    """
+    if folder is None:
+        return None
     try:
-        session.folder.rmdir()
+        info = folder.lstat()
+    except OSError:
+        return None
+    # A redirected or reparse-point directory is left for inspection.
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return None
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.name != SESSIONS_SENTINEL:
+                    return True
+    except OSError:
+        return None
+    return False
+
+
+def remove_created_receive_folder(session: TemporaryShareSession) -> None:
+    """Remove the receive/exchange folder this session created, once it is empty.
+
+    Only a folder the app created (`folder_created`, never a snapshot and never
+    a folder the user picked) and only while it holds nothing but the engine
+    sentinel: the marker is written at start, so a share that transferred
+    nothing would otherwise leave a bare empty folder in the user's Downloads
+    behind forever. The sentinel is unlinked only when it is a regular file
+    carrying a folder identity, then the directory is removed non-recursively;
+    any other content, a symlink or an unreadable entry keeps the folder. Never
+    raises.
+    """
+    _remove_created_folder(
+        session.folder, created=session.folder_created, owned=session.folder_owned
+    )
+
+
+def _remove_created_folder(folder: Path, *, created: bool, owned: bool) -> None:
+    if owned or not created:
+        return
+    if has_user_content(folder) is not False:
+        return
+    sentinel = folder / SESSIONS_SENTINEL
+    try:
+        info = sentinel.lstat()
+    except FileNotFoundError:
+        info = None
+    except OSError:
+        return
+    if info is not None:
+        if not stat.S_ISREG(info.st_mode):
+            return
+        try:
+            marker = sentinel.read_text(encoding="ascii", errors="strict").strip()
+        except (OSError, UnicodeDecodeError):
+            return
+        if not is_folder_id(marker):
+            return
+        try:
+            sentinel.unlink()
+        except OSError:
+            return
+    try:
+        folder.rmdir()
     except OSError:
         pass
 
@@ -759,7 +845,12 @@ def _lock_is_free(state_dir: Path, folder: Path) -> bool:
 
 
 def cleanup_session(session: TemporaryShareSession, *, home: Path | None = None) -> None:
-    """Remove app-owned roots, state and marker; never a user folder."""
+    """Remove app-owned roots, state and marker, then a created folder left empty.
+
+    A folder the user picked is never touched: only a receive/exchange folder
+    this session created itself, and only while it holds nothing the user put
+    there (see :func:`remove_created_receive_folder`).
+    """
     marker = _read_marker(session.marker_path)
     base_home = (home or session.state_dir.parent).resolve()
     expected = marker or {}
@@ -786,6 +877,8 @@ def cleanup_session(session: TemporaryShareSession, *, home: Path | None = None)
         session.marker_path.unlink()
     except FileNotFoundError:
         pass
+    # Last, once the staging artifact is gone: judge the folder by what is left.
+    remove_created_receive_folder(session)
 
 
 def adopt_recovered_session(
@@ -834,6 +927,7 @@ def adopt_recovered_session(
         folder_owned=orphan.folder_owned,
         owned_root=orphan.owned_root,
         display_label=orphan.display_label,
+        folder_created=orphan.folder_created,
     )
     write_marker(session, phase="allocated")
     try:
@@ -844,7 +938,11 @@ def adopt_recovered_session(
 
 
 def cleanup_orphan(orphan: OrphanedShare, *, home: Path | None = None) -> None:
-    """Remove only verified app-owned roots, state and marker; never a user folder."""
+    """Remove verified app-owned roots, state and marker, then an empty created folder.
+
+    A folder the user picked is never removed; only a receive/exchange folder the
+    record itself created and nothing was written into.
+    """
     if not orphan.deletable:
         raise UnsafeCleanup("the recovered share cannot prove that no writer is alive")
     base_home = (home or Path.home()).resolve()
@@ -870,6 +968,9 @@ def cleanup_orphan(orphan: OrphanedShare, *, home: Path | None = None) -> None:
         orphan.marker_path.unlink()
     except FileNotFoundError:
         pass
+    # A receiving folder this record created goes away with the record while
+    # nothing was received into it; a folder the user picked stays.
+    _remove_created_folder(orphan.folder, created=orphan.folder_created, owned=orphan.folder_owned)
 
 
 def discover_orphans(
@@ -894,6 +995,7 @@ def discover_orphans(
             share_name = str(record["share_name"])
             created_at = float(record.get("created_at", 0.0))
             folder_owned = record.get("folder_owned") is True
+            folder_created = record.get("folder_created") is True
             owned_raw = record.get("owned_root")
             owned_root = Path(str(owned_raw)) if owned_raw else None
             role = str(record.get("role") or "")
@@ -946,6 +1048,7 @@ def discover_orphans(
                 marker_path=marker_path,
                 created_at=created_at,
                 folder_owned=folder_owned,
+                folder_created=folder_created,
                 folder_safe=folder_safe,
                 owned_safe=owned_safe,
                 state_safe=state_safe,

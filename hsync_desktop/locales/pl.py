@@ -1187,6 +1187,7 @@ translations: dict[str, str] = {
     "temporary.summary.folder_path": "Folder: {path}",
     "temporary.end.action": "Zakończ",
     "temporary.end.summary_kept": "Zakończyć udostępnianie? Konieczne będzie utworzenie nowego.",
+    "temporary.end.summary_kept_empty": "Zakończyć udostępnianie? Pusty folder {folder} zostanie usunięty.",
     "temporary.end.summary_snapshot": "Zakończyć udostępnianie? Skopiowane pliki sesji w {folder} zostaną usunięte; oryginały pozostaną.",
     "temporary.banner.sharing": "Udostępnianie: {path}",
     "temporary.banner.receiving_into": "Odbieranie do: {path}",

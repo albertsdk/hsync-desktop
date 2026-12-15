@@ -194,6 +194,7 @@ A temporary share is an ephemeral session on the same engine/transport: the
 Desktop uses a user-chosen folder in place (or an app-owned selected-files
 snapshot), keeps the private state isolated, pins the creator (joiner), launches
 the client through `EngineLaunchProfile` (no QSettings), enforces a locked session
-UI and removes only temporary state at End; user folders are never deleted. See
+UI and removes only temporary state at End plus a create-time folder left empty;
+a folder the user chose is never deleted. See
 [temporary-share.md](modules/temporary-share.md) for components and invariants;
 the client-side direction enforcement is in `hsync-client` (`temporary.py`).

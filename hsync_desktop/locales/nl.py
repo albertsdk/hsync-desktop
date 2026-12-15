@@ -1187,6 +1187,7 @@ translations: dict[str, str] = {
     "temporary.summary.folder_path": "Map: {path}",
     "temporary.end.action": "Beëindigen",
     "temporary.end.summary_kept": "Share beëindigen? Je moet een nieuwe aanmaken.",
+    "temporary.end.summary_kept_empty": "Share beëindigen? De lege map {folder} wordt verwijderd.",
     "temporary.end.summary_snapshot": "Share nu beëindigen? De gekopieerde sessiebestanden in {folder} worden verwijderd; originelen blijven.",
     "temporary.banner.sharing": "Delen: {path}",
     "temporary.banner.receiving_into": "Ontvangen in: {path}",

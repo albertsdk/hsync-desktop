@@ -1187,6 +1187,7 @@ translations: dict[str, str] = {
     "temporary.summary.folder_path": "フォルダー: {path}",
     "temporary.end.action": "終了",
     "temporary.end.summary_kept": "共有を終了しますか？新しく作成する必要があります。",
+    "temporary.end.summary_kept_empty": "共有を終了しますか？空のフォルダー {folder} は削除されます。",
     "temporary.end.summary_snapshot": "共有を終了しますか？{folder} のコピーは削除されます。元のファイルは残ります。",
     "temporary.banner.sharing": "共有: {path}",
     "temporary.banner.receiving_into": "受信先: {path}",

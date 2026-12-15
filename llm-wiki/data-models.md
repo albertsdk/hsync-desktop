@@ -148,9 +148,11 @@ The draft is persisted under `wizard/*`; see [wizard.md](modules/wizard.md).
 - `hsync_desktop/temporary_share/model.py::TemporaryShareSession`: session id,
   plan, generated bucket/share name, engine root, state directory, marker path,
   creator CID/fingerprint, `folder_owned`, `owned_root`, `display_label` and
-  `folder_created`; `engine_direction` maps a joiner to the complementary
-  direction.
+  `folder_created` (the app created the receive/exchange folder, so cleanup may
+  remove it while it is still empty); `engine_direction` maps a joiner to the
+  complementary direction.
 - Recovery marker v3 (`temporary-shares/<session_id>.json`, 0600): version,
   session id, bucket, engine root, owned snapshot, state, created_at, display
   label, selection mode, role/direction, creator coordinates, launch phase,
-  folder/owned/state identities. It never contains the session key or invite.
+  `folder_created`, folder/owned/state identities. It never contains the session
+  key or invite.

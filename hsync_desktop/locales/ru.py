@@ -1187,6 +1187,7 @@ translations: dict[str, str] = {
     "temporary.summary.folder_path": "Папка: {path}",
     "temporary.end.action": "Завершить",
     "temporary.end.summary_kept": "Завершить общий доступ? Потребуется создать новый.",
+    "temporary.end.summary_kept_empty": "Завершить общий доступ? Пустая папка {folder} будет удалена.",
     "temporary.end.summary_snapshot": "Завершить доступ? Скопированные файлы сеанса в {folder} будут удалены; оригиналы останутся.",
     "temporary.banner.sharing": "Общий доступ: {path}",
     "temporary.banner.receiving_into": "Получение в: {path}",

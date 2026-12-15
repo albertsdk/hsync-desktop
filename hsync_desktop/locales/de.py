@@ -1187,6 +1187,7 @@ translations: dict[str, str] = {
     "temporary.summary.folder_path": "Ordner: {path}",
     "temporary.end.action": "Freigabe beenden",
     "temporary.end.summary_kept": "Freigabe beenden? Du musst eine neue erstellen.",
+    "temporary.end.summary_kept_empty": "Freigabe beenden? Der leere Ordner {folder} wird entfernt.",
     "temporary.end.summary_snapshot": "Freigabe jetzt beenden? Die kopierten Sitzungsdateien in {folder} werden entfernt; Originale bleiben.",
     "temporary.banner.sharing": "Freigabe: {path}",
     "temporary.banner.receiving_into": "Empfangen in: {path}",

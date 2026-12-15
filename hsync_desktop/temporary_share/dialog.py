@@ -250,8 +250,10 @@ class InviteDialog(QDialog):
 class EndShareDialog(QDialog):
     """Typed end-of-share summary: cancel or end.
 
-    User folders are never deleted; the session's app-owned selected-files
-    snapshot is removed by cleanup. ``choice`` is ``"end"`` or ``None``.
+    A folder the user picked is never deleted; the session's app-owned
+    selected-files snapshot is removed by cleanup, and so is a receive/exchange
+    folder the app created while nothing was received into it. ``choice`` is
+    ``"end"`` or ``None``.
     """
 
     def __init__(

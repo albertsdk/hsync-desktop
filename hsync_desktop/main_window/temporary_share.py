@@ -61,7 +61,7 @@ from hsync_desktop.temporary_share.session import (
     create_receive_session,
     create_session_in_place,
     discover_orphans,
-    remove_created_receive_folder,
+    has_user_content,
     start_folder_sweep,
     update_marker_phase,
 )
@@ -644,7 +644,6 @@ class TemporaryShareMixin:
                 update_marker_phase(session, "stopped")
             else:
                 cleanup_session(session)
-                remove_created_receive_folder(session)
         except (UnsafeCleanup, OSError) as exc:
             self._append_desktop_log("WARNING", f"Temporary cleanup failed: {exc}")
         self._temporary_banner.hide()
@@ -1100,18 +1099,22 @@ class TemporaryShareMixin:
         return True
 
     def _end_summary(self, session: TemporaryShareSession) -> str:
-        key = (
-            "temporary.end.summary_snapshot"
-            if session.folder_owned
-            else "temporary.end.summary_kept"
-        )
+        if session.folder_owned:
+            key = "temporary.end.summary_snapshot"
+        elif session.folder_created and has_user_content(session.folder) is False:
+            # The folder exists only because this share created it and nothing
+            # was received: End takes it away with the session.
+            key = "temporary.end.summary_kept_empty"
+        else:
+            key = "temporary.end.summary_kept"
         return tr(key).replace("{folder}", str(session.owned_root or session.folder))
 
     def _temporary_prepare_quit(self) -> bool:
         """Quit guard: stop the client, remove only app-owned roots and exit.
 
-        User folders are always kept; the selected-files snapshot is removed.
-        Returns False to cancel the quit when shutdown cannot be verified.
+        A folder the user picked is always kept; the selected-files snapshot and
+        a created receive/exchange folder left empty are removed. Returns False
+        to cancel the quit when shutdown cannot be verified.
         """
         session = self._temporary_session
         if session is None:
