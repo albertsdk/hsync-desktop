@@ -325,6 +325,9 @@ class TemporaryShareMixin:
         capability = self._temporary_capability_problem()
         if capability is not None:
             return tr("temporary.preflight.capability").replace("{reason}", capability)
+        if plan.selection_mode == "folder" and plan.receive_folder is not None:
+            if self._folder_in_persistent_share(plan.receive_folder):
+                return tr("temporary.preflight.path_conflict")
         home = Path.home().resolve()
         roots: list[str] = [self._local_path] if self._local_path else []
         try:
@@ -434,12 +437,23 @@ class TemporaryShareMixin:
             return ()
         return tuple(normalized.split(",")) if normalized else ()
 
+    def _temporary_initial_folder(self) -> Path | None:
+        """The folder a wizard opens on, unless it belongs to a persistent share.
+
+        A persistent root is refused as a temporary target, so pre-filling it
+        would only show a folder that cannot start; the user picks another one.
+        """
+        initial = Path(self._local_path) if self._local_path else None
+        if initial is not None and self._folder_in_persistent_share(initial):
+            return None
+        return initial
+
     def _run_temporary_create(self, *, back_to_setup: bool = False) -> bool:
         """Open the create wizard; True when Back asked for the setup wizard."""
         if self._temporary_session is not None:
             self._show_temporary_active_hint()
             return False
-        initial = Path(self._local_path) if self._local_path else None
+        initial = self._temporary_initial_folder()
         dialog = CreateTemporaryShareWizard(
             cast(QWidget, self),
             initial_folder=initial,
@@ -461,7 +475,7 @@ class TemporaryShareMixin:
         if self._temporary_session is not None:
             self._show_temporary_active_hint()
             return
-        initial = Path(self._local_path) if self._local_path else None
+        initial = self._temporary_initial_folder()
         dialog = JoinTemporaryShareWizard(
             cast(QWidget, self),
             initial_folder=initial,

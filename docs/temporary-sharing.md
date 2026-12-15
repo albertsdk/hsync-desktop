@@ -33,19 +33,21 @@ you can point the wizard at an existing folder instead.
      folder is suggested (`HSYNC <date time>`; the folder is localized, for
      example `Scaricati` on an Italian system) and incoming files land there;
      there is no file/folder choice. Pick an existing folder with **Browse…** to
-     receive into that one instead.
+     receive into that one instead; if it already contains files, the app warns
+     you that received files may conflict with them.
    - **Exchange**: a new folder in your system **Downloads** folder is suggested
      (`HSYNC <date time>`), each device with its own synchronized copy. Pick an
      existing folder with **Browse…** to share that one instead; if it already
      contains files, the app warns you that they will be shared.
-   If the chosen folder belongs to a saved share, the page shows a notice; you
-   can still continue.
+   If the chosen folder belongs to a saved share, the page shows a notice and
+   the share cannot start there: choose a folder outside saved shares.
 4. Turn on **Add a verification code** if you want one, and adjust **End
    automatically after a successful sync** (on by default).
 5. On **Reach**, choose **Local network only** (default), the **configured
    discovery server** (offered only when Settings has one), or **another
    discovery server** typed for this session only — it is never saved. The
-   invite carries the chosen server; guests use exactly that one. The server
+   invite carries the chosen server; guests use exactly that one. If you pick
+   **Local network only**, the invite tells the guest the same. The server
    certificate is accepted on first use for that session and not stored.
 6. Review the summary, which shows the direction, the options and the reach, and
    choose **Start**.
@@ -78,10 +80,12 @@ people you choose.
 3. Choose your local folder (or selected files when the share makes you a
    sender). The default receive folder is a new `HSYNC <date time>` inside your
    system **Downloads** folder (localized, for example `Scaricati`); you can
-   choose another existing folder. If it belongs to a saved share, a notice
-   appears on this page; you can still continue. An Exchange join also starts
-   from a new `HSYNC <date time>` folder.
-4. Optionally enable auto-end and review; choose **Join**. If the invite
+   choose another existing folder; if it already contains files and you are
+   receiving, the app warns you that received files may conflict with them. If
+   the folder belongs to a saved share, a notice appears and the join cannot
+   start there: choose another folder. An Exchange join also starts from a new
+   `HSYNC <date time>` folder.
+4. Review the summary and choose **Join**. If the invite
    carries a safety code, a dialog asks for its five digits at that point: type
    the code shown on the creator's screen. A wrong or incomplete code keeps you
    in the dialog (or, if you cancel, on the review page) and nothing starts.
@@ -105,7 +109,8 @@ folder and nothing arrived, End removes it again.
   into the new folder suggested for it (or one they pick).
 - **Receive only**: participants send a folder or selected files; the creator
   receives into the new folder suggested for it (or one they pick). Existing
-  files are never replaced; a different version is reported as a conflict.
+  files are never replaced; a different version is reported as a conflict. The
+  wizard warns when the target folder already holds files.
 - **Exchange**: both sides use their own local folder, a new one by default
   (an existing folder only if deliberately chosen). Additions and
   content changes flow both ways; **delete, trash, rename and permission
@@ -148,7 +153,7 @@ session key; a participant record cannot be continued without an invite.
 
 ## Limits
 
-- A session lasts until you end it; auto-end is optional (on by default when creating) and local to each device.
+- A session lasts until the creator ends it or its auto-end (on by default) fires after every connected participant has converged; a participant can always end its own side manually. Auto-end belongs to the creator.
 - The app never deletes a folder you chose, nor any of your files.
 - Auto-end closes only after a verified successful sync and keeps your files.
 - Only regular files and folders travel; symlinks and special files are refused.

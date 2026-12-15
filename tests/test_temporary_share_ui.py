@@ -205,6 +205,21 @@ class TestCreateWizard:
         wizard.on_page_shown(4)
         assert tr("temporary.summary.reach_lan") in wizard._review.text()
 
+    def test_download_only_warns_when_the_target_already_has_content(self, qtbot, tmp_path):
+        target = tmp_path / "target"
+        target.mkdir()
+        (target / "existing.txt").write_text("x")
+        wizard = CreateTemporaryShareWizard()
+        qtbot.addWidget(wizard)
+        wizard._direction_cards["download-only"].set_selected(True)
+        wizard._selection.set_folder(target)
+        assert not wizard._receive_warning.isHidden()
+        assert wizard._exchange_warning.isHidden()
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        wizard._selection.set_folder(empty)
+        assert wizard._receive_warning.isHidden()
+
 
 class TestOptionalCode:
     def test_code_is_off_by_default(self, qtbot, tmp_path):
@@ -321,8 +336,12 @@ class TestJoinWizard:
         preview = wizard._invite_preview.text()
 
         assert "12345" not in preview
-        assert preview == tr("temporary.summary.direction").replace(
-            "{direction}", tr("temporary.direction.receive_only")
+        assert preview == (
+            tr("temporary.summary.direction").replace(
+                "{direction}", tr("temporary.direction.receive_only")
+            )
+            + "\n\n"
+            + tr("temporary.summary.reach_lan")
         )
 
     def test_review_hides_the_safety_code_value(self, qtbot, tmp_path):
@@ -366,6 +385,59 @@ class TestJoinWizard:
         wizard._join_selection._sources = (source,)
         plan = wizard.build_plan()
         assert plan is not None and plan.selection_mode == "files"
+
+    def test_download_only_participant_warns_when_target_has_content(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="upload-only", password=PASSWORD), tmp_path
+        )
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(host))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+        target = tmp_path / "incoming"
+        target.mkdir()
+        (target / "old.txt").write_text("x")
+        wizard._join_selection.set_folder(target)
+        assert not wizard._join_receive_warning.isHidden()
+        assert wizard._join_exchange_warning.isHidden()
+        empty = tmp_path / "fresh"
+        empty.mkdir()
+        wizard._join_selection.set_folder(empty)
+        assert wizard._join_receive_warning.isHidden()
+
+    def test_join_review_has_no_auto_end_and_names_the_reach(self, qtbot, tmp_path):
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        assert not hasattr(wizard, "_join_auto_end")
+        wizard._invite_text.setPlainText(encode_invite(self._host(tmp_path, "upload-only")))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+        wizard._show_page(2)
+        text = wizard._join_review.text()
+        assert tr("temporary.summary.auto_end_on") not in text
+        assert tr("temporary.summary.auto_end_off") not in text
+        assert tr("temporary.summary.reach_lan") in text
+        plan = wizard.build_plan()
+        assert plan is not None and plan.auto_end_after_sync is False
+
+    def test_invite_preview_reports_a_rendezvous(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(
+                role="host",
+                direction="upload-only",
+                password=PASSWORD,
+                endpoints=("rdv.example.net",),
+            ),
+            tmp_path,
+        )
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(host))
+        assert (
+            tr("temporary.summary.reach_invite").replace("{endpoints}", "rdv.example.net")
+            in wizard._invite_preview.text()
+        )
 
 
 class TestInviteDialog:
@@ -1120,6 +1192,45 @@ class TestSavedFolderWarning:
             wizard.validate_page(0)
             wizard._show_page(1)
             assert wizard._join_selection._mode_row.isHidden(), direction
+
+
+class TestStartProblemOverlap:
+    def test_a_folder_inside_a_persistent_root_is_refused(self, window, tmp_path, monkeypatch):
+        root = tmp_path / "persistent"
+        (root / "child").mkdir(parents=True)
+        monkeypatch.setattr(window, "_persistent_roots", lambda: [root])
+        monkeypatch.setattr(window, "_temporary_capability_problem", lambda: None)
+        plan = TemporarySharePlan(
+            role="host",
+            direction="download-only",
+            password=PASSWORD,
+            receive_folder=root / "child",
+        )
+        assert window._temporary_preflight_problem(plan) == tr("temporary.preflight.path_conflict")
+
+    def test_a_disjoint_folder_is_accepted(self, window, tmp_path, monkeypatch):
+        root = tmp_path / "persistent"
+        root.mkdir()
+        other = tmp_path / "other"
+        other.mkdir()
+        monkeypatch.setattr(window, "_persistent_roots", lambda: [root])
+        monkeypatch.setattr(window, "_temporary_capability_problem", lambda: None)
+        plan = TemporarySharePlan(
+            role="host",
+            direction="download-only",
+            password=PASSWORD,
+            receive_folder=other,
+        )
+        assert window._temporary_preflight_problem(plan) is None
+
+    def test_initial_folder_is_dropped_when_it_is_a_persistent_root(
+        self, window, tmp_path, monkeypatch
+    ):
+        root = tmp_path / "persistent"
+        root.mkdir()
+        monkeypatch.setattr(window, "_persistent_roots", lambda: [root])
+        window._local_path = str(root)
+        assert window._temporary_initial_folder() is None
 
 
 class TestPersistentRootProbe:

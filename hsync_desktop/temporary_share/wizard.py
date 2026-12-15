@@ -409,6 +409,8 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         content_layout.addWidget(self._content_warning)
         self._exchange_warning = _warning_label(tr("temporary.select.exchange_existing_warning"))
         content_layout.addWidget(self._exchange_warning)
+        self._receive_warning = _warning_label(tr("temporary.summary.non_empty"))
+        content_layout.addWidget(self._receive_warning)
         self._selection.selection_changed.connect(self._refresh_content_warning)
         content_layout.addStretch(1)
         self.add_page(content_page, tr("wizard.content_title"))
@@ -535,6 +537,11 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         self._exchange_warning.setVisible(
             mode == "folder"
             and self._direction == "bidirectional"
+            and has_user_content(folder) is True
+        )
+        self._receive_warning.setVisible(
+            mode == "folder"
+            and self._direction == "download-only"
             and has_user_content(folder) is True
         )
 
@@ -707,6 +714,8 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             tr("temporary.select.exchange_existing_warning")
         )
         content_layout.addWidget(self._join_exchange_warning)
+        self._join_receive_warning = _warning_label(tr("temporary.summary.non_empty"))
+        content_layout.addWidget(self._join_receive_warning)
         self._join_selection.selection_changed.connect(self._refresh_join_warning)
         content_layout.addStretch(1)
         self.add_page(content_page, tr("wizard.join_content_title"))
@@ -716,16 +725,6 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
         self._join_review = QLabel(review_page)
         self._join_review.setWordWrap(True)
         review_layout.addWidget(self._join_review)
-        self._join_auto_end = ToggleSwitch(review_page)
-        self._join_auto_end.toggled.connect(lambda _checked: self.on_page_shown(2))
-        review_layout.addSpacing(12)
-        review_layout.addWidget(
-            _toggle_row(
-                tr("temporary.auto_end.title"),
-                self._join_auto_end,
-                tr("temporary.auto_end.desc"),
-            )
-        )
         review_layout.addStretch(1)
         self.add_page(review_page, tr("wizard.review_title"))
         self._show_page(0)
@@ -747,7 +746,9 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             reach = tr("temporary.summary.reach_invite").replace(
                 "{endpoints}", ", ".join(plan.endpoints)
             )
-            text = f"{text}\n\n{reach}"
+        else:
+            reach = tr("temporary.summary.reach_lan")
+        text = f"{text}\n\n{reach}"
         self._invite_preview.setText(text)
         self._invite_preview.show()
 
@@ -778,6 +779,10 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
         self._join_exchange_warning.setVisible(
             mode == "folder" and exchange and has_user_content(folder) is True
         )
+        receiving = plan is not None and plan.participant_direction == "download-only"
+        self._join_receive_warning.setVisible(
+            mode == "folder" and receiving and has_user_content(folder) is True
+        )
 
     def _verify_start_code(self, plan: TemporarySharePlan) -> bool:
         if not plan.code:
@@ -806,9 +811,11 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             parts = [
                 tr("temporary.summary.direction").replace("{direction}", direction),
                 tr("temporary.summary.code_on") if plan.code else tr("temporary.summary.code_off"),
-                tr("temporary.summary.auto_end_on")
-                if self._join_auto_end.isChecked()
-                else tr("temporary.summary.auto_end_off"),
+                tr("temporary.summary.reach_invite").replace(
+                    "{endpoints}", ", ".join(plan.endpoints)
+                )
+                if plan.endpoints
+                else tr("temporary.summary.reach_lan"),
             ]
             if folder is not None:
                 parts.append(tr("temporary.summary.folder_path").replace("{path}", str(folder)))
@@ -847,5 +854,4 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             selection_mode=cast(SelectionMode, mode),
             source_paths=sources,
             receive_folder=folder,
-            auto_end_after_sync=self._join_auto_end.isChecked(),
         )
