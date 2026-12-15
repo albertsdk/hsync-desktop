@@ -448,7 +448,7 @@ files = [
 
 [[package]]
 name = "hsync-common"
-version = "1.2.1"
+version = "1.2.2"
 description = "HSYNC Common - shared models, constants, and compression utilities"
 optional = false
 python-versions = ">=3.12,<3.15"
@@ -1638,4 +1638,4 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<3.15"
-content-hash = "8a17112818f0e9e23d761479b7d282bb6f42f97e9e5e85666b091c4fed998caf"
+content-hash = "85005ef261af6cdf7343200ec147fb5a3c7456d5e27d3dc426ea3f952331e05f"
