@@ -496,6 +496,62 @@ class TestBanner:
         assert not banner._invite_btn.isHidden()
 
 
+class TestTemporaryPathNormalization:
+    """Status paths are relative to the session folder, not the saved share."""
+
+    def test_activation_points_the_local_path_at_the_session_folder(
+        self, window, tmp_path, monkeypatch
+    ):
+        previous = tmp_path / "previous"
+        previous.mkdir()
+        session_folder = tmp_path / "session"
+        session_folder.mkdir()
+        (session_folder / "docs").mkdir()
+        window._local_path = str(previous)
+        session = TemporaryShareSession(
+            session_id="session-id",
+            plan=TemporarySharePlan(role="host", direction="upload-only", password=PASSWORD),
+            share_name="share",
+            folder=session_folder,
+            state_dir=tmp_path / "state",
+            marker_path=tmp_path / "marker.json",
+            creator_cid="creator",
+            creator_fingerprint="fingerprint",
+            created_at=0.0,
+        )
+        monkeypatch.setattr(window, "_apply_temporary_file_policy", lambda _session: None)
+        monkeypatch.setattr(window, "_prepare_engine_run", lambda *_a, **_k: None)
+        monkeypatch.setattr(window, "_apply_temporary_header", lambda: None)
+        monkeypatch.setattr(window, "_start_engine", lambda *_a, **_k: True)
+        monkeypatch.setattr(window, "_enter_running_ui", lambda: None)
+        monkeypatch.setattr(window, "_render_temporary_banner", lambda: None)
+        monkeypatch.setattr(window, "_append_desktop_log", lambda *_a, **_k: None)
+        monkeypatch.setattr(window, "_update_menu_state", lambda: None)
+
+        try:
+            window._activate_temporary_session(session)
+
+            assert window._local_path == str(session_folder)
+            assert window._rel_path(str(session_folder / "docs" / "a.txt")) == "docs/a.txt"
+        finally:
+            window._temporary_session = None
+            window._temporary_state = "idle"
+            window._temporary_banner.hide()
+
+    def test_restore_puts_the_previous_path_back(self, window, tmp_path, monkeypatch):
+        previous = tmp_path / "previous"
+        previous.mkdir()
+        session_folder = tmp_path / "session"
+        session_folder.mkdir()
+        window._local_path = str(session_folder)
+        window._temporary_previous_path = str(previous)
+        monkeypatch.setattr(window._file_panel, "load_local_files", lambda *_a, **_k: None)
+
+        window._restore_temporary_path()
+
+        assert window._local_path == str(previous)
+
+
 class TestMainWindowLock:
     def test_the_trash_dialog_comes_back_when_the_session_ends(self, window, tmp_path):
         """Sync → Trash… is disabled for the session and derived again after it."""

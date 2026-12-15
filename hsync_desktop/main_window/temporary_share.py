@@ -605,6 +605,11 @@ class TemporaryShareMixin:
         if not session.is_host and not self._pin_temporary_creator(session):
             self._discard_failed_temporary_session(session, keep_roots=adopted)
             return
+        # Event paths are absolute; _rel_path matches them against _local_path.
+        # Without pointing it at the session folder, a temporary share of a
+        # different folder than the saved one leaves every status path absolute
+        # and the table renders its leading segments as stray rows.
+        self._set_path(str(session.folder))
         self._prepare_engine_run(str(session.folder), persist_path=False)
         self._p2p_enabled = True
         self._apply_temporary_header()
@@ -654,6 +659,17 @@ class TemporaryShareMixin:
             return False
         return True
 
+    def _restore_temporary_path(self) -> None:
+        """Put the persistent folder back into the path used by event normalization."""
+        previous = getattr(self, "_temporary_previous_path", "")
+        if not previous:
+            return
+        if self._local_path != previous:
+            self._set_path(previous)
+        # Reload even when the path already matches: the panel still holds the
+        # temporary session's rows and policy until the next scan clears them.
+        self._file_panel.load_local_files(previous)
+
     def _discard_failed_temporary_session(
         self, session: TemporaryShareSession, *, keep_roots: bool = False
     ) -> None:
@@ -662,6 +678,7 @@ class TemporaryShareMixin:
         self._temporary_state = "idle"
         self._file_panel.set_temporary_drop(False)
         self._restore_temporary_header(session)
+        self._restore_temporary_path()
         try:
             if keep_roots:
                 update_marker_phase(session, "stopped")
@@ -1018,10 +1035,7 @@ class TemporaryShareMixin:
 
         if not self._finish_temporary_cleanup(session):
             return
-        previous = getattr(self, "_temporary_previous_path", "")
-        if previous:
-            self._set_path(previous)
-            self._file_panel.load_local_files(previous)
+        self._restore_temporary_path()
         self._append_desktop_log(
             "INFO",
             tr("temporary.log.auto_ended") if after_sync else tr("temporary.log.ended"),
