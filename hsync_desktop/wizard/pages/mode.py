@@ -216,6 +216,7 @@ class ModePage(WizardPage):
         )
         self._temporary.clicked.connect(self.temporary_requested)
         layout.addWidget(self._temporary)
+        layout.addSpacing(16)
         self._permanent_title = section_title(tr("wizard.section.permanent"))
         layout.addWidget(self._permanent_title)
         self._cards: dict[WizardMode, RadioCard] = {}

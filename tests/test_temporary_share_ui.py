@@ -64,6 +64,13 @@ class TestCreateWizard:
         assert plan.code is None
         assert plan.auto_end_after_sync is True
 
+    def test_the_reach_step_label_is_complete_at_the_minimum_width(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard.resize(wizard.minimumSize())
+        wizard.show()
+        assert wizard._stepper._labels[3].text() == tr("temporary.wizard.step.reach")
+
     @pytest.mark.parametrize(
         "wizard_factory", [CreateTemporaryShareWizard, JoinTemporaryShareWizard]
     )
@@ -909,8 +916,8 @@ class TestSavedFolderWarning:
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
         margins = wizard._selection._mode_row.layout().contentsMargins()
-        assert margins.top() >= 8
-        assert margins.bottom() >= 8
+        assert margins.top() >= 14
+        assert margins.bottom() >= 14
 
     def test_the_exchange_default_is_reused_across_direction_changes(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)

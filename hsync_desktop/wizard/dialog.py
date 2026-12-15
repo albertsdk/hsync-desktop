@@ -138,8 +138,10 @@ class SetupWizard(QDialog):
         self._subtitle = QLabel()
         self._subtitle.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         layout.addWidget(self._subtitle)
+        layout.addSpacing(8)
         self._stepper = StepIndicator(4)
         layout.addWidget(self._stepper)
+        layout.addSpacing(8)
 
         self._page_title = QLabel()
         title_font = self._page_title.font()
@@ -201,8 +203,8 @@ class SetupWizard(QDialog):
 
         self._retranslate()
         self._update_footer()
-        self.setMinimumSize(560, 480)
-        self.resize(680, 620)
+        self.setMinimumSize(640, 480)
+        self.resize(740, 620)
 
     # ── draft lifecycle ──────────────────────────────────────────────────
     def _prefill_from_settings(self) -> None:

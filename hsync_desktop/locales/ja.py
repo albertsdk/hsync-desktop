@@ -1115,7 +1115,7 @@ translations: dict[str, str] = {
     "temporary.join.paste": "貼り付け",
     "temporary.join.action": "参加",
     "temporary.join.code.title": "安全コード",
-    "temporary.join.code.prompt": "もう一方の端末に表示されている5桁のコードを入力してください。",
+    "temporary.join.code.prompt": "この招待で伝えられた安全コードを入力してください。",
     "temporary.join.code.incomplete": "5桁すべてを入力してください。",
     "temporary.join.code.mismatch": "コードが一致しません。もう一方の端末で確認してください。",
     "temporary.join.error.generic": "この招待は無効か、編集されています。",

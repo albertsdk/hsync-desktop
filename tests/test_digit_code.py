@@ -85,6 +85,24 @@ class TestDigitCodeInput:
         assert code.is_complete() is False
 
 
+class TestSafetyCodeDialogLayout:
+    def test_the_dialog_has_room_for_the_title_and_an_error(self, qtbot):
+        dialog = SafetyCodeDialog("12345")
+        qtbot.addWidget(dialog)
+        assert dialog.minimumWidth() >= 460
+        assert dialog.minimumHeight() >= 240
+
+    def test_the_boxes_are_large_and_centred(self, qtbot):
+        dialog = SafetyCodeDialog("12345")
+        qtbot.addWidget(dialog)
+        boxes = dialog._input.boxes()
+        assert all(box.font().pointSize() >= 16 for box in boxes)
+        layout = dialog._input.layout()
+        assert layout is not None
+        assert layout.itemAt(0).spacerItem() is not None
+        assert layout.itemAt(layout.count() - 1).spacerItem() is not None
+
+
 class TestSafetyCodeDialog:
     def _fill(self, dialog, text):
         for index, digit in enumerate(text):

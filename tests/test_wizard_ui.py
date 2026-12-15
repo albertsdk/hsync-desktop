@@ -639,6 +639,15 @@ class TestLayoutImprovements:
         wizard._set_step(2)
         assert wizard._page_title.text() == tr("wizard.step.connection")
 
+    def test_each_step_is_centred_in_its_cell(self, wizard):
+        stepper = wizard._stepper
+        for index in range(stepper._count):
+            step = stepper.layout().itemAt(index).widget()
+            step_layout = step.layout()
+            assert step_layout is not None
+            assert step_layout.itemAt(0).spacerItem() is not None
+            assert step_layout.itemAt(step_layout.count() - 1).spacerItem() is not None
+
     def test_stepper_labels_keep_equal_weight(self, wizard):
         wizard._set_step(2)
         assert all(not label.font().bold() for label in wizard._stepper._labels)

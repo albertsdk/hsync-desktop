@@ -52,9 +52,14 @@ class StepIndicator(QWidget):
             badge = QLabel()
             badge.setFixedSize(_BADGE, _BADGE)
             badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            # Centre each badge+label pair inside its equal-share cell, so the
+            # whole row reads as centred under the window instead of hugging
+            # the left edge of every cell.
+            step_layout.addStretch(1)
             step_layout.addWidget(badge)
             label = QLabel()
             step_layout.addWidget(label)
+            step_layout.addStretch(1)
             self._badges.append(badge)
             self._labels.append(label)
             layout.addWidget(step, 1)

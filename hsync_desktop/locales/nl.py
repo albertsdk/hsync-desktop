@@ -1115,7 +1115,7 @@ translations: dict[str, str] = {
     "temporary.join.paste": "Plakken",
     "temporary.join.action": "Deelnemen",
     "temporary.join.code.title": "Veiligheidscode",
-    "temporary.join.code.prompt": "Voer de 5-cijferige code in die op het andere apparaat wordt getoond.",
+    "temporary.join.code.prompt": "Voer de veiligheidscode in die voor deze uitnodiging is doorgegeven.",
     "temporary.join.code.incomplete": "Voer alle 5 cijfers in.",
     "temporary.join.code.mismatch": "De code komt niet overeen. Controleer hem op het andere apparaat.",
     "temporary.join.error.generic": "Deze uitnodiging is ongeldig of is gewijzigd.",

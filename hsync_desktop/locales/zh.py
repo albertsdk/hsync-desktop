@@ -1115,7 +1115,7 @@ translations: dict[str, str] = {
     "temporary.join.paste": "粘贴",
     "temporary.join.action": "加入",
     "temporary.join.code.title": "安全码",
-    "temporary.join.code.prompt": "输入另一台设备上显示的 5 位验证码。",
+    "temporary.join.code.prompt": "输入本次邀请告知的安全码。",
     "temporary.join.code.incomplete": "请输入全部 5 位数字。",
     "temporary.join.code.mismatch": "验证码不匹配。请在另一台设备上核对。",
     "temporary.join.error.generic": "此邀请无效或已被修改。",

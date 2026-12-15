@@ -34,13 +34,20 @@ class DigitCodeInput(QWidget):
         layout.setSpacing(8)
         validator = QRegularExpressionValidator(r"[0-9]?", self)
         self._boxes: list[QLineEdit] = []
+        # The code is the only input of its dialog: keep it centred with a
+        # larger face so it is comfortable to type and easy to read.
+        layout.addStretch(1)
         for index in range(length):
             box = QLineEdit(self)
             box.setObjectName(f"digitCodeBox{index}")
             box.setMaxLength(1)
             box.setAlignment(Qt.AlignmentFlag.AlignCenter)
             box.setValidator(validator)
-            box.setFixedWidth(48)
+            font = box.font()
+            font.setPointSize(font.pointSize() + 8)
+            box.setFont(font)
+            box.setFixedWidth(56)
+            box.setMinimumHeight(44)
             box.setProperty("codeDigit", True)
             box.installEventFilter(self)
             box.textChanged.connect(lambda text, i=index: self._on_digit(i, text))

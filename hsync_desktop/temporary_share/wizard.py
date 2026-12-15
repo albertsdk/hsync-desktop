@@ -62,9 +62,9 @@ _DIRECTIONS = (
 
 
 # The stepper clips a step label when its cell falls below the label width:
-# "Raggiungibilità"/"Erreichbarkeit" needs ~85 px, which the five equal cells
+# "Raggiungibilità"/"Erreichbarkeit" needs ~100 px, which the five equal cells
 # only provide from this width up.
-_MIN_WIDTH = 640
+_MIN_WIDTH = 760
 _MIN_HEIGHT = 520
 
 # The reach card values ("lan" | "configured" | "another").
@@ -208,10 +208,10 @@ class _TemporaryWizard(QDialog):
         self._subtitle.setWordWrap(True)
         self._subtitle.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         root.addWidget(self._subtitle)
-        root.addSpacing(8)
+        root.addSpacing(14)
         self._stepper = StepIndicator(steps, step_keys=step_keys)
         root.addWidget(self._stepper)
-        root.addSpacing(8)
+        root.addSpacing(14)
         self._page_title = section_title("")
         root.addWidget(self._page_title)
         self._stack = QStackedWidget(self)

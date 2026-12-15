@@ -92,7 +92,7 @@ class FolderSelectionControls(QWidget):
         row = QHBoxLayout(self._mode_row)
         # A little vertical air separates the folder/files choice from the
         # label and picker below without shifting the whole content page.
-        row.setContentsMargins(0, 8, 0, 8)
+        row.setContentsMargins(0, 14, 0, 14)
         row.addWidget(self.folder_radio)
         row.addWidget(self.files_radio)
         layout.addWidget(self._mode_row)
@@ -305,7 +305,7 @@ class SafetyCodeDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("temporary.join.code.title"))
         self.setModal(True)
-        self.setMinimumWidth(360)
+        self.setMinimumSize(460, 240)
         self._expected = expected
         layout = QVBoxLayout(self)
         prompt = QLabel(tr("temporary.join.code.prompt"))
