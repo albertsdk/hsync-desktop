@@ -11,6 +11,7 @@ wizard: direction cards, Settings toggle switches.
 
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Callable
 from dataclasses import replace
@@ -41,7 +42,7 @@ from hsync_desktop.temporary_share.dialog import (
 )
 from hsync_desktop.temporary_share.invite import InviteError, decode_invite
 from hsync_desktop.temporary_share.model import SelectionMode, ShareDirection, TemporarySharePlan
-from hsync_desktop.temporary_share.session import suggested_receive_folder
+from hsync_desktop.temporary_share.session import SESSIONS_SENTINEL, suggested_receive_folder
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 from hsync_desktop.wizard.stepper import StepIndicator
 from hsync_desktop.wizard.widgets import PrimaryButton, RadioCard, section_title
@@ -83,21 +84,72 @@ def _toggle_row(label: str, toggle: ToggleSwitch, description: str = "") -> QWid
     return row
 
 
+def _nearest_existing(path: Path) -> Path:
+    """*path* or its closest existing ancestor (a folder created at start)."""
+    for candidate in (path, *path.parents):
+        if candidate.exists():
+            return candidate
+    return path
+
+
+def free_space_bytes(folder: Path | None) -> int | None:
+    """Free bytes on the volume that will hold *folder*, or ``None`` if unknown."""
+    try:
+        return shutil.disk_usage(_nearest_existing(folder or Path.home())).free
+    except OSError:
+        return None
+
+
 def _free_space_text(folder: Path | None) -> str | None:
     """Review line for the free space at *folder*, in the best-fitting unit."""
-    try:
-        free = shutil.disk_usage(folder or Path.home()).free
-    except OSError:
+    free = free_space_bytes(folder)
+    if free is None:
         return None
     return tr("temporary.summary.free").replace("{free}", format_bytes(free))
 
 
-def _saved_share_warning() -> QLabel:
-    label = QLabel(tr("temporary.select.saved_share_warning"))
+def insufficient_space_message(required: int, free: int) -> str:
+    """Localized "not enough space" line shared by the wizard and the start gate."""
+    return (
+        tr("temporary.join.insufficient_space")
+        .replace("{required}", format_bytes(required))
+        .replace("{free}", format_bytes(free))
+    )
+
+
+def insufficient_space(folder: Path | None, required: int | None) -> bool:
+    """Whether the destination cannot hold the bytes the invite offers."""
+    if not required or required <= 0:
+        return False
+    free = free_space_bytes(folder)
+    return free is not None and free < required
+
+
+def _exchange_has_files(folder: Path | None) -> bool:
+    """Whether an Exchange folder already holds files the app would share.
+
+    Only the engine sentinel is ignored; an unreadable folder reports ``False``
+    so a transient error never raises a false warning.
+    """
+    if folder is None or not folder.is_dir():
+        return False
+    try:
+        with os.scandir(folder) as entries:
+            return any(entry.name != SESSIONS_SENTINEL for entry in entries)
+    except OSError:
+        return False
+
+
+def _warning_label(text: str) -> QLabel:
+    label = QLabel(text)
     label.setObjectName("inlineWarning")
     label.setWordWrap(True)
     label.hide()
     return label
+
+
+def _saved_share_warning() -> QLabel:
+    return _warning_label(tr("temporary.select.saved_share_warning"))
 
 
 def _apply_saved_share_warning(
@@ -317,6 +369,8 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         content_layout.addWidget(self._selection)
         self._content_warning = _saved_share_warning()
         content_layout.addWidget(self._content_warning)
+        self._exchange_warning = _warning_label(tr("temporary.select.exchange_existing_warning"))
+        content_layout.addWidget(self._exchange_warning)
         self._selection.selection_changed.connect(self._refresh_content_warning)
         content_layout.addStretch(1)
         self.add_page(content_page, tr("wizard.content_title"))
@@ -354,6 +408,10 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         review_layout.addStretch(1)
         self.add_page(review_page, tr("wizard.review_title"))
 
+        # Exchange opens on a fresh folder: remember the caller's folder only
+        # so switching back to another direction can restore it.
+        self._initial_folder = initial_folder
+        self._exchange_default: Path | None = None
         self._on_direction("bidirectional")
         self._show_page(0)
 
@@ -366,6 +424,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         # Only sending has two targets (a folder in place or selected files);
         # receive and exchange use the single implicit folder below.
         self._selection.set_mode_choice_visible(sender_only)
+        self._apply_exchange_folder()
         if sender_only:
             self._selection.set_folder_label(tr("temporary.select.share_folder"))
         elif self._direction == "download-only":
@@ -373,9 +432,31 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         else:
             self._selection.set_folder_label(tr("temporary.select.exchange_folder"))
 
+    def _apply_exchange_folder(self) -> None:
+        """Exchange defaults to a fresh folder; an earlier choice is restored otherwise.
+
+        Rerouting keeps a user-picked folder and only swaps the generated
+        default in/out, so flipping between cards never discards a real choice
+        nor mints a new timestamp.
+        """
+        _mode, current, _sources, _problem = self._selection.selection()
+        text = str(current) if current is not None else ""
+        generated: Path | None = self._exchange_default
+        if self._direction == "bidirectional":
+            if text in ("", str(self._initial_folder or "")):
+                generated = generated or suggested_receive_folder()
+                self._exchange_default = generated
+                self._selection.set_folder(generated)
+            return
+        if generated is not None and text == str(generated):
+            self._selection.set_folder(self._initial_folder)
+
     def _refresh_content_warning(self) -> None:
-        _apply_saved_share_warning(
-            self._content_warning, self._selection.selection(), self._persistent_folder_probe
+        selection = self._selection.selection()
+        _apply_saved_share_warning(self._content_warning, selection, self._persistent_folder_probe)
+        mode, folder, _sources, _problem = selection
+        self._exchange_warning.setVisible(
+            mode == "folder" and self._direction == "bidirectional" and _exchange_has_files(folder)
         )
 
     def on_page_shown(self, index: int) -> None:
@@ -492,6 +573,12 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
         content_layout.addWidget(self._join_selection)
         self._join_warning = _saved_share_warning()
         content_layout.addWidget(self._join_warning)
+        self._join_space_warning = _warning_label(tr("temporary.join.insufficient_space"))
+        content_layout.addWidget(self._join_space_warning)
+        self._join_exchange_warning = _warning_label(
+            tr("temporary.select.exchange_existing_warning")
+        )
+        content_layout.addWidget(self._join_exchange_warning)
         self._join_selection.selection_changed.connect(self._refresh_join_warning)
         content_layout.addStretch(1)
         self.add_page(content_page, tr("wizard.join_content_title"))
@@ -545,12 +632,28 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
                 self._join_selection.set_folder(suggested_receive_folder())
             else:
                 self._join_selection.set_folder_label(tr("temporary.select.exchange_folder"))
+                # Exchange receives into a fresh folder too; the joiner never
+                # inherits the creator's folder choice, so a pre-filled initial
+                # folder (another direction) is replaced here as well.
+                self._join_selection.set_folder(suggested_receive_folder())
         self._join_selection.setVisible(True)
 
     def _refresh_join_warning(self) -> None:
-        _apply_saved_share_warning(
-            self._join_warning, self._join_selection.selection(), self._persistent_folder_probe
+        selection = self._join_selection.selection()
+        _apply_saved_share_warning(self._join_warning, selection, self._persistent_folder_probe)
+        mode, folder, _sources, _problem = selection
+        plan = self._decode()
+        required = plan.required_bytes if plan is not None else None
+        self._join_space_warning.setVisible(insufficient_space(folder, required))
+        exchange = plan is not None and plan.participant_direction == "bidirectional"
+        self._join_exchange_warning.setVisible(
+            mode == "folder" and exchange and _exchange_has_files(folder)
         )
+
+    def _review_space_problem(self, plan: TemporarySharePlan, folder: Path | None) -> bool:
+        """Whether the invite's size does not fit the destination folder."""
+        downloading = plan.participant_direction in ("download-only", "bidirectional")
+        return downloading and insufficient_space(folder, plan.required_bytes)
 
     def on_page_shown(self, index: int) -> None:
         if index == 1:
@@ -576,6 +679,13 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             ]
             if folder is not None:
                 parts.append(tr("temporary.summary.folder_path").replace("{path}", str(folder)))
+            required = plan.required_bytes
+            if required:
+                parts.append(
+                    tr("temporary.summary.space_needed").replace(
+                        "{required}", format_bytes(required)
+                    )
+                )
             free_text = _free_space_text(folder)
             if free_text is not None:
                 parts.append(free_text)
@@ -588,8 +698,14 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
                 return tr("temporary.join.error.generic")
             self._invite_plan = plan
         if index == 1:
-            _mode, _folder, _sources, problem = self._join_selection.selection()
-            return problem
+            _mode, folder, _sources, problem = self._join_selection.selection()
+            if problem:
+                return problem
+            plan = self._decode()
+            if plan is not None and self._review_space_problem(plan, folder):
+                return insufficient_space_message(
+                    plan.required_bytes or 0, free_space_bytes(folder) or 0
+                )
         return None
 
     def build_plan(self) -> TemporarySharePlan | None:

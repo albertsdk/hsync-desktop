@@ -597,6 +597,12 @@ disable unsupported controls) is realized in
 - **Wizard, not a form**: create and join are step-by-step wizards using the
   Setup-wizard direction cards and Settings toggle switches; the invite
   code is five digits and labels do not advertise a digit count.
+- **Fresh Exchange folder, advisory invite size**: an Exchange opens on a new
+  folder (consumer-proximity default) and only a deliberately picked existing
+  folder shares its contents; the invite carries a host-measured byte estimate
+  used purely as a local pre-check, so a joiner whose destination cannot hold
+  it is warned and blocked before starting. The size is never a trust or
+  authorization input.
 - **Invitation model, always authenticated**: every session gets a generated
   high-entropy key that the user never sets or sees; it lives only in the plan
   and the invite, so the invite is the sole credential and there is no open,

@@ -110,18 +110,17 @@ changing the total. A device reads *up to date* only when a completed comparison
 found no backlog on either side; a connected link or a published index alone is
 not a verdict.
 
-A serving comparison can be **waiting for a device to publish its index**, for
-example a device that just joined after the last comparison. When that happens
-the last verified rows stay visible but the list shows a stale banner above the
-path bar with the last verification time and the device that is still indexing,
-and the status area reports how many devices have published (for example
-**Devices: 2/3**); the rows are not presented as freshly verified. The banner
-clears when a complete comparison updates the verified snapshot.
+A comparison can have to **wait for a device to finish preparing its file list**,
+for example a device that just joined after the last comparison. When that
+happens the last verified rows stay visible but the list shows an
+out-of-date banner above the path bar with the last check time and how many
+devices are still preparing, and the status area reports how many devices have
+published (for example **Devices: 2/3**); the rows are not presented as freshly
+verified. The banner clears when the next complete check updates the list.
 
-If the group switches to a new serving device (an election handed the role to
-another device), the last verified rows are marked stale with a banner until the
-new device has compared the group; this keeps a handoff from showing an outdated
-"all synced".
+If another device takes over checking the share, or a device joins or leaves it,
+the last verified rows are marked out of date with a banner until the new check
+finishes; this keeps a handoff from showing an outdated "all synced".
 
 While bytes are moving, a folder-independent activity line above the table shows
 how many files are active and the aggregate local rate. Per-file progress, speed

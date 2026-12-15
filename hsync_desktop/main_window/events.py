@@ -1470,10 +1470,9 @@ class EventsMixin:
                 self._pending_inventory = _inventory_counts(meta)
                 if not self._link_down:
                     self._set_sync_state("waiting_inventory")
+                waiting = len(missing) or 1
                 self._file_panel.mark_stale(
-                    tr("file.stale_waiting").replace(
-                        "{devices}", ", ".join(cid[:8] for cid in missing) or "?"
-                    )
+                    tr("file.stale_waiting").replace("{count}", str(waiting))
                 )
             elif outcome == "no_comparable_devices":
                 if not self._link_down:

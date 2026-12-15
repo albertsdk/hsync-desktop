@@ -11,7 +11,7 @@ folders are never deleted by the app.
 | --- | --- | --- |
 | Folder in place (sender) | the chosen folder | user-owned; never removed by End |
 | Receive/Exchange folder | the chosen folder (created on request) | user-owned; never removed by End |
-| Selected files (sender only) | `~/HSYNC Sessions/<date time>/files` | app-owned snapshot; End removes the `<date time>` directory |
+| Selected files (sender only) | `~/HSYNC Sessions/<date time>` | app-owned snapshot with the shared files directly in it; End removes the `<date time>` directory |
 
 Every session also owns `.hsync-desktop-share-<id>` under the user's home (state:
 identity, pins, sync DB, locks, trash) and a v3 marker under
@@ -31,19 +31,21 @@ folder basename; the UI never shows it.
 
 | File | Responsibility |
 | --- | --- |
-| `hsync_desktop/temporary_share/model.py::TemporarySharePlan` | role, direction, generated session key (non-empty, repr-hidden), optional 5-digit code, selection mode/files, chosen/receive folder, creator coordinates and local `auto_end_after_sync` |
+| `hsync_desktop/temporary_share/model.py::TemporarySharePlan` | role, direction, generated session key (non-empty, repr-hidden), optional 5-digit code, selection mode/files, chosen/receive folder, creator coordinates, local `auto_end_after_sync` and advisory `required_bytes` |
 | `hsync_desktop/temporary_share/model.py::TemporaryShareSession` | plan, bucket, engine root, state, marker, creator identity, `folder_owned`, `owned_root`, `display_label`, `folder_created`; `engine_direction` maps a joiner |
 | `session.py::create_session_in_place` | validate a user folder and create state + marker; no copy |
 | `session.py::create_receive_session` | validate/create the user receive folder and state + marker |
-| `session.py::create_file_session` | create `~/HSYNC Sessions/<date time>/files`, write the marker first, snapshot-copy files (`copy2`, case-insensitive suffix, free-space preflight) and roll back on error |
+| `session.py::create_file_session` | create `~/HSYNC Sessions/<date time>` (the session folder is also the copy destination), write the marker first, snapshot-copy files (`copy2`, case-insensitive suffix, free-space preflight) and roll back on error |
 | `session.py::suggested_receive_folder` | `Downloads/HSYNC YYYY-MM-DD HH-MM` with collision suffix |
 | `session.py::cleanup_session` / `cleanup_orphan` | remove only state, marker and the app-owned snapshot; user folders are never deleted |
 | `session.py::discover_orphans` / `adopt_recovered_session` | v3 recovery; Continue reuses a host folder/state with a fresh invite and a new session key |
-| `invite.py::encode_invite/decode_invite` | canonical `hsync-share:v1:` codec; no path, strict CID/fingerprint/name/direction/password |
+| `invite.py::encode_invite/decode_invite` | canonical `hsync-share:v1:` codec; no path, strict CID/fingerprint/name/direction/password, optional `bytes` (`required_bytes`, bounded non-negative int) |
+| `session.py::measure_share_bytes` | host-only lower-bound size (`_sum_tree`/`_sum_selected_files`): symlink-free, sentinel-free, abandoned past `_SIZE_SCAN_BUDGET_S`; computed on every host session and on Continue |
+| `session.py::SESSIONS_SENTINEL` | the engine `.hsyncfolder` marker name, ignored by both the size scan and the Exchange non-empty warning |
 | `args.py::build_temporary_share_args` | `p2p -p <root> --group <bucket>`, direction mapping, no mesh/delta, `--deletion-policy keep` in every mode |
 | `args.py::build_launch_profile` | isolated `HSYNC_STATE_DIR`/locks and the secret; no QSettings |
 | `hsync_desktop/temporary_share/dialog.py::FolderSelectionControls` | shared folder/files selector; files only for sending roles; invite/end dialogs remain here |
-| `wizard.py::CreateTemporaryShareWizard` / `JoinTemporaryShareWizard` | step-by-step create/join flows with the shared numbered `StepIndicator`, `wizard.subtitle` and direction `RadioCard`s; only a sender shows the folder/files choice row and content hint. Create options are safety code **off** and auto-end **on** by default. A step-2 `inlineWarning` label shows `temporary.select.saved_share_warning` when the selected folder overlaps a persistent root (`persistent_folder_probe`). The join review shows the safety-code value (`temporary.summary.code_value`) for the out-of-band comparison, never in the step-1 direction preview, and the free space via `hsync_common.format.format_bytes`. The last page runs `preflight_start`/`confirm_start`, so a refusal keeps the review open. A setup-launched create flow keeps Back on page 1 (`back_to_setup`) |
+| `wizard.py::CreateTemporaryShareWizard` / `JoinTemporaryShareWizard` | step-by-step create/join flows with the shared numbered `StepIndicator`, `wizard.subtitle` and direction `RadioCard`s; only a sender shows the folder/files choice row and content hint. Exchange opens on a fresh `Downloads/HSYNC <date time>` folder (create and join) unless the user picks an existing one, which then shows `temporary.select.exchange_existing_warning` when it holds files. Create options are safety code **off** and auto-end **on** by default. A step-2 `inlineWarning` label shows `temporary.select.saved_share_warning` when the selected folder overlaps a persistent root (`persistent_folder_probe`). The join review shows the safety-code value (`temporary.summary.code_value`) for the out-of-band comparison, never in the step-1 direction preview, and the free space and, when the invite carries a size, `temporary.summary.space_needed` via `hsync_common.format.format_bytes`. A downloading joiner whose destination cannot hold `required_bytes` sees `temporary.join.insufficient_space` on the content step and cannot leave it; `TemporaryShareMixin._temporary_start_problem` re-checks it. The last page runs `preflight_start`/`confirm_start`, so a refusal keeps the review open. A setup-launched create flow keeps Back on page 1 (`back_to_setup`) |
 | `banner.py::TemporaryShareBanner` | generic label, direction, path, participants, Invite/Open folder/End |
 | `main_window/temporary_share.py::TemporaryShareMixin` | create/join wizards, start, readiness/invite, completion/auto-end, typed end/quit, recovery, UI lock, header identity |
 

@@ -36,6 +36,7 @@ from hsync_desktop.engine import HsyncEngine
 from hsync_desktop.file_panel import FilePanel
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import HEADER_ICON_PX, icon
+from hsync_desktop.temporary_share import wizard as temporary_wizard
 from hsync_desktop.temporary_share.args import (
     build_launch_profile,
     build_temporary_share_args,
@@ -387,6 +388,18 @@ class TemporaryShareMixin:
             for root in self._persistent_roots():
                 if self._paths_overlap(sessions_root, root):
                     return tr("temporary.preflight.path_conflict")
+        # A participant that downloads cannot start when the invite's size does
+        # not fit the destination; the host flow has no such bound.
+        downloading = plan.participant_direction in ("download-only", "bidirectional")
+        if (
+            plan.role == "joiner"
+            and downloading
+            and temporary_wizard.insufficient_space(plan.receive_folder, plan.required_bytes)
+        ):
+            return temporary_wizard.insufficient_space_message(
+                plan.required_bytes or 0,
+                temporary_wizard.free_space_bytes(plan.receive_folder) or 0,
+            )
         return None
 
     @Slot()

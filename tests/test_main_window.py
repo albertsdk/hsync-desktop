@@ -6310,6 +6310,24 @@ class TestPerDeviceSyncState:
         assert "A" * 8 in tooltip and "B" * 8 in tooltip
         assert "↓ 2" in tooltip and "↑ 1" in tooltip
 
+    def test_the_stale_banner_counts_missing_devices(self, window):
+        window._on_status_pass_started()
+        window._on_status_pass_ended(
+            {"outcome": "awaiting_inventory", "missing_cids": ["B" * 21, "C" * 21]}
+        )
+
+        banner = window._file_panel._stale_banner.text()
+        assert banner.startswith(tr("file.stale_waiting").replace("{count}", "2"))
+        assert "BBBBBBBB" not in banner and "CCCCCCCC" not in banner
+
+    def test_the_stale_banner_never_shows_a_placeholder_without_ids(self, window):
+        window._on_status_pass_started()
+        window._on_status_pass_ended({"outcome": "awaiting_inventory"})
+
+        assert window._file_panel._stale_banner.text().startswith(
+            tr("file.stale_waiting").replace("{count}", "1")
+        )
+
     def test_the_waiting_state_names_the_inventory_gap(self, window):
         from hsync_desktop.i18n import tr as translate
 

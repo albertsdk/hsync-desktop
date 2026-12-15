@@ -23,12 +23,14 @@ folder. Received files always go to a folder you choose.
 2. In the wizard, pick one of the three direction cards.
 3. Choose what to share:
    - **Share your files**: pick **Share a folder** (used in place, no copy) or
-     **Send selected files** (copied to a temporary `HSYNC Sessions` snapshot
-     that is removed at End).
+     **Send selected files** (copied directly into a temporary `HSYNC Sessions`
+     snapshot that is removed at End).
    - **Receive files from others**: the folder where incoming files will land
      (no file/folder choice: there is one target).
-   - **Exchange**: your local folder, each device with its own synchronized copy
-     (no file/folder choice: there is one target).
+   - **Exchange**: a new folder is suggested (for example
+     `Downloads/HSYNC <date time>`), each device with its own synchronized copy.
+     Pick an existing folder with **Browse…** to share that one instead; if it
+     already contains files, the app warns you that they will be shared.
    If the chosen folder belongs to a saved share, the page shows a notice; you
    can still continue.
 4. Turn on **Add a verification code** if you want one, and adjust **End
@@ -58,15 +60,20 @@ people you choose.
 3. Choose your local folder (or selected files when the share makes you a
    sender). The default receive folder is `Downloads/HSYNC <date time>`; you can
    choose another existing folder. If it belongs to a saved share, a notice
-   appears on this page; you can still continue.
+   appears on this page; you can still continue. An Exchange join also starts
+   from a new `Downloads/HSYNC <date time>` folder.
 4. Optionally enable auto-end and review; choose **Join**. When a persistent
    sync is running, joining asks for confirmation first and declining returns to
    the review step.
 
 The app verifies the invite, shows the assigned direction in the wizard and the
 safety code on the review step, pins exactly the creator's fingerprint and
-connects. Compare that code with the creator's screen: they must match. Received
-files stay in your chosen folder after End.
+connects. Compare that code with the creator's screen: they must match. If the
+creator's invite reports how much data it offers and that does not fit the free
+space of the folder you receive into, the wizard warns you and does not let you
+start until you choose a folder with enough space. The size is an estimate taken
+when the invite was made, so a share that grew afterwards can still fill the
+disk. Received files stay in your chosen folder after End.
 
 ## Send and receive
 
@@ -75,7 +82,8 @@ files stay in your chosen folder after End.
 - **Receive only**: participants send a folder or selected files; the creator
   receives into their chosen folder. Existing files are never replaced; a
   different version is reported as a conflict.
-- **Exchange**: both sides use their own chosen local folder. Additions and
+- **Exchange**: both sides use their own local folder, a new one by default
+  (an existing folder only if deliberately chosen). Additions and
   content changes flow both ways; **delete, trash, rename and permission
   changes are disabled** in a temporary session.
 

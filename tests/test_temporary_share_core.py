@@ -286,6 +286,9 @@ class TestSessionLifecycle:
         )
         assert session.folder_owned is True
         assert session.owned_root is not None
+        # The shared files live directly in the app-owned snapshot root.
+        assert session.folder == session.owned_root
+        assert not (session.folder / "files").exists()
         assert (session.folder / "original.txt").read_bytes() == b"original"
         assert source.read_bytes() == b"original"
         cleanup_session(session, home=home)
@@ -427,6 +430,68 @@ class TestSessionLifecycle:
         cleanup_orphan(orphan, home=home)
         assert not session.owned_root.exists()
         assert source.read_bytes() == b"data"
+
+    def test_a_recovered_files_host_measures_the_snapshot(self, tmp_path):
+        home = tmp_path / "home"
+        home.mkdir()
+        cache = tmp_path / "cache"
+        source = tmp_path / "source.txt"
+        source.write_bytes(b"0123456789")
+        from hsync_common.filelock import lock_path_for
+
+        from hsync_desktop.temporary_share.session import (
+            adopt_recovered_session,
+            create_file_session,
+            update_marker_phase,
+        )
+
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            selection_mode="files",
+            source_paths=(source,),
+        )
+        session = create_file_session(
+            plan,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=home,
+            cache_root=cache,
+        )
+        locks = session.state_dir / "locks"
+        locks.mkdir(exist_ok=True)
+        lock_path_for(locks, str(session.folder)).write_text("")
+        update_marker_phase(session, "stopped")
+        orphan = discover_orphans(cache, home=home)[0]
+
+        continued = adopt_recovered_session(orphan, home=home, cache_root=cache)
+
+        assert continued.plan.required_bytes == 10
+
+    def test_a_joiner_keeps_the_invite_size_on_its_session(self, tmp_path):
+        from hsync_desktop.temporary_share.session import create_receive_session
+
+        folder = tmp_path / "received"
+        folder.mkdir()
+        plan = TemporarySharePlan(
+            role="joiner",
+            direction="upload-only",
+            password=PASSWORD,
+            receive_folder=folder,
+            required_bytes=12345,
+        )
+
+        session = create_receive_session(
+            plan,
+            folder,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=tmp_path,
+            cache_root=tmp_path / "cache",
+        )
+
+        assert session.plan.required_bytes == 12345
 
     def test_default_receive_folder_naming_and_collision(self, tmp_path):
         from hsync_desktop.temporary_share.session import suggested_receive_folder
@@ -613,6 +678,7 @@ class TestAutoEndMarker:
             password=PASSWORD,
             auto_end_after_sync=True,
         )
+
         session = create_session_in_place(
             plan,
             folder,
@@ -631,3 +697,134 @@ class TestAutoEndMarker:
         assert orphan.auto_end_after_sync is True
         continued = adopt_recovered_session(orphan, home=home, cache_root=cache)
         assert continued.plan.auto_end_after_sync is True
+
+
+class TestShareSize:
+    def _plan(self, tmp_path, direction="upload-only", files=None):
+        sources = files or ()
+        return TemporarySharePlan(
+            role="host",
+            direction=direction,
+            password=PASSWORD,
+            selection_mode="files" if sources else "folder",
+            source_paths=sources,
+            receive_folder=None if sources else tmp_path,
+        )
+
+    def test_files_mode_sums_the_selected_files(self, tmp_path):
+        from hsync_desktop.temporary_share.session import measure_share_bytes
+
+        one = tmp_path / "a.bin"
+        two = tmp_path / "b.bin"
+        one.write_bytes(b"x" * 10)
+        two.write_bytes(b"y" * 5)
+
+        assert measure_share_bytes(self._plan(tmp_path, files=(one, two))) == 15
+
+    def test_folder_mode_skips_the_sentinel_and_symlinks(self, tmp_path):
+        from hsync_desktop.temporary_share.session import measure_share_bytes
+
+        folder = tmp_path / "shared"
+        (folder / "sub").mkdir(parents=True)
+        (folder / "a.bin").write_bytes(b"x" * 10)
+        (folder / "sub" / "b.bin").write_bytes(b"y" * 7)
+        (folder / ".hsyncfolder").write_bytes(b"z" * 100)
+        (folder / "link").symlink_to(folder / "a.bin")
+
+        assert measure_share_bytes(self._plan(folder)) == 17
+
+    def test_a_download_only_host_and_joiners_are_never_measured(self, tmp_path):
+        from hsync_desktop.temporary_share.session import measure_share_bytes
+
+        folder = tmp_path / "shared"
+        folder.mkdir()
+        (folder / "a.bin").write_bytes(b"x" * 10)
+
+        assert measure_share_bytes(self._plan(folder, direction="download-only")) is None
+        joiner = TemporarySharePlan(
+            role="joiner", direction="upload-only", password=PASSWORD, receive_folder=folder
+        )
+        assert measure_share_bytes(joiner) is None
+
+    def test_a_scan_over_budget_returns_none(self, tmp_path, monkeypatch):
+        from hsync_desktop.temporary_share import session as session_mod
+
+        folder = tmp_path / "shared"
+        folder.mkdir()
+        (folder / "a.bin").write_bytes(b"x" * 10)
+        # First call sets the deadline; the next check is already past it.
+        ticks = iter([0.0, 100.0])
+        monkeypatch.setattr(session_mod.time, "monotonic", lambda: next(ticks))
+
+        assert session_mod.measure_share_bytes(self._plan(folder), budget_s=1.0) is None
+
+    def test_a_host_session_carries_the_measurement(self, tmp_path):
+        home = tmp_path / "home"
+        home.mkdir()
+        folder = home / "shared"
+        folder.mkdir()
+        (folder / "a.bin").write_bytes(b"x" * 12)
+
+        from hsync_desktop.temporary_share.session import create_session_in_place
+
+        session = create_session_in_place(
+            self._plan(folder),
+            folder,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=home,
+            cache_root=tmp_path / "cache",
+        )
+
+        assert session.plan.required_bytes == 12
+
+    def test_an_unreadable_tree_returns_no_size(self, tmp_path, monkeypatch):
+        from hsync_desktop.temporary_share import session as session_mod
+
+        folder = tmp_path / "shared"
+        folder.mkdir()
+        (folder / "a.bin").write_bytes(b"x" * 10)
+
+        def _denied(_path):
+            raise OSError("denied")
+
+        monkeypatch.setattr(session_mod.os, "scandir", _denied)
+
+        assert session_mod.measure_share_bytes(self._plan(folder)) is None
+
+
+class TestInviteBytes:
+    def _session(self, tmp_path, required):
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            required_bytes=required,
+        )
+        return _session(plan, tmp_path)
+
+    def test_the_size_round_trips(self, tmp_path):
+        plan = decode_invite(encode_invite(self._session(tmp_path, 4096)))
+        assert plan.required_bytes == 4096
+
+    def test_an_absent_size_is_none(self, tmp_path):
+        plan = decode_invite(encode_invite(self._session(tmp_path, None)))
+        assert plan.required_bytes is None
+
+    @pytest.mark.parametrize("value", [-1, 1.5, True, "12", 1 << 51])
+    def test_a_malformed_size_is_rejected(self, tmp_path, value):
+        payload = self._payload(encode_invite(self._session(tmp_path, 1)), bytes=value)
+        with pytest.raises(InviteError) as exc:
+            decode_invite(self._raw(payload))
+        assert exc.value.reason == "invalid_bytes"
+
+    def _payload(self, invite, **extra):
+        body = invite[len("hsync-share:v1:") :]
+        raw = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
+        data = json.loads(raw)
+        data.update(extra)
+        return data
+
+    def _raw(self, data):
+        raw = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+        return "hsync-share:v1:" + base64.urlsafe_b64encode(raw).decode().rstrip("=")

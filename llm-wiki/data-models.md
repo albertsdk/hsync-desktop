@@ -140,7 +140,10 @@ The draft is persisted under `wizard/*`; see [wizard.md](modules/wizard.md).
 - `hsync_desktop/temporary_share/model.py::TemporarySharePlan`: role
   (`host`/`joiner`), creator direction, generated session key (non-empty,
   repr-hidden), optional 5-digit verification code (digit-free labels), optional
-  invite coordinates, and a local `auto_end_after_sync` option.
+  invite coordinates, a local `auto_end_after_sync` option and
+  `required_bytes`: the host's best-effort byte estimate
+  (`session.py::measure_share_bytes`), carried by the invite as `bytes` so a
+  joiner can pre-check free space. It is advisory and `None` when unmeasured.
 - `hsync_desktop/temporary_share/model.py::TemporaryShareSession`: session id,
   plan, generated bucket/share name, engine root, state directory, marker path,
   creator CID/fingerprint, `folder_owned`, `owned_root`, `display_label` and

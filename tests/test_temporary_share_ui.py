@@ -750,8 +750,84 @@ class TestSavedFolderWarning:
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path, persistent_folder_probe=probe)
         qtbot.addWidget(wizard)
         wizard.show()
+        # Exchange opens on a fresh folder, so pick the overlapping folder and
+        # re-enter the page: the warning is bound to the current selection.
+        wizard._selection.set_folder(tmp_path)
         wizard._show_page(1)
         assert not wizard._content_warning.isHidden()
+
+    def test_exchange_opens_on_a_fresh_folder(self, qtbot, tmp_path):
+        from hsync_desktop.temporary_share.session import suggested_receive_folder
+
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        folder = wizard._selection.selection()[1]
+        assert folder is not None
+        assert folder.name.startswith("HSYNC ")
+        assert folder != tmp_path
+        assert folder.parent == suggested_receive_folder(parent=folder.parent).parent
+
+    def test_an_existing_exchange_folder_warns_about_sharing_its_files(self, qtbot, tmp_path):
+        existing = tmp_path / "work"
+        existing.mkdir()
+        (existing / "notes.txt").write_text("x", encoding="utf-8")
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard.show()
+        wizard._show_page(1)
+        wizard._selection.set_folder(existing)
+        assert not wizard._exchange_warning.isHidden()
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        (empty / ".hsyncfolder").write_text("id", encoding="utf-8")
+        wizard._selection.set_folder(empty)
+        assert wizard._exchange_warning.isHidden()
+
+    def test_the_exchange_default_is_reused_across_direction_changes(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        first = wizard._selection.selection()[1]
+        wizard._direction_cards["download-only"].set_selected(True)
+        wizard._direction_cards["bidirectional"].set_selected(True)
+        assert wizard._selection.selection()[1] == first
+
+    def test_join_exchange_warns_about_an_existing_folder(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD), tmp_path
+        )
+        existing = tmp_path / "work"
+        existing.mkdir()
+        (existing / "notes.txt").write_text("x", encoding="utf-8")
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard.show()
+        wizard._invite_text.setPlainText(encode_invite(host))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+        wizard._join_selection.set_folder(existing)
+        assert not wizard._join_exchange_warning.isHidden()
+
+    def test_a_user_picked_folder_survives_direction_changes(self, qtbot, tmp_path):
+        picked = tmp_path / "picked"
+        picked.mkdir()
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._selection.set_folder(picked)
+        wizard._direction_cards["download-only"].set_selected(True)
+        wizard._direction_cards["bidirectional"].set_selected(True)
+        assert wizard._selection.selection()[1] == picked
+
+    def test_join_exchange_opens_on_a_fresh_folder(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD), tmp_path
+        )
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(host))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+        folder = wizard._join_selection.selection()[1]
+        assert folder is not None and folder.name.startswith("HSYNC ")
 
     def test_create_warning_follows_the_selection(self, qtbot, tmp_path):
         flagged = tmp_path / "persistent"
@@ -1142,3 +1218,107 @@ class TestJoinWizardStepper:
         assert isinstance(wizard._stepper, StepIndicator)
         assert wizard._stepper._count == 3
         assert wizard._stack.currentIndex() == 0
+
+
+class TestJoinSpaceCheck:
+    def test_insufficient_space_warns_and_blocks_the_step(self, qtbot, tmp_path):
+        from types import SimpleNamespace
+
+        host = _session(
+            TemporarySharePlan(
+                role="host", direction="upload-only", password=PASSWORD, required_bytes=10_000
+            ),
+            tmp_path,
+        )
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard.show()
+        monkeypatch = pytest.MonkeyPatch()
+        monkeypatch.setattr(
+            "hsync_desktop.temporary_share.wizard.shutil.disk_usage",
+            lambda _p: SimpleNamespace(free=1_000, total=1_000, used=0),
+        )
+        try:
+            wizard._invite_text.setPlainText(encode_invite(host))
+            wizard.validate_page(0)
+            wizard._show_page(1)
+            assert not wizard._join_space_warning.isHidden()
+            problem = wizard.validate_page(1)
+            assert problem is not None
+            wizard._show_page(2)
+            assert tr("temporary.summary.space_needed").replace("{required}", "9.8KB") in (
+                wizard._join_review.text()
+            )
+        finally:
+            monkeypatch.undo()
+
+    def test_sufficient_space_does_not_warn(self, qtbot, tmp_path):
+        from types import SimpleNamespace
+
+        host = _session(
+            TemporarySharePlan(
+                role="host", direction="upload-only", password=PASSWORD, required_bytes=10_000
+            ),
+            tmp_path,
+        )
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard.show()
+        monkeypatch = pytest.MonkeyPatch()
+        monkeypatch.setattr(
+            "hsync_desktop.temporary_share.wizard.shutil.disk_usage",
+            lambda _p: SimpleNamespace(free=10**12, total=10**12, used=0),
+        )
+        try:
+            wizard._invite_text.setPlainText(encode_invite(host))
+            wizard.validate_page(0)
+            wizard._show_page(1)
+            assert wizard._join_space_warning.isHidden()
+            assert wizard.validate_page(1) is None
+        finally:
+            monkeypatch.undo()
+
+
+class TestStartSpaceBlock:
+    def test_an_undersized_destination_blocks_the_joiner(self, window, tmp_path, monkeypatch):
+        monkeypatch.setattr(window, "_temporary_preflight_problem", lambda plan: None)
+        monkeypatch.setattr(
+            "hsync_desktop.temporary_share.wizard.free_space_bytes", lambda _p: 1_000
+        )
+        from hsync_desktop.temporary_share.wizard import insufficient_space_message
+
+        # A joiner keeps the creator's "send only", so the participant downloads.
+        plan = TemporarySharePlan(
+            role="joiner",
+            direction="upload-only",
+            password=PASSWORD,
+            receive_folder=tmp_path,
+            required_bytes=10_000,
+        )
+        assert window._temporary_start_problem(plan) == insufficient_space_message(10_000, 1_000)
+
+    def test_an_upload_only_participant_is_not_blocked(self, window, tmp_path, monkeypatch):
+        monkeypatch.setattr(window, "_temporary_preflight_problem", lambda plan: None)
+        monkeypatch.setattr(
+            "hsync_desktop.temporary_share.wizard.free_space_bytes", lambda _p: 1_000
+        )
+        # A joiner of a "receive only" creator is the one that sends.
+        plan = TemporarySharePlan(
+            role="joiner",
+            direction="download-only",
+            password=PASSWORD,
+            receive_folder=tmp_path,
+            required_bytes=10_000,
+        )
+        assert window._temporary_start_problem(plan) is None
+
+    def test_a_host_is_never_blocked_by_the_join_check(self, window, tmp_path, monkeypatch):
+        monkeypatch.setattr(window, "_temporary_preflight_problem", lambda plan: None)
+        plan = TemporarySharePlan(
+            role="host",
+            direction="bidirectional",
+            password=PASSWORD,
+            receive_folder=tmp_path,
+            required_bytes=10_000,
+        )
+        assert window._temporary_start_problem(plan) is None

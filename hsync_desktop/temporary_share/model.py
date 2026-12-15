@@ -70,7 +70,10 @@ class TemporarySharePlan:
     ``password`` is the session key generated for this share; the user never
     sets or sees it, so it is always non-empty. It is excluded from ``repr`` so
     a diagnostic can never print the group secret. ``code`` is the short safety
-    code shown on both screens; it is not a credential.
+    code shown on both screens; it is not a credential. ``required_bytes`` is a
+    best-effort snapshot of what the creator offers, carried by the invite so a
+    participant can pre-check free space; it is advisory, never an
+    authorization decision, and ``None`` when it could not be measured.
     """
 
     role: ShareRole
@@ -83,6 +86,7 @@ class TemporarySharePlan:
     selection_mode: SelectionMode = "folder"
     source_paths: tuple[Path, ...] = ()
     receive_folder: Path | None = None
+    required_bytes: int | None = None
     auto_end_after_sync: bool = False
 
     def __post_init__(self) -> None:
@@ -94,6 +98,8 @@ class TemporarySharePlan:
             raise ValueError(f"unknown selection mode: {self.selection_mode!r}")
         if not self.password:
             raise ValueError("a temporary share needs a session key")
+        if self.required_bytes is not None and self.required_bytes < 0:
+            raise ValueError("required_bytes cannot be negative")
 
     @property
     def participant_direction(self) -> str:

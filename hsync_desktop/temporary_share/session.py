@@ -7,8 +7,8 @@ Temporary sessions have two kinds of file root:
 
 - a **user-owned folder** chosen for in-place sharing or as a receive/Exchange
   destination; the app never deletes it;
-- an **app-owned snapshot** for selected files under
-  ``~/HSYNC Sessions/<date time>/files``; End removes that snapshot.
+- an **app-owned snapshot** for selected files directly under
+  ``~/HSYNC Sessions/<date time>``; End removes that snapshot.
 
 Every session also owns a hidden state directory beside the home
 (``.hsync-desktop-share-<id>``) and a marker in the desktop cache. Cleanup is
@@ -27,7 +27,7 @@ import shutil
 import stat
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from hsync_common.fs import atomic_write_text, read_json_record
@@ -37,6 +37,7 @@ from hsync_desktop.temporary_share.model import TemporarySharePlan, TemporarySha
 __all__ = [
     "FOLDER_PREFIX",
     "SESSIONS_DIRNAME",
+    "SESSIONS_SENTINEL",
     "STATE_PREFIX",
     "OrphanedShare",
     "SessionError",
@@ -50,6 +51,7 @@ __all__ = [
     "create_session_in_place",
     "default_downloads_dir",
     "discover_orphans",
+    "measure_share_bytes",
     "remove_created_receive_folder",
     "suggested_receive_folder",
     "update_marker_phase",
@@ -66,6 +68,12 @@ MARKER_VERSION = 3
 # is the only reliable proof that the root is still the one this session made.
 STATE_OWNER_FILENAME = ".hsync-desktop-owner"
 _MAX_MARKERS = 64
+# A creator measures what it offers so the invite can carry a size. The scan is
+# a best-effort lower bound; past this budget it is abandoned and the invite
+# simply omits the size, so starting a share never freezes the UI on a huge or
+# slow tree.
+_SIZE_SCAN_BUDGET_S = 2.0
+SESSIONS_SENTINEL = ".hsyncfolder"
 
 
 class SessionError(RuntimeError):
@@ -283,6 +291,69 @@ def _new_snapshot_root(home: Path, label: str) -> Path:
     return candidate
 
 
+def _sum_selected_files(paths: tuple[Path, ...], deadline: float) -> int | None:
+    total = 0
+    for source in paths:
+        if time.monotonic() > deadline:
+            return None
+        try:
+            total += source.stat().st_size
+        except OSError:
+            return None
+    return total
+
+
+def _sum_tree(root: Path, deadline: float) -> int | None:
+    total = 0
+    pending = [root]
+    while pending:
+        if time.monotonic() > deadline:
+            return None
+        try:
+            with os.scandir(pending.pop()) as iterator:
+                for entry in iterator:
+                    if time.monotonic() > deadline:
+                        return None
+                    if entry.name == SESSIONS_SENTINEL:
+                        continue
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            pending.append(Path(entry.path))
+                        elif entry.is_file(follow_symlinks=False):
+                            total += entry.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        return None
+        except OSError:
+            return None
+    return total
+
+
+def measure_share_bytes(
+    plan: TemporarySharePlan,
+    folder: Path | None = None,
+    *,
+    budget_s: float = _SIZE_SCAN_BUDGET_S,
+) -> int | None:
+    """Best-effort bytes a host offers, for the invite and the join pre-check.
+
+    Only a host that sends something is measured; a ``download-only`` host (or a
+    joiner) returns ``None``. Files mode sums the selected files; folder mode
+    walks the folder without following symlinks, skipping the engine sentinel.
+    The result is a snapshot for an advisory pre-check. Returns ``None`` when
+    the size cannot be established (missing folder, an unreadable entry, or the
+    *budget_s* exceeded), so the join flow never blocks on a guess.
+    """
+    if plan.role != "host" or plan.direction == "download-only":
+        return None
+    deadline = time.monotonic() + budget_s
+    if plan.selection_mode == "files":
+        return _sum_selected_files(plan.source_paths, deadline)
+    root = folder or plan.receive_folder
+    if root is None or not root.exists():
+        return None
+    return _sum_tree(root, deadline)
+
+
 def _new_session(
     plan: TemporarySharePlan,
     *,
@@ -363,6 +434,8 @@ def create_session_in_place(
     """Share an existing folder in place; the folder is never app-owned."""
     base_home = (home or Path.home()).resolve()
     resolved = _validate_user_folder(folder, home=base_home, writable=True)
+    if plan.role == "host":
+        plan = replace(plan, required_bytes=measure_share_bytes(plan, resolved))
     return _new_session(
         plan,
         folder=resolved,
@@ -408,6 +481,8 @@ def create_receive_session(
         folder.mkdir(mode=stat.S_IRWXU, parents=False)
         created = True
     resolved = _validate_user_folder(folder, home=base_home, writable=True)
+    if plan.role == "host":
+        plan = replace(plan, required_bytes=measure_share_bytes(plan, resolved))
     return _new_session(
         plan,
         folder=resolved,
@@ -481,13 +556,14 @@ def create_file_session(
     if not plan.source_paths:
         raise SessionError("no files were selected")
     base_home = (home or Path.home()).resolve()
+    if plan.role == "host":
+        plan = replace(plan, required_bytes=measure_share_bytes(plan))
     owned_root = _new_snapshot_root(base_home, label or _snapshot_name())
-    files_dir = owned_root / "files"
-    files_dir.mkdir(mode=stat.S_IRWXU)
-    _restrict_windows_acl(files_dir)
+    # The snapshot root is both the engine folder and the copy destination: the
+    # shared files sit directly in it, with no extra "files" level.
     session = _new_session(
         plan,
-        folder=files_dir,
+        folder=owned_root,
         owned_root=owned_root,
         folder_owned=True,
         display_label=owned_root.name,
@@ -500,7 +576,7 @@ def create_file_session(
     )
     try:
         update_marker_phase(session, "copying")
-        _copy_snapshot(plan.source_paths, files_dir, progress)
+        _copy_snapshot(plan.source_paths, owned_root, progress)
         update_marker_phase(session, "allocated")
     except BaseException:
         cleanup_session(session)
@@ -656,6 +732,13 @@ def adopt_recovered_session(
         receive_folder=orphan.folder if not orphan.folder_owned else None,
         auto_end_after_sync=orphan.auto_end_after_sync,
     )
+    if orphan.folder_owned:
+        # A selected-files snapshot no longer knows the original sources; the
+        # snapshot itself is what the peers download.
+        required = _sum_tree(orphan.folder, time.monotonic() + _SIZE_SCAN_BUDGET_S)
+    else:
+        required = measure_share_bytes(plan)
+    plan = replace(plan, required_bytes=required)
     session_id = secrets.token_hex(8)
     marker_dir = (cache_root or cache_dir()) / "temporary-shares"
     marker_dir.mkdir(parents=True, exist_ok=True, mode=stat.S_IRWXU)

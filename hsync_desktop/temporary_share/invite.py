@@ -5,8 +5,9 @@
 
 The invite is the only text a participant has to receive. It carries the
 coordinates the engine event reported (creator CID + serving certificate
-fingerprint), the generated session key, the creator's chosen direction and an
-optional short safety code. The receiving client never trusts the text: it
+fingerprint), the generated session key, the creator's chosen direction, an
+optional short safety code and an optional byte estimate of what the creator
+offers, so a joining device can pre-check free space before starting. The receiving client never trusts the text: it
 validates every field, and the serving side re-checks the direction at the data
 plane, so a forged or edited invite can only fail closed.
 
@@ -24,6 +25,7 @@ import base64
 import binascii
 import json
 import re
+from typing import cast
 
 from hsync_common.ids import is_valid_cid
 from hsync_common.path_validation import is_valid_group_name
@@ -54,7 +56,9 @@ _MAX_NAME_CHARS = 64
 _CODE_RE = re.compile(r"^[0-9]{5}$")
 _SHARE_NAME_RE = re.compile(r"^hsync_[0-9a-f]{32}$")
 _KEYS_REQUIRED = frozenset({"name", "password", "direction", "creator_cid", "creator_fingerprint"})
-_KEYS_OPTIONAL = frozenset({"code"})
+_KEYS_OPTIONAL = frozenset({"code", "bytes"})
+# Upper bound for the advisory byte estimate; anything larger is malformed.
+_MAX_INVITE_BYTES = 1 << 50
 
 
 class InviteError(ValueError):
@@ -85,7 +89,7 @@ def encode_invite(session: TemporaryShareSession) -> str:
     """
     if not session.is_host:
         raise InviteError("not_a_creator")
-    payload: dict[str, str] = {
+    payload: dict[str, object] = {
         "name": session.share_name,
         "password": session.plan.password,
         "direction": session.plan.direction,
@@ -94,6 +98,8 @@ def encode_invite(session: TemporaryShareSession) -> str:
     }
     if session.plan.code:
         payload["code"] = session.plan.code
+    if session.plan.required_bytes is not None:
+        payload["bytes"] = session.plan.required_bytes
     raw = json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode(
         "utf-8"
     )
@@ -131,7 +137,10 @@ def decode_invite(text: str) -> TemporarySharePlan:  # noqa: C901
     keys = set(decoded)
     if not _KEYS_REQUIRED.issubset(keys) or keys - (_KEYS_REQUIRED | _KEYS_OPTIONAL):
         raise InviteError("invalid_fields")
-    if not all(isinstance(decoded[key], str) for key in keys):
+    # Every field but the advisory "bytes" is a string; validate per key so a
+    # non-string count is reported for itself rather than as a generic field
+    # error.
+    if not all(isinstance(decoded[key], str) for key in keys - {"bytes"}):
         raise InviteError("invalid_fields")
 
     name = decoded["name"]
@@ -152,6 +161,12 @@ def decode_invite(text: str) -> TemporarySharePlan:  # noqa: C901
     code = decoded.get("code")
     if code is not None and (not isinstance(code, str) or not _CODE_RE.match(code)):
         raise InviteError("invalid_code")
+    required_bytes: int | None = None
+    if "bytes" in decoded:
+        raw_bytes = decoded["bytes"]
+        if not _valid_bytes(raw_bytes):
+            raise InviteError("invalid_bytes")
+        required_bytes = cast(int, raw_bytes)
 
     return TemporarySharePlan(
         role="joiner",
@@ -161,6 +176,7 @@ def decode_invite(text: str) -> TemporarySharePlan:  # noqa: C901
         share_name=name,
         creator_cid=creator_cid,
         creator_fingerprint=fingerprint,
+        required_bytes=required_bytes,
     )
 
 
@@ -180,6 +196,13 @@ def _valid_share_name(name: object) -> bool:
         and 0 < len(name) <= _MAX_NAME_CHARS
         and bool(_SHARE_NAME_RE.fullmatch(name))
         and is_valid_group_name(name)
+    )
+
+
+def _valid_bytes(value: object) -> bool:
+    """A non-negative, bounded integer (``bool`` is rejected explicitly)."""
+    return (
+        isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= _MAX_INVITE_BYTES
     )
 
 
