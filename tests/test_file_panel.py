@@ -5575,8 +5575,9 @@ class TestStaleBannerPlacement:
         qtbot.addWidget(panel)
         layout = panel._table_container.layout()
         assert layout is not None
-        # Hidden widgets keep their slot: the banner never reorders the table.
-        assert layout.indexOf(panel._stale_banner) == 1
+        # Hidden widgets keep their slot: the banner never reorders the bar.
+        assert layout.indexOf(panel._stale_banner) == 0
+        assert layout.indexOf(panel._breadcrumb_label.parentWidget()) == 1
         assert panel._stale_banner.isHidden()
 
         panel.mark_stale("stale")

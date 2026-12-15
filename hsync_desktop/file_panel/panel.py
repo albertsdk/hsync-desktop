@@ -262,15 +262,16 @@ class FilePanel(QWidget):
         nav_layout.addWidget(self._search)
         nav_layout.addWidget(self._btn_search)
 
-        table_layout.addWidget(nav_bar)
         self._released_threads: list[QThread] = []
+        # The stale notice belongs to the whole panel, above the path bar: it
+        # describes the list, not the current folder. Hidden widgets still
+        # occupy their slot, so toggling it never shifts the bar or the table.
         self._stale_banner = QLabel(self._table_container)
         self._stale_banner.setWordWrap(True)
         self._stale_banner.setStyleSheet("padding: 4px 6px;")
         self._stale_banner.hide()
-        # Hidden widgets still occupy their layout slot, so toggling the banner
-        # never moves the path bar or the table.
         table_layout.addWidget(self._stale_banner)
+        table_layout.addWidget(nav_bar)
         self._activity_label = QLabel(self._table_container)
         self._activity_label.setStyleSheet("padding: 2px 6px;")
         self._activity_label.hide()
