@@ -1845,8 +1845,9 @@ out). Only the context-menu **Clear Log** empties the panel.
 A **toolbar** above the view (Chromium-style, built in
 `hsync_desktop/main_window/ui.py::UiBuildMixin._build_log_panel`) filters the
 panel on two axes: a **search box** (`_log_search`, `setClearButtonEnabled` for
-its clear button), a **clear-log** button, a **levels menu** (`_log_levels_button`
-+ `_log_level_actions`) and a **close** button at the far right. The levels menu
+its clear button and a decorative leading `system-search` icon), a
+**clear-log** button, a **levels menu** (`_log_levels_button` +
+`_log_level_actions`) and a **close** button at the far right. The levels menu
 has four grouped, checkable entries — *verbose* (DEBUG), *info* (INFO+SUCCESS),
 *warning* (WARNING), *error* (ERROR+CRITICAL) — plus a *Default levels* reset
 (= every level but DEBUG), per `_LOG_LEVEL_GROUPS` / `_LOG_DEFAULT_LEVELS`. The

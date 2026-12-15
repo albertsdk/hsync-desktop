@@ -1530,6 +1530,13 @@ class TestLogLevelFilter:
         window._log_search.clear()  # the little clear button
         assert "alpha" in window._log_view.toPlainText()
 
+    def test_the_search_field_has_a_leading_magnifier(self, window):
+        # Qt exposes the action but not its position; the field is built with
+        # ``addAction(..., LeadingPosition)`` and carries exactly one icon.
+        actions = window._log_search.actions()
+        assert len(actions) == 1
+        assert not actions[0].icon().isNull()
+
     def test_the_search_matches_continuation_lines(self, window):
         window._log_active_share = "share-1"
         window._append_log(self._line("INFO", "header") + "\n  needle detail")

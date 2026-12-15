@@ -366,6 +366,11 @@ class UiBuildMixin:
         self._log_search_text = ""
         self._log_search = QLineEdit()
         self._log_search.setClearButtonEnabled(True)
+        # A leading magnifier reads as "filter" at a glance; it is decorative
+        # (no action attached), the clear button remains the only affordance.
+        self._log_search.addAction(
+            get_icon("system-search"), QLineEdit.ActionPosition.LeadingPosition
+        )
         self._log_levels = self._load_log_levels()
         self._log_levels_button = QToolButton()
         self._log_levels_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
