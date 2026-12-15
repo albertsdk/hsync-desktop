@@ -16,6 +16,7 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QFont, QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -1589,6 +1590,94 @@ class TestLogViewerFont:
         qtbot.addWidget(win)
 
         assert win._log_view.font().family() == "Probe Log Mono"
+
+
+class TestModalSurvivesTheTrayRoundTrip:
+    """Hiding the window with a dialog open must not leave the dialog modal.
+
+    The reported failure: open Settings, minimise to the tray, then Show. The
+    window came back visible but deaf, because the Settings dialog still owned
+    the input grab. These tests pin the two halves of the fix: the hide closes
+    the owned flow, and the show re-raises whatever modal survived.
+    """
+
+    class _Tray:
+        def __init__(self) -> None:
+            self.visible = True
+
+        def isVisible(self) -> bool:
+            return self.visible
+
+        def hide(self) -> None:
+            self.visible = False
+
+        def set_window_visible(self, visible: bool) -> None:
+            self.visible = visible
+
+    @pytest.fixture
+    def window_with_tray(self, window):
+        tray = self._Tray()
+        window._tray = tray
+        return window, tray
+
+    def test_hiding_closes_the_owned_settings_flow(self, window_with_tray):
+        window, _tray = window_with_tray
+        dialog = _TrackingDialog(window)
+        window._settings_dialog = dialog
+
+        window.close()
+
+        assert dialog.rejected is True
+        assert window._settings_dialog is None
+        assert window.isHidden()
+
+    def test_bring_to_front_dismisses_the_owned_modal_on_hide(self, window_with_tray):
+        # Hiding closes the owned flow; showing afterwards reaches the window.
+        window, tray = window_with_tray
+        dialog = _TrackingDialog(window)
+        window._settings_dialog = dialog
+
+        # Hiding through the tray path is what runs the dismiss (a bare
+        # ``QWidget.hide`` bypasses ``closeEvent`` by design).
+        window.close()
+        window._bring_to_front()
+
+        assert dialog.rejected is True
+        assert window._settings_dialog is None
+        assert tray.visible is True
+
+    def test_bring_to_front_resurfaces_a_surviving_flow(self, window_with_tray):
+        # A flow that survived the hide (its dialog still open) is brought back
+        # instead of leaving the window visible but deaf.
+        window, tray = window_with_tray
+        dialog = _TrackingDialog(window)
+        window._settings_dialog = dialog
+
+        window._bring_to_front()
+
+        assert dialog.rejected is False
+        assert window._settings_dialog is None
+        assert tray.visible is True
+
+    def test_no_settings_flow_is_an_ordinary_show(self, window_with_tray):
+        window, tray = window_with_tray
+        window.hide()
+
+        window._bring_to_front()
+
+        assert window.isVisible()
+        assert tray.visible is True
+
+
+class _TrackingDialog(QDialog):
+    """A modal that records ``reject`` without needing an event loop."""
+
+    def __init__(self, parent) -> None:
+        super().__init__(parent)
+        self.rejected = False
+
+    def reject(self) -> None:
+        self.rejected = True
 
 
 class TestBreadcrumbMenu:
