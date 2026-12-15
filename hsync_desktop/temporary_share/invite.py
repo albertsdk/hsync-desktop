@@ -11,9 +11,11 @@ offers, so a joining device can pre-check free space before starting. The receiv
 validates every field, and the serving side re-checks the direction at the data
 plane, so a forged or edited invite can only fail closed.
 
-Format: ``hsync-share:v1:`` followed by unpadded URL-safe base64 of compact,
+Format: ``hsync-share:v2:`` followed by unpadded URL-safe base64 of compact,
 key-sorted JSON. Decoding is strict (canonical base64, exact key set, bounded
-lengths) so two spellings never decode to one invite.
+lengths) so two spellings never decode to one invite. ``endpoints`` optionally
+names the rendezvous servers a cross-network session uses; without it the share
+is discovered over mDNS only.
 
 Consumers: ``hsync_desktop.temporary_share.dialog`` (display/join) and
 ``hsync_desktop.main_window.temporary_share`` (join flow).
@@ -35,6 +37,7 @@ from hsync_common.protocol.rdv_tokens import (
     validate_group_passphrase,
 )
 
+from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
 from hsync_desktop.temporary_share.model import (
     SHARE_DIRECTIONS,
     TemporarySharePlan,
@@ -50,15 +53,19 @@ __all__ = [
     "qr_matrix",
 ]
 
-INVITE_PREFIX = "hsync-share:v1:"
+INVITE_PREFIX = "hsync-share:v2:"
 _MAX_INVITE_CHARS = 2048
 _MAX_NAME_CHARS = 64
 _CODE_RE = re.compile(r"^[0-9]{5}$")
 _SHARE_NAME_RE = re.compile(r"^hsync_[0-9a-f]{32}$")
 _KEYS_REQUIRED = frozenset({"name", "password", "direction", "creator_cid", "creator_fingerprint"})
-_KEYS_OPTIONAL = frozenset({"code", "bytes"})
+_KEYS_OPTIONAL = frozenset({"code", "bytes", "endpoints"})
 # Upper bound for the advisory byte estimate; anything larger is malformed.
 _MAX_INVITE_BYTES = 1 << 50
+# Rendezvous endpoints carried by the invite: bounded length and count so an
+# edited invite cannot smuggle an oversized or degenerate server list.
+_MAX_ENDPOINTS = 4
+_MAX_ENDPOINT_CHARS = 255
 
 
 class InviteError(ValueError):
@@ -100,6 +107,8 @@ def encode_invite(session: TemporaryShareSession) -> str:
         payload["code"] = session.plan.code
     if session.plan.required_bytes is not None:
         payload["bytes"] = session.plan.required_bytes
+    if session.plan.endpoints:
+        payload["endpoints"] = list(session.plan.endpoints)
     raw = json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode(
         "utf-8"
     )
@@ -137,10 +146,10 @@ def decode_invite(text: str) -> TemporarySharePlan:  # noqa: C901
     keys = set(decoded)
     if not _KEYS_REQUIRED.issubset(keys) or keys - (_KEYS_REQUIRED | _KEYS_OPTIONAL):
         raise InviteError("invalid_fields")
-    # Every field but the advisory "bytes" is a string; validate per key so a
-    # non-string count is reported for itself rather than as a generic field
-    # error.
-    if not all(isinstance(decoded[key], str) for key in keys - {"bytes"}):
+    # Every field but the advisory "bytes" and the endpoint list is a string;
+    # validate per key so a non-string count or endpoint list is reported for
+    # itself rather than as a generic field error.
+    if not all(isinstance(decoded[key], str) for key in keys - {"bytes", "endpoints"}):
         raise InviteError("invalid_fields")
 
     name = decoded["name"]
@@ -167,6 +176,9 @@ def decode_invite(text: str) -> TemporarySharePlan:  # noqa: C901
         if not _valid_bytes(raw_bytes):
             raise InviteError("invalid_bytes")
         required_bytes = cast(int, raw_bytes)
+    endpoints: tuple[str, ...] = ()
+    if "endpoints" in decoded:
+        endpoints = _valid_endpoints(decoded["endpoints"])
 
     return TemporarySharePlan(
         role="joiner",
@@ -177,6 +189,7 @@ def decode_invite(text: str) -> TemporarySharePlan:  # noqa: C901
         creator_cid=creator_cid,
         creator_fingerprint=fingerprint,
         required_bytes=required_bytes,
+        endpoints=endpoints,
     )
 
 
@@ -204,6 +217,26 @@ def _valid_bytes(value: object) -> bool:
     return (
         isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= _MAX_INVITE_BYTES
     )
+
+
+def _valid_endpoints(value: object) -> tuple[str, ...]:
+    """Validate the optional rendezvous-server list into canonical endpoints.
+
+    Each entry must be a bounded ``host``/``host:port`` string the shared
+    endpoint grammar accepts, and the list is re-joined through the same SSOT so
+    a hand-edited invite cannot carry a spelling the client would reject.
+    """
+    if not isinstance(value, list) or not value or len(value) > _MAX_ENDPOINTS:
+        raise InviteError("invalid_endpoints")
+    if not all(isinstance(entry, str) and 0 < len(entry) <= _MAX_ENDPOINT_CHARS for entry in value):
+        raise InviteError("invalid_endpoints")
+    try:
+        normalized = normalize_rendezvous_server_endpoints(",".join(value))
+    except ValueError as exc:
+        raise InviteError("invalid_endpoints") from exc
+    if not normalized:
+        raise InviteError("invalid_endpoints")
+    return tuple(normalized.split(","))
 
 
 def _valid_password(password: object) -> bool:

@@ -18,6 +18,7 @@ from hsync_common.ids import mint_cid
 from hsync_desktop.temporary_share.args import (
     build_launch_profile,
     build_temporary_share_args,
+    temporary_rendezvous_trust,
 )
 from hsync_desktop.temporary_share.invite import (
     INVITE_PREFIX,
@@ -110,8 +111,8 @@ class TestInvite:
         "text",
         [
             "",
-            "hsync-share:v1:",
-            "hsync-share:v2:AAAA",
+            "hsync-share:v2:",
+            "hsync-share:v3:AAAA",
             "just some text",
         ],
     )
@@ -555,6 +556,30 @@ class TestEngineArgs:
         assert "--allow-deletions" not in args
         assert args[args.index("--deletion-policy") + 1] == "keep"
 
+    def test_rendezvous_adds_the_discovery_flags(self, tmp_path):
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            endpoints=("rdv.example.net", "rdv2.example.net:8443"),
+        )
+        args = build_temporary_share_args(_session(plan, tmp_path))
+        assert "--temporary-rendezvous" in args
+        servers = [args[i + 1] for i, arg in enumerate(args) if arg == "--rendezvous-server"]
+        assert servers == ["rdv.example.net", "rdv2.example.net:8443"]
+        assert args[args.index("--rendezvous-server-trust") + 1] == "auto"
+
+    def test_mdns_only_args_carry_no_rendezvous(self, tmp_path):
+        args = build_temporary_share_args(_session(_host_plan("upload-only"), tmp_path))
+        assert "--temporary-rendezvous" not in args
+        assert "--rendezvous-server" not in args
+        assert "--rendezvous-server-trust" not in args
+
+    def test_an_interactive_policy_becomes_auto(self):
+        assert temporary_rendezvous_trust("ask") == "auto"
+        assert temporary_rendezvous_trust("strict") == "strict"
+        assert temporary_rendezvous_trust(None) == "auto"
+
     def test_the_session_key_is_never_in_argv(self, tmp_path):
         session = _session(_host_plan("download-only"), tmp_path)
         assert PASSWORD not in " ".join(build_temporary_share_args(session))
@@ -793,6 +818,55 @@ class TestShareSize:
         assert session_mod.measure_share_bytes(self._plan(folder)) is None
 
 
+class TestInviteEndpoints:
+    def _session(self, tmp_path, endpoints):
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            endpoints=endpoints,
+        )
+        return _session(plan, tmp_path)
+
+    def test_endpoints_round_trip(self, tmp_path):
+        plan = decode_invite(
+            encode_invite(self._session(tmp_path, ("rdv.example.net", "rdv2.example.net:8443")))
+        )
+        assert plan.endpoints == ("rdv.example.net", "rdv2.example.net:8443")
+
+    def test_absent_endpoints_mean_mdns_only(self, tmp_path):
+        plan = decode_invite(encode_invite(self._session(tmp_path, ())))
+        assert plan.endpoints == ()
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            [],
+            "rdv.example.net",
+            ["a b"],
+            ["https://rdv.example.net"],
+            [f"rdv{i}.example.net" for i in range(9)],
+            [1, 2],
+        ],
+    )
+    def test_a_malformed_list_is_rejected(self, tmp_path, value):
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+        )
+        invite = encode_invite(_session(plan, tmp_path))
+        body = invite[len(INVITE_PREFIX) :]
+        raw = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
+        data = json.loads(raw)
+        data["endpoints"] = value
+        payload = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+        tampered = INVITE_PREFIX + base64.urlsafe_b64encode(payload).decode().rstrip("=")
+        with pytest.raises(InviteError) as exc:
+            decode_invite(tampered)
+        assert exc.value.reason == "invalid_endpoints"
+
+
 class TestInviteBytes:
     def _session(self, tmp_path, required):
         plan = TemporarySharePlan(
@@ -819,7 +893,7 @@ class TestInviteBytes:
         assert exc.value.reason == "invalid_bytes"
 
     def _payload(self, invite, **extra):
-        body = invite[len("hsync-share:v1:") :]
+        body = invite[len(INVITE_PREFIX) :]
         raw = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
         data = json.loads(raw)
         data.update(extra)
@@ -827,4 +901,4 @@ class TestInviteBytes:
 
     def _raw(self, data):
         raw = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
-        return "hsync-share:v1:" + base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        return INVITE_PREFIX + base64.urlsafe_b64encode(raw).decode().rstrip("=")

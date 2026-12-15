@@ -406,6 +406,23 @@ class TemporaryShareMixin:
     def _on_temporary_create(self) -> None:
         self._run_temporary_create()
 
+    def _configured_rendezvous_endpoints(self) -> tuple[str, ...]:
+        """The operator's rendezvous servers, offered read-only in the reach step."""
+        from PySide6.QtCore import QSettings
+
+        from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+        from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
+
+        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        raw = str(settings.value("p2p/rendezvous_server_endpoints", "", str)).strip()
+        if not raw:
+            return ()
+        try:
+            normalized = normalize_rendezvous_server_endpoints(raw)
+        except ValueError:
+            return ()
+        return tuple(normalized.split(",")) if normalized else ()
+
     def _run_temporary_create(self, *, back_to_setup: bool = False) -> bool:
         """Open the create wizard; True when Back asked for the setup wizard."""
         if self._temporary_session is not None:
@@ -419,6 +436,7 @@ class TemporaryShareMixin:
             persistent_folder_probe=self._folder_in_persistent_share,
             preflight_start=self._temporary_start_problem,
             confirm_start=self._confirm_stop_running_sync,
+            configured_endpoints=self._configured_rendezvous_endpoints(),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return dialog.return_to_setup()

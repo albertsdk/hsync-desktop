@@ -140,7 +140,8 @@ The draft is persisted under `wizard/*`; see [wizard.md](modules/wizard.md).
 - `hsync_desktop/temporary_share/model.py::TemporarySharePlan`: role
   (`host`/`joiner`), creator direction, generated session key (non-empty,
   repr-hidden), optional 5-digit verification code (digit-free labels), optional
-  invite coordinates, a local `auto_end_after_sync` option and
+  invite coordinates, a local `auto_end_after_sync` option, `endpoints`
+  (rendezvous servers carried by the invite; empty = mDNS-only) and
   `required_bytes`: the host's best-effort byte estimate
   (`session.py::measure_share_bytes`), carried by the invite as `bytes` so a
   joiner can pre-check free space. It is advisory and `None` when unmeasured.

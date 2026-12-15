@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon, themed_icon
 from hsync_desktop.temporary_share.dialog import (
@@ -56,6 +58,12 @@ _DIRECTIONS = (
     ("download-only", "temporary.direction.receive_only", "sync-download"),
     ("bidirectional", "temporary.direction.exchange", "sync-bidirectional"),
 )
+
+
+# The reach card values ("lan" | "configured" | "another").
+REACH_LAN = "lan"
+REACH_CONFIGURED = "configured"
+REACH_ANOTHER = "another"
 
 
 def _direction_label_key(direction: str) -> str:
@@ -304,7 +312,7 @@ class _TemporaryWizard(QDialog):
 
 
 class CreateTemporaryShareWizard(_TemporaryWizard):
-    """Direction → content → options → review."""
+    """Direction → content → options → reach → review."""
 
     def __init__(
         self,
@@ -315,15 +323,17 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         persistent_folder_probe: Callable[[Path], bool] | None = None,
         preflight_start: Callable[[TemporarySharePlan], str | None] | None = None,
         confirm_start: Callable[[], bool] | None = None,
+        configured_endpoints: tuple[str, ...] = (),
     ) -> None:
         super().__init__(
             tr("temporary.create.title"),
             parent,
-            steps=4,
+            steps=5,
             step_keys=(
                 "temporary.wizard.step.direction",
                 "temporary.wizard.step.content",
                 "temporary.wizard.step.protection",
+                "temporary.wizard.step.reach",
                 "temporary.wizard.step.review",
             ),
             back_to_setup=back_to_setup,
@@ -331,6 +341,8 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             preflight_start=preflight_start,
             confirm_start=confirm_start,
         )
+        self._configured_endpoints = configured_endpoints
+        self._reach = REACH_LAN
         self._direction = "bidirectional"
 
         # 1 — direction cards
@@ -399,7 +411,50 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         options_layout.addStretch(1)
         self.add_page(options_page, tr("wizard.protection_title"))
 
-        # 4 — review
+        # 4 — reach
+        reach_page = QWidget(self)
+        reach_layout = QVBoxLayout(reach_page)
+        self._reach_group = QButtonGroup(reach_page)
+        self._reach_cards: dict[str, RadioCard] = {}
+        lan_card = RadioCard(REACH_LAN, tr("temporary.reach.lan"), tr("temporary.reach.lan.desc"))
+        self._reach_cards[REACH_LAN] = lan_card
+        self._reach_group.addButton(lan_card.radio)
+        lan_card.selected.connect(self._on_reach)
+        reach_layout.addWidget(lan_card)
+        if configured_endpoints:
+            configured = ", ".join(configured_endpoints)
+            configured_card = RadioCard(
+                REACH_CONFIGURED,
+                tr("temporary.reach.configured"),
+                tr("temporary.reach.configured.desc").replace("{endpoints}", configured),
+            )
+            self._reach_cards[REACH_CONFIGURED] = configured_card
+            self._reach_group.addButton(configured_card.radio)
+            configured_card.selected.connect(self._on_reach)
+            reach_layout.addWidget(configured_card)
+        another_card = RadioCard(
+            REACH_ANOTHER, tr("temporary.reach.another"), tr("temporary.reach.another.desc")
+        )
+        self._reach_cards[REACH_ANOTHER] = another_card
+        self._reach_group.addButton(another_card.radio)
+        another_card.selected.connect(self._on_reach)
+        reach_layout.addWidget(another_card)
+        self._reach_endpoints = QLineEdit(reach_page)
+        self._reach_endpoints.setPlaceholderText(tr("temporary.reach.endpoints_placeholder"))
+        self._reach_endpoints.setVisible(False)
+        self._reach_endpoints.setAccessibleName(tr("temporary.reach.endpoints_label"))
+        reach_layout.addWidget(self._reach_endpoints)
+        self._reach_error = _warning_label(tr("temporary.reach.endpoints_invalid"))
+        reach_layout.addWidget(self._reach_error)
+        self._reach_trust = QLabel(tr("temporary.reach.trust_hint"), reach_page)
+        self._reach_trust.setWordWrap(True)
+        self._reach_trust.setEnabled(False)
+        reach_layout.addWidget(self._reach_trust)
+        reach_layout.addStretch(1)
+        lan_card.set_selected(True)
+        self.add_page(reach_page, tr("wizard.reach_title"))
+
+        # 5 — review
         review_page = QWidget(self)
         review_layout = QVBoxLayout(review_page)
         self._review = QLabel(review_page)
@@ -469,7 +524,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             else:
                 self._content_hint.hide()
             self._refresh_content_warning()
-        if index == 3:
+        if index == 4:
             _mode, folder, _sources, _problem = self._selection.selection()
             parts = [
                 tr("temporary.summary.direction").replace(
@@ -481,6 +536,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
                 tr("temporary.summary.auto_end_on")
                 if self._auto_end.isChecked()
                 else tr("temporary.summary.auto_end_off"),
+                self._reach_summary(),
             ]
             if folder is not None:
                 parts.append(tr("temporary.summary.folder_path").replace("{path}", str(folder)))
@@ -489,11 +545,61 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
                 parts.append(free_text)
             self._review.setText("\n\n".join(parts))
 
+    def _on_reach(self, _value: object) -> None:
+        self._reach = next(
+            (key for key, card in self._reach_cards.items() if card.is_selected()),
+            REACH_LAN,
+        )
+        self._reach_endpoints.setVisible(self._reach == REACH_ANOTHER)
+        self._reach_error.hide()
+
+    def _reach_endpoints_value(self) -> str | None:
+        """Return the validated endpoint list for "another"; None when invalid."""
+        raw = self._reach_endpoints.text().strip()
+        if not raw:
+            self._reach_error.setText(tr("temporary.reach.endpoints_required"))
+            return None
+        try:
+            normalized = normalize_rendezvous_server_endpoints(raw)
+        except ValueError:
+            self._reach_error.setText(tr("temporary.reach.endpoints_invalid"))
+            return None
+        if not normalized:
+            self._reach_error.setText(tr("temporary.reach.endpoints_required"))
+            return None
+        return normalized
+
+    def _reach_endpoints_for_plan(self) -> tuple[str, ...]:
+        if self._reach == REACH_CONFIGURED:
+            return self._configured_endpoints
+        if self._reach == REACH_ANOTHER:
+            normalized = self._reach_endpoints_value()
+            return tuple(normalized.split(",")) if normalized else ()
+        return ()
+
+    def _reach_summary(self) -> str:
+        endpoints = self._reach_endpoints_for_plan()
+        if not endpoints:
+            return tr("temporary.summary.reach_lan")
+        joined = ", ".join(endpoints)
+        key = (
+            "temporary.summary.reach_configured"
+            if self._reach == REACH_CONFIGURED
+            else "temporary.summary.reach_another"
+        )
+        return tr(key).replace("{endpoints}", joined)
+
     def validate_page(self, index: int) -> str | None:
         if index == 1:
             _mode, _folder, _sources, problem = self._selection.selection()
             return problem
         if index == 3:
+            if self._reach == REACH_ANOTHER and self._reach_endpoints_value() is None:
+                # Keep the inline error as the specific message; the shared banner
+                # carries the same reason so Next never advances on an invalid list.
+                return tr("temporary.reach.endpoints_invalid")
+            return None
+        if index == 4:
             _mode, _folder, _sources, problem = self._selection.selection()
             return problem
         return None
@@ -509,6 +615,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             source_paths=sources,
             receive_folder=folder,
             auto_end_after_sync=self._auto_end.isChecked(),
+            endpoints=self._reach_endpoints_for_plan(),
         )
 
 
@@ -615,6 +722,11 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             return
         direction = tr(_direction_label_key(plan.participant_direction))
         text = tr("temporary.summary.direction").replace("{direction}", direction)
+        if plan.endpoints:
+            reach = tr("temporary.summary.reach_invite").replace(
+                "{endpoints}", ", ".join(plan.endpoints)
+            )
+            text = f"{text}\n\n{reach}"
         self._invite_preview.setText(text)
         self._invite_preview.show()
 

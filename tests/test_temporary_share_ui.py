@@ -21,6 +21,9 @@ from hsync_desktop.temporary_share.invite import encode_invite
 from hsync_desktop.temporary_share.model import TemporarySharePlan, TemporaryShareSession
 from hsync_desktop.temporary_share.session import create_session_in_place
 from hsync_desktop.temporary_share.wizard import (
+    REACH_ANOTHER,
+    REACH_CONFIGURED,
+    REACH_LAN,
     CreateTemporaryShareWizard,
     JoinTemporaryShareWizard,
 )
@@ -106,10 +109,10 @@ class TestCreateWizard:
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
         wizard._auto_end.setChecked(False)
-        wizard.on_page_shown(3)
+        wizard.on_page_shown(4)
         assert tr("temporary.summary.auto_end_off") in wizard._review.text()
         wizard._auto_end.setChecked(True)
-        wizard.on_page_shown(3)
+        wizard.on_page_shown(4)
         assert tr("temporary.summary.auto_end_on") in wizard._review.text()
 
     def test_review_omits_the_files_snapshot_explanation(self, qtbot, tmp_path):
@@ -121,10 +124,10 @@ class TestCreateWizard:
         source.write_text("a")
         wizard._selection._sources = (source,)
         wizard._on_next()  # page 0 -> 1
-        wizard.on_page_shown(3)
+        wizard.on_page_shown(4)
 
-        # Direction, code, auto-end, free space: no file-copy paragraph.
-        assert len(wizard._review.text().split("\n\n")) == 4
+        # Direction, code, auto-end, reach, free space: no file-copy paragraph.
+        assert len(wizard._review.text().split("\n\n")) == 5
 
     def test_review_free_space_uses_the_best_unit(self, qtbot, tmp_path, monkeypatch):
         from hsync_common.format import format_bytes
@@ -137,7 +140,7 @@ class TestCreateWizard:
         )
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
-        wizard.on_page_shown(3)
+        wizard.on_page_shown(4)
         expected = tr("temporary.summary.free").replace("{free}", format_bytes(_Usage.free))
         assert expected in wizard._review.text()
         assert "MB" not in expected
@@ -684,6 +687,58 @@ class TestStopRunningSyncPrompt:
         assert calls["stop"] == 0
 
 
+class TestReachStep:
+    def test_lan_is_the_default(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        assert wizard._reach == REACH_LAN
+        assert wizard._steps == 5
+        assert wizard.build_plan().endpoints == ()
+
+    def test_configured_card_requires_a_configured_server(self, qtbot, tmp_path):
+        without = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(without)
+        assert REACH_CONFIGURED not in without._reach_cards
+
+        with_server = CreateTemporaryShareWizard(
+            initial_folder=tmp_path, configured_endpoints=("rdv.example.net",)
+        )
+        qtbot.addWidget(with_server)
+        assert REACH_CONFIGURED in with_server._reach_cards
+        with_server._reach_cards[REACH_CONFIGURED].set_selected(True)
+        assert with_server.build_plan().endpoints == ("rdv.example.net",)
+
+    def test_another_requires_a_valid_endpoint(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._reach_cards[REACH_ANOTHER].set_selected(True)
+        assert not wizard._reach_endpoints.isHidden()
+
+        assert wizard.validate_page(3) is not None
+        wizard._reach_endpoints.setText("not a host")
+        assert wizard.validate_page(3) is not None
+        wizard._reach_endpoints.setText("rdv.example.net,rdv2.example.net:8443")
+        assert wizard.validate_page(3) is None
+        assert wizard.build_plan().endpoints == ("rdv.example.net", "rdv2.example.net:8443")
+
+    def test_the_review_shows_the_reach(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard.on_page_shown(4)
+        assert tr("temporary.summary.reach_lan") in wizard._review.text()
+
+    def test_nothing_is_persisted_between_wizards(self, qtbot, tmp_path):
+        first = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(first)
+        first._reach_cards[REACH_ANOTHER].set_selected(True)
+        first._reach_endpoints.setText("rdv.example.net")
+
+        second = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(second)
+        assert second._reach == REACH_LAN
+        assert second._reach_endpoints.text() == ""
+
+
 class TestStartGate:
     """Preflight and confirmation run inside the wizard, so a refusal keeps it open."""
 
@@ -701,20 +756,20 @@ class TestStartGate:
     def _create(self, qtbot, tmp_path, **kwargs):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path, **kwargs)
         qtbot.addWidget(wizard)
-        wizard._show_page(3)
+        wizard._show_page(4)
         return wizard
 
     def test_a_preflight_problem_keeps_the_review_page(self, qtbot, tmp_path):
         wizard = self._create(qtbot, tmp_path, preflight_start=lambda plan: "blocked here")
         wizard._on_next()
-        assert wizard._index == 3
+        assert wizard._index == 4
         assert not wizard._error.isHidden()
         assert wizard.result_plan() is None
 
     def test_a_declined_confirmation_keeps_the_review_page(self, qtbot, tmp_path):
         wizard = self._create(qtbot, tmp_path, confirm_start=lambda: False)
         wizard._on_next()
-        assert wizard._index == 3
+        assert wizard._index == 4
         assert wizard.result_plan() is None
         assert wizard.result() != QDialog.DialogCode.Accepted
 

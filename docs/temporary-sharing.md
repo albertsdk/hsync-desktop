@@ -1,10 +1,11 @@
 # Share a folder temporarily
 
-A temporary share moves files directly between devices on the same network for a
-short session. It is not a saved share: it has its own identity and a session key
-carried only by the invite, and the app removes the session state when you end
-it. Unlike normal P2P, a temporary session is discovered over mDNS only and does
-not use a rendezvous server.
+A temporary share moves files directly between devices for a short session. It
+is not a saved share: it has its own identity and a session key carried only by
+the invite, and the app removes the session state when you end it. By default a
+temporary session is discovered over mDNS on the local network only; the wizard's
+**Reach** step can instead use a discovery (rendezvous) server so the devices find
+each other across networks.
 
 You can share an existing folder **in place** — nothing is copied — or, when you
 only send, select individual files that the app copies into a temporary session
@@ -12,7 +13,9 @@ folder. Received files always go to a folder you choose.
 
 ## Before you start
 
-- Both devices must be on the same local network; discovery uses mDNS.
+- Local network only: both devices must be on the same network (mDNS, the
+  default). To reach across networks, pick a discovery server in the **Reach**
+  step, or configure one in Settings first.
 - The other device must run HSYNC Desktop with the same version.
 - Decide what the other side may do: **Share your files**, **Receive files from
   others** or **Exchange**.
@@ -34,8 +37,14 @@ folder. Received files always go to a folder you choose.
    If the chosen folder belongs to a saved share, the page shows a notice; you
    can still continue.
 4. Turn on **Add a verification code** if you want one, and adjust **End
-   automatically after a successful sync** (on by default). Review the summary,
-   which shows the free space in the most fitting unit, and choose **Start**.
+   automatically after a successful sync** (on by default).
+5. On **Reach**, choose **Local network only** (default), the **configured
+   discovery server** (offered only when Settings has one), or **another
+   discovery server** typed for this session only — it is never saved. The
+   invite carries the chosen server; guests use exactly that one. The server
+   certificate is accepted on first use for that session and not stored.
+6. Review the summary, which shows the free space in the most fitting unit and
+   the reach, and choose **Start**.
 
 Starting a temporary share only asks for confirmation when a persistent sync
 is actually running: the dialog says the running sync will stop and will not

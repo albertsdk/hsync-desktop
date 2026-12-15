@@ -88,6 +88,8 @@ class TemporarySharePlan:
     receive_folder: Path | None = None
     required_bytes: int | None = None
     auto_end_after_sync: bool = False
+    # Rendezvous servers for a cross-network session; empty = mDNS-only.
+    endpoints: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.role not in ("host", "joiner"):
