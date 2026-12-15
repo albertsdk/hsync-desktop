@@ -851,6 +851,13 @@ class TestSavedFolderWarning:
         wizard._selection.set_folder(empty)
         assert wizard._exchange_warning.isHidden()
 
+    def test_the_mode_row_has_vertical_breathing_room(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        margins = wizard._selection._mode_row.layout().contentsMargins()
+        assert margins.top() >= 8
+        assert margins.bottom() >= 8
+
     def test_the_exchange_default_is_reused_across_direction_changes(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)

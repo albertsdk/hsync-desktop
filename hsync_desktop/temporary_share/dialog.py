@@ -86,7 +86,9 @@ class FolderSelectionControls(QWidget):
         self.folder_radio.setChecked(True)
         self._mode_row = QWidget(self)
         row = QHBoxLayout(self._mode_row)
-        row.setContentsMargins(0, 0, 0, 0)
+        # A little vertical air separates the folder/files choice from the
+        # label and picker below without shifting the whole content page.
+        row.setContentsMargins(0, 8, 0, 8)
         row.addWidget(self.folder_radio)
         row.addWidget(self.files_radio)
         layout.addWidget(self._mode_row)
