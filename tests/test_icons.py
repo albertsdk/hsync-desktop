@@ -35,6 +35,12 @@ class TestFallbackMap:
         """Should have folder icon mapping."""
         assert "folder" in icons._FALLBACK_MAP
 
+    def test_fallback_map_has_the_temporary_share_icon(self):
+        """The temporary-share glyph ships with the app, not from the system theme."""
+        assert icons.TEMPORARY_SHARE_ICON in icons._FALLBACK_MAP
+        bundled = icons.ICONS_DIR / icons._FALLBACK_MAP[icons.TEMPORARY_SHARE_ICON]
+        assert bundled.exists()
+
     def test_fallback_map_values_are_strings(self):
         """All fallback map values should be strings (filenames)."""
         for key, value in icons._FALLBACK_MAP.items():

@@ -50,6 +50,7 @@ from hsync_desktop.docs_links import (
 from hsync_desktop.file_panel import FilePanel
 from hsync_desktop.fonts import log_monospace_font
 from hsync_desktop.i18n import register_language_callback, tr
+from hsync_desktop.icons import TEMPORARY_SHARE_ICON
 from hsync_desktop.log_style import styled_runs
 from hsync_desktop.problems import FAILURE, WARNING, Problem
 from hsync_desktop.settings import (
@@ -1771,6 +1772,19 @@ class UiBuildMixin:
             pixmap.setDevicePixelRatio(dpr)
         return pixmap
 
+    def _endpoint_icon_name(self) -> str:
+        """The header glyph of the endpoint slot: session, LAN peers or server.
+
+        A temporary session is a share of its own kind, so it keeps its glyph
+        regardless of the persistent settings the engine was launched from and of
+        the reach it uses (the tooltip names the reach). This is the single source
+        for that glyph: ``_render_connection_badge`` rebuilds the pixmap on every
+        state change and would otherwise restore the LAN/server glyph.
+        """
+        if getattr(self, "_temporary_session", None) is not None:
+            return TEMPORARY_SHARE_ICON
+        return "network-p2p" if self._is_p2p_mode() else "network-cloud"
+
     def _render_connection_badge(self) -> None:
         """Render the endpoint connectivity badge from the shared link state."""
         icon = getattr(self, "_remote_icon", None)
@@ -1790,7 +1804,7 @@ class UiBuildMixin:
         from hsync_desktop.icons import HEADER_ICON_PX
         from hsync_desktop.icons import icon as get_icon
 
-        base_name = "network-p2p" if p2p else "network-cloud"
+        base_name = self._endpoint_icon_name()
         dpr = icon.devicePixelRatioF() or 1.0
         base = get_icon(base_name).pixmap(round(HEADER_ICON_PX * dpr), round(HEADER_ICON_PX * dpr))
         base.setDevicePixelRatio(dpr)

@@ -34,7 +34,13 @@ from hsync_common.fs import atomic_write_text, read_json_record
 from hsync_common.models.folder import is_folder_id
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
-from hsync_desktop.temporary_share.model import TemporarySharePlan, TemporaryShareSession
+from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
+from hsync_desktop.temporary_share.model import (
+    MAX_ENDPOINT_CHARS,
+    MAX_ENDPOINTS,
+    TemporarySharePlan,
+    TemporaryShareSession,
+)
 
 __all__ = [
     "FOLDER_PREFIX",
@@ -109,6 +115,7 @@ class OrphanedShare:
     deletable: bool
     role: str
     direction: str
+    endpoints: tuple[str, ...]
     selection_mode: str
     auto_end_after_sync: bool
     display_label: str
@@ -802,6 +809,9 @@ def write_marker(
         "creator_fingerprint": session.creator_fingerprint,
         "role": session.plan.role,
         "direction": session.plan.direction,
+        # The reach the session was started with, so Continue does not quietly
+        # downgrade a cross-network share to mDNS-only.
+        "endpoints": list(session.plan.endpoints),
         "launch_phase": phase or _read_phase(session.marker_path) or "allocated",
         "folder_identity": _identity(session.folder),
         "owned_identity": _identity(session.owned_root) if session.owned_root else None,
@@ -903,6 +913,7 @@ def adopt_recovered_session(
         selection_mode=orphan.selection_mode,  # type: ignore[arg-type]
         receive_folder=orphan.folder if not orphan.folder_owned else None,
         auto_end_after_sync=orphan.auto_end_after_sync,
+        endpoints=orphan.endpoints,
     )
     if orphan.folder_owned:
         # A selected-files snapshot no longer knows the original sources; the
@@ -1000,6 +1011,7 @@ def discover_orphans(
             owned_root = Path(str(owned_raw)) if owned_raw else None
             role = str(record.get("role") or "")
             direction = str(record.get("direction") or "")
+            endpoints = _marker_endpoints(record.get("endpoints"))
             selection_mode = str(record.get("selection_mode") or "folder")
             auto_end_after_sync = record.get("auto_end_after_sync") is True
             display_label = str(record.get("display_label") or folder.name)
@@ -1056,6 +1068,7 @@ def discover_orphans(
                 deletable=deletable,
                 role=role,
                 direction=direction,
+                endpoints=endpoints,
                 selection_mode=selection_mode,
                 auto_end_after_sync=auto_end_after_sync,
                 display_label=display_label,
@@ -1109,3 +1122,21 @@ def _read_marker(marker_path: Path) -> dict | None:
         marker_path.name,
         lambda payload: payload if isinstance(payload, dict) else None,
     )
+
+
+def _marker_endpoints(value: object) -> tuple[str, ...]:
+    """Canonical discovery-server endpoints from a marker field.
+
+    The marker stores what the plan carried, so the same bound and grammar the
+    invite enforces are re-applied here: a hand-edited or truncated record
+    degrades to an mDNS-only session instead of failing the recovery.
+    """
+    if not isinstance(value, list) or not value or len(value) > MAX_ENDPOINTS:
+        return ()
+    if not all(isinstance(entry, str) and 0 < len(entry) <= MAX_ENDPOINT_CHARS for entry in value):
+        return ()
+    try:
+        normalized = normalize_rendezvous_server_endpoints(",".join(value))
+    except ValueError:
+        return ()
+    return tuple(normalized.split(",")) if normalized else ()

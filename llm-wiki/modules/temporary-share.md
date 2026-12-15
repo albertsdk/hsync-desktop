@@ -22,8 +22,10 @@ marker records, and cleanup/recovery delete a state root only while that token
 still matches: inode numbers are reused, so a directory recreated at the same
 path can present the same `(st_dev, st_ino)` as the original. The marker carries
 `folder_owned`, `owned_root`, `folder_created`, `display_label`,
-`selection_mode`, direction, role, creator coordinates and `launch_phase`; it
-never contains the session key or invite.
+`selection_mode`, direction, role, creator coordinates, `endpoints` (the
+discovery-server reach the session used, normalized on read through
+`engine/endpoints.py::normalize_rendezvous_server_endpoints`; absent or invalid =
+mDNS-only) and `launch_phase`; it never contains the session key or invite.
 
 `share_name` is always a generated `hsync_<32 hex>` bucket independent of the
 folder basename; the UI never shows it.
@@ -56,14 +58,23 @@ folder basename; the UI never shows it.
 
 The temporary header never shows the session bucket (`hsync_<id>`):
 `TemporaryShareMixin._apply_temporary_identity` keeps the generic folder label,
-sets the LAN-side label from `temporary.window.users`, forces the `network-p2p`
-icon, and renders the arrow from `TemporaryShareSession.engine_direction`
-(the host's chosen direction, the joiner's mapped local direction).
-`EventsMixin._on_group_detected` ignores the engine group while a temporary
-session is active, and `UiBuildMixin._render_connection_badge` treats the
-session as p2p, so later group/status events cannot replace the generic label or
-icon. `TemporaryShareMixin._restore_temporary_header` returns the header/log
-pane to the persistent settings on exit.
+renders the arrow from `TemporaryShareSession.engine_direction` (the host's chosen
+direction, the joiner's mapped local direction) and identifies the group by its
+users: `temporary.window.users` (short, e.g. "HSYNC users") plus the reach it
+actually uses in the tooltips — `temporary.window.reach_lan` /
+`temporary.window.reach_rendezvous` on the share label and
+`temporary.window.users_tip` / `temporary.window.users_tip_rendezvous` (with
+`{endpoints}`) on the group, filled by `main_window/temporary_share.py::_reach_text`
+from `plan.endpoints`. The group glyph is
+`icons.py::TEMPORARY_SHARE_ICON` (the session's users on a clock), never the
+persistent LAN/server one: `UiBuildMixin._endpoint_icon_name` is its single
+source and `_render_connection_badge` derives its base from it, because the badge
+rebuilds that pixmap on every state change and would otherwise restore the LAN
+glyph. `EventsMixin._on_group_detected` ignores the engine group while a temporary
+session is active, and the same badging treats the session as p2p, so later
+group/status events cannot replace the label or icon.
+`TemporaryShareMixin._restore_temporary_header` returns the header/log pane to
+the persistent settings on exit.
 
 `InviteDialog` shows the copyable invite text only (the QR code is hidden for
 now); **Copy invite** writes the clipboard and briefly renames the button to

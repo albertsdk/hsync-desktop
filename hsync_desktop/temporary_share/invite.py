@@ -39,6 +39,8 @@ from hsync_common.protocol.rdv_tokens import (
 
 from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
 from hsync_desktop.temporary_share.model import (
+    MAX_ENDPOINT_CHARS,
+    MAX_ENDPOINTS,
     SHARE_DIRECTIONS,
     TemporarySharePlan,
     TemporaryShareSession,
@@ -62,10 +64,6 @@ _KEYS_REQUIRED = frozenset({"name", "password", "direction", "creator_cid", "cre
 _KEYS_OPTIONAL = frozenset({"code", "bytes", "endpoints"})
 # Upper bound for the advisory byte estimate; anything larger is malformed.
 _MAX_INVITE_BYTES = 1 << 50
-# Rendezvous endpoints carried by the invite: bounded length and count so an
-# edited invite cannot smuggle an oversized or degenerate server list.
-_MAX_ENDPOINTS = 4
-_MAX_ENDPOINT_CHARS = 255
 
 
 class InviteError(ValueError):
@@ -226,9 +224,9 @@ def _valid_endpoints(value: object) -> tuple[str, ...]:
     endpoint grammar accepts, and the list is re-joined through the same SSOT so
     a hand-edited invite cannot carry a spelling the client would reject.
     """
-    if not isinstance(value, list) or not value or len(value) > _MAX_ENDPOINTS:
+    if not isinstance(value, list) or not value or len(value) > MAX_ENDPOINTS:
         raise InviteError("invalid_endpoints")
-    if not all(isinstance(entry, str) and 0 < len(entry) <= _MAX_ENDPOINT_CHARS for entry in value):
+    if not all(isinstance(entry, str) and 0 < len(entry) <= MAX_ENDPOINT_CHARS for entry in value):
         raise InviteError("invalid_endpoints")
     try:
         normalized = normalize_rendezvous_server_endpoints(",".join(value))

@@ -37,6 +37,12 @@ SelectionMode = Literal["folder", "files"]
 SHARE_DIRECTIONS: tuple[str, ...] = ("upload-only", "download-only", "bidirectional")
 SELECTION_MODES: tuple[str, ...] = ("folder", "files")
 
+# Bound of the discovery-server list a session may carry. The invite and the
+# recovery marker both store that list, so the limit lives with the plan they
+# describe instead of being re-guessed by each codec.
+MAX_ENDPOINTS = 4
+MAX_ENDPOINT_CHARS = 255
+
 # The creator's direction and the participant's are complementary: the host
 # serves what the participant consumes. Exchange is its own complement.
 PARTICIPANT_DIRECTION = {

@@ -507,6 +507,84 @@ class TestSessionLifecycle:
         assert not session.state_dir.exists()
         assert not session.marker_path.exists()
 
+    def test_the_marker_keeps_the_reach_and_continue_restores_it(self, tmp_path):
+        """A cross-network session must not be downgraded to mDNS by Continue."""
+        from dataclasses import replace
+
+        from hsync_common.filelock import lock_path_for
+
+        from hsync_desktop.temporary_share.session import (
+            adopt_recovered_session,
+            create_receive_session,
+            update_marker_phase,
+        )
+
+        home = tmp_path / "home"
+        home.mkdir()
+        cache = tmp_path / "cache"
+        folder = home / "Downloads" / "HSYNC 2026-12-12 10-00"
+        plan = replace(_host_plan("download-only"), endpoints=("rdv.example.net:9753",))
+        session = create_receive_session(
+            plan,
+            folder,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=home,
+            cache_root=cache,
+            create=True,
+        )
+        stored = json.loads(session.marker_path.read_text(encoding="utf-8"))
+        assert stored["endpoints"] == ["rdv.example.net:9753"]
+
+        locks = session.state_dir / "locks"
+        locks.mkdir()
+        lock_path_for(locks, str(session.folder)).write_text("", encoding="utf-8")
+        update_marker_phase(session, "stopped")
+        orphan = discover_orphans(cache, home=home)[0]
+        assert orphan.endpoints == ("rdv.example.net:9753",)
+
+        continued = adopt_recovered_session(orphan, cache_root=cache)
+
+        assert continued.plan.endpoints == ("rdv.example.net:9753",)
+
+    def test_an_absent_or_invalid_marker_reach_reads_as_local(self, tmp_path):
+        from dataclasses import replace
+
+        from hsync_common.filelock import lock_path_for
+
+        from hsync_desktop.temporary_share.session import (
+            create_receive_session,
+            update_marker_phase,
+        )
+
+        home = tmp_path / "home"
+        home.mkdir()
+        cache = tmp_path / "cache"
+        folder = home / "Downloads" / "HSYNC 2026-12-12 10-00"
+        session = create_receive_session(
+            replace(_host_plan("download-only"), endpoints=("rdv.example.net",)),
+            folder,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=home,
+            cache_root=cache,
+            create=True,
+        )
+        locks = session.state_dir / "locks"
+        locks.mkdir()
+        lock_path_for(locks, str(session.folder)).write_text("", encoding="utf-8")
+        update_marker_phase(session, "stopped")
+
+        for broken in (None, ["not a host at all"], [], ["ok.example.net"] * 5):
+            record = json.loads(session.marker_path.read_text(encoding="utf-8"))
+            if broken is None:
+                record.pop("endpoints", None)
+            else:
+                record["endpoints"] = broken
+            session.marker_path.write_text(json.dumps(record), encoding="utf-8")
+            orphan = discover_orphans(cache, home=home)[0]
+            assert orphan.endpoints == (), broken
+
     def test_orphan_cleanup_keeps_a_created_receive_folder_with_files(self, tmp_path):
         from hsync_desktop.temporary_share.session import cleanup_orphan
 

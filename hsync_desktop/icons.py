@@ -81,6 +81,13 @@ ICONS_DIR = Path(__file__).parent / "resources" / "icons"
 # clips, which turned an edge-to-edge glyph (the cloud) into a blob.
 HEADER_ICON_PX = 24
 
+# Glyph of the header's group/endpoint slot while a temporary share runs: the
+# session's users, on a clock (the share ends with the session). It must differ
+# from the LAN glyph of a persistent p2p share, because a temporary session is its
+# own kind of share and can also run through a discovery server; the reach never
+# changes this glyph, it is named in the tooltip.
+TEMPORARY_SHARE_ICON = "share-temporary"
+
 # Mapping of FreeDesktop icon names to fallback filenames
 # Add entries here when you add custom fallback icons
 _FALLBACK_MAP: dict[str, str] = {
@@ -88,6 +95,8 @@ _FALLBACK_MAP: dict[str, str] = {
     "network-cloud": "network-cloud.svg",
     "emblem-synchronizing": "emblem-synchronizing.svg",
     "network-p2p": "network-p2p.svg",
+    # Temporary share (header group/endpoint slot, see TEMPORARY_SHARE_ICON)
+    TEMPORARY_SHARE_ICON: "share-temporary.svg",
     "utilities-log-viewer": "utilities-log-viewer.svg",
     "preferences-desktop-theme": "preferences-desktop-theme.svg",
     "preferences-other": "preferences-other.svg",

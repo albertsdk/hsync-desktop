@@ -78,6 +78,12 @@ __all__ = ["TemporaryShareMixin"]
 COMPLETION_QUIET_MS = 1500
 
 
+def _reach_text(key: str, endpoints: tuple[str, ...]) -> str:
+    """Render a reach string, filling ``{endpoints}`` only when the session has some."""
+    text = tr(key)
+    return text.replace("{endpoints}", ", ".join(endpoints)) if endpoints else text
+
+
 class TemporaryShareMixin:
     """Session state, banner and end/cleanup flow for the main window."""
 
@@ -103,6 +109,9 @@ class TemporaryShareMixin:
     _path_label: Any
     _remote_label: Any
     _remote_icon: Any
+    # Provided by ``UiBuildMixin``; declared as a callable (never as a method body)
+    # so the typing hint cannot shadow the implementation in the MRO.
+    _endpoint_icon_name: Callable[[], str]
     _remote_base_tip: str
     _sync_dir_icon: Any
     _share_store: Any
@@ -713,24 +722,34 @@ class TemporaryShareMixin:
         self._apply_temporary_identity()
 
     def _apply_temporary_identity(self) -> None:
-        """Render the local-network identity without exposing the session bucket."""
+        """Render the session identity: its users, and the reach it actually uses."""
         session = self._temporary_session
         if session is None:
             return
+        endpoints = session.plan.endpoints
+        reach_key = (
+            "temporary.window.reach_rendezvous" if endpoints else "temporary.window.reach_lan"
+        )
         self._path_icon_label.setPixmap(icon("folder-open").pixmap(HEADER_ICON_PX, HEADER_ICON_PX))
         self._path_icon_label.show()
         self._path_label.setText(tr("temporary.window.title"))
-        self._path_label.setToolTip(tr("temporary.window.lan"))
+        self._path_label.setToolTip(_reach_text(reach_key, endpoints))
         self._path_label.show()
         self._shares_button.setVisible(False)
         self._apply_sync_direction_indicator(session.engine_direction)
         identity = tr("temporary.window.users")
-        self._remote_base_tip = identity
-        self._remote_icon.setPixmap(icon("network-p2p").pixmap(HEADER_ICON_PX, HEADER_ICON_PX))
-        self._remote_icon.setToolTip(identity)
+        tip_key = (
+            "temporary.window.users_tip_rendezvous" if endpoints else "temporary.window.users_tip"
+        )
+        reach = _reach_text(tip_key, endpoints)
+        self._remote_base_tip = reach
+        self._remote_icon.setPixmap(
+            icon(self._endpoint_icon_name()).pixmap(HEADER_ICON_PX, HEADER_ICON_PX)
+        )
+        self._remote_icon.setToolTip(reach)
         self._remote_icon.show()
         self._remote_label.setText(identity)
-        self._remote_label.setToolTip(identity)
+        self._remote_label.setToolTip(reach)
         self._remote_label.show()
 
     def _restore_temporary_header(self, session: TemporaryShareSession) -> None:

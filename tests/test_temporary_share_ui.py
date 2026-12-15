@@ -1327,10 +1327,65 @@ class TestTemporaryHeaderIdentity:
         try:
             assert window._remote_label.text() == tr("temporary.window.users")
             assert "hsync_" not in window._remote_label.text()
+            assert window._remote_icon.toolTip() == tr("temporary.window.users_tip")
+            assert window._path_label.toolTip() == tr("temporary.window.reach_lan")
             assert window._sync_dir_icon.toolTip() == tr("settings.sync_direction.upload_only")
         finally:
             window._temporary_session = None
             window._restore_temporary_header(session)
+
+    def test_a_rendezvous_session_names_its_discovery_servers(self, window, tmp_path):
+        session = _session(
+            TemporarySharePlan(
+                role="host",
+                direction="bidirectional",
+                password=PASSWORD,
+                endpoints=("rdv.example.net", "rdv2.example.net:443"),
+            ),
+            tmp_path,
+        )
+        window._temporary_session = session
+        window._apply_temporary_header()
+        try:
+            endpoints = "rdv.example.net, rdv2.example.net:443"
+            assert window._remote_label.text() == tr("temporary.window.users")
+            assert window._remote_icon.toolTip() == tr(
+                "temporary.window.users_tip_rendezvous"
+            ).replace("{endpoints}", endpoints)
+            assert window._remote_label.toolTip() == window._remote_icon.toolTip()
+            assert window._path_label.toolTip() == tr("temporary.window.reach_rendezvous").replace(
+                "{endpoints}", endpoints
+            )
+        finally:
+            window._temporary_session = None
+            window._restore_temporary_header(session)
+
+    def test_the_group_glyph_is_the_session_one(self, window, tmp_path, monkeypatch):
+        """The header must not borrow the persistent LAN (or server) glyph."""
+        from PySide6.QtGui import QIcon
+
+        from hsync_desktop.icons import TEMPORARY_SHARE_ICON
+        from hsync_desktop.main_window import temporary_share as module
+
+        session = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        window._temporary_session = session
+        requested: list[str] = []
+
+        def fake_icon(name: str) -> QIcon:
+            requested.append(name)
+            return QIcon()
+
+        monkeypatch.setattr(module, "icon", fake_icon)
+        try:
+            window._apply_temporary_identity()
+        finally:
+            window._temporary_session = None
+            window._restore_temporary_header(session)
+        assert TEMPORARY_SHARE_ICON in requested
+        assert "network-p2p" not in requested
 
     def test_joiner_uses_the_effective_local_direction(self, window, tmp_path):
         session = _session(
@@ -1361,6 +1416,9 @@ class TestTemporaryHeaderIdentity:
             window._restore_temporary_header(session)
 
     def test_badge_render_keeps_the_temporary_p2p_identity(self, window, tmp_path, monkeypatch):
+        import hsync_desktop.icons as icons_mod
+        from hsync_desktop.icons import TEMPORARY_SHARE_ICON
+
         session = _session(
             TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
             tmp_path,
@@ -1369,8 +1427,15 @@ class TestTemporaryHeaderIdentity:
         window._apply_temporary_header()
         window._local_path = str(tmp_path)
         seen: list[bool] = []
+        requested: list[str] = []
+        real_icon = icons_mod.icon
         monkeypatch.setattr(window, "_is_p2p_mode", lambda: False)
         monkeypatch.setattr(window, "_server_configured", lambda: True)
+        monkeypatch.setattr(
+            icons_mod,
+            "icon",
+            lambda name: requested.append(name) or real_icon(name),
+        )
 
         def derived(p2p: bool) -> tuple[str, str]:
             seen.append(p2p)
@@ -1380,7 +1445,11 @@ class TestTemporaryHeaderIdentity:
         try:
             window._render_connection_badge()
             assert seen == [True]
-            assert window._remote_icon.toolTip() == tr("temporary.window.users")
+            assert window._remote_icon.toolTip() == tr("temporary.window.users_tip")
+            # The badge rebuilds the base glyph: it must stay the session's, not
+            # fall back to the persistent LAN one.
+            assert TEMPORARY_SHARE_ICON in requested
+            assert "network-p2p" not in requested
         finally:
             window._temporary_session = None
             window._restore_temporary_header(session)

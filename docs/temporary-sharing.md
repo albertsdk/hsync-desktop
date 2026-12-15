@@ -59,6 +59,11 @@ engine's hidden `.hsyncfolder` sentinel; your files are not modified by the app.
 The banner shows the local path and connected participants, with **Invite**,
 **Open folder** and **End**; there is no time limit.
 
+While the session runs, the window header names the session instead of the saved
+share: **Temporary sharing** next to the folder icon, and the group as **HSYNC
+users**. Hover either of them to see how the devices find each other — on the
+local network, or through the discovery servers the invite names.
+
 If the installed client does not advertise the temporary options and events
 contract, the entry points are disabled with the missing capability named.
 When the session is ready, the invite window opens; choose **Copy invite** (the

@@ -154,5 +154,6 @@ The draft is persisted under `wizard/*`; see [wizard.md](modules/wizard.md).
 - Recovery marker v3 (`temporary-shares/<session_id>.json`, 0600): version,
   session id, bucket, engine root, owned snapshot, state, created_at, display
   label, selection mode, role/direction, creator coordinates, launch phase,
-  `folder_created`, folder/owned/state identities. It never contains the session
-  key or invite.
+  `folder_created`, `endpoints` (the discovery-server reach, so Continue keeps a
+  cross-network session cross-network), folder/owned/state identities. It never
+  contains the session key or invite.
