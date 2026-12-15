@@ -3326,6 +3326,7 @@ class TestInitialReconcile:
             _sync_state=("idle", 0, 0, 0),
             _sync_state_label=None,
             _set_sync_state=lambda *_a, **_k: None,
+            _mark_files_verified=lambda *_a, **_k: None,
             _sync_state_after_preview=lambda: ("in_sync", 0, 0, 0),
             _device_stats={},
             _pending_inventory=None,
@@ -3502,6 +3503,7 @@ class TestPostSyncStatusRefresh:
             _problems=ProblemRegistry(),
             _guard_paused_this_cycle=False,
             _record_cycle_outcome=lambda **_kwargs: None,
+            _mark_files_verified=lambda *_a, **_k: None,
         )
 
         EventsMixin._on_sync_completed(stub, {})
@@ -4317,6 +4319,7 @@ class TestPreviewChanges:
             _stop_preview_run=lambda: stops.append("stop"),
             _append_desktop_log=lambda *_a, **_k: None,
             _report_result=lambda *_a, **_k: None,
+            _mark_files_verified=lambda *_a, **_k: None,
         )
         EventsMixin._on_sync_completed(stub, {"uploaded": 2})
 
@@ -4353,6 +4356,7 @@ class TestPreviewChanges:
             _guard_paused_this_cycle=False,
             _record_cycle_outcome=lambda **_kwargs: None,
             _stop_preview_run=lambda: stops.append("stop"),
+            _mark_files_verified=lambda *_a, **_k: None,
         )
         EventsMixin._on_sync_completed(stub, {"uploaded": 1})
 
@@ -5664,13 +5668,31 @@ class TestSyncState:
         window._on_status_pass_ended({"outcome": "awaiting_inventory"})
 
         assert window._sync_state[0] == "waiting_inventory"
-        assert window._sync_state_label.text() == tr("sync.state.waiting_inventory")
+        # The bar states the reason (a shorter form of the same fact) and the
+        # state itself stays in the tooltip.
+        assert window._sync_state_label.text() == tr("sync.state.stale_waiting").replace(
+            "{count}", "1"
+        )
+        assert tr("tip.sync_state") in window._sync_state_label.toolTip()
 
     def test_no_device_pending_reads_no_devices(self, window):
         window._on_status_pass_started()
         window._on_status_pass_ended({"outcome": "no_comparable_devices"})
 
         assert window._sync_state[0] == "no_devices"
+        assert window._sync_state_label.text() == tr("sync.state.no_devices")
+        # Nothing to compare against is the state itself: no separate notice.
+        assert window._stale_notice is None
+        assert tr("tip.sync_state") in window._sync_state_label.toolTip()
+
+    def test_no_comparable_devices_clears_an_earlier_notice(self, window):
+        window._set_stale_notice("cancelled")
+        assert window._sync_state_label.text() == tr("sync.state.stale_cancelled")
+
+        window._on_status_pass_started()
+        window._on_status_pass_ended({"outcome": "no_comparable_devices"})
+
+        assert window._stale_notice is None
         assert window._sync_state_label.text() == tr("sync.state.no_devices")
 
     def test_a_dropped_link_keeps_the_last_known_file_status(self, window):
@@ -6409,23 +6431,69 @@ class TestPerDeviceSyncState:
         assert "A" * 8 in tooltip and "B" * 8 in tooltip
         assert "↓ 2" in tooltip and "↑ 1" in tooltip
 
-    def test_the_stale_banner_counts_missing_devices(self, window):
+    def test_the_bar_counts_the_devices_still_checking(self, window):
         window._on_status_pass_started()
         window._on_status_pass_ended(
             {"outcome": "awaiting_inventory", "missing_cids": ["B" * 21, "C" * 21]}
         )
 
-        banner = window._file_panel._stale_banner.text()
-        assert banner.startswith(tr("file.stale_waiting").replace("{count}", "2"))
-        assert "BBBBBBBB" not in banner and "CCCCCCCC" not in banner
+        label = window._sync_state_label
+        assert label.text() == tr("sync.state.stale_waiting").replace("{count}", "2")
+        tooltip = label.toolTip()
+        assert tooltip.startswith(tr("tip.stale_waiting").replace("{count}", "2"))
+        # The reason, not the device ids: the bar and its first line stay short.
+        assert "BBBBBBBB" not in tooltip and "CCCCCCCC" not in tooltip
 
-    def test_the_stale_banner_never_shows_a_placeholder_without_ids(self, window):
+    def test_the_bar_never_shows_a_placeholder_without_ids(self, window):
         window._on_status_pass_started()
         window._on_status_pass_ended({"outcome": "awaiting_inventory"})
 
-        assert window._file_panel._stale_banner.text().startswith(
-            tr("file.stale_waiting").replace("{count}", "1")
+        assert window._sync_state_label.text() == tr("sync.state.stale_waiting").replace(
+            "{count}", "1"
         )
+
+    def test_the_tooltip_carries_the_full_wording_and_the_last_check(self, window):
+        from hsync_desktop.sync_stamp import format_absolute
+
+        window._file_panel.table.mark_verified()
+        window._on_status_pass_started()
+        window._on_status_pass_ended({"outcome": "cancelled"})
+
+        label = window._sync_state_label
+        tooltip = label.toolTip()
+        assert label.text() == tr("sync.state.stale_cancelled")
+        assert tr("tip.stale_cancelled") in tooltip
+        suffix = tr("tip.stale_suffix").split("{time}")[0]
+        assert suffix in tooltip
+        verified_at = window._file_panel.last_verified_at
+        assert verified_at is not None
+        assert format_absolute(verified_at) in tooltip
+
+    def test_only_a_failed_check_uses_the_warning_tone(self, window):
+        label = window._sync_state_label
+        window._set_stale_notice("cancelled")
+        assert label.property("stale") == ""
+        window._set_stale_notice("failed")
+        assert label.property("stale") == "warning"
+        window._clear_stale_notice()
+        assert label.property("stale") == ""
+
+    def test_a_dropped_link_supersedes_the_notice(self, window):
+        window._set_stale_notice("membership")
+
+        window._set_sync_state("offline")
+
+        assert window._stale_notice is None
+        assert window._sync_state_label.text() == tr("sync.state.offline")
+
+    def test_a_complete_pass_drops_the_notice(self, window):
+        window._set_stale_notice("failed")
+
+        window._on_status_pass_started()
+        window._on_status_pass_ended({"outcome": "complete"})
+
+        assert window._stale_notice is None
+        assert window._sync_state_label.property("stale") == ""
 
     def test_the_waiting_state_names_the_inventory_gap(self, window):
         from hsync_desktop.i18n import tr as translate
@@ -6620,7 +6688,6 @@ class TestGroupPresenceHardening:
         )
 
         window._on_device_status("A" * 21, 0, 0, 4, "p1")
-        window._file_panel.mark_stale = lambda *_a, **_k: None
         verified: list[bool] = []
         window._file_panel.mark_verified = lambda: verified.append(True)
         window._on_status_pass_ended(
@@ -7929,15 +7996,17 @@ class TestComparisonScoping:
         window._on_preview_ended({"comparison_id": "p", "producer": "preview", "outcome": "failed"})
         assert stopped == [True]
 
-    def test_a_failed_preview_does_not_verify_or_clear_the_stale_banner(self, window):
+    def test_a_failed_preview_does_not_verify_or_clear_the_notice(self, window):
         verified: list[bool] = []
         stamped: list[bool] = []
         window._file_panel.mark_verified = lambda: verified.append(True)
         window._stamp_last_check = lambda: stamped.append(True)
+        window._set_stale_notice("cancelled")
         window._on_preview_started({"comparison_id": "p", "producer": "preview"})
         window._on_preview_ended({"comparison_id": "p", "producer": "preview", "outcome": "failed"})
         assert verified == []
         assert stamped == []
+        assert window._stale_notice is not None
         assert not window._comparison_in_flight
 
     def test_a_scoped_error_from_another_comparison_is_discarded(self, window):

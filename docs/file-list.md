@@ -112,15 +112,18 @@ not a verdict.
 
 A comparison can have to **wait for a device to finish preparing its file list**,
 for example a device that just joined after the last comparison. When that
-happens the last verified rows stay visible but the list shows an
-out-of-date banner above the path bar with the last check time and how many
-devices are still preparing, and the status area reports how many devices have
-published (for example **Devices: 2/3**); the rows are not presented as freshly
-verified. The banner clears when the next complete check updates the list.
+happens the last verified rows stay visible and the sync state in the status bar
+says how many devices are still preparing (for example **Waiting for 2
+devices**); its tooltip carries the full explanation and the moment the rows were
+last checked, and the status area also reports how many devices have published
+(for example **Devices: 2/3**). The rows are not presented as freshly verified.
 
-If another device takes over checking the share, or a device joins or leaves it,
-the last verified rows are marked out of date with a banner until the new check
-finishes; this keeps a handoff from showing an outdated "all synced".
+The same short status-bar notice marks the other reasons the list is out of date:
+another device took over the check, a device joined or left, the share changed
+during a check, or the last check did not finish (the only one tinted as a
+warning). The notice clears as soon as a complete check updates the list. With no
+other device to compare against, the status bar simply reads **No devices**:
+there is no verdict to invalidate, so no notice is added.
 
 While bytes are moving, a folder-independent activity line above the table shows
 how many files are active and the aggregate local rate. Per-file progress, speed

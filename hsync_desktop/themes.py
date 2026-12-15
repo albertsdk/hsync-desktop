@@ -428,6 +428,9 @@ QLabel#inlineWarning {{
     border-radius: 4px;
     padding: 4px 8px;
 }}
+QLabel#syncStateLabel[stale="warning"] {{
+    color: {problems_warning_fg};
+}}
 QLabel#mutedHint:disabled {{
     color: {disabled_text};
 }}

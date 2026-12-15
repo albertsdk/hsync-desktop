@@ -5540,46 +5540,30 @@ class TestThreadRelease:
         assert panel._released_threads == []
 
 
-class TestStaleBannerReset:
-    """A cleared panel carries no verdict from the previous run."""
+class TestPanelLayout:
+    """The list owns its rows: an out-of-date notice lives in the status bar."""
 
-    def test_clearing_the_panel_hides_the_banner_and_the_stamp(self, qtbot):
-        from hsync_desktop.file_panel import FilePanel
-
-        panel = FilePanel()
-        qtbot.addWidget(panel)
-        panel._table.mark_verified()
-        panel.mark_stale("stale")
-        assert panel.has_verified_snapshot()
-
-        panel.clear()
-
-        assert panel._stale_banner.isHidden()
-        assert not panel.has_verified_snapshot()
-
-    def test_marking_verified_still_hides_the_banner(self, qtbot):
-        from hsync_desktop.file_panel import FilePanel
-
-        panel = FilePanel()
-        qtbot.addWidget(panel)
-        panel.mark_stale("stale")
-        panel.mark_verified()
-        assert panel._stale_banner.isHidden()
-
-
-class TestStaleBannerPlacement:
-    def test_banner_sits_above_the_path_bar(self, qtbot):
+    def test_the_path_bar_is_the_first_row(self, qtbot):
         from hsync_desktop.file_panel import FilePanel
 
         panel = FilePanel()
         qtbot.addWidget(panel)
         layout = panel._table_container.layout()
         assert layout is not None
-        # Hidden widgets keep their slot: the banner never reorders the bar.
-        assert layout.indexOf(panel._stale_banner) == 0
-        assert layout.indexOf(panel._breadcrumb_label.parentWidget()) == 1
-        assert panel._stale_banner.isHidden()
+        assert layout.indexOf(panel._breadcrumb_label.parentWidget()) == 0
 
-        panel.mark_stale("stale")
-        assert not panel._stale_banner.isHidden()
-        assert panel._stale_banner.text().startswith("stale")
+    def test_verifying_or_clearing_adds_no_row(self, qtbot):
+        from hsync_desktop.file_panel import FilePanel
+
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        layout = panel._table_container.layout()
+        assert layout is not None
+        rows = layout.count()
+
+        panel.mark_verified()
+        assert layout.count() == rows
+
+        panel.clear()
+        assert layout.count() == rows
+        assert panel.last_verified_at is None

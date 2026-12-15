@@ -71,12 +71,23 @@ starts during a preview does not own the comparison state and its differing
 that pass buffer (`_abandon_comparison`) and then owns the state. A
 failed/cancelled preview, or a non-complete serving pass, abandons its partial
 rows without `mark_verified`/`stamp_last_check`/`record_cycle_outcome` and
-without clearing the stale banner (`FilePanel._stale_banner`, a dedicated layout
-row so hiding it never reorders the path bar; `file.stale_cancelled` names a pass
-whose scope changed mid-run). A scope change (new authority instance, new
-generation or membership) invalidates the last verified rows immediately.
-`FilePanel.clear()` drops both the rows and their verdict (`FileTransferTable.reset_verification`
-plus the banner), so an ended run never leaves a stale notice over an empty list.
+keeps the out-of-date notice (`EventsMixin._stale_notice`), which
+`_render_sync_state` renders on the bottom bar's `_sync_state_label`: the label
+shows the short `sync.state.stale_*` wording and the tooltip carries the full
+`tip.stale_*` sentence plus `tip.stale_suffix` (when the rows were last checked).
+No widget sits above the file list, so a notice never costs the table a row. The
+reasons are `waiting`, `authority`, `membership`, `cancelled` (a pass whose scope
+changed mid-run) and `failed`; only `failed` is tinted with the theme's warning
+colour (`QLabel#syncStateLabel[stale="warning"]`, re-polished when the level
+changes), the rest stay muted because they are normal group dynamics.
+`no_comparable_devices` produces no notice: the bar's `no_devices` state already
+says it and there is no verdict to invalidate. A state that says more than a
+stale verdict (`offline`, `idle`) drops the notice in `_set_sync_state`, because
+the bar shows one of the two and "Offline" already implies the last known rows. A
+scope change (new authority instance, new generation or membership) invalidates
+the last verified rows immediately. `_mark_files_verified` (`FilePanel.mark_verified` +
+`_clear_stale_notice`) and `SharesMixin._reset_for_share_switch` drop the notice,
+so an ended run never leaves it over an empty list.
 The plan dialog sets `self._plan_dialog_open` around `exec()` and the automatic
 previews (`_on_connected_refresh`, `_on_sync_completed`,
 `_on_files_added_on_disk`) are suppressed while it is open; after the modal the
@@ -1911,13 +1922,15 @@ The counts come from two sources, one per side of the comparison.
   for the others, so `in_sync` here means every device is converged (ADR 0042).
 * The roster scopes the verdict: `EventsMixin._pass_from_superseded_stint`
   refuses to verify a pass whose `authority_instance`/generation differs from the
-  current roster, discards its rows and marks the panel stale, and
+  current roster, discards its rows and reports the list out of date, and
   `EventsMixin._derive_roster_bar` re-derives the bar from the
   current roster (a device still `pending` reads `waiting_inventory`) so a device
   admitted after the last pass keeps the group out of `in_sync`. A new
   generation/stint or connected-membership change clears the previous rows and
-  marks the panel stale (`file.stale_authority` / `file.stale_membership`, with a
-  `file.stale_suffix` carrying the last verified timestamp); a membership change
+  reports the list out of date (`sync.state.stale_authority` /
+  `sync.state.stale_membership`, short labels on `_sync_state_label`, with
+  `tip.stale_authority` / `tip.stale_membership` and `tip.stale_suffix` — the last
+  verified moment — in its tooltip); a membership change
   does not abort a user preview, and a pass whose generation was replaced while
   it ran is not certified (`_pass_from_superseded_stint`).
 

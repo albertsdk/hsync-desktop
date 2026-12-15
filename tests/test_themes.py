@@ -219,6 +219,18 @@ class TestCommonQSS:
             assert "QToolButton#problemsBadge" in qss
             assert "{problems_" not in qss  # every placeholder was substituted
 
+    def test_the_sync_state_label_paints_its_warning_level(self):
+        """``EventsMixin._apply_stale_level`` sets the property; the theme paints it.
+
+        Without the matching selector the "check failed" reason would read like a
+        neutral one, and the token must come from the theme so dark mode keeps
+        contrast.
+        """
+        assert 'QLabel#syncStateLabel[stale="warning"] {' in themes._COMMON_QSS
+        for qss in (themes._light_qss(), themes._dark_qss()):
+            assert 'QLabel#syncStateLabel[stale="warning"]' in qss
+            assert "{problems_" not in qss  # every placeholder was substituted
+
     def test_action_card_is_neutral_so_it_never_looks_selected(self):
         """The action card is an action, not a persisted choice.
 

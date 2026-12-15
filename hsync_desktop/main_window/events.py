@@ -32,7 +32,7 @@ from hsync_desktop.settings import (
     SETTINGS_APP,
     SETTINGS_ORG,
 )
-from hsync_desktop.sync_stamp import SyncStamp, save_stamp
+from hsync_desktop.sync_stamp import SyncStamp, format_absolute, save_stamp
 from hsync_desktop.themes import (
     COLOR_CONNECTED,
     COLOR_DISCONNECTED,
@@ -42,6 +42,29 @@ from hsync_desktop.themes import (
 # Minimum spacing between scan-triggered previews: a burst of missed events
 # (many renames in a row) coalesces into at most one extra full scan per window.
 _SCAN_PREVIEW_COOLDOWN_S = 15.0
+
+# An out-of-date file list is reported in the bottom bar: a short label there and
+# the full wording in its tooltip, so the list itself never loses a row to a
+# notice. The label keys take the reason's parameters (``{count}``).
+_STALE_LABEL_KEYS = {
+    "waiting": "sync.state.stale_waiting",
+    "failed": "sync.state.stale_failed",
+    "cancelled": "sync.state.stale_cancelled",
+    "authority": "sync.state.stale_authority",
+    "membership": "sync.state.stale_membership",
+}
+_STALE_DETAIL_KEYS = {
+    "waiting": "tip.stale_waiting",
+    "failed": "tip.stale_failed",
+    "cancelled": "tip.stale_cancelled",
+    "authority": "tip.stale_authority",
+    "membership": "tip.stale_membership",
+}
+# Only a check that did not finish is abnormal; the other reasons are the normal
+# dynamics of a group (a device preparing its list, a handoff, a join/leave).
+_STALE_WARNING_REASONS = frozenset({"failed"})
+# States that say more than an out-of-date list and therefore replace its notice.
+_STALE_SUPERSEDED_STATES = frozenset({"offline", "idle"})
 
 # How long a live link must stay silent before its loss is announced. A drop is
 # a *suspicion* at first: the client retries on its own, and a presence heartbeat
@@ -95,6 +118,10 @@ class EventsMixin:
     _role_known: bool
     _is_master: bool | None
     _connected: bool
+    # The out-of-date notice as (reason, params), or None when the list is
+    # current: rendered short on the bottom bar with the full wording in its
+    # tooltip (see ``_set_stale_notice``).
+    _stale_notice: tuple[str, dict[str, object]] | None
     # Per-device backlog of the last serving pass, and the last "waiting for the
     # inventory" counts (published, expected).
     _device_stats: dict[str, tuple[int, int, int]]
@@ -306,10 +333,43 @@ class EventsMixin:
 
         States: ``idle`` (no run/no link), ``checking`` (a preview is running),
         ``no_devices`` (nothing to compare against), ``in_sync``, ``pending``
-        (downloads/uploads) and ``pending_other`` (only deletes/renames).
+        (downloads/uploads) and ``pending_other`` (only deletes/renames). A state
+        that says more than a stale verdict (no run, no link) drops the notice: the
+        bar cannot show both, and "Offline" already implies the last known rows.
         """
         self._sync_state = (state, downloads, uploads, others)
+        if state in _STALE_SUPERSEDED_STATES:
+            self._stale_notice = None
         self._render_sync_state()
+
+    def _set_stale_notice(self, reason: str, **params: object) -> None:
+        """Report the file list as out of date, short in the bar, detailed in the tooltip.
+
+        ``reason`` selects both wordings (``_STALE_LABEL_KEYS`` /
+        ``_STALE_DETAIL_KEYS``) and ``params`` fill their placeholders; storing
+        the reason instead of a rendered string keeps a language change working.
+        """
+        self._stale_notice = (reason, dict(params))
+        self._render_sync_state()
+
+    def _clear_stale_notice(self) -> None:
+        """Drop the out-of-date notice (a comparison answered or the share changed)."""
+        if self._stale_notice is None:
+            return
+        self._stale_notice = None
+        self._render_sync_state()
+
+    @staticmethod
+    def _stale_text(key: str, params: dict[str, object]) -> str:
+        text = tr(key)
+        for name, value in params.items():
+            text = text.replace(f"{{{name}}}", str(value))
+        return text
+
+    def _mark_files_verified(self) -> None:
+        """A comparison answered: stamp the rows and drop any out-of-date notice."""
+        self._file_panel.mark_verified()
+        self._clear_stale_notice()
 
     def _render_sync_state(self) -> None:
         """Render the remembered sync state with the active language."""
@@ -317,7 +377,12 @@ class EventsMixin:
         if label is None:
             return
         state, downloads, uploads, others = self._sync_state
-        if state == "pending":
+        notice = self._stale_notice
+        if notice is not None:
+            # The notice names why the list cannot be trusted right now; it is
+            # what the user needs from the bar, and the state stays in the tooltip.
+            text = self._stale_text(_STALE_LABEL_KEYS[notice[0]], notice[1])
+        elif state == "pending":
             text = (
                 tr("sync.state.pending")
                 .replace("{download}", str(downloads))
@@ -332,16 +397,20 @@ class EventsMixin:
         # bound to the ``checking`` state, which is also the resting "waiting for
         # a file-set answer" (a link that came up, an inventory still missing) and
         # not work happening now. Buffered through ``BusyText`` so a fast
-        # comparison never flickers.
+        # comparison never flickers. A notice is a resting verdict, so it never
+        # animates.
         busy = getattr(self, "_sync_busy", None)
         if busy is not None:
             busy.set_text(text)
-            if self._activity == "syncing" or (self._comparison_in_flight and state == "checking"):
+            if notice is None and (
+                self._activity == "syncing" or (self._comparison_in_flight and state == "checking")
+            ):
                 busy.start()
             else:
                 busy.stop()
         else:
             label.setText(text)
+        self._apply_stale_level(label, notice)
         # The bar is also the comparison's entry point: a state that names pending
         # work invites the click that shows the plan (see ``eventFilter``).
         clickable = state in ("pending", "pending_other") and self._can_preview_changes()
@@ -353,15 +422,41 @@ class EventsMixin:
             tooltip = f"{tooltip}\n{tr('tip.sync_state_click')}"
         label.setToolTip(tooltip)
 
+    @staticmethod
+    def _apply_stale_level(label, notice: tuple[str, dict[str, object]] | None) -> None:
+        """Tint the label only for the reasons that need attention.
+
+        The colour comes from the theme (``QLabel#syncStateLabel[stale="warning"]``),
+        so light and dark stay correct; re-polishing is what makes Qt re-evaluate
+        a dynamic-property selector after the value changes.
+        """
+        level = "warning" if notice is not None and notice[0] in _STALE_WARNING_REASONS else ""
+        if label.property("stale") == level:
+            return
+        label.setProperty("stale", level)
+        style = label.style()
+        style.unpolish(label)
+        style.polish(label)
+
     def _sync_state_tooltip(self) -> str:
         """Explain the state, with one line per device on a serving pass.
 
         The bar answers "is every device converged?" with the device furthest
         behind, so the detail names the devices instead of hiding them behind a
         union count. Labels are resolved through the roster (self/serving marks,
-        duplicate disambiguation) and bounded by ``ROSTER_DISPLAY_CAP``.
+        duplicate disambiguation) and bounded by ``ROSTER_DISPLAY_CAP``. An
+        out-of-date notice opens the tooltip with its full wording and the moment
+        the shown rows were last compared.
         """
-        lines = [tr("tip.sync_state")]
+        lines: list[str] = []
+        notice = self._stale_notice
+        if notice is not None:
+            lines.append(self._stale_text(_STALE_DETAIL_KEYS[notice[0]], notice[1]))
+            panel = getattr(self, "_file_panel", None)
+            verified_at = panel.last_verified_at if panel is not None else None
+            if verified_at:
+                lines.append(tr("tip.stale_suffix").replace("{time}", format_absolute(verified_at)))
+        lines.append(tr("tip.sync_state"))
         if self._pending_inventory is not None:
             published, expected = self._pending_inventory
             lines.append(f"{tr('label.peers')} {published}/{expected}")
@@ -587,13 +682,13 @@ class EventsMixin:
             # this group; the new authority's pass must re-establish them.
             self._clear_serving_verdicts()
             if self._file_panel.has_verified_snapshot():
-                self._file_panel.mark_stale(tr("file.stale_authority"))
+                self._set_stale_notice("authority")
         elif scope_changed or membership_changed:
             # Same authority, but its admitted publishers or membership changed:
             # the last verified rows no longer describe the current scope.
             self._clear_serving_verdicts()
             if not self._comparison_in_flight and self._file_panel.has_verified_snapshot():
-                self._file_panel.mark_stale(tr("file.stale_membership"))
+                self._set_stale_notice("membership")
 
         self._apply_peer_group_counts(connected, known)
         self._render_group_roster(view)
@@ -1319,7 +1414,7 @@ class EventsMixin:
                 self._report_result(tr("preview.no_actions"), success=False)
             return
         if not was_scoped and self._engine.is_running:
-            self._file_panel.mark_verified()
+            self._mark_files_verified()
             # The cycle may have reconciled a path whose live rename/add event
             # was missed while the link was down (the scan then shows a stale
             # "Local"). Refresh the statuses so a file now present on both sides
@@ -1470,23 +1565,23 @@ class EventsMixin:
                 self._pending_inventory = _inventory_counts(meta)
                 if not self._link_down:
                     self._set_sync_state("waiting_inventory")
-                waiting = len(missing) or 1
-                self._file_panel.mark_stale(
-                    tr("file.stale_waiting").replace("{count}", str(waiting))
-                )
+                self._set_stale_notice("waiting", count=len(missing) or 1)
             elif outcome == "no_comparable_devices":
+                # Nothing to compare against is a plain state, not a stale notice:
+                # the bar already says "No devices" and the list holds no verdict
+                # to invalidate.
                 if not self._link_down:
                     self._set_sync_state("no_devices")
-                self._file_panel.mark_stale(tr("file.stale_no_comparable"))
+                self._clear_stale_notice()
             elif outcome == "cancelled":
                 if not self._link_down:
                     self._set_sync_state("checking")
-                self._file_panel.mark_stale(tr("file.stale_cancelled"))
+                self._set_stale_notice("cancelled")
             else:
                 # A failed pass is not proof that no device is connected.
                 if not self._link_down:
                     self._set_sync_state("checking" if self._peers_total > 1 else "no_devices")
-                self._file_panel.mark_stale(tr("file.stale_failed"))
+                self._set_stale_notice("failed")
             return
         # A complete pass from a serving stint the roster has since superseded
         # cannot vouch for the share: discard its rows and wait for the new one.
@@ -1494,10 +1589,10 @@ class EventsMixin:
             self._abandon_comparison()
             if not self._link_down:
                 self._set_sync_state("checking")
-            self._file_panel.mark_stale(tr("file.stale_cancelled"))
+            self._set_stale_notice("cancelled")
             return
         self._append_desktop_log("INFO", "--- File status updated ---")
-        self._file_panel.mark_verified()
+        self._mark_files_verified()
         self._set_sync_state(*self._serving_sync_state())
         self._stamp_last_check()
         self._end_comparison()
@@ -1650,7 +1745,7 @@ class EventsMixin:
             # in-flight flag, but the preview still failed.
             self._comparison_errored = True
             return
-        self._file_panel.mark_verified()
+        self._mark_files_verified()
         self._stamp_last_check()
         # Apply the verdicts first: a plan item dropped because a terminal event
         # settled its path is also retired from the counters, so the bar and the

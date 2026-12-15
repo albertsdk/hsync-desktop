@@ -192,6 +192,7 @@ class SharesMixin:
         self._user_stopped = False
         self._problems.clear_all()
         self._file_panel.clear()
+        self._clear_stale_notice()
         self._set_log_share(self._share_store.active_id())
         self._apply_settings_changes()
         self._sync_shares_button()

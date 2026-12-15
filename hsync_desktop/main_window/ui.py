@@ -595,7 +595,12 @@ class UiBuildMixin:
         # reachable, never whether the file sets match. This label answers that
         # second question (set by the preview/file-status flow in events.py).
         self._sync_state_label = QLabel(self.centralWidget())
+        self._sync_state_label.setObjectName("syncStateLabel")
         self._sync_state = ("idle", 0, 0, 0)
+        # The out-of-date notice of the last comparison, as (reason, params):
+        # rendered as a short label with the full wording in the tooltip, so the
+        # file list never loses a row to it.
+        self._stale_notice: tuple[str, dict[str, object]] | None = None
         # Data-movement phase reported by the engine (``syncing``/``idle``): it
         # animates this label without changing the text, so the bar keeps
         # answering "do the file sets match?" while a cycle runs.

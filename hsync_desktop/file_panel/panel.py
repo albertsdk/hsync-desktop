@@ -58,7 +58,6 @@ from hsync_desktop.file_panel.workers import DirectoryScanWorker, ImportWorker
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon as get_icon
 from hsync_desktop.settings.ignore_rules import RuleEdit, extra_ignore_patterns, update_rules
-from hsync_desktop.sync_stamp import format_absolute
 from hsync_desktop.ui.loader import load_ui_widget
 
 # Explorer's breadcrumb separates segments with ">", while GNOME Files and
@@ -263,14 +262,6 @@ class FilePanel(QWidget):
         nav_layout.addWidget(self._btn_search)
 
         self._released_threads: list[QThread] = []
-        # The stale notice belongs to the whole panel, above the path bar: it
-        # describes the list, not the current folder. Hidden widgets still
-        # occupy their slot, so toggling it never shifts the bar or the table.
-        self._stale_banner = QLabel(self._table_container)
-        self._stale_banner.setWordWrap(True)
-        self._stale_banner.setStyleSheet("padding: 4px 6px;")
-        self._stale_banner.hide()
-        table_layout.addWidget(self._stale_banner)
         table_layout.addWidget(nav_bar)
         self._activity_label = QLabel(self._table_container)
         self._activity_label.setStyleSheet("padding: 2px 6px;")
@@ -562,14 +553,13 @@ class FilePanel(QWidget):
     def clear(self) -> None:
         """Drop the shown rows and every verdict that described them.
 
-        The verified stamp and the stale banner belong to the rows on screen: an
-        emptied panel cannot claim a comparison, so both go with it.
+        The verified stamp belongs to the rows on screen: an emptied panel
+        cannot claim a comparison, so it goes with them.
         """
         self._consistency_timer.stop()
         self._release_threads_for_teardown()
         self._table.clear_transfers()
         self._table.reset_verification()
-        self._hide_stale_banner()
         self._detail.clear()
         self._status_snapshot = None
 
@@ -1569,27 +1559,15 @@ class FilePanel(QWidget):
     def mark_verified(self) -> None:
         """Record that the rows were compared with the remote just now."""
         self._table.mark_verified()
-        self._hide_stale_banner()
 
-    def _hide_stale_banner(self) -> None:
-        banner = getattr(self, "_stale_banner", None)
-        if banner is not None:
-            banner.hide()
+    @property
+    def last_verified_at(self) -> float | None:
+        """When the shown rows were last compared, ``None`` if never."""
+        return self._table.last_verified_at
 
     def has_verified_snapshot(self) -> bool:
         """Whether the panel currently shows a verified snapshot."""
         return self._table.last_verified_at is not None
-
-    def mark_stale(self, message: str) -> None:
-        """Keep the rows visible but mark the last verified snapshot stale."""
-        banner = getattr(self, "_stale_banner", None)
-        if banner is not None:
-            verified_at = self._table.last_verified_at
-            if verified_at:
-                suffix = tr("file.stale_suffix").replace("{time}", format_absolute(verified_at))
-                message = f"{message} {suffix}"
-            banner.setText(message)
-            banner.show()
 
     def set_activity(self, summary: str | None, rows: list[str] | None = None) -> None:
         """Show folder-independent live activity: a summary and per-file rows."""
