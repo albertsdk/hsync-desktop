@@ -111,8 +111,8 @@ class TestInvite:
         "text",
         [
             "",
-            "hsync-share:v2:",
-            "hsync-share:v3:AAAA",
+            "hsync-share:v1:",
+            "hsync-share:v2:AAAA",
             "just some text",
         ],
     )

@@ -11,7 +11,7 @@ offers, so a joining device can pre-check free space before starting. The receiv
 validates every field, and the serving side re-checks the direction at the data
 plane, so a forged or edited invite can only fail closed.
 
-Format: ``hsync-share:v2:`` followed by unpadded URL-safe base64 of compact,
+Format: ``hsync-share:v1:`` followed by unpadded URL-safe base64 of compact,
 key-sorted JSON. Decoding is strict (canonical base64, exact key set, bounded
 lengths) so two spellings never decode to one invite. ``endpoints`` optionally
 names the rendezvous servers a cross-network session uses; without it the share
@@ -53,7 +53,7 @@ __all__ = [
     "qr_matrix",
 ]
 
-INVITE_PREFIX = "hsync-share:v2:"
+INVITE_PREFIX = "hsync-share:v1:"
 _MAX_INVITE_CHARS = 2048
 _MAX_NAME_CHARS = 64
 _CODE_RE = re.compile(r"^[0-9]{5}$")
