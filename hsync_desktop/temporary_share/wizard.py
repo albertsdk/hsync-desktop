@@ -6,17 +6,18 @@
 The wizard only owns presentation and validation; the main window owns paths,
 the engine and lifecycle. It replaces the former single create/join dialogs so
 the user sees one decision at a time and the same visual language as the Setup
-wizard: direction cards, Settings toggle switches and the inline password
-reveal.
+wizard: direction cards, Settings toggle switches.
 """
 
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
+from hsync_common.format import format_bytes
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -46,6 +47,8 @@ from hsync_desktop.wizard.stepper import StepIndicator
 from hsync_desktop.wizard.widgets import PrimaryButton, RadioCard, section_title
 
 __all__ = ["CreateTemporaryShareWizard", "JoinTemporaryShareWizard"]
+
+_Selection = tuple[str, Path | None, tuple[Path, ...], str | None]
 
 _DIRECTIONS = (
     ("upload-only", "temporary.direction.send_only", "sync-upload"),
@@ -80,6 +83,34 @@ def _toggle_row(label: str, toggle: ToggleSwitch, description: str = "") -> QWid
     return row
 
 
+def _free_space_text(folder: Path | None) -> str | None:
+    """Review line for the free space at *folder*, in the best-fitting unit."""
+    try:
+        free = shutil.disk_usage(folder or Path.home()).free
+    except OSError:
+        return None
+    return tr("temporary.summary.free").replace("{free}", format_bytes(free))
+
+
+def _saved_share_warning() -> QLabel:
+    label = QLabel(tr("temporary.select.saved_share_warning"))
+    label.setObjectName("inlineWarning")
+    label.setWordWrap(True)
+    label.hide()
+    return label
+
+
+def _apply_saved_share_warning(
+    label: QLabel,
+    selection: _Selection,
+    probe: Callable[[Path], bool] | None,
+) -> None:
+    """Show the warning only for a folder mode whose folder overlaps a saved root."""
+    mode, folder, _sources, _problem = selection
+    overlaps = mode == "folder" and folder is not None and probe is not None and probe(folder)
+    label.setVisible(overlaps)
+
+
 class _TemporaryWizard(QDialog):
     """Shared navigation shell; subclasses provide the pages."""
 
@@ -91,6 +122,9 @@ class _TemporaryWizard(QDialog):
         steps: int,
         step_keys: tuple[str, ...],
         back_to_setup: bool = False,
+        persistent_folder_probe: Callable[[Path], bool] | None = None,
+        preflight_start: Callable[[TemporarySharePlan], str | None] | None = None,
+        confirm_start: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
@@ -101,6 +135,11 @@ class _TemporaryWizard(QDialog):
         self._plan: TemporarySharePlan | None = None
         self._back_to_setup = back_to_setup
         self._return_to_setup = False
+        # A refused preflight or a declined confirmation keeps the review page
+        # open instead of closing the wizard back to the main window.
+        self._persistent_folder_probe = persistent_folder_probe
+        self._preflight_start = preflight_start
+        self._confirm_start = confirm_start
 
         root = QVBoxLayout(self)
         self._subtitle = QLabel(tr("wizard.subtitle"), self)
@@ -191,6 +230,12 @@ class _TemporaryWizard(QDialog):
         plan = self.build_plan()
         if plan is None:
             return
+        problem = self._preflight_start(plan) if self._preflight_start else None
+        if problem:
+            self._show_error(problem)
+            return
+        if self._confirm_start is not None and not self._confirm_start():
+            return
         self._plan = plan
         self.accept()
 
@@ -215,6 +260,9 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         *,
         initial_folder: Path | None = None,
         back_to_setup: bool = False,
+        persistent_folder_probe: Callable[[Path], bool] | None = None,
+        preflight_start: Callable[[TemporarySharePlan], str | None] | None = None,
+        confirm_start: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__(
             tr("temporary.create.title"),
@@ -227,6 +275,9 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
                 "temporary.wizard.step.review",
             ),
             back_to_setup=back_to_setup,
+            persistent_folder_probe=persistent_folder_probe,
+            preflight_start=preflight_start,
+            confirm_start=confirm_start,
         )
         self._direction = "bidirectional"
 
@@ -264,6 +315,9 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             folder_label=tr("temporary.select.share_folder"),
         )
         content_layout.addWidget(self._selection)
+        self._content_warning = _saved_share_warning()
+        content_layout.addWidget(self._content_warning)
+        self._selection.selection_changed.connect(self._refresh_content_warning)
         content_layout.addStretch(1)
         self.add_page(content_page, tr("wizard.content_title"))
 
@@ -271,7 +325,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         options_page = QWidget(self)
         options_layout = QVBoxLayout(options_page)
         self._code = ToggleSwitch(options_page)
-        self._code.setChecked(True)
+        self._code.setChecked(False)
         options_layout.addWidget(
             _toggle_row(
                 tr("temporary.create.code"),
@@ -280,6 +334,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             )
         )
         self._auto_end = ToggleSwitch(options_page)
+        self._auto_end.setChecked(True)
         options_layout.addWidget(
             _toggle_row(
                 tr("temporary.auto_end.title"),
@@ -296,9 +351,6 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         self._review = QLabel(review_page)
         self._review.setWordWrap(True)
         review_layout.addWidget(self._review)
-        stop_warning = QLabel(tr("temporary.summary.stop_warning"), review_page)
-        stop_warning.setWordWrap(True)
-        review_layout.addWidget(stop_warning)
         review_layout.addStretch(1)
         self.add_page(review_page, tr("wizard.review_title"))
 
@@ -310,11 +362,10 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         if not hasattr(self, "_selection"):
             return
         sender_only = self._direction == "upload-only"
-        receiving_only = self._direction == "download-only"
         self._selection.set_allow_files(sender_only)
-        # Receiving has a single target: the folder picker is the whole step, so
-        # the "share a folder" radio is redundant noise.
-        self._selection.set_folder_choice_visible(not receiving_only)
+        # Only sending has two targets (a folder in place or selected files);
+        # receive and exchange use the single implicit folder below.
+        self._selection.set_mode_choice_visible(sender_only)
         if sender_only:
             self._selection.set_folder_label(tr("temporary.select.share_folder"))
         elif self._direction == "download-only":
@@ -322,19 +373,23 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         else:
             self._selection.set_folder_label(tr("temporary.select.exchange_folder"))
 
+    def _refresh_content_warning(self) -> None:
+        _apply_saved_share_warning(
+            self._content_warning, self._selection.selection(), self._persistent_folder_probe
+        )
+
     def on_page_shown(self, index: int) -> None:
         if index == 1:
-            sender_only = self._direction == "upload-only"
-            if self._direction == "download-only":
-                # The folder label below already says where the files land.
-                self._content_hint.hide()
-            else:
-                self._content_hint.setText(
-                    tr("wizard.content_hint" if sender_only else "wizard.folder_hint")
-                )
+            # Only sending needs guidance: receive and exchange have a single,
+            # labelled folder target whose purpose the label already states.
+            if self._direction == "upload-only":
+                self._content_hint.setText(tr("wizard.content_hint"))
                 self._content_hint.show()
+            else:
+                self._content_hint.hide()
+            self._refresh_content_warning()
         if index == 3:
-            mode, folder, sources, _problem = self._selection.selection()
+            _mode, folder, _sources, _problem = self._selection.selection()
             parts = [
                 tr("temporary.summary.direction").replace(
                     "{direction}", tr(_direction_label_key(self._direction))
@@ -346,15 +401,11 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
                 if self._auto_end.isChecked()
                 else tr("temporary.summary.auto_end_off"),
             ]
-            if mode == "files":
-                parts.append(tr("temporary.summary.files").replace("{count}", str(len(sources))))
-            elif folder is not None:
+            if folder is not None:
                 parts.append(tr("temporary.summary.folder_path").replace("{path}", str(folder)))
-            try:
-                free_mb = shutil.disk_usage(folder or Path.home()).free // (1024 * 1024)
-                parts.append(tr("temporary.summary.free").replace("{free}", str(free_mb)))
-            except OSError:
-                pass
+            free_text = _free_space_text(folder)
+            if free_text is not None:
+                parts.append(free_text)
             self._review.setText("\n\n".join(parts))
 
     def validate_page(self, index: int) -> str | None:
@@ -389,6 +440,9 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
         *,
         initial_folder: Path | None = None,
         back_to_setup: bool = False,
+        persistent_folder_probe: Callable[[Path], bool] | None = None,
+        preflight_start: Callable[[TemporarySharePlan], str | None] | None = None,
+        confirm_start: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__(
             tr("temporary.join.title"),
@@ -400,6 +454,9 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
                 "temporary.wizard.step.review",
             ),
             back_to_setup=back_to_setup,
+            persistent_folder_probe=persistent_folder_probe,
+            preflight_start=preflight_start,
+            confirm_start=confirm_start,
         )
         self._invite_plan: TemporarySharePlan | None = None
         self._initial_folder = initial_folder
@@ -424,9 +481,6 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
 
         content_page = QWidget(self)
         content_layout = QVBoxLayout(content_page)
-        self._join_hint = QLabel(content_page)
-        self._join_hint.setWordWrap(True)
-        content_layout.addWidget(self._join_hint)
         self._join_selection = FolderSelectionControls(
             content_page,
             allow_files=False,
@@ -436,6 +490,9 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
         )
         self._join_selection.setVisible(False)
         content_layout.addWidget(self._join_selection)
+        self._join_warning = _saved_share_warning()
+        content_layout.addWidget(self._join_warning)
+        self._join_selection.selection_changed.connect(self._refresh_join_warning)
         content_layout.addStretch(1)
         self.add_page(content_page, tr("wizard.join_content_title"))
 
@@ -446,6 +503,7 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
         review_layout.addWidget(self._join_review)
         self._join_auto_end = ToggleSwitch(review_page)
         self._join_auto_end.toggled.connect(lambda _checked: self.on_page_shown(2))
+        review_layout.addSpacing(12)
         review_layout.addWidget(
             _toggle_row(
                 tr("temporary.auto_end.title"),
@@ -453,9 +511,6 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
                 tr("temporary.auto_end.desc"),
             )
         )
-        stop_warning = QLabel(tr("temporary.summary.stop_warning"), review_page)
-        stop_warning.setWordWrap(True)
-        review_layout.addWidget(stop_warning)
         review_layout.addStretch(1)
         self.add_page(review_page, tr("wizard.review_title"))
         self._show_page(0)
@@ -473,61 +528,57 @@ class JoinTemporaryShareWizard(_TemporaryWizard):
             return
         direction = tr(_direction_label_key(plan.participant_direction))
         text = tr("temporary.summary.direction").replace("{direction}", direction)
-        if plan.code:
-            text = f"{text} · {tr('temporary.invite.code')}: {plan.code}"
         self._invite_preview.setText(text)
         self._invite_preview.show()
 
     def _configure_join_selection(self, participant_direction: str) -> None:
-        if participant_direction == self._selection_direction:
-            self._join_selection.setVisible(True)
-            return
-        self._selection_direction = participant_direction
-        self._join_selection.set_allow_files(participant_direction == "upload-only")
-        self._join_selection.set_folder_choice_visible(participant_direction != "download-only")
-        if participant_direction == "upload-only":
-            self._join_selection.set_folder_label(tr("temporary.select.share_folder"))
-        elif participant_direction == "download-only":
-            self._join_selection.set_folder_label(tr("temporary.select.receive_folder"))
-            self._join_selection.set_folder(suggested_receive_folder())
-        else:
-            self._join_selection.set_folder_label(tr("temporary.select.exchange_folder"))
+        if participant_direction != self._selection_direction:
+            self._selection_direction = participant_direction
+            self._join_selection.set_allow_files(participant_direction == "upload-only")
+            # A sending participant picks a folder or files; receive and exchange
+            # have the single implicit folder below.
+            self._join_selection.set_mode_choice_visible(participant_direction == "upload-only")
+            if participant_direction == "upload-only":
+                self._join_selection.set_folder_label(tr("temporary.select.share_folder"))
+            elif participant_direction == "download-only":
+                self._join_selection.set_folder_label(tr("temporary.select.receive_folder"))
+                self._join_selection.set_folder(suggested_receive_folder())
+            else:
+                self._join_selection.set_folder_label(tr("temporary.select.exchange_folder"))
         self._join_selection.setVisible(True)
+
+    def _refresh_join_warning(self) -> None:
+        _apply_saved_share_warning(
+            self._join_warning, self._join_selection.selection(), self._persistent_folder_probe
+        )
 
     def on_page_shown(self, index: int) -> None:
         if index == 1:
             plan = self._decode()
             if plan is not None:
                 self._configure_join_selection(plan.participant_direction)
-                self._join_hint.setText(
-                    tr("wizard.join_content_hint").replace(
-                        "{direction}",
-                        tr(_direction_label_key(plan.participant_direction)),
-                    )
-                )
+                self._refresh_join_warning()
         if index == 2:
             plan = self._decode()
             if plan is None:
                 self._join_review.setText("")
                 return
             direction = tr(_direction_label_key(plan.participant_direction))
-            mode, folder, sources, _problem = self._join_selection.selection()
+            _mode, folder, _sources, _problem = self._join_selection.selection()
             parts = [
                 tr("temporary.summary.direction").replace("{direction}", direction),
-                tr("temporary.summary.code_on") if plan.code else tr("temporary.summary.code_off"),
+                tr("temporary.summary.code_value").replace("{code}", plan.code)
+                if plan.code
+                else tr("temporary.summary.code_off"),
                 tr("temporary.summary.auto_end_on")
                 if self._join_auto_end.isChecked()
                 else tr("temporary.summary.auto_end_off"),
             ]
-            if mode == "files":
-                parts.append(tr("temporary.summary.files").replace("{count}", str(len(sources))))
-            elif folder is not None:
+            if folder is not None:
                 parts.append(tr("temporary.summary.folder_path").replace("{path}", str(folder)))
-            try:
-                free_mb = shutil.disk_usage(folder or Path.home()).free // (1024 * 1024)
-                parts.append(tr("temporary.summary.free").replace("{free}", str(free_mb)))
-            except OSError:
-                pass
+            free_text = _free_space_text(folder)
+            if free_text is not None:
+                parts.append(free_text)
             self._join_review.setText("\n\n".join(parts))
 
     def validate_page(self, index: int) -> str | None:

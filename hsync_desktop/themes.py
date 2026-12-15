@@ -421,6 +421,13 @@ QLabel#statusError {{
 QLabel#mutedHint {{
     color: {muted_text};
 }}
+QLabel#inlineWarning {{
+    background-color: {problems_warning_bg};
+    color: {problems_warning_fg};
+    border: 1px solid {problems_warning_border};
+    border-radius: 4px;
+    padding: 4px 8px;
+}}
 QLabel#mutedHint:disabled {{
     color: {disabled_text};
 }}

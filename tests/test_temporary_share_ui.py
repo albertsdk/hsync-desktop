@@ -45,12 +45,12 @@ def _session(plan: TemporarySharePlan, tmp_path: Path) -> TemporaryShareSession:
 
 
 class TestCreateWizard:
-    def test_a_generated_key_and_code_produce_a_host_plan(self, qtbot, tmp_path):
+    def test_a_generated_key_produces_a_host_plan(self, qtbot, tmp_path):
         folder = tmp_path / "shared"
         folder.mkdir()
         wizard = CreateTemporaryShareWizard(initial_folder=folder)
         qtbot.addWidget(wizard)
-        assert wizard._code.isChecked()
+        assert wizard._code.isChecked() is False
         wizard._direction_cards["download-only"].set_selected(True)
         wizard._selection.set_folder(folder)
         plan = wizard.build_plan()
@@ -58,8 +58,8 @@ class TestCreateWizard:
         assert plan.role == "host"
         assert plan.direction == "download-only"
         assert len(plan.password) >= 12
-        assert plan.code is not None and len(plan.code) == 5
-        assert plan.auto_end_after_sync is False
+        assert plan.code is None
+        assert plan.auto_end_after_sync is True
 
     @pytest.mark.parametrize(
         "wizard_factory", [CreateTemporaryShareWizard, JoinTemporaryShareWizard]
@@ -89,35 +89,74 @@ class TestCreateWizard:
     def test_direction_cards_and_content_step(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
+        wizard.show()
         assert set(wizard._direction_cards) == {"upload-only", "download-only", "bidirectional"}
         wizard._direction_cards["upload-only"].set_selected(True)
-        assert not wizard._selection.files_radio.isHidden()
+        wizard._show_page(1)
+        assert not wizard._selection._mode_row.isHidden()
+        assert not wizard._content_hint.isHidden()
         assert wizard._selection.folder_label.text() == tr("temporary.select.share_folder")
-        wizard._direction_cards["download-only"].set_selected(True)
-        assert wizard._selection.files_radio.isHidden()
+        wizard._direction_cards["bidirectional"].set_selected(True)
+        wizard._show_page(1)
+        assert wizard._selection._mode_row.isHidden()
+        assert wizard._content_hint.isHidden()
+        assert wizard._selection.folder_label.text() == tr("temporary.select.exchange_folder")
 
     def test_review_includes_auto_end_state(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
+        wizard._auto_end.setChecked(False)
+        wizard.on_page_shown(3)
+        assert tr("temporary.summary.auto_end_off") in wizard._review.text()
         wizard._auto_end.setChecked(True)
         wizard.on_page_shown(3)
         assert tr("temporary.summary.auto_end_on") in wizard._review.text()
 
+    def test_review_omits_the_files_snapshot_explanation(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._direction_cards["upload-only"].set_selected(True)
+        wizard._selection.files_radio.setChecked(True)
+        source = tmp_path / "a.txt"
+        source.write_text("a")
+        wizard._selection._sources = (source,)
+        wizard._on_next()  # page 0 -> 1
+        wizard.on_page_shown(3)
+
+        # Direction, code, auto-end, free space: no file-copy paragraph.
+        assert len(wizard._review.text().split("\n\n")) == 4
+
+    def test_review_free_space_uses_the_best_unit(self, qtbot, tmp_path, monkeypatch):
+        from hsync_common.format import format_bytes
+
+        class _Usage:
+            free = 2 * 1024**3
+
+        monkeypatch.setattr(
+            "hsync_desktop.temporary_share.wizard.shutil.disk_usage", lambda _p: _Usage()
+        )
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard.on_page_shown(3)
+        expected = tr("temporary.summary.free").replace("{free}", format_bytes(_Usage.free))
+        assert expected in wizard._review.text()
+        assert "MB" not in expected
+
 
 class TestOptionalCode:
-    def test_code_is_on_by_default(self, qtbot, tmp_path):
+    def test_code_is_off_by_default(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
-        assert wizard._code.isChecked() is True
-        plan = wizard.build_plan()
-        assert plan is not None and plan.code and len(plan.code) == 5
-
-    def test_code_can_be_disabled(self, qtbot, tmp_path):
-        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
-        qtbot.addWidget(wizard)
-        wizard._code.setChecked(False)
+        assert wizard._code.isChecked() is False
         plan = wizard.build_plan()
         assert plan is not None and plan.code is None
+
+    def test_code_is_generated_when_enabled(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._code.setChecked(True)
+        plan = wizard.build_plan()
+        assert plan is not None and plan.code and len(plan.code) == 5
 
 
 class TestJoinWizard:
@@ -148,6 +187,61 @@ class TestJoinWizard:
         qtbot.addWidget(wizard)
         wizard._invite_text.setPlainText("nope")
         assert wizard.validate_page(0) == tr("temporary.join.error.generic")
+
+    def test_review_omits_the_files_snapshot_explanation(self, qtbot, tmp_path):
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        # A download-only host makes the joiner an upload-only sender.
+        wizard._invite_text.setPlainText(encode_invite(self._host(tmp_path, "download-only")))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+        wizard._join_selection.files_radio.setChecked(True)
+        source = tmp_path / "a.txt"
+        source.write_text("a")
+        wizard._join_selection._sources = (source,)
+        wizard._show_page(2)
+
+        # Direction, code, auto-end, free space: no file-copy paragraph.
+        assert len(wizard._join_review.text().split("\n\n")) == 4
+
+    def test_invite_preview_hides_the_safety_code(self, qtbot, tmp_path):
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(self._host(tmp_path, "upload-only")))
+
+        preview = wizard._invite_preview.text()
+
+        assert "12345" not in preview
+        assert preview == tr("temporary.summary.direction").replace(
+            "{direction}", tr("temporary.direction.receive_only")
+        )
+
+    def test_review_shows_the_safety_code_value(self, qtbot, tmp_path):
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(self._host(tmp_path, "upload-only")))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+        wizard._show_page(2)
+
+        expected = tr("temporary.summary.code_value").replace("{code}", "12345")
+        assert expected in wizard._join_review.text()
+
+    def test_the_content_page_has_no_join_as_hint(self, qtbot, tmp_path):
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        assert not hasattr(wizard, "_join_hint")
+
+    def test_receive_caption_ends_with_a_colon(self, qtbot, tmp_path):
+        wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(self._host(tmp_path, "upload-only")))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+
+        label = wizard._join_selection.folder_label.text()
+        assert label == tr("temporary.select.receive_folder")
+        assert label.rstrip().endswith((":", "："))
 
     def test_join_sender_can_select_files(self, qtbot, tmp_path):
         wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
@@ -537,6 +631,62 @@ class TestQuitGuard:
 
 
 class TestStopRunningSyncPrompt:
+    def _running(self, window, monkeypatch, *, answer):
+        """Drive the engine state and answer the (single) confirmation box."""
+        from PySide6.QtWidgets import QMessageBox
+
+        calls = {"exec": 0, "stop": 0, "box": None}
+
+        def _exec(box):
+            calls["exec"] += 1
+            calls["box"] = box
+            calls["text"] = box.text()
+            return answer
+
+        monkeypatch.setattr(window, "_reset_ui_stopped", lambda: None)
+        monkeypatch.setattr(QMessageBox, "exec", _exec)
+        monkeypatch.setattr(
+            type(window._engine), "stop_and_wait", lambda self: calls.__setitem__("stop", 1)
+        )
+        monkeypatch.setattr(type(window._engine), "is_running", property(lambda self: True))
+        return calls
+
+    def test_an_idle_engine_never_prompts(self, window, monkeypatch):
+        from PySide6.QtWidgets import QMessageBox
+
+        fired = []
+        monkeypatch.setattr(QMessageBox, "exec", lambda box: fired.append(box))
+        monkeypatch.setattr(type(window._engine), "is_running", property(lambda self: False))
+        assert window._confirm_stop_running_sync() is True
+        assert fired == []
+
+    def test_a_running_engine_prompts_with_app_icons_and_stops(self, window, monkeypatch, qtbot):
+        from PySide6.QtWidgets import QApplication, QMessageBox
+
+        from hsync_desktop.themes import apply_theme
+
+        app = QApplication.instance()
+        apply_theme(app)
+        qtbot.addWidget(window)
+        calls = self._running(window, monkeypatch, answer=QMessageBox.StandardButton.Yes)
+        assert window._confirm_stop_running_sync() is True
+        assert calls["exec"] == 1
+        assert calls["text"] == tr("temporary.create.stop_current")
+        assert calls["stop"] == 1
+        assert not calls["box"].button(QMessageBox.StandardButton.Yes).icon().isNull()
+        assert not calls["box"].button(QMessageBox.StandardButton.No).icon().isNull()
+
+    def test_declining_keeps_the_running_sync(self, window, monkeypatch):
+        from PySide6.QtWidgets import QMessageBox
+
+        calls = self._running(window, monkeypatch, answer=QMessageBox.StandardButton.No)
+        assert window._confirm_stop_running_sync() is False
+        assert calls["stop"] == 0
+
+
+class TestStartGate:
+    """Preflight and confirmation run inside the wizard, so a refusal keeps it open."""
+
     def _plan(self, tmp_path):
         folder = tmp_path / "shared"
         folder.mkdir()
@@ -548,78 +698,166 @@ class TestStopRunningSyncPrompt:
             receive_folder=folder,
         )
 
-    def _record(self, window, monkeypatch):
-        from PySide6.QtWidgets import QMessageBox
+    def _create(self, qtbot, tmp_path, **kwargs):
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path, **kwargs)
+        qtbot.addWidget(wizard)
+        wizard._show_page(3)
+        return wizard
 
-        calls = {"exec": 0, "stop": 0}
+    def test_a_preflight_problem_keeps_the_review_page(self, qtbot, tmp_path):
+        wizard = self._create(qtbot, tmp_path, preflight_start=lambda plan: "blocked here")
+        wizard._on_next()
+        assert wizard._index == 3
+        assert not wizard._error.isHidden()
+        assert wizard.result_plan() is None
 
-        def _exec(box):
-            calls["exec"] += 1
-            calls["text"] = box.text()
-            return QMessageBox.StandardButton.Yes
+    def test_a_declined_confirmation_keeps_the_review_page(self, qtbot, tmp_path):
+        wizard = self._create(qtbot, tmp_path, confirm_start=lambda: False)
+        wizard._on_next()
+        assert wizard._index == 3
+        assert wizard.result_plan() is None
+        assert wizard.result() != QDialog.DialogCode.Accepted
+
+    def test_an_accepted_confirmation_finishes(self, qtbot, tmp_path):
+        wizard = self._create(qtbot, tmp_path, confirm_start=lambda: True)
+        wizard._on_next()
+        assert wizard.result_plan() is not None
+        assert wizard.result() == QDialog.DialogCode.Accepted
+
+    def test_the_join_gate_keeps_the_join_review(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="upload-only", password=PASSWORD), tmp_path
+        )
+        wizard = JoinTemporaryShareWizard(
+            initial_folder=tmp_path,
+            persistent_folder_probe=None,
+            confirm_start=lambda: False,
+        )
+        qtbot.addWidget(wizard)
+        wizard._invite_text.setPlainText(encode_invite(host))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+        wizard._join_selection.set_folder(tmp_path)
+        wizard._show_page(2)
+        wizard._on_next()
+        assert wizard._index == 2
+        assert wizard.result_plan() is None
+
+
+class TestSavedFolderWarning:
+    def test_create_warns_on_entry_for_an_overlapping_folder(self, qtbot, tmp_path):
+        probe = lambda path: path == tmp_path.resolve()  # noqa: E731
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path, persistent_folder_probe=probe)
+        qtbot.addWidget(wizard)
+        wizard.show()
+        wizard._show_page(1)
+        assert not wizard._content_warning.isHidden()
+
+    def test_create_warning_follows_the_selection(self, qtbot, tmp_path):
+        flagged = tmp_path / "persistent"
+        flagged.mkdir()
+        probe = lambda path: path == flagged.resolve()  # noqa: E731
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path, persistent_folder_probe=probe)
+        qtbot.addWidget(wizard)
+        wizard.show()
+        wizard._show_page(1)
+        assert wizard._content_warning.isHidden()
+        wizard._selection.set_folder(flagged)
+        assert not wizard._content_warning.isHidden()
+        wizard._selection.set_folder(tmp_path)
+        assert wizard._content_warning.isHidden()
+
+    def test_the_warning_is_never_shown_for_files(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(
+            initial_folder=tmp_path, persistent_folder_probe=lambda path: True
+        )
+        qtbot.addWidget(wizard)
+        wizard.show()
+        wizard._direction_cards["upload-only"].set_selected(True)
+        wizard._selection.files_radio.setChecked(True)
+        wizard._show_page(1)
+        assert wizard._content_warning.isHidden()
+
+    def test_join_warns_for_an_overlapping_destination(self, qtbot, tmp_path):
+        host = _session(
+            TemporarySharePlan(role="host", direction="upload-only", password=PASSWORD), tmp_path
+        )
+        wizard = JoinTemporaryShareWizard(
+            initial_folder=tmp_path, persistent_folder_probe=lambda path: True
+        )
+        qtbot.addWidget(wizard)
+        wizard.show()
+        wizard._invite_text.setPlainText(encode_invite(host))
+        wizard.validate_page(0)
+        wizard._show_page(1)
+        assert not wizard._join_warning.isHidden()
+
+    def test_the_join_mode_row_is_hidden_without_two_targets(self, qtbot, tmp_path):
+        # The joiner's direction is the participant's complement, so an
+        # upload-only host gives a download-only joiner; bidirectional is exchange.
+        for direction in ("upload-only", "bidirectional"):
+            host = _session(
+                TemporarySharePlan(role="host", direction=direction, password=PASSWORD), tmp_path
+            )
+            wizard = JoinTemporaryShareWizard(initial_folder=tmp_path)
+            qtbot.addWidget(wizard)
+            wizard.show()
+            wizard._invite_text.setPlainText(encode_invite(host))
+            wizard.validate_page(0)
+            wizard._show_page(1)
+            assert wizard._join_selection._mode_row.isHidden(), direction
+
+
+class TestPersistentRootProbe:
+    def test_equals_contains_and_sits_inside(self, window, tmp_path, monkeypatch):
+        root = tmp_path / "root"
+        (root / "child").mkdir(parents=True)
+        monkeypatch.setattr(window, "_persistent_roots", lambda: [root])
+        assert window._folder_in_persistent_share(root) is True
+        assert window._folder_in_persistent_share(root / "child") is True
+        assert window._folder_in_persistent_share(tmp_path) is True
+        assert window._folder_in_persistent_share(tmp_path / "elsewhere") is False
+
+    def test_an_unresolvable_path_is_false(self, window, monkeypatch):
+        from pathlib import Path
+
+        monkeypatch.setattr(window, "_persistent_roots", lambda: [Path("/")])
+
+        def _boom(self):
+            raise OSError("gone")
+
+        monkeypatch.setattr(Path, "resolve", _boom)
+        assert window._folder_in_persistent_share(Path("/somewhere")) is False
+
+
+class TestStartProblem:
+    def test_a_files_snapshot_over_a_persistent_root_is_refused(self, window, monkeypatch):
+        from pathlib import Path
 
         monkeypatch.setattr(window, "_temporary_preflight_problem", lambda plan: None)
-        monkeypatch.setattr(window, "_confirm_temporary_folder", lambda plan: True)
-        monkeypatch.setattr(window, "_activate_temporary_session", lambda *a, **k: None)
-        monkeypatch.setattr(window, "_reset_ui_stopped", lambda: None)
-        # ``_begin_temporary_session`` builds the real session (state dir and
-        # recovery marker in the shared cache) before activating it, so stub the
-        # builder to keep this test from leaving a stale marker behind.
-        monkeypatch.setattr(
-            "hsync_desktop.main_window.temporary_share.create_session_in_place",
-            lambda *a, **k: MagicMock(),
+        monkeypatch.setattr(window, "_persistent_roots", lambda: [Path.home()])
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            selection_mode="files",
+            source_paths=(Path.home() / "a.txt",),
         )
-        monkeypatch.setattr(QMessageBox, "exec", _exec)
-        monkeypatch.setattr(
-            type(window._engine), "stop_and_wait", lambda self: calls.__setitem__("stop", 1)
+        assert window._temporary_start_problem(plan) == tr("temporary.preflight.path_conflict")
+
+    def test_a_preflight_problem_is_returned_first(self, window, monkeypatch):
+        monkeypatch.setattr(window, "_temporary_preflight_problem", lambda plan: "blocked")
+        plan = TemporarySharePlan(
+            role="host", direction="download-only", password=PASSWORD, receive_folder=Path("/tmp")
         )
-        monkeypatch.setattr(
-            type(window._engine), "is_running", property(lambda self: calls.get("running", False))
-        )
-        return calls
+        assert window._temporary_start_problem(plan) == "blocked"
 
-    def test_an_idle_engine_starts_without_a_stop_prompt(self, window, tmp_path, monkeypatch):
-        calls = self._record(window, monkeypatch)
-        calls["running"] = False
-        window._begin_temporary_session(self._plan(tmp_path))
-        assert calls["exec"] == 0
-        assert calls["stop"] == 0
-
-    def test_a_running_engine_prompts_and_stops_on_confirm(self, window, tmp_path, monkeypatch):
-        calls = self._record(window, monkeypatch)
-        calls["running"] = True
-        window._begin_temporary_session(self._plan(tmp_path))
-        assert calls["exec"] == 1
-        assert calls["text"] == tr("temporary.create.stop_current")
-        assert calls["stop"] == 1
-
-    def test_declining_keeps_the_running_sync(self, window, tmp_path, monkeypatch):
+    def test_begin_temporary_session_only_rechecks_the_preflight(
+        self, window, tmp_path, monkeypatch
+    ):
         from PySide6.QtWidgets import QMessageBox
 
-        calls = self._record(window, monkeypatch)
-        calls["running"] = True
-        started = []
-        monkeypatch.setattr(
-            window, "_activate_temporary_session", lambda *a, **k: started.append(1)
-        )
-        monkeypatch.setattr(QMessageBox, "exec", lambda box: QMessageBox.StandardButton.No)
-        window._begin_temporary_session(self._plan(tmp_path))
-        assert calls["stop"] == 0
-        assert started == []
-
-
-def _fake_end_init(self, choice):
-    from PySide6.QtWidgets import QDialog
-
-    QDialog.__init__(self)
-    self.choice = choice
-
-
-class TestPersistentFolderConfirmation:
-    def test_reusing_a_saved_share_root_requires_confirmation(self, window, tmp_path, monkeypatch):
-        from PySide6.QtWidgets import QMessageBox
-
-        folder = tmp_path / "persistent"
+        folder = tmp_path / "shared"
         folder.mkdir()
         plan = TemporarySharePlan(
             role="host",
@@ -628,26 +866,27 @@ class TestPersistentFolderConfirmation:
             selection_mode="folder",
             receive_folder=folder,
         )
-        monkeypatch.setattr(window, "_persistent_roots", lambda: [folder])
-        monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.Yes)
-        assert window._confirm_temporary_folder(plan) is True
-        monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.No)
-        assert window._confirm_temporary_folder(plan) is False
-
-    def test_file_snapshot_cannot_overlap_a_persistent_root(self, window, tmp_path, monkeypatch):
-        from PySide6.QtWidgets import QMessageBox
-
-        home = Path.home()
-        monkeypatch.setattr(window, "_persistent_roots", lambda: [home])
-        monkeypatch.setattr(QMessageBox, "critical", lambda *a, **k: None)
-        plan = TemporarySharePlan(
-            role="host",
-            direction="upload-only",
-            password=PASSWORD,
-            selection_mode="files",
-            source_paths=(tmp_path / "a.txt",),
+        fired, started = [], []
+        monkeypatch.setattr(QMessageBox, "exec", lambda box: fired.append(box))
+        monkeypatch.setattr(window, "_temporary_start_problem", lambda plan: None)
+        monkeypatch.setattr(type(window._engine), "is_running", property(lambda self: True))
+        monkeypatch.setattr(
+            "hsync_desktop.main_window.temporary_share.create_session_in_place",
+            lambda *a, **k: MagicMock(),
         )
-        assert window._confirm_temporary_folder(plan) is False
+        monkeypatch.setattr(
+            window, "_activate_temporary_session", lambda *a, **k: started.append(1)
+        )
+        window._begin_temporary_session(plan)
+        assert fired == []  # no confirmation: the wizard already ran it
+        assert started == [1]
+
+
+def _fake_end_init(self, choice):
+    from PySide6.QtWidgets import QDialog
+
+    QDialog.__init__(self)
+    self.choice = choice
 
 
 class TestAutoEnd:
@@ -671,12 +910,12 @@ class TestAutoEnd:
         assert calls == [True]
         window._temporary_session = None
 
-    def test_auto_end_is_off_by_default(self, qtbot, tmp_path):
+    def test_auto_end_is_on_by_default(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
-        assert wizard._auto_end.isChecked() is False
-        assert wizard.build_plan() is not None
-        assert wizard.build_plan().auto_end_after_sync is False
+        assert wizard._auto_end.isChecked() is True
+        plan = wizard.build_plan()
+        assert plan is not None and plan.auto_end_after_sync is True
 
 
 class TestWizardControls:
@@ -746,11 +985,11 @@ class TestLockRestoration:
     def test_download_only_hides_the_folder_choice(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(wizard)
+        wizard.show()
         wizard._direction_cards["download-only"].set_selected(True)
         wizard._show_page(1)
         assert wizard._content_hint.isHidden()
-        assert wizard._selection.folder_radio.isHidden()
-        assert wizard._selection.files_radio.isHidden()
+        assert wizard._selection._mode_row.isHidden()
         assert not wizard._selection.folder_edit.isHidden()
 
     def test_the_subtitle_is_the_shared_steps_line(self, qtbot, tmp_path):

@@ -323,8 +323,10 @@ class TestTerminologyConsistency:
 
     # Row labels that keep a colon because they sit next to a value
     # ("Size: 12 MB", "Devices: 2/3"). Every other string is a form caption or a
-    # sentence and carries no trailing colon (see the settings/wizard layout).
-    # ``group_key.caption`` is the label above the masked provisioning line.
+    # sentence and carries no trailing colon (see the settings/wizard layout),
+    # except the receive-folder caption, which is styled as a "label:" row above
+    # the destination path. ``group_key.caption`` is the label above the masked
+    # provisioning line.
     KEY_VALUE_KEYS = {
         "wizard.direction_title",
         "wizard.content_title",
@@ -344,10 +346,11 @@ class TestTerminologyConsistency:
         "label.sent",
         "label.users",
         "roster.stale_tip",
+        "temporary.select.receive_folder",
     }
 
     def test_only_key_value_labels_end_with_a_colon(self):
-        """Form captions take no colon; only ``label: value`` rows keep one."""
+        """Form captions take no colon; row labels and the destination caption keep one."""
         for module in self.ALL:
             with_colon = {
                 key

@@ -43,7 +43,7 @@ folder basename; the UI never shows it.
 | `args.py::build_temporary_share_args` | `p2p -p <root> --group <bucket>`, direction mapping, no mesh/delta, `--deletion-policy keep` in every mode |
 | `args.py::build_launch_profile` | isolated `HSYNC_STATE_DIR`/locks and the secret; no QSettings |
 | `hsync_desktop/temporary_share/dialog.py::FolderSelectionControls` | shared folder/files selector; files only for sending roles; invite/end dialogs remain here |
-| `wizard.py::CreateTemporaryShareWizard` / `JoinTemporaryShareWizard` | step-by-step create/join flows with the shared numbered `StepIndicator`, `wizard.subtitle` and direction `RadioCard`s; receive-only hides the folder/files choice row, and Settings `ToggleSwitch` rows (safety code with its explanation on by default, auto-end off) lead to the review. A setup-launched create flow keeps Back on page 1 (`back_to_setup`) |
+| `wizard.py::CreateTemporaryShareWizard` / `JoinTemporaryShareWizard` | step-by-step create/join flows with the shared numbered `StepIndicator`, `wizard.subtitle` and direction `RadioCard`s; only a sender shows the folder/files choice row and content hint. Create options are safety code **off** and auto-end **on** by default. A step-2 `inlineWarning` label shows `temporary.select.saved_share_warning` when the selected folder overlaps a persistent root (`persistent_folder_probe`). The join review shows the safety-code value (`temporary.summary.code_value`) for the out-of-band comparison, never in the step-1 direction preview, and the free space via `hsync_common.format.format_bytes`. The last page runs `preflight_start`/`confirm_start`, so a refusal keeps the review open. A setup-launched create flow keeps Back on page 1 (`back_to_setup`) |
 | `banner.py::TemporaryShareBanner` | generic label, direction, path, participants, Invite/Open folder/End |
 | `main_window/temporary_share.py::TemporaryShareMixin` | create/join wizards, start, readiness/invite, completion/auto-end, typed end/quit, recovery, UI lock, header identity |
 
@@ -107,10 +107,14 @@ dialog: Cancel or End; **no delete option for user folders**. End removes
 temporary state, marker and only an app-owned selected-files snapshot, then
 restores the previous UI/path.
 
-Starting a session (create/join or a recovered host) asks
-`TemporaryShareMixin._confirm_stop_running_sync` whether to stop a live
-persistent sync; with an idle engine it returns immediately and no
-`temporary.create.stop_current` prompt is shown.
+The create/join wizard confirms the start inside its last page
+(`_TemporaryWizard._on_next`): `preflight_start` (`TemporaryShareMixin._temporary_start_problem`)
+shows any blocking problem inline, then `confirm_start`
+(`TemporaryShareMixin._confirm_stop_running_sync`) asks - only while a sync is
+running - whether to stop it (`temporary.create.stop_current`, Yes/No with the
+app's own button icons). A refusal keeps the wizard on the review page; with an
+idle engine no `temporary.create.stop_current` prompt is shown. Recovery has no
+wizard and calls `_confirm_stop_running_sync` directly.
 
 Recovery is offered at launch and never automatic: a kept record blocks
 overlapping persistent starts; Delete cleans state/marker/app-owned snapshot only.

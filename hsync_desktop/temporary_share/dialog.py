@@ -16,7 +16,7 @@ from __future__ import annotations
 import secrets
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtCore import QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
     QDialog,
@@ -64,6 +64,8 @@ class FolderSelectionControls(QWidget):
     writability, overlap and snapshot rules.
     """
 
+    selection_changed = Signal()
+
     def __init__(
         self,
         parent: QWidget | None = None,
@@ -79,13 +81,15 @@ class FolderSelectionControls(QWidget):
         self._initial_folder = initial_folder
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.folder_radio = QRadioButton(tr("temporary.select.folder"), self)
-        self.files_radio = QRadioButton(tr("temporary.select.files"), self)
+        self.folder_radio = QRadioButton(tr("temporary.select.folder"))
+        self.files_radio = QRadioButton(tr("temporary.select.files"))
         self.folder_radio.setChecked(True)
-        row = QHBoxLayout()
+        self._mode_row = QWidget(self)
+        row = QHBoxLayout(self._mode_row)
+        row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(self.folder_radio)
         row.addWidget(self.files_radio)
-        layout.addLayout(row)
+        layout.addWidget(self._mode_row)
         self.folder_label = QLabel(folder_label, self)
         self.folder_label.setWordWrap(True)
         layout.addWidget(self.folder_label)
@@ -120,12 +124,16 @@ class FolderSelectionControls(QWidget):
     def set_folder_label(self, text: str) -> None:
         self.folder_label.setText(text)
 
-    def set_folder_choice_visible(self, visible: bool) -> None:
-        """Show or hide the "share a folder" radio when the role has one target."""
-        self.folder_radio.setVisible(visible)
+    def set_mode_choice_visible(self, visible: bool) -> None:
+        """Show the folder/files radios only when the role offers both targets."""
+        self._mode_row.setVisible(visible)
 
     def set_folder(self, folder: Path | str | None) -> None:
-        self.folder_edit.setText(str(folder) if folder else "")
+        text = str(folder) if folder else ""
+        if self.folder_edit.text() == text:
+            return
+        self.folder_edit.setText(text)
+        self.selection_changed.emit()
 
     def _sync_mode(self) -> None:
         files = self._allow_files and self.files_radio.isChecked()
@@ -136,6 +144,7 @@ class FolderSelectionControls(QWidget):
         self.files_button.setVisible(files)
         self.files_label.setVisible(files)
         self.folder_label.setVisible(not files)
+        self.selection_changed.emit()
 
     def _browse_folder(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
@@ -152,6 +161,7 @@ class FolderSelectionControls(QWidget):
             self.files_label.setText(
                 tr("temporary.select.files_count").replace("{count}", str(len(self._sources)))
             )
+            self.selection_changed.emit()
 
     def selection(self) -> tuple[str, Path | None, tuple[Path, ...], str | None]:
         if self._allow_files and self.files_radio.isChecked():

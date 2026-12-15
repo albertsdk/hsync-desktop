@@ -22,20 +22,24 @@ folder. Received files always go to a folder you choose.
 1. Choose **Sync → Temporary sharing → Start temporary share**.
 2. In the wizard, pick one of the three direction cards.
 3. Choose what to share:
-   - **Share your files**: **Share a folder** (used in place, no copy) or
+   - **Share your files**: pick **Share a folder** (used in place, no copy) or
      **Send selected files** (copied to a temporary `HSYNC Sessions` snapshot
      that is removed at End).
-   - **Receive files from others**: the folder where incoming files will land.
-   - **Exchange**: your local folder; each device has its own synchronized copy.
-4. Optionally turn off the verification code (it is on by default) and enable
-   **End automatically after a successful sync**. Review the summary and start.
+   - **Receive files from others**: the folder where incoming files will land
+     (no file/folder choice: there is one target).
+   - **Exchange**: your local folder, each device with its own synchronized copy
+     (no file/folder choice: there is one target).
+   If the chosen folder belongs to a saved share, the page shows a notice; you
+   can still continue.
+4. Turn on **Add a verification code** if you want one, and adjust **End
+   automatically after a successful sync** (on by default). Review the summary,
+   which shows the free space in the most fitting unit, and choose **Start**.
 
-When a persistent sync is running, starting a temporary share asks for
-confirmation before stopping it; with no sync running the share starts without
-any prompt. The stopped sync is not restarted automatically when the share ends.
-A folder already used by a saved share is
-accepted only after this confirmation. An in-place folder receives the engine's
-hidden `.hsyncfolder` sentinel; your files are not modified by the app.
+Starting a temporary share only asks for confirmation when a persistent sync
+is actually running: the dialog says the running sync will stop and will not
+restart automatically. Declining returns to the review step. With no sync
+running the share starts without a prompt. An in-place folder receives the
+engine's hidden `.hsyncfolder` sentinel; your files are not modified by the app.
 
 The banner shows the local path and connected participants, with **Invite**,
 **Open folder** and **End**; there is no time limit.
@@ -53,12 +57,16 @@ people you choose.
 2. In the wizard, paste the invite and continue.
 3. Choose your local folder (or selected files when the share makes you a
    sender). The default receive folder is `Downloads/HSYNC <date time>`; you can
-   choose another existing folder.
-4. Optionally enable auto-end and review; choose **Join**.
+   choose another existing folder. If it belongs to a saved share, a notice
+   appears on this page; you can still continue.
+4. Optionally enable auto-end and review; choose **Join**. When a persistent
+   sync is running, joining asks for confirmation first and declining returns to
+   the review step.
 
-The app verifies the invite, shows the assigned direction, pins exactly the
-creator's fingerprint and connects. Compare the safety code with the creator's
-screen: they must match. Received files stay in your chosen folder after End.
+The app verifies the invite, shows the assigned direction in the wizard and the
+safety code on the review step, pins exactly the creator's fingerprint and
+connects. Compare that code with the creator's screen: they must match. Received
+files stay in your chosen folder after End.
 
 ## Send and receive
 
@@ -106,7 +114,7 @@ session key; a participant record cannot be continued without an invite.
 
 ## Limits
 
-- A session lasts until you end it; auto-end is optional and local to each device.
+- A session lasts until you end it; auto-end is optional (on by default when creating) and local to each device.
 - The app never deletes user folders or user files.
 - Auto-end closes only after a verified successful sync and keeps your files.
 - Only regular files and folders travel; symlinks and special files are refused.

@@ -50,6 +50,7 @@ from hsync_desktop.temporary_share.model import (
     creator_direction_label,
 )
 from hsync_desktop.temporary_share.session import (
+    SESSIONS_DIRNAME,
     SessionError,
     UnsafeCleanup,
     adopt_recovered_session,
@@ -66,6 +67,7 @@ from hsync_desktop.temporary_share.wizard import (
     CreateTemporaryShareWizard,
     JoinTemporaryShareWizard,
 )
+from hsync_desktop.widgets.dialogs import build_confirm_box, dialog_parent
 
 __all__ = ["TemporaryShareMixin"]
 
@@ -281,15 +283,20 @@ class TemporaryShareMixin:
         return capabilities.reason
 
     def _confirm_stop_running_sync(self) -> bool:
-        """Ask before stopping a live persistent sync; an idle engine never prompts."""
+        """Ask before stopping a live persistent sync; an idle engine never prompts.
+
+        The Yes/No buttons carry the app's own icons (not the platform glyphs),
+        and a ``No`` leaves the caller's page untouched so the user returns to it
+        instead of the main window.
+        """
         if not self._engine.is_running:
             return True
-        box = QMessageBox(cast(QWidget, self))
-        box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle(tr("temporary.create.title"))
-        box.setText(tr("temporary.create.stop_current"))
-        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        box.setDefaultButton(QMessageBox.StandardButton.No)
+        box = build_confirm_box(
+            dialog_parent(cast(QWidget, self)),
+            title=tr("temporary.create.title"),
+            text=tr("temporary.create.stop_current"),
+            icon_name=QMessageBox.Icon.Question,
+        )
         if box.exec() != QMessageBox.StandardButton.Yes:
             return False
         self._engine.stop_and_wait()
@@ -358,37 +365,29 @@ class TemporaryShareMixin:
     def _paths_overlap(left: Path, right: Path) -> bool:
         return left == right or left.is_relative_to(right) or right.is_relative_to(left)
 
-    def _confirm_temporary_folder(self, plan: TemporarySharePlan) -> bool:
-        """Confirm reuse of a folder already owned by a persistent share."""
-        if plan.selection_mode == "files":
-            candidate = (Path.home() / "HSYNC Sessions").resolve()
-            for root in self._persistent_roots():
-                if self._paths_overlap(candidate, root):
-                    QMessageBox.critical(
-                        cast(QWidget, self),
-                        tr("temporary.create.title"),
-                        tr("temporary.preflight.path_conflict"),
-                    )
-                    return False
-            return True
-        if plan.receive_folder is None:
-            return False
+    def _folder_in_persistent_share(self, folder: Path) -> bool:
+        """Whether *folder* equals, contains or sits inside a persistent root."""
         try:
-            candidate = plan.receive_folder.resolve()
+            candidate = folder.resolve()
         except OSError:
             return False
-        overlapping = [
-            root for root in self._persistent_roots() if self._paths_overlap(candidate, root)
-        ]
-        if not overlapping:
-            return True
-        box = QMessageBox(cast(QWidget, self))
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle(tr("temporary.create.title"))
-        box.setText(tr("temporary.preflight.persistent_folder"))
-        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        box.setDefaultButton(QMessageBox.StandardButton.No)
-        return box.exec() == QMessageBox.StandardButton.Yes
+        return any(self._paths_overlap(candidate, root) for root in self._persistent_roots())
+
+    def _temporary_start_problem(self, plan: TemporarySharePlan) -> str | None:
+        """Start-time preflight run inside the wizard, before the stop prompt.
+
+        A refused preflight is shown inline on the review page (the caller keeps
+        the wizard open) and never stops a running sync.
+        """
+        problem = self._temporary_preflight_problem(plan)
+        if problem is not None:
+            return problem
+        if plan.selection_mode == "files":
+            sessions_root = (Path.home() / SESSIONS_DIRNAME).resolve()
+            for root in self._persistent_roots():
+                if self._paths_overlap(sessions_root, root):
+                    return tr("temporary.preflight.path_conflict")
+        return None
 
     @Slot()
     def _on_temporary_create(self) -> None:
@@ -401,7 +400,12 @@ class TemporaryShareMixin:
             return False
         initial = Path(self._local_path) if self._local_path else None
         dialog = CreateTemporaryShareWizard(
-            cast(QWidget, self), initial_folder=initial, back_to_setup=back_to_setup
+            cast(QWidget, self),
+            initial_folder=initial,
+            back_to_setup=back_to_setup,
+            persistent_folder_probe=self._folder_in_persistent_share,
+            preflight_start=self._temporary_start_problem,
+            confirm_start=self._confirm_stop_running_sync,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return dialog.return_to_setup()
@@ -416,7 +420,13 @@ class TemporaryShareMixin:
             self._show_temporary_active_hint()
             return
         initial = Path(self._local_path) if self._local_path else None
-        dialog = JoinTemporaryShareWizard(cast(QWidget, self), initial_folder=initial)
+        dialog = JoinTemporaryShareWizard(
+            cast(QWidget, self),
+            initial_folder=initial,
+            persistent_folder_probe=self._folder_in_persistent_share,
+            preflight_start=self._temporary_start_problem,
+            confirm_start=self._confirm_stop_running_sync,
+        )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         plan = dialog.result_plan()
@@ -424,14 +434,15 @@ class TemporaryShareMixin:
             self._begin_temporary_session(plan)
 
     def _begin_temporary_session(self, plan: TemporarySharePlan) -> None:
-        """Create the ephemeral roots and start the engine with its profile."""
-        problem = self._temporary_preflight_problem(plan)
+        """Create the ephemeral roots and start the engine with its profile.
+
+        The wizard already ran the start preflight and the stop confirmation; the
+        preflight is re-checked here as a defensive guard for direct callers and
+        for a state that changed while the wizard was open.
+        """
+        problem = self._temporary_start_problem(plan)
         if problem is not None:
             QMessageBox.critical(cast(QWidget, self), tr("temporary.create.title"), problem)
-            return
-        if not self._confirm_temporary_folder(plan):
-            return
-        if not self._confirm_stop_running_sync():
             return
 
         try:

@@ -600,8 +600,13 @@ disable unsupported controls) is realized in
 - **Invitation model, always authenticated**: every session gets a generated
   high-entropy key that the user never sets or sees; it lives only in the plan
   and the invite, so the invite is the sole credential and there is no open,
-  unauthenticated mode. The safety code is on by default so the two screens can
-  compare it out of band.
+  unauthenticated mode. The safety code is optional (off by default when
+  creating) so the two screens can compare it out of band when enabled.
+- **Start confirmation lives in the wizard**: the last page runs the preflight
+  and the stop confirmation before accepting, so declining keeps the review step
+  open instead of returning to the main window; the prompt appears only while a
+  sync runs. Reusing a saved folder is informational at the content step
+  (`temporary.select.saved_share_warning`), not a start-time blocker.
 - **Local-only end, user data preserved**: stopping is local; no remote wipe.
   End removes temporary state/marker and an app-owned selected-files snapshot only,
   after the client/worker exit is verified. User folders and files remain; Cancel
