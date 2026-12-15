@@ -828,7 +828,7 @@ translations: dict[str, str] = {
     "error.insufficient_disk_space": "Unzureichender Speicherplatz",
     "error.insufficient_disk_space_msg": "Es werden mindestens {required} MB freier Speicherplatz benötigt.\nVerfügbar: {available} MB.",
     "wizard.title": "HSYNC einrichten",
-    "wizard.subtitle": "Ein paar Schritte und du kannst synchronisieren.",
+    "wizard.subtitle": "Ein paar Schritte und du kannst synchronisieren",
     "wizard.step_counter": "Schritt {current} von {total}",
     "wizard.step.mode": "Zweck",
     "wizard.step.folder": "Ordner",

@@ -828,7 +828,7 @@ translations: dict[str, str] = {
     "error.insufficient_disk_space": "Onvoldoende schijfruimte",
     "error.insufficient_disk_space_msg": "Er is ten minste {required} MB vrije schijfruimte nodig om te synchroniseren.\nBeschikbaar: {available} MB.",
     "wizard.title": "HSYNC instellen",
-    "wizard.subtitle": "Een paar stappen en je kunt synchroniseren.",
+    "wizard.subtitle": "Een paar stappen en je kunt synchroniseren",
     "wizard.step_counter": "Stap {current} van {total}",
     "wizard.step.mode": "Doel",
     "wizard.step.folder": "Map",

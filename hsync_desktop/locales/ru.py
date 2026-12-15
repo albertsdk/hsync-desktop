@@ -828,7 +828,7 @@ translations: dict[str, str] = {
     "error.insufficient_disk_space": "Недостаточно места на диске",
     "error.insufficient_disk_space_msg": "Для запуска синхронизации требуется не менее {required} МБ свободного места на диске.\nДоступно: {available} МБ.",
     "wizard.title": "Настроить HSYNC",
-    "wizard.subtitle": "Несколько шагов — и можно синхронизировать.",
+    "wizard.subtitle": "Несколько шагов — и можно синхронизировать",
     "wizard.step_counter": "Шаг {current} из {total}",
     "wizard.step.mode": "Назначение",
     "wizard.step.folder": "Папка",
