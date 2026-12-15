@@ -1839,7 +1839,12 @@ class TestContextMenuGating:
         )
         assert self._action(menu, "ctx.rename").isEnabled()
         assert self._action(menu, "ctx.trash").isEnabled()
+        # Qt reports the action's text when no tooltip was set: an enabled entry
+        # carries no refusal.
+        assert self._action(menu, "ctx.trash").toolTip() == self._action(menu, "ctx.trash").text()
         assert self._action(menu, "ctx.copy_to").isEnabled()
+        # A refused entry explains itself: the menu must show its tooltips.
+        assert menu.toolTipsVisible()
 
     def test_an_in_flight_download_disables_rename_trash_and_copy(self, qtbot):
         _, menu = self._open_menu(
@@ -1850,6 +1855,7 @@ class TestContextMenuGating:
         )
         assert not self._action(menu, "ctx.rename").isEnabled()
         assert not self._action(menu, "ctx.trash").isEnabled()
+        assert self._action(menu, "ctx.trash").toolTip() == tr("ctx.trash_busy")
         assert not self._action(menu, "ctx.copy_to").isEnabled()
 
     def test_a_planned_upload_locks_renaming_but_copy_stays_usable(self, qtbot):
@@ -1859,6 +1865,7 @@ class TestContextMenuGating:
         )
         assert not self._action(menu, "ctx.rename").isEnabled()
         assert not self._action(menu, "ctx.trash").isEnabled()
+        assert self._action(menu, "ctx.trash").toolTip() == tr("ctx.trash_busy")
         assert self._action(menu, "ctx.copy_to").isEnabled()
 
     def test_a_folder_with_in_flight_children_is_locked_too(self, qtbot):
@@ -1875,6 +1882,82 @@ class TestContextMenuGating:
         assert not self._action(menu, "ctx.rename").isEnabled()
         assert not self._action(menu, "ctx.trash").isEnabled()
         assert not self._action(menu, "ctx.copy_to").isEnabled()
+
+    def test_an_excluded_row_refuses_the_trash_with_the_rule_reason(self, qtbot):
+        _, menu = self._open_menu(
+            qtbot,
+            FileTransfer(filepath="a.bin", direction="—", size=1, status=TransferStatus.EXCLUDED),
+        )
+        assert not self._action(menu, "ctx.trash").isEnabled()
+        assert self._action(menu, "ctx.trash").toolTip() == tr("tip.excluded_action")
+
+    def test_a_temporary_share_refuses_the_trash_with_its_reason(self, qtbot):
+        table = self._table(qtbot)
+        table.add_transfer(
+            FileTransfer(filepath="a.bin", direction="—", size=1, status=TransferStatus.LOCAL)
+        )
+        table.set_temporary_mode(copy_only=True, drops_allowed=True, mutations_allowed=False)
+        table.resize(400, 200)
+        table.show()
+        qtbot.wait(1)
+        menu = table._build_file_context_menu(table.visualRect(table.model().index(0, 0)).center())
+        assert menu is not None
+        assert not self._action(menu, "ctx.trash").isEnabled()
+        assert self._action(menu, "ctx.trash").toolTip() == tr("ctx.trash_temporary")
+
+    def test_a_keep_policy_refuses_the_trash_with_the_policy_reason(self, qtbot, monkeypatch):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        monkeypatch.setattr(tt, "get_deletion_policy", lambda: "keep")
+        _, menu = self._open_menu(
+            qtbot,
+            FileTransfer(filepath="a.bin", direction="—", size=1, status=TransferStatus.LOCAL),
+        )
+        assert not self._action(menu, "ctx.trash").isEnabled()
+        assert self._action(menu, "ctx.trash").toolTip() == tr("ctx.trash_inert")
+
+    def test_trash_availability_is_one_rule(self, qtbot, monkeypatch):
+        """The row menu, the File menu and the handler share this answer."""
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = self._table(qtbot)
+        resting = FileTransfer(filepath="a.bin", direction="—", size=1, status=TransferStatus.LOCAL)
+        busy = FileTransfer(
+            filepath="b.bin", direction="↓", size=1, status=TransferStatus.DOWNLOADING
+        )
+        excluded = FileTransfer(
+            filepath="c.bin", direction="—", size=1, status=TransferStatus.EXCLUDED
+        )
+
+        assert table.trash_availability([]) == (False, None)
+        assert table.trash_availability([resting]) == (True, None)
+        assert table.trash_availability([busy]) == (False, "ctx.trash_busy")
+        assert table.trash_availability([excluded]) == (False, "tip.excluded_action")
+
+        monkeypatch.setattr(tt, "get_deletion_policy", lambda: "keep")
+        assert table.trash_availability([resting]) == (False, "ctx.trash_inert")
+
+        monkeypatch.setattr(tt, "get_deletion_policy", lambda: "apply")
+        table.set_temporary_mode(copy_only=True, drops_allowed=True, mutations_allowed=False)
+        assert table.trash_availability([resting]) == (False, "ctx.trash_temporary")
+
+    def test_trash_many_reports_the_folder_wide_refusal(self, qtbot, monkeypatch):
+        """A programmatic call gets the same reason instead of a silent no-op."""
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = self._table(qtbot)
+        transfer = FileTransfer(
+            filepath="a.bin", direction="—", size=1, status=TransferStatus.LOCAL
+        )
+        table.add_transfer(transfer)
+        table.set_temporary_mode(copy_only=True, drops_allowed=True, mutations_allowed=False)
+        warned: list[tuple] = []
+        monkeypatch.setattr(tt.QMessageBox, "warning", lambda *args, **kwargs: warned.append(args))
+
+        table._trash_many([transfer])
+
+        assert warned
+        assert tr("ctx.trash_temporary") in warned[0]
 
     def test_the_ctx_handlers_guard_programmatic_calls(self, qtbot, monkeypatch):
         """The window File menu lands in the same handlers: no dialog, no fs."""
@@ -4211,6 +4294,54 @@ class TestMultiSelection:
 
         assert calls == []
         assert table.model().rowCount() == 1
+
+    def test_the_confirmation_states_the_scope_and_the_restore_path(self, qtbot, monkeypatch):
+        """The dialog says when the removal applies and where the bytes stay."""
+        from hsync_desktop.i18n import tr
+
+        table, _calls, tt = self._trashing_table(qtbot, monkeypatch, "a.bin", "b.bin")
+        shown: list[str] = []
+
+        def capture(_parent, _title, message):
+            shown.append(message)
+            return False
+
+        monkeypatch.setattr(tt, "_confirm_dialog", capture)
+
+        self._select(table, 0, 1)
+        table._trash_many(table.selected_transfers())
+
+        assert shown == [tr("ctx.confirm_trash_many").format(count=2)]
+        question, _, scope = shown[0].partition("\n\n")
+        assert question and scope, "the scope must be its own paragraph"
+        # "Sync → Trash…" is the path the user restores from, in every locale.
+        assert tr("menu.sync.trash") in scope
+
+    def test_a_trash_with_no_run_active_reports_when_it_applies(self, qtbot, monkeypatch):
+        """Rows parked while nothing runs announce the next cycle instead of vanishing."""
+        table, _calls, _tt = self._trashing_table(qtbot, monkeypatch, "a.bin", "b.bin")
+        seen: list[int] = []
+        table.trash_queued.connect(seen.append)
+        table.set_sync_active(False)
+
+        self._select(table, 0, 1)
+        table._trash_many(table.selected_transfers())
+        self._settle_trash(qtbot, table)
+
+        assert seen == [2]
+
+    def test_a_trash_during_a_run_reports_nothing(self, qtbot, monkeypatch):
+        """With a run active the current cycle applies the removal, so there is no queue."""
+        table, _calls, _tt = self._trashing_table(qtbot, monkeypatch, "a.bin")
+        seen: list[int] = []
+        table.trash_queued.connect(seen.append)
+        table.set_sync_active(True)
+
+        self._select(table, 0)
+        table._trash_many(table.selected_transfers())
+        self._settle_trash(qtbot, table)
+
+        assert seen == []
 
     def test_a_refused_move_reports_the_client_message(self, qtbot, monkeypatch):
         table, _calls, tt = self._trashing_table(

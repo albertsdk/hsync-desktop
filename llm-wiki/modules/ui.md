@@ -321,13 +321,31 @@ per-file failure notification to the OS is sent once per burst
 (`_on_transfer_failed` checks the registry was empty), not once per file.
 File-action menu slots: open/open-with/copy-to/rename/trash/
 properties (`hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar`).
-The trash slot is refused while the share keeps deletions
-(`hsync_desktop/settings/cli_args.py::get_deletion_policy`):
-`hsync_desktop/main_window/actions.py::ActionsMixin._refresh_file_actions` greys
-the File-menu action out, the row menu disables its entry with the
-`ctx.trash_inert` tooltip, and `hsync_desktop/file_panel/transfer_table.py::FileTransferTable._trash_many`
-refuses with the same message, because the client would remove only the local
-copy (the peers keep the file and the next cycle downloads it back).
+The trash slot is refused by one rule
+(`hsync_desktop/file_panel/transfer_table.py::FileTransferTable.trash_availability`,
+plus `_trash_blocked_reason` for the folder-wide cases): a busy entry, an excluded
+row, a device that keeps deletions
+(`hsync_desktop/settings/cli_args.py::get_deletion_policy`) and a temporary share
+are refused, and the reason travels as the action's tooltip — `ctx.trash_busy`,
+`tip.excluded_action`, `ctx.trash_inert`, `ctx.trash_temporary`. Both menus call
+`setToolTipsVisible(True)` (QMenu hides tooltips by default, so the refusal would
+otherwise be a silent grey row). The row menu
+(`hsync_desktop/file_panel/transfer_table.py::FileTransferTable._build_file_context_menu`)
+and the File menu with its `Delete` shortcut
+(`hsync_desktop/main_window/actions.py::ActionsMixin._refresh_file_actions`) use
+that same answer, and `FileTransferTable._trash_many` re-applies the folder-wide
+part before acting (warning with the same text, not a silent no-op) while skipping
+only the busy entries. Its confirmation carries the outcome as a second paragraph
+(`ctx.confirm_trash` / `ctx.confirm_trash_many`: gone here now, on the other
+devices at the next sync, restorable from **Sync → Trash…** until the retention
+ends), and a batch parked while no run is active emits
+`FileTransferTable.trash_queued`, connected in
+`hsync_desktop/main_window/window.py` to
+`hsync_desktop/main_window/actions.py::ActionsMixin._on_trash_queued`, which logs
+`ctx.trash_queued` / `ctx.trash_queued_many` (nothing would otherwise say when the
+removal applies). The recovery dialog entry (**Sync → Trash…**) is derived in
+`UiBuildMixin._update_menu_state`: it needs an active folder and no temporary
+session.
 
 **Startup run** (`sync/auto_sync`, the Sync-tab *Auto-sync on startup* switch) is
 opt-in: the wizard draft starts from `hsync_desktop/config.py::DEFAULT_AUTO_SYNC`

@@ -125,10 +125,12 @@ class ActionsMixin:
         self._act_file_copy_path.setEnabled(True)
         self._act_file_copy_path_relative.setEnabled(True)
         self._act_file_rename.setEnabled(single and not any_busy)
-        # A device that keeps deletions never removes anything: the action would
-        # strip the local copy while the peers keep theirs (and the next cycle
-        # would download it back).
-        self._act_file_trash.setEnabled(not any_busy and get_deletion_policy() != "keep")
+        # One rule with the row menu (``FileTransferTable.trash_availability``):
+        # the shortcut must refuse exactly what the context menu refuses, and the
+        # reason travels as the action's tooltip (the File menu shows it).
+        trash_enabled, trash_reason = table.trash_availability(transfers)
+        self._act_file_trash.setEnabled(trash_enabled)
+        self._act_file_trash.setToolTip(tr(trash_reason) if trash_reason else "")
         self._act_file_properties.setEnabled(single)
         selection_sync = not self._engine.is_running and same_scope
         self._act_file_send.setEnabled(selection_sync)
@@ -202,6 +204,21 @@ class ActionsMixin:
         transfers = self._get_selected_transfers()
         if transfers:
             self._file_panel._table._trash_many(transfers)
+
+    @Slot(int)
+    def _on_trash_queued(self, count: int) -> None:
+        """Report entries parked with no run active: the next sync applies them.
+
+        The rows disappear as soon as the client parks them, so without this the
+        window would say nothing about when the removal reaches the other
+        devices (``FileTransferTable.trash_queued``).
+        """
+        text = (
+            tr("ctx.trash_queued")
+            if count == 1
+            else tr("ctx.trash_queued_many").format(count=count)
+        )
+        self._append_desktop_log("INFO", text)
 
     def _menu_file_properties(self) -> None:
         t = self._get_selected_transfer()

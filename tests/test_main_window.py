@@ -7299,6 +7299,42 @@ class TestFileMenuMultiSelection:
         window._refresh_deletion_badge()
         assert window._act_file_trash.toolTip() == tr("ctx.trash_inert")
 
+    def test_the_file_action_mirrors_the_shared_rule(self, window, monkeypatch):
+        """The File entry and its Delete shortcut use the row menu's rule."""
+        table = self._setup(window, "a.bin")
+        self._select(table, 0)
+        monkeypatch.setattr(
+            table, "trash_availability", lambda _transfers: (False, "ctx.trash_temporary")
+        )
+
+        window._refresh_file_actions()
+
+        assert not window._act_file_trash.isEnabled()
+        assert window._act_file_trash.toolTip() == tr("ctx.trash_temporary")
+
+    def test_the_file_menu_shows_the_reasons_it_gives(self, window):
+        """A greyed entry explains itself only when the menu shows tooltips."""
+        assert window._menu_file.toolTipsVisible()
+
+    def test_the_trash_dialog_needs_an_active_folder(self, window, tmp_path):
+        window._local_path = ""
+        window._update_menu_state()
+        assert not window._act_trash.isEnabled()
+
+        window._local_path = str(tmp_path)
+        window._update_menu_state()
+        assert window._act_trash.isEnabled()
+
+    def test_a_queued_trash_says_when_it_applies(self, window):
+        """A batch parked with no run active is reported with its next cycle."""
+        window._on_trash_queued(1)
+        window._on_trash_queued(3)
+
+        text = window._log_view.toPlainText()
+
+        assert tr("ctx.trash_queued") in text
+        assert tr("ctx.trash_queued_many").format(count=3) in text
+
     def test_an_empty_selection_disables_the_whole_menu(self, window):
         table = self._setup(window, "a.bin")
 

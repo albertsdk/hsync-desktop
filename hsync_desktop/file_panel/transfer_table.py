@@ -802,6 +802,10 @@ class FileTransferTable(QTableView):
     # absolute source paths, the destination folder relative to the share root,
     # and the requested action ("copy" or "move").
     files_dropped = Signal(list, str, str)
+    # Files parked in the trash while no run was active (a count): nothing applies
+    # the removal until the next cycle, so the window says so instead of letting
+    # the rows vanish unexplained.
+    trash_queued = Signal(int)
 
     # Persisted header layout: one QHeaderView state blob carrying the section
     # widths, the visual order and the hidden sections. Bump the version suffix
@@ -2542,6 +2546,10 @@ class FileTransferTable(QTableView):
         same_scope = len({selection_subdir(transfer.filepath) for transfer in targets}) == 1
 
         menu = QMenu(self)
+        # A refused entry explains itself through its tooltip; QMenu hides them
+        # unless asked, and a greyed row with no reason is what made "Move to
+        # trash" look randomly unavailable.
+        menu.setToolTipsVisible(True)
         for text, handler in (
             (tr("ctx.open"), lambda: self._ctx_open(primary)),
             (tr("ctx.open_containing"), lambda: self._ctx_open_containing(primary)),
@@ -2600,15 +2608,10 @@ class FileTransferTable(QTableView):
         )
         menu.addSeparator()
         trash_action = menu.addAction(tr("ctx.trash"), lambda: self._trash_many(targets))
-        # A device that keeps deletions never removes anything: offering the
-        # action would strip the local copy while the peers keep theirs (and the
-        # next cycle would download it back).
-        keep_deletions = get_deletion_policy() == "keep"
-        trash_action.setEnabled(
-            not any_busy and not any_excluded and not keep_deletions and self._mutations_enabled
-        )
-        if keep_deletions:
-            trash_action.setToolTip(tr("ctx.trash_inert"))
+        trash_enabled, trash_reason = self.trash_availability(targets)
+        trash_action.setEnabled(trash_enabled)
+        if trash_reason:
+            trash_action.setToolTip(tr(trash_reason))
         menu.addSeparator()
         properties_action = menu.addAction(
             tr("ctx.properties"), lambda: self._ctx_properties(primary)
@@ -2872,9 +2875,41 @@ class FileTransferTable(QTableView):
         self._cached_items = None  # Invalidate cache
         self.refresh_view()
 
-    def _trash_many(self, transfers: Sequence[FileTransfer]) -> None:
+    def _trash_blocked_reason(self) -> str | None:
+        """Why no entry in this folder can be trashed at all, as a message key.
+
+        A temporary share forbids every mutation and a device that keeps
+        deletions removes nothing: both refuse the whole operation, unlike a busy
+        entry, which is only skipped.
+        """
         if not self._mutations_enabled:
-            return
+            return "ctx.trash_temporary"
+        if get_deletion_policy() == "keep":
+            return "ctx.trash_inert"
+        return None
+
+    def trash_availability(self, transfers: Sequence[FileTransfer]) -> tuple[bool, str | None]:
+        """Whether this selection can go to the app's trash, and why not.
+
+        The single rule behind the row menu, the File menu (with its ``Delete``
+        shortcut) and :meth:`_trash_many`, so the three can never disagree about
+        the same selection: an excluded row is not part of the sync, a busy one
+        belongs to the engine, and :meth:`_trash_blocked_reason` covers the
+        folder-wide refusals. Returns ``(enabled, reason_key)``; the callers show
+        the key as the action's tooltip.
+        """
+        if not transfers:
+            return False, None
+        blocked = self._trash_blocked_reason()
+        if blocked is not None:
+            return False, blocked
+        if any(transfer.status is TransferStatus.EXCLUDED for transfer in transfers):
+            return False, "tip.excluded_action"
+        if any(self._entry_is_busy(transfer) for transfer in transfers):
+            return False, "ctx.trash_busy"
+        return True, None
+
+    def _trash_many(self, transfers: Sequence[FileTransfer]) -> None:
         """Move every entry into the app's trash behind ONE confirmation.
 
         The bytes go to the device-local store the sync engine uses for its own
@@ -2890,9 +2925,15 @@ class FileTransferTable(QTableView):
         skipped, and the confirmation states how many entries are actually moved
         so the user is never asked to confirm more than will happen.
 
-        Refused outright on a device that keeps deletions (`ctx.trash_inert`):
-        the removal would leave only the other devices holding the file, and the
-        next cycle would bring it back.
+        Refused outright when the folder cannot be trashed at all
+        (`_trash_blocked_reason`: a temporary share, or a device that keeps
+        deletions — there the removal would leave only the other devices holding
+        the file, and the next cycle would bring it back).
+
+        The confirmation states the outcome before it happens — the entry goes
+        now, the other devices follow at the next sync, the bytes stay restorable
+        from **Sync → Trash…** — and a batch parked with no run active emits
+        :attr:`trash_queued` so the window can report when it will apply.
 
         The call is a subprocess and runs off the UI thread (``AsyncCall``): a
         selection of hundreds of files must not freeze the window while the
@@ -2900,8 +2941,9 @@ class FileTransferTable(QTableView):
         """
         if self._trash_batch:
             return
-        if get_deletion_policy() == "keep":
-            QMessageBox.warning(self, tr("ctx.error_title"), tr("ctx.trash_inert"))
+        blocked = self._trash_blocked_reason()
+        if blocked is not None:
+            QMessageBox.warning(self, tr("ctx.error_title"), tr(blocked))
             return
         allowed = [transfer for transfer in transfers if not self._entry_is_busy(transfer)]
         if not allowed:
@@ -2945,6 +2987,8 @@ class FileTransferTable(QTableView):
         trashed = [batch[path] for path in result.added if path in batch]
         if trashed:
             self._remove_files(trashed)
+            if not self._sync_active:
+                self.trash_queued.emit(len(trashed))
         if not result.failed:
             return
         if len(batch) == 1:

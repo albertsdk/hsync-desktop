@@ -425,6 +425,22 @@ class TestBanner:
 
 
 class TestMainWindowLock:
+    def test_the_trash_dialog_comes_back_when_the_session_ends(self, window, tmp_path):
+        """Sync → Trash… is disabled for the session and derived again after it."""
+        session = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        window._local_path = str(tmp_path)
+        window._temporary_session = session
+        window._update_menu_state()
+        try:
+            assert not window._act_trash.isEnabled()
+        finally:
+            window._temporary_session = None
+        window._update_menu_state()
+        assert window._act_trash.isEnabled()
+
     def test_the_temporary_menu_has_no_end_action(self, window, monkeypatch):
         # The menu bar is hidden for the whole session, so an End entry there
         # could never be used; the banner's End button is the control.

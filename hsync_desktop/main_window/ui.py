@@ -1002,8 +1002,11 @@ class UiBuildMixin:
         self._deletion_badge.setText(tr("deletion.badge"))
         self._deletion_badge.setToolTip(tr("deletion.tip") if keep else "")
         self._deletion_badge.setVisible(keep)
-        if hasattr(self, "_act_file_trash"):
-            self._act_file_trash.setToolTip(tr("ctx.trash_inert") if keep else "")
+        if hasattr(self, "_act_file_trash") and hasattr(self, "_file_panel"):
+            # The trash action's own rule owns its enabled state and tooltip
+            # (``ActionsMixin._refresh_file_actions``); re-derive them so a policy
+            # or language change shows up without waiting for the next selection.
+            self._refresh_file_actions()
 
     def _update_window_title(self) -> None:
         """App name, with the Simulation Mode suffix while it is active."""
@@ -1057,6 +1060,10 @@ class UiBuildMixin:
         # Created first so the bar follows the conventional order; its actions
         # are added further down, once the file selection helpers exist.
         self._menu_file = menubar.addMenu(tr("menu.file"))
+        # The File menu carries the reason a selection cannot be trashed (and for
+        # every other refused action that sets one); QMenu hides tooltips unless
+        # asked, and a greyed entry with no explanation is what this fixes.
+        self._menu_file.setToolTipsVisible(True)
 
         # ── Sync menu ─────────────────────────────────────────────────
         self._menu_sync = menubar.addMenu(tr("menu.sync"))
@@ -1305,6 +1312,13 @@ class UiBuildMixin:
         self._btn_preview_changes.setEnabled(can_preview)
         if self._tray:
             self._tray.set_preview_changes_enabled(can_preview)
+        # The trash recovery dialog works on the active folder's store: with no
+        # folder there is nothing to list, and a temporary share keeps every
+        # deletion local (its state is cleaned up by End). Derived here so the
+        # item comes back as soon as the session ends.
+        self._act_trash.setEnabled(
+            bool(self._local_path) and getattr(self, "_temporary_session", None) is None
+        )
         # The File menu follows the whole selection (see
         # ActionsMixin._refresh_file_actions): with a multi-selection an action
         # is enabled only when it applies to every selected entry.

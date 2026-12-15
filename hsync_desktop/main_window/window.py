@@ -458,6 +458,9 @@ class MainWindow(
         self._file_panel._table.receive_selection_requested.connect(
             lambda filepath: self._sync_selection(filepath, "download-only")
         )
+        # A trash done with no run active applies on the next cycle: report when,
+        # so the rows do not just vanish while nothing is running.
+        self._file_panel._table.trash_queued.connect(self._on_trash_queued)
 
         # Tray signals are connected in main.py after _tray is set
 

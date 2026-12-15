@@ -47,11 +47,26 @@ device removed and puts a file back, which returns it to every device at the nex
 sync. A row the sync is transferring at that moment is skipped: deleting it would
 resurrect the file at the next cycle.
 
+The confirmation states the outcome before anything moves: the entry disappears
+here now, the other devices follow at the next sync, and the bytes stay restorable
+from **Sync → Trash…** until their retention ends. When no sync is running, the
+log says the same thing about the batch that was just parked — the rows vanish
+immediately, so without that line nothing would explain when the removal reaches
+the other devices. Deleting with the sync stopped is deliberate: the app parks the
+bytes first, which a deletion made in the file manager cannot do.
+
 With **Deletions** set to *Never delete files on this device* the action is
 disabled and explains why: nothing is ever deleted here, so moving a file to the
 trash would remove only the local copy while the other devices kept it — and the
 next sync would bring it back. Switch the policy to *Apply deletions* to delete on
 every device.
+
+The entry is unavailable, with the reason on hover, in three other cases: a row
+the sync is still working on (it would come back at the next cycle), a row
+excluded by an ignore rule (it is not part of the sync), and every moment of a
+**temporary share** (removals stay on this device there). **File → Move to trash**
+and the **`Delete`** key refuse exactly the same selection as the right-click
+menu, so the two can never disagree.
 
 ## Columns
 
