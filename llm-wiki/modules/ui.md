@@ -71,10 +71,12 @@ starts during a preview does not own the comparison state and its differing
 that pass buffer (`_abandon_comparison`) and then owns the state. A
 failed/cancelled preview, or a non-complete serving pass, abandons its partial
 rows without `mark_verified`/`stamp_last_check`/`record_cycle_outcome` and
-without clearing the stale banner (`FilePanel._stale_banner`, placed above the
-path bar; `file.stale_cancelled` names a pass whose scope changed mid-run). A
-scope change (new authority instance, new generation or membership) invalidates
-the last verified rows immediately.
+without clearing the stale banner (`FilePanel._stale_banner`, a dedicated layout
+row so hiding it never reorders the path bar; `file.stale_cancelled` names a pass
+whose scope changed mid-run). A scope change (new authority instance, new
+generation or membership) invalidates the last verified rows immediately.
+`FilePanel.clear()` drops both the rows and their verdict (`FileTransferTable.reset_verification`
+plus the banner), so an ended run never leaves a stale notice over an empty list.
 The plan dialog sets `self._plan_dialog_open` around `exec()` and the automatic
 previews (`_on_connected_refresh`, `_on_sync_completed`,
 `_on_files_added_on_disk`) are suppressed while it is open; after the modal the

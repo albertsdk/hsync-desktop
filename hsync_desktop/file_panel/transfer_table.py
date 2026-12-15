@@ -999,6 +999,10 @@ class FileTransferTable(QTableView):
         """When the current rows were last confirmed by a complete comparison."""
         return self._last_verified_at
 
+    def reset_verification(self) -> None:
+        """Forget the verified stamp; the rows it described are gone."""
+        self._last_verified_at = None
+
     def mark_verified(self) -> None:
         """Record that the rows were just compared with the remote.
 

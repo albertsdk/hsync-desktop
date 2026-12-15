@@ -5497,6 +5497,33 @@ class TestBlockedRowLifecycle:
         assert transfer.status is TransferStatus.TO_DELETE
 
 
+class TestStaleBannerReset:
+    """A cleared panel carries no verdict from the previous run."""
+
+    def test_clearing_the_panel_hides_the_banner_and_the_stamp(self, qtbot):
+        from hsync_desktop.file_panel import FilePanel
+
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        panel._table.mark_verified()
+        panel.mark_stale("stale")
+        assert panel.has_verified_snapshot()
+
+        panel.clear()
+
+        assert panel._stale_banner.isHidden()
+        assert not panel.has_verified_snapshot()
+
+    def test_marking_verified_still_hides_the_banner(self, qtbot):
+        from hsync_desktop.file_panel import FilePanel
+
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        panel.mark_stale("stale")
+        panel.mark_verified()
+        assert panel._stale_banner.isHidden()
+
+
 class TestStaleBannerPlacement:
     def test_banner_sits_above_the_path_bar(self, qtbot):
         from hsync_desktop.file_panel import FilePanel
@@ -5505,7 +5532,8 @@ class TestStaleBannerPlacement:
         qtbot.addWidget(panel)
         layout = panel._table_container.layout()
         assert layout is not None
-        assert layout.indexOf(panel._stale_banner) == 0
+        # Hidden widgets keep their slot: the banner never reorders the table.
+        assert layout.indexOf(panel._stale_banner) == 1
         assert panel._stale_banner.isHidden()
 
         panel.mark_stale("stale")

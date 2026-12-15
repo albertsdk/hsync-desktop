@@ -267,7 +267,9 @@ class FilePanel(QWidget):
         self._stale_banner.setWordWrap(True)
         self._stale_banner.setStyleSheet("padding: 4px 6px;")
         self._stale_banner.hide()
-        table_layout.insertWidget(0, self._stale_banner)
+        # Hidden widgets still occupy their layout slot, so toggling the banner
+        # never moves the path bar or the table.
+        table_layout.addWidget(self._stale_banner)
         self._activity_label = QLabel(self._table_container)
         self._activity_label.setStyleSheet("padding: 2px 6px;")
         self._activity_label.hide()
@@ -556,10 +558,17 @@ class FilePanel(QWidget):
         self._table.add_transfer(transfer)
 
     def clear(self) -> None:
+        """Drop the shown rows and every verdict that described them.
+
+        The verified stamp and the stale banner belong to the rows on screen: an
+        emptied panel cannot claim a comparison, so both go with it.
+        """
         self._consistency_timer.stop()
         self._stop_scan()
         self._stop_import()
         self._table.clear_transfers()
+        self._table.reset_verification()
+        self._hide_stale_banner()
         self._detail.clear()
         self._status_snapshot = None
 
@@ -1533,6 +1542,9 @@ class FilePanel(QWidget):
     def mark_verified(self) -> None:
         """Record that the rows were compared with the remote just now."""
         self._table.mark_verified()
+        self._hide_stale_banner()
+
+    def _hide_stale_banner(self) -> None:
         banner = getattr(self, "_stale_banner", None)
         if banner is not None:
             banner.hide()
