@@ -1258,7 +1258,7 @@ translations: dict[str, str] = {
     "engine.command.manual.env_label": "Environment file (save as hsync.env)",
     "engine.command.manual.hint": "Replace the ALL-CAPS placeholder with your credential, keep the environment file private, and use the same paths and CA file the target machine has. Use the same sync engine version as this app (Help → About). The command follows the current settings, including continuous mode. On Windows, run it in PowerShell.",
     "engine.command.manual.keyless": "No shared password is set for this share: the command runs with unauthenticated access.",
-    "engine.command.hint_actual": "Keys never appear here: they travel outside the command line. Options ending in -fd are handles the app opens for the sync engine.",
+    "engine.command.hint_actual": "Keys never appear here: they travel outside the command line.",
     "engine.command.no_folder": "Select a shared folder to build a command from the current settings.",
     "engine.command.copy": "Copy",
     "engine.command.copied": "Copied",

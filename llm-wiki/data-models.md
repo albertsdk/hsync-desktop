@@ -113,9 +113,11 @@ directory — and a rename of an untracked path is a no-op). `bytes_sent` /
 
 `LaunchSnapshot` (`hsync_desktop/engine/launch_snapshot.py::LaunchSnapshot`) is
 the display record of a run the engine actually started: `program`, `args`
-(final argv, transport `-fd` options included), `env` (only `HSYNC_*`, sorted,
-secret names replaced by `REDACTED`) and `started_at`. `capture` filters and
-redacts; `command_line`, `environment_block`, `to_text` and `one_line` render it.
+(final argv, transport `-fd` options included — the `visible_args` property
+returns it without them, and that is what the rendering uses), `env` (only
+`HSYNC_*`, sorted, secret names replaced by `REDACTED`) and `started_at`.
+`capture` filters and redacts; `command_line`, `environment_block`, `to_text` and
+`one_line` render it.
 
 `ManualCommand` (`hsync_desktop/engine/manual_command.py::ManualCommand`) is the
 portable counterpart built from current settings: `command_line` (no pipe-fd

@@ -66,6 +66,12 @@ from hsync_desktop.engine.secret_env import (
     P2P_KEY_ENV_VAR,
     P2P_PASSPHRASE_ENV_VAR,
 )
+from hsync_desktop.engine.transport import (
+    API_KEY_FD_OPTION,
+    EVENTS_JSON_FD_OPTION,
+    P2P_KEY_FD_OPTION,
+    P2P_PASSPHRASE_FD_OPTION,
+)
 from hsync_desktop.i18n import tr
 from hsync_desktop.subprocess_utils import create_no_window, no_console_kwargs
 
@@ -238,7 +244,8 @@ def write_secret_pipe(secret: str) -> int:
     (Python 3.4+ file descriptors are close-on-exec by default). The
     parent must close the returned fd after the child has started.
 
-    Consumers: ``HsyncEngine.start`` (``--api-key-fd`` / ``--p2p-key-fd``).
+    Consumers: ``HsyncEngine.start`` (``API_KEY_FD_OPTION`` /
+    ``P2P_KEY_FD_OPTION``).
     """
     read_fd, write_fd = os.pipe()
     os.set_inheritable(read_fd, True)
@@ -368,7 +375,7 @@ def p2p_secret_option(key_mode: str) -> str:
     ``raw`` sends the group key itself. Use
     :func:`p2p_secret_mode` to resolve the mode from the stored value.
     """
-    return "--p2p-passphrase-fd" if key_mode == "passphrase" else "--p2p-key-fd"
+    return P2P_PASSPHRASE_FD_OPTION if key_mode == "passphrase" else P2P_KEY_FD_OPTION
 
 
 def p2p_secret_env_var(key_mode: str) -> str:
@@ -714,7 +721,7 @@ class HsyncEngine(QObject):
             _forward_secret(
                 api_key,
                 env_var=API_KEY_ENV_VAR,
-                option="--api-key-fd",
+                option=API_KEY_FD_OPTION,
                 env=env,
                 pipe_args=pipe_args,
                 pipe_fds=pipe_fds,
@@ -807,7 +814,7 @@ class HsyncEngine(QObject):
                 else:
                     read_fd = write_secret_pipe(profile.p2p_passphrase)
                     pipe_fds.append(read_fd)
-                    pipe_args.extend(["--p2p-passphrase-fd", str(read_fd)])
+                    pipe_args.extend([P2P_PASSPHRASE_FD_OPTION, str(read_fd)])
 
         proc.setProcessEnvironment(env)
 
@@ -822,12 +829,12 @@ class HsyncEngine(QObject):
         if _IS_WINDOWS:
             proc.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
             proc.readyReadStandardError.connect(self._on_events_channel_stderr)
-            pipe_args.extend(["--events-json-fd", "2"])
+            pipe_args.extend([EVENTS_JSON_FD_OPTION, "2"])
         else:
             proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
             events_read_fd, events_write_fd = os.pipe()
             os.set_inheritable(events_write_fd, True)
-            pipe_args.extend(["--events-json-fd", str(events_write_fd)])
+            pipe_args.extend([EVENTS_JSON_FD_OPTION, str(events_write_fd)])
 
         # Build final args with the transport flags at the end.
         args = [*args, *pipe_args]

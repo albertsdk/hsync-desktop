@@ -1258,7 +1258,7 @@ translations: dict[str, str] = {
     "engine.command.manual.env_label": "環境ファイル（hsync.env として保存）",
     "engine.command.manual.hint": "大文字のプレースホルダーを認証情報に置き換え、環境ファイルを非公開にし、対象マシンと同じパスと CA ファイルを使用してください。このアプリと同じ同期エンジンのバージョンを使用してください（ヘルプ → バージョン情報）。コマンドは継続モードを含む現在の設定に従います。Windows では PowerShell で実行してください。",
     "engine.command.manual.keyless": "この共有には共有パスワードが設定されていません。コマンドは認証なしで実行されます。",
-    "engine.command.hint_actual": "キーはここには表示されません。コマンドラインとは別の経路で渡されます。-fd で終わるオプションは、アプリが同期エンジン用に開くハンドルです。",
+    "engine.command.hint_actual": "キーはここには表示されません。コマンドラインとは別の経路で渡されます。",
     "engine.command.no_folder": "共有フォルダーを選択すると、現在の設定からコマンドを生成できます。",
     "engine.command.copy": "コピー",
     "engine.command.copied": "コピーしました",

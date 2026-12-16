@@ -12,6 +12,7 @@ from hsync_desktop.engine.launch_snapshot import (
     LaunchSnapshot,
 )
 from hsync_desktop.engine.process import p2p_secret_env_var
+from hsync_desktop.engine.transport import FD_VALUE_OPTIONS
 
 
 class TestCapture:
@@ -112,3 +113,49 @@ class TestRendering:
         assert "\n" not in line
         assert "\\n" in line
         assert line.endswith("(env: 1)")
+
+
+class TestVisibleArgs:
+    """The rendering drops the options carrying the desktop's own descriptors."""
+
+    ARGS = (
+        "p2p",
+        "-b",
+        "shared",
+        "-p",
+        "/data",
+        "--p2p-passphrase-fd",
+        "7",
+        "--p2p-key-fd",
+        "9",
+        "--api-key-fd",
+        "11",
+        "--events-json-fd",
+        "13",
+    )
+
+    def test_the_recorded_argv_keeps_the_transport_options(self):
+        snapshot = LaunchSnapshot.capture("hsync", self.ARGS, {}, started_at=1.0)
+
+        assert snapshot.args == self.ARGS
+
+    def test_the_rendering_omits_each_option_and_its_descriptor(self):
+        snapshot = LaunchSnapshot.capture("hsync", self.ARGS, {}, started_at=1.0)
+
+        assert snapshot.visible_args == ("p2p", "-b", "shared", "-p", "/data")
+        for text in (snapshot.command_line(), snapshot.to_text(), snapshot.one_line()):
+            for option in FD_VALUE_OPTIONS:
+                assert option not in text
+            for descriptor in ("7", "9", "11", "13"):
+                assert descriptor not in text
+
+    def test_a_public_flag_stays_visible(self):
+        snapshot = LaunchSnapshot.capture(
+            "hsync",
+            ["p2p", "--allow-unauthenticated-p2p", "--events-json-fd", "5"],
+            {},
+            started_at=1.0,
+        )
+
+        assert snapshot.visible_args == ("p2p", "--allow-unauthenticated-p2p")
+        assert "--allow-unauthenticated-p2p" in snapshot.command_line()

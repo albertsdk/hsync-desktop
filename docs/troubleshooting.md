@@ -305,9 +305,11 @@ only on a trusted network, for a self-signed server; for a permanent setup use t
 
 **Help → Engine command…** shows two separate views:
 
-- **Last run** — the exact command the app started in this session. It includes
-  the internal `-fd` options and the `HSYNC_*` environment; any secret value in
-  that environment appears as `****`. This is the view to attach to a bug report.
+- **Last run** — the exact command the app started in this session, without its
+  internal `-fd` options: those carry handles that exist only inside the app, so
+  they would be useless anywhere else. The `HSYNC_*` environment is shown too,
+  with any secret value appearing as `****`. This is the view to attach to a bug
+  report.
 - **Run it elsewhere** — a template built from the current share settings, for
   running the same synchronization on another machine. It deliberately omits the
   app's internal pipe options. Replace the ALL-CAPS placeholder

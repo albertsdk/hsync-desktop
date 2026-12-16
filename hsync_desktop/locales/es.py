@@ -1258,7 +1258,7 @@ translations: dict[str, str] = {
     "engine.command.manual.env_label": "Archivo de entorno (guardar como hsync.env)",
     "engine.command.manual.hint": "Sustituye el marcador en MAYÚSCULAS por tu credencial, mantén privado el archivo de entorno y usa las mismas rutas y el mismo archivo CA que el equipo de destino. Usa la misma versión del motor de sincronización que esta aplicación (Ayuda → Acerca de). El comando sigue la configuración actual, incluido el modo continuo. En Windows, ejecútalo en PowerShell.",
     "engine.command.manual.keyless": "No hay una contraseña compartida para esta carpeta: el comando se ejecuta sin autenticación.",
-    "engine.command.hint_actual": "Las claves nunca aparecen aquí: viajan fuera de la línea de comandos. Las opciones que terminan en -fd son identificadores que la aplicación abre para el motor de sincronización.",
+    "engine.command.hint_actual": "Las claves nunca aparecen aquí: viajan fuera de la línea de comandos.",
     "engine.command.no_folder": "Selecciona una carpeta compartida para generar un comando a partir de la configuración actual.",
     "engine.command.copy": "Copiar",
     "engine.command.copied": "Copiado",

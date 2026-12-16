@@ -1258,7 +1258,7 @@ translations: dict[str, str] = {
     "engine.command.manual.env_label": "Umgebungsdatei (als hsync.env speichern)",
     "engine.command.manual.hint": "Ersetze den Platzhalter in GROSSBUCHSTABEN durch deine Anmeldedaten, halte die Umgebungsdatei privat und verwende dieselben Pfade und dieselbe CA-Datei wie auf dem Zielrechner. Verwende dieselbe Version der Sync-Engine wie diese App (Hilfe → Info). Der Befehl folgt den aktuellen Einstellungen, einschließlich Dauerbetrieb. Führe ihn unter Windows in PowerShell aus.",
     "engine.command.manual.keyless": "Für diese Freigabe ist kein gemeinsames Passwort festgelegt: Der Befehl läuft ohne Authentifizierung.",
-    "engine.command.hint_actual": "Schlüssel erscheinen hier nie: Sie werden außerhalb der Befehlszeile übertragen. Optionen mit der Endung -fd sind Handles, die die App für die Sync-Engine öffnet.",
+    "engine.command.hint_actual": "Schlüssel erscheinen hier nie: Sie werden außerhalb der Befehlszeile übertragen.",
     "engine.command.no_folder": "Wähle einen freigegebenen Ordner, um einen Befehl aus den aktuellen Einstellungen zu erstellen.",
     "engine.command.copy": "Kopieren",
     "engine.command.copied": "Kopiert",

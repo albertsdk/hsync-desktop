@@ -4,8 +4,9 @@
 """Help → "Engine command…": the last run and a portable command template.
 
 Two tabs keep two different artifacts apart: the **Last run** record is the
-exact argv and environment the desktop launched (pipe-fd options included,
-secrets redacted), while **Run it elsewhere** is derived from the current
+argv and environment the desktop launched, rendered without the app-internal
+pipe options (their values are descriptors of the desktop's own process) and
+with secrets redacted, while **Run it elsewhere** is derived from the current
 settings and is meant to be pasted into a shell after the credentials are
 filled in. Consumer: ``MainWindow._show_engine_command``.
 """

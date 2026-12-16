@@ -25,7 +25,8 @@ the Help view can show what actually ran instead of a reconstruction.
 
 | Symbol | Location | Role |
 | ------ | -------- | ---- |
-| `LaunchSnapshot` | `hsync_desktop/engine/launch_snapshot.py::LaunchSnapshot` | final argv + `HSYNC_*` environment of a run; secret names (`hsync_desktop/engine/secret_env.py::SECRET_ENV_NAMES`) become `****`; `to_text` renders the command + environment, `one_line` escapes CR/LF for the log record |
+| `LaunchSnapshot` | `hsync_desktop/engine/launch_snapshot.py::LaunchSnapshot` | `args` is the exact argv handed to `QProcess.start`; `visible_args` drops the app's transport options (`hsync_desktop/engine/transport.py::FD_VALUE_OPTIONS`) and is what every rendering uses; `env` holds the `HSYNC_*` environment of the run with secret names (`hsync_desktop/engine/secret_env.py::SECRET_ENV_NAMES`) replaced by `****`; `to_text` renders the command + environment, `one_line` escapes CR/LF for the log record |
+| `transport.py` | `hsync_desktop/engine/transport.py` | registry of the descriptor options the desktop opens (`API_KEY_FD_OPTION`, `P2P_KEY_FD_OPTION`, `P2P_PASSPHRASE_FD_OPTION`, `EVENTS_JSON_FD_OPTION`) and their union `FD_VALUE_OPTIONS`; shared by the argv builder and the snapshot rendering so a new transport option cannot leak into the shown command |
 | `SECRET_ENV_NAMES` / `SECRET_PLACEHOLDERS` | `hsync_desktop/engine/secret_env.py` | single registry of credential env names and their `YOUR_*` placeholders, shared by the transport, the snapshot redaction and the portable template |
 | `last_launch` | `hsync_desktop/engine/process.py::HsyncEngine.last_launch` | snapshot of the last start, captured before the spawn so a failed launch is inspectable |
 | `command_prepared` | `hsync_desktop/engine/process.py::HsyncEngine.command_prepared` | emits `LaunchSnapshot.one_line`; the window logs it at DEBUG as `[ENGINE COMMAND]` (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_command_prepared`) |
@@ -34,8 +35,10 @@ the Help view can show what actually ran instead of a reconstruction.
 | `EngineCommandDialog` | `hsync_desktop/engine_command_dialog.py::EngineCommandDialog` | two read-only tabs (**Last run**, **Run it elsewhere**) with per-block Copy |
 | `copy_with_feedback` | `hsync_desktop/widgets/clipboard.py::copy_with_feedback` | shared clipboard + "Copied" feedback used by the group-key and engine-command dialogs |
 
-Rule: the actual tab is a faithful record (fd options included, secrets
-redacted); the portable tab is a runnable template that uses the client's
+Rule: the actual tab renders the recorded argv without the app's transport
+options (their values are descriptors of the desktop's own process, meaningless
+elsewhere) and with secrets redacted; `args` keeps the exact argv for
+diagnostics. The portable tab is a runnable template that uses the client's
 `--env-file` and ALL-CAPS placeholders, so it never exposes a credential and
 never pretends the internal transport is available elsewhere. Command lines use
 `hsync_desktop/shell_command.py::quote_command`: POSIX `shlex.join`, Windows

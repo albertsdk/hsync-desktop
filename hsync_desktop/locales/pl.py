@@ -1258,7 +1258,7 @@ translations: dict[str, str] = {
     "engine.command.manual.env_label": "Plik środowiska (zapisz jako hsync.env)",
     "engine.command.manual.hint": "Zastąp symbol zastępczy WIELKIMI LITERAMI swoimi danymi, przechowuj plik środowiska prywatnie i użyj tych samych ścieżek oraz pliku CA, które ma maszyna docelowa. Użyj tej samej wersji silnika synchronizacji co ta aplikacja (Pomoc → O programie). Polecenie jest zgodne z bieżącymi ustawieniami, w tym z trybem ciągłym. W systemie Windows uruchom je w programie PowerShell.",
     "engine.command.manual.keyless": "Dla tego udziału nie ustawiono wspólnego hasła: polecenie działa bez uwierzytelniania.",
-    "engine.command.hint_actual": "Klucze nigdy tu nie są pokazywane: są przekazywane poza wierszem poleceń. Opcje kończące się na -fd to uchwyty, które aplikacja otwiera dla silnika synchronizacji.",
+    "engine.command.hint_actual": "Klucze nigdy tu nie są pokazywane: są przekazywane poza wierszem poleceń.",
     "engine.command.no_folder": "Wybierz udostępniony folder, aby zbudować polecenie z bieżących ustawień.",
     "engine.command.copy": "Kopiuj",
     "engine.command.copied": "Skopiowano",

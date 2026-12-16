@@ -1258,7 +1258,7 @@ translations: dict[str, str] = {
     "engine.command.manual.env_label": "环境文件（保存为 hsync.env）",
     "engine.command.manual.hint": "将全大写占位符替换为您的凭据，妥善保管环境文件，并使用目标机器上相同的路径和 CA 文件。使用与此应用相同的同步引擎版本（帮助 → 关于）。该命令遵循当前设置，包括持续模式。在 Windows 上，请在 PowerShell 中运行。",
     "engine.command.manual.keyless": "此共享未设置共享密码：该命令将以未认证方式运行。",
-    "engine.command.hint_actual": "密钥不会显示在此处：它们通过命令行之外的通道传输。以 -fd 结尾的选项是应用为同步引擎打开的句柄。",
+    "engine.command.hint_actual": "密钥不会显示在此处：它们通过命令行之外的通道传输。",
     "engine.command.no_folder": "请选择一个共享文件夹，以根据当前设置生成命令。",
     "engine.command.copy": "复制",
     "engine.command.copied": "已复制",

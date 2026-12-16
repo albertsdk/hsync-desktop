@@ -483,7 +483,8 @@ first (Documentation, Project on GitHub), then a separator, the update check,
 `menu.help.about` text ("About" / "Informazioni"), without the app name. **Engine command…**
 (`hsync_desktop/main_window/actions.py::ActionsMixin._show_engine_command`) opens
 `hsync_desktop/engine_command_dialog.py::EngineCommandDialog`, whose **Last run** tab shows
-`HsyncEngine.last_launch` (exact argv + redacted `HSYNC_*`) and whose **Run it elsewhere** tab
+`HsyncEngine.last_launch` (the recorded argv without the app's `-fd` transport options,
+plus the redacted `HSYNC_*`) and whose **Run it elsewhere** tab
 shows a `hsync_desktop/engine/manual_command.py::ManualCommand` built from the current settings
 (no pipe-fd options, `--env-file hsync.env`, credential placeholders). Each block has its own
 Copy through `hsync_desktop/widgets/clipboard.py::copy_with_feedback`; the engine also logs the

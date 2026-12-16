@@ -1258,7 +1258,7 @@ translations: dict[str, str] = {
     "engine.command.manual.env_label": "Omgevingsbestand (opslaan als hsync.env)",
     "engine.command.manual.hint": "Vervang de plaatsaanduiding in HOOFDLETTERS door je inloggegevens, houd het omgevingsbestand privé en gebruik dezelfde paden en hetzelfde CA-bestand als de doelmachine. Gebruik dezelfde versie van de synchronisatie-engine als deze app (Help → Over). De opdracht volgt de huidige instellingen, inclusief de continue modus. Voer hem onder Windows uit in PowerShell.",
     "engine.command.manual.keyless": "Voor deze share is geen gedeeld wachtwoord ingesteld: de opdracht wordt zonder authenticatie uitgevoerd.",
-    "engine.command.hint_actual": "Sleutels verschijnen hier nooit: ze gaan buiten de opdrachtregel om. Opties die eindigen op -fd zijn handles die de app voor de synchronisatie-engine opent.",
+    "engine.command.hint_actual": "Sleutels verschijnen hier nooit: ze gaan buiten de opdrachtregel om.",
     "engine.command.no_folder": "Selecteer een gedeelde map om een opdracht uit de huidige instellingen te maken.",
     "engine.command.copy": "Kopiëren",
     "engine.command.copied": "Gekopieerd",
