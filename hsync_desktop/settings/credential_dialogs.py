@@ -10,8 +10,7 @@ from hsync_common.protocol.rdv_tokens import (
     derive_group_key,
     validate_group_passphrase,
 )
-from PySide6.QtCore import QSettings, QTimer
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -30,6 +29,7 @@ from hsync_desktop.docs_links import GROUP_KEY, SECRETS
 from hsync_desktop.fonts import monospace_font
 from hsync_desktop.i18n import tr
 from hsync_desktop.ui.loader import load_ui_widget
+from hsync_desktop.widgets.clipboard import copy_with_feedback
 from hsync_desktop.widgets.links import help_link, insert_help_link_above
 from hsync_desktop.widgets.secret_reveal import add_reveal_toggle
 from hsync_desktop.widgets.text import escape_mnemonics
@@ -273,19 +273,13 @@ class GroupKeyDialog(QDialog):
         buttons.addWidget(box)
         layout.addLayout(buttons)
 
-        self._copy_timer = QTimer(self)
-        self._copy_timer.setSingleShot(True)
-        self._copy_timer.timeout.connect(self._restore_copy_label)
-
     def _on_copy(self) -> None:
-        clipboard = QGuiApplication.clipboard()
-        if clipboard is not None:
-            clipboard.setText(self._bucket_line)
-        self._btn_copy.setText(tr("group_key.copied"))
-        self._copy_timer.start(2000)
-
-    def _restore_copy_label(self) -> None:
-        self._btn_copy.setText(tr("group_key.copy"))
+        copy_with_feedback(
+            self._btn_copy,
+            self._bucket_line,
+            copied_text=tr("group_key.copied"),
+            restore_text=tr("group_key.copy"),
+        )
 
     def _apply_translations(self) -> None:
         self.setWindowTitle(tr("group_key.title"))

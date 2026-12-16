@@ -242,3 +242,47 @@ class TestDestructiveConfirmBox:
 
         assert checkbox is None
         assert box.checkBox() is None
+
+
+class TestCopyWithFeedback:
+    def test_copies_and_restores_the_label(self, qtbot):
+        from PySide6.QtGui import QGuiApplication
+        from PySide6.QtWidgets import QPushButton
+
+        from hsync_desktop.widgets.clipboard import copy_with_feedback
+
+        button = QPushButton("Copy")
+        qtbot.addWidget(button)
+
+        copy_with_feedback(
+            button,
+            "payload",
+            copied_text="Copied",
+            restore_text="Copy",
+            restore_ms=10,
+        )
+
+        clipboard = QGuiApplication.clipboard()
+        assert clipboard is not None
+        assert clipboard.text() == "payload"
+        assert button.text() == "Copied"
+        qtbot.wait(50)
+        assert button.text() == "Copy"
+
+    def test_a_second_click_restarts_the_timer_with_the_new_text(self, qtbot):
+        from PySide6.QtGui import QGuiApplication
+        from PySide6.QtWidgets import QPushButton
+
+        from hsync_desktop.widgets.clipboard import copy_with_feedback
+
+        button = QPushButton("Copy")
+        qtbot.addWidget(button)
+
+        copy_with_feedback(button, "one", copied_text="Copied", restore_text="Copy", restore_ms=10)
+        copy_with_feedback(button, "two", copied_text="Copied", restore_text="Copy", restore_ms=10)
+
+        clipboard = QGuiApplication.clipboard()
+        assert clipboard is not None
+        assert clipboard.text() == "two"
+        qtbot.wait(50)
+        assert button.text() == "Copy"

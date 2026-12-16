@@ -379,6 +379,9 @@ class MainWindow(
         # Engine signals
         e = self._engine
         e.log_received.connect(self._append_log)
+        # The exact argv the engine is about to run, redacted; recorded at DEBUG
+        # so the normal panel stays clean (Help → Engine command… is the UI).
+        e.command_prepared.connect(self._on_engine_command_prepared)
         # A malformed engine event is a desktop-level diagnostic, not a client
         # log line: the window renders it in the shared grammar.
         e.event_error.connect(self._on_engine_event_error)

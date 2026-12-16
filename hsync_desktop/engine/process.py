@@ -60,6 +60,12 @@ from hsync_desktop.config import (
 from hsync_desktop.crypto import load_secret
 from hsync_desktop.engine.cli import find_hsync_binary
 from hsync_desktop.engine.launch import EngineLaunchProfile
+from hsync_desktop.engine.launch_snapshot import LaunchSnapshot
+from hsync_desktop.engine.secret_env import (
+    API_KEY_ENV_VAR,
+    P2P_KEY_ENV_VAR,
+    P2P_PASSPHRASE_ENV_VAR,
+)
 from hsync_desktop.i18n import tr
 from hsync_desktop.subprocess_utils import create_no_window, no_console_kwargs
 
@@ -372,7 +378,12 @@ def p2p_secret_env_var(key_mode: str) -> str:
     instead of an fd; this mirrors :func:`p2p_secret_option` so the two
     transport mappings stay in lockstep.
     """
-    return "HSYNC_P2P_PASSPHRASE" if key_mode == "passphrase" else "HSYNC_P2P_KEY"
+    return P2P_PASSPHRASE_ENV_VAR if key_mode == "passphrase" else P2P_KEY_ENV_VAR
+
+
+# The client's explicit acknowledgement for a p2p run without a shared
+# password. Shared with the portable command template so the two agree.
+KEYLESS_P2P_FLAG = "--allow-unauthenticated-p2p"
 
 
 def apply_settings_env(env: QProcessEnvironment, s: QSettings) -> None:
@@ -550,6 +561,9 @@ class HsyncEngine(QObject):
     # The client reported startup validation passed, which is emitted after it
     # acquired its instance lock: the recovery record may now say client_started.
     client_ready = Signal()
+    # The exact argv (redacted) about to be handed to the child, for the Help →
+    # "Engine command…" view and the DEBUG log line.
+    command_prepared = Signal(str)
     # The transfer queue of an applied cycle (periodic resync, reconnect catch-up,
     # one-shot): bracketed like the two pairs above, so the table lists the whole
     # queue at plan time instead of one row per first progress sample. It never
@@ -597,6 +611,9 @@ class HsyncEngine(QObject):
         # The Time-servers list this run was launched with (empty when none): the
         # settings dialog compares against it to say a change needs a restart.
         self.ntp_hosts_applied = ""
+        # The final argv/environment of the last launch, captured before the
+        # spawn so a failed start can still be inspected (Help → Engine command…).
+        self.last_launch: LaunchSnapshot | None = None
         self.stats = TransferStats()
         # Structured-event channel: parent end of the events pipe plus the
         # notifier/buffer used to turn inbound JSON-Lines into Qt signals.
@@ -696,7 +713,7 @@ class HsyncEngine(QObject):
         if api_key and mode == "server":
             _forward_secret(
                 api_key,
-                env_var="HSYNC_API_KEY",
+                env_var=API_KEY_ENV_VAR,
                 option="--api-key-fd",
                 env=env,
                 pipe_args=pipe_args,
@@ -718,7 +735,7 @@ class HsyncEngine(QObject):
         elif not p2p_key and mode == "p2p":
             # Keyless P2P: the desktop already confirmed via its own pre-flight
             # dialog, so acknowledge the posture for the CLI subprocess.
-            pipe_args.append("--allow-unauthenticated-p2p")
+            pipe_args.append(KEYLESS_P2P_FLAG)
 
     def start(self, args: list[str], *, profile: EngineLaunchProfile | None = None) -> bool:
         """Start the hsync-client with the given CLI arguments.
@@ -768,8 +785,8 @@ class HsyncEngine(QObject):
             self.ntp_hosts_applied = env.value("HSYNC_NTP_HOSTS", "")
             # The GUI value wins: never let an exported variable conflict with
             # the selected mode (the client rejects both forms being set).
-            env.remove("HSYNC_P2P_KEY")
-            env.remove("HSYNC_P2P_PASSPHRASE")
+            env.remove(P2P_KEY_ENV_VAR)
+            env.remove(P2P_PASSPHRASE_ENV_VAR)
             # See ``_inject_secrets``.
             self._inject_secrets(env, pipe_args, pipe_fds, mode, s)
         else:
@@ -786,7 +803,7 @@ class HsyncEngine(QObject):
             self.ntp_hosts_applied = ""
             if profile.p2p_passphrase is not None:
                 if _IS_WINDOWS:
-                    env.insert("HSYNC_P2P_PASSPHRASE", profile.p2p_passphrase)
+                    env.insert(P2P_PASSPHRASE_ENV_VAR, profile.p2p_passphrase)
                 else:
                     read_fd = write_secret_pipe(profile.p2p_passphrase)
                     pipe_fds.append(read_fd)
@@ -814,6 +831,12 @@ class HsyncEngine(QObject):
 
         # Build final args with the transport flags at the end.
         args = [*args, *pipe_args]
+
+        env_keys = env.keys() if hasattr(env, "keys") else []
+        self.last_launch = LaunchSnapshot.capture(
+            self._binary, args, {key: env.value(key) for key in env_keys}
+        )
+        self.command_prepared.emit(self.last_launch.one_line())
 
         proc.start(self._binary, args)
         if not proc.waitForStarted(5000):

@@ -48,6 +48,8 @@ from hsync_desktop.engine.endpoints import (
     unverified_ssl_context,
 )
 from hsync_desktop.engine.launch import EngineLaunchProfile
+from hsync_desktop.engine.launch_snapshot import LaunchSnapshot
+from hsync_desktop.engine.manual_command import ManualCommand, build_manual_command
 from hsync_desktop.engine.probes import (
     REASON_QUOTA,
     REASON_UNREACHABLE,
@@ -84,6 +86,8 @@ __all__ = [
     "BinaryVersionProbe",
     "EngineLaunchProfile",
     "HsyncEngine",
+    "LaunchSnapshot",
+    "ManualCommand",
     "ProbeOutcome",
     "ResetStateResult",
     "ServerProbeResult",
@@ -97,6 +101,7 @@ __all__ = [
     "add_rendezvous_trust",
     "add_server_trust",
     "apply_settings_env",
+    "build_manual_command",
     "build_probe_ssl_context",
     "certificate_ssl_context",
     "check_share_access",

@@ -17,6 +17,31 @@ through the pipe-fd transport (`--p2p-passphrase-fd`) or
 secret) adds no keyless approval flag. `temporary_host_ready` is
 bridged as `HsyncEngine.temporary_host_ready(cid, fingerprint)`.
 
+## Command diagnostics (`Help → Engine command…`)
+
+`HsyncEngine.start` captures `last_launch` after the final argv and child
+environment are fixed and emits `command_prepared` with one redacted line, so
+the Help view can show what actually ran instead of a reconstruction.
+
+| Symbol | Location | Role |
+| ------ | -------- | ---- |
+| `LaunchSnapshot` | `hsync_desktop/engine/launch_snapshot.py::LaunchSnapshot` | final argv + `HSYNC_*` environment of a run; secret names (`hsync_desktop/engine/secret_env.py::SECRET_ENV_NAMES`) become `****`; `to_text` renders the command + environment, `one_line` escapes CR/LF for the log record |
+| `SECRET_ENV_NAMES` / `SECRET_PLACEHOLDERS` | `hsync_desktop/engine/secret_env.py` | single registry of credential env names and their `YOUR_*` placeholders, shared by the transport, the snapshot redaction and the portable template |
+| `last_launch` | `hsync_desktop/engine/process.py::HsyncEngine.last_launch` | snapshot of the last start, captured before the spawn so a failed launch is inspectable |
+| `command_prepared` | `hsync_desktop/engine/process.py::HsyncEngine.command_prepared` | emits `LaunchSnapshot.one_line`; the window logs it at DEBUG as `[ENGINE COMMAND]` (`hsync_desktop/main_window/ui.py::UiBuildMixin._on_engine_command_prepared`) |
+| `ManualCommand` | `hsync_desktop/engine/manual_command.py::ManualCommand` | portable template: command line, dotenv file text, keyless flag, placeholder variable |
+| `build_manual_command` | `hsync_desktop/engine/manual_command.py::build_manual_command` | derives the template from `build_hsync_args` output + `apply_settings_env`; never carries `--events-json-fd`/`--*-fd`. The credential is resolved with the engine's own `load_secret` + `p2p_secret_mode` (so a legacy short raw key travels as a passphrase and an unreadable entry is keyless), used only to pick the variable and never rendered; an empty secret adds `--allow-unauthenticated-p2p` |
+| `EngineCommandDialog` | `hsync_desktop/engine_command_dialog.py::EngineCommandDialog` | two read-only tabs (**Last run**, **Run it elsewhere**) with per-block Copy |
+| `copy_with_feedback` | `hsync_desktop/widgets/clipboard.py::copy_with_feedback` | shared clipboard + "Copied" feedback used by the group-key and engine-command dialogs |
+
+Rule: the actual tab is a faithful record (fd options included, secrets
+redacted); the portable tab is a runnable template that uses the client's
+`--env-file` and ALL-CAPS placeholders, so it never exposes a credential and
+never pretends the internal transport is available elsewhere. Command lines use
+`hsync_desktop/shell_command.py::quote_command`: POSIX `shlex.join`, Windows
+PowerShell single-quote syntax (with `&` for a quoted program), never
+`list2cmdline`, which is not shell-safe.
+
 ## Async probe runner (`engine/async_probe.py`)
 
 | Symbol | Location | Role |

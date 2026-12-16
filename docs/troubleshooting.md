@@ -301,6 +301,26 @@ Verify the server address and its certificate. Enable **Skip certificate check**
 only on a trusted network, for a self-signed server; for a permanent setup use the
 **Certificate authority file** setting instead.
 
+## What command does the app run?
+
+**Help → Engine command…** shows two separate views:
+
+- **Last run** — the exact command the app started in this session. It includes
+  the internal `-fd` options and the `HSYNC_*` environment; any secret value in
+  that environment appears as `****`. This is the view to attach to a bug report.
+- **Run it elsewhere** — a template built from the current share settings, for
+  running the same synchronization on another machine. It deliberately omits the
+  app's internal pipe options. Replace the ALL-CAPS placeholder
+  (`YOUR_SHARED_PASSWORD`, `YOUR_GROUP_KEY` or `YOUR_API_KEY`) with your
+  credential, save the environment block as `hsync.env` in the directory you run
+  from, and keep that file private. Use the same engine version as the app
+  (**Help → About**), make the folder and certificate-authority paths match the
+  target machine, and make sure it has the saved connection identity: with
+  strict verification, a missing saved identity is refused. On Windows, run the
+  copied command in PowerShell.
+
+The copy buttons copy each block as displayed; nothing is uploaded.
+
 ## Where are the logs?
 
 The **Log** panel in the main window is the live view. To keep a file, set

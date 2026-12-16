@@ -22,6 +22,7 @@ from hsync_desktop.config import (
 )
 from hsync_desktop.engine import (
     TrashListResult,
+    build_manual_command,
     empty_trash,
     find_hsync_binary,
     list_trash,
@@ -557,6 +558,28 @@ class ActionsMixin:
         from hsync_desktop.about_dialog import AboutDialog
 
         AboutDialog(self).exec()
+
+    def _show_engine_command(self) -> None:
+        """Show the last engine invocation and a portable command template.
+
+        The actual record is the in-memory snapshot captured by the engine at
+        launch. The portable template is built from the current settings; an
+        invalid subfolder filter already showed its warning, so the dialog is
+        not opened on top of it.
+        """
+        from hsync_desktop.engine_command_dialog import EngineCommandDialog
+
+        manual = None
+        if self._local_path and os.path.isdir(self._local_path):
+            try:
+                args = self._build_run_args(self._local_path, force_dry_run=False)
+            except ValueError:
+                args = None
+            else:
+                if args is None:
+                    return
+                manual = build_manual_command(args, QSettings(SETTINGS_ORG, SETTINGS_APP))
+        EngineCommandDialog(self._engine.last_launch, manual, self).exec()
 
     def _open_share_folder(self) -> None:
         """Open the synced folder in the desktop's file manager.

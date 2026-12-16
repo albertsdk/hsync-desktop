@@ -846,6 +846,7 @@ class UiBuildMixin:
             self._act_help_docs.setText(tr("menu.help.docs"))
             self._act_help_github.setText(tr("menu.help.github"))
             self._act_help_updates.setText(tr("menu.help.updates"))
+            self._act_help_engine_command.setText(tr("menu.help.engine_command"))
             self._act_help_about.setText(tr("menu.help.about"))
         if hasattr(self, "_btn_details"):
             self._btn_details.setText(f"{tr('details.button')} ▾")
@@ -1249,6 +1250,10 @@ class UiBuildMixin:
         self._act_help_updates.triggered.connect(self._check_for_updates)
         self._menu_help.addAction(self._act_help_updates)
 
+        self._act_help_engine_command = QAction(tr("menu.help.engine_command"), self)
+        self._act_help_engine_command.triggered.connect(self._show_engine_command)
+        self._menu_help.addAction(self._act_help_engine_command)
+
         self._act_help_about = QAction(tr("menu.help.about"), self)
         self._act_help_about.triggered.connect(self._show_about)
         self._menu_help.addAction(self._act_help_about)
@@ -1509,6 +1514,15 @@ class UiBuildMixin:
         failing).
         """
         self._append_desktop_log("ERROR", f"[EVENT ERROR] {payload}")
+
+    @Slot(str)
+    def _on_engine_command_prepared(self, line: str) -> None:
+        """Record the exact invocation about to start, for the verbose log.
+
+        ``line`` is already redacted by the engine; the marker matches the other
+        desktop-only records, and DEBUG keeps the normal panel free of it.
+        """
+        self._append_desktop_log("DEBUG", f"[ENGINE COMMAND] {line}")
 
     @Slot(str, str, str, str)
     def _on_engine_error(
