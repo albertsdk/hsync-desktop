@@ -956,7 +956,10 @@ class EventsMixin:
             return normalized[len(base) + 1 :]
         if base and normalized == base:
             return ""
-        return normalized
+        # Outside the share the table keeps the raw key it was handed (an
+        # absolute path from a test or a foreign event); only the relative path
+        # under the share uses the canonical forward-slash form.
+        return path
 
     @Slot(str, str, int, str)
     def _on_file_transferred(
