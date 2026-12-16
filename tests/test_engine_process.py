@@ -721,7 +721,7 @@ class TestSubprocessTransport:
         # ``start`` reads ``QProcess.ProcessChannelMode`` off the patched name.
         _factory.ProcessChannelMode = QProcess.ProcessChannelMode  # type: ignore[attr-defined]
 
-        monkeypatch.setattr(process_module, "QSettings", lambda *_a, **_k: settings)
+        monkeypatch.setattr(process_module, "app_settings", lambda: settings)
         monkeypatch.setattr(process_module, "QProcess", _factory)
         monkeypatch.setattr(process_module, "QProcessEnvironment", _TpEnv)
         monkeypatch.setattr(process_module, "write_secret_pipe", lambda _secret: 99)

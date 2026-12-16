@@ -21,9 +21,9 @@ from PySide6.QtWidgets import (
     QPushButton,
 )
 
+from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_GROUP,
-    DEFAULT_P2P_ENABLED,
     DEFAULT_SYNC_DIRECTION,
 )
 from hsync_desktop.crypto import load_secret
@@ -186,9 +186,7 @@ class StartMixin:
 
         # Primary/secondary is a p2p concept; Server Mode has no such role, so
         # hide the label and its icon there instead of a permanent "Secondary".
-        p2p_enabled = bool(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value("p2p/enabled", DEFAULT_P2P_ENABLED, bool)
-        )
+        p2p_enabled = is_p2p_enabled()
         self._apply_role_visibility()
 
         if self._local_path:
@@ -428,7 +426,7 @@ class StartMixin:
         set or the operator accepts the risk.
         """
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        if not s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool):
+        if not is_p2p_enabled(s):
             return True
         p2p_key = load_secret("p2p/key", settings=s)
         if p2p_key:
@@ -894,7 +892,7 @@ class StartMixin:
         dlg = SettingsDialog(
             self,
             folder_in_use=self._folder_is_taken,
-            bucket_in_use=self._bucket_is_taken,
+            p2p_bucket_in_use=self._p2p_bucket_is_taken,
             engine_running=lambda: self._engine.is_running,
             applied_ntp_hosts=lambda: self._engine.ntp_hosts_applied,
         )
@@ -1059,6 +1057,7 @@ class StartMixin:
         dlg = SetupWizard(
             self,
             folder_in_use=self._folder_is_taken,
+            p2p_bucket_in_use=self._p2p_bucket_is_taken,
             temporary_enabled=reason is None,
             temporary_reason=reason or "",
         )

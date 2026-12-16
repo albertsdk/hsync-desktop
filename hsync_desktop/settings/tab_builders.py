@@ -18,8 +18,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QComboBox,
-    QDoubleSpinBox,
-    QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -49,10 +47,11 @@ from hsync_desktop.config import (
 from hsync_desktop.i18n import AUTO_LANGUAGE, SUPPORTED_LANGUAGES, auto_entry_label, tr
 from hsync_desktop.icons import icon
 from hsync_desktop.settings.form_helpers import (
-    _action_row,
-    _insert_row_after,
+    _double_spin_box,
     _replace_checkbox_with_combo,
     _replace_checkbox_with_toggle,
+    _spin_box,
+    _toggle_field,
 )
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
@@ -62,7 +61,6 @@ from hsync_desktop.settings.tab_indices import (
 )
 from hsync_desktop.settings.tab_layout import _CONTENT_MAX_WIDTH, _CenteredColumn
 from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
-from hsync_desktop.widgets.forms import add_row
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.secret_reveal import add_reveal_toggle
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
@@ -113,39 +111,32 @@ def build_sync_tab(dlg: SettingsDialog) -> None:
         dlg, "deletionPolicy"
     )
 
-    # Sync direction combo – inject BEFORE deletion-policy row (so direction comes first)
     dlg.sync_direction_combo = QComboBox(dlg)
     dlg.sync_direction_combo.addItem("", "bidirectional")
     dlg.sync_direction_combo.addItem("", "upload-only")
     dlg.sync_direction_combo.addItem("", "download-only")
     dlg._lbl_sync_direction = QLabel(dlg)
-    # Find the Sync tab form layout and inject before deletion-policy row
-    sync_tab = dlg._tabs.widget(_SYNC_TAB_INDEX)
-    if sync_tab:
-        for child in sync_tab.findChildren(QFormLayout):
-            form: QFormLayout = child
-            # Find the deletion-policy row and insert before it
-            for row in range(form.rowCount()):
-                item = form.itemAt(row, QFormLayout.ItemRole.FieldRole)
-                if item and item.widget() is dlg.deletion_policy:
-                    add_row(form, dlg._lbl_sync_direction, dlg.sync_direction_combo, row)
-                    break
-            break
     dlg.resync = dlg.findChild(QSpinBox, "resync")
     dlg.retry_delay = dlg.findChild(QSpinBox, "retryDelay")
     dlg.stability_delay = dlg.findChild(QSpinBox, "stabilityDelay")
     dlg.max_wait = dlg.findChild(QSpinBox, "maxWait")
     dlg.filter_path = dlg.findChild(QLineEdit, "filterPath")
-    dlg.min_free_disk_space = QSpinBox()
-    dlg.min_free_disk_space.setObjectName("minFreeDiskSpace")
-    dlg.min_free_disk_space.setRange(MIN_FREE_DISK_SPACE_MB_MIN, MIN_FREE_DISK_SPACE_MB_MAX)
-    dlg.min_free_disk_space.setSuffix(" MB")
-    dlg.min_free_disk_space.setSpecialValueText(tr("settings.disabled"))
-    dlg.max_inbound_size = QSpinBox()
-    dlg.max_inbound_size.setObjectName("maxInboundSize")
-    dlg.max_inbound_size.setRange(MAX_INBOUND_SIZE_MB_MIN, MAX_INBOUND_SIZE_MB_MAX)
-    dlg.max_inbound_size.setSuffix(" MB")
-    dlg.max_inbound_size.setSpecialValueText(tr("settings.disabled"))
+    dlg.min_free_disk_space = _spin_box(
+        dlg,
+        "minFreeDiskSpace",
+        MIN_FREE_DISK_SPACE_MB_MIN,
+        MIN_FREE_DISK_SPACE_MB_MAX,
+        suffix=" MB",
+        special_text=tr("settings.disabled"),
+    )
+    dlg.max_inbound_size = _spin_box(
+        dlg,
+        "maxInboundSize",
+        MAX_INBOUND_SIZE_MB_MIN,
+        MAX_INBOUND_SIZE_MB_MAX,
+        suffix=" MB",
+        special_text=tr("settings.disabled"),
+    )
     dlg.compression_enabled, dlg._lbl_compression_enabled = _replace_checkbox_with_toggle(
         dlg, "noCompression"
     )
@@ -155,23 +146,22 @@ def build_sync_tab(dlg: SettingsDialog) -> None:
     # Trash (ADR-0056): whether an applied deletion keeps its bytes, and for how
     # long. The switch owns "off", so the window never needs a magic 0 — the
     # client reads `--trash-retention 0` as "keep until the size budget evicts".
-    dlg.trash_enabled = ToggleSwitch(dlg)
-    dlg.trash_enabled.setObjectName("trashEnabled")
-    dlg._lbl_trash_enabled = QLabel(dlg)
-    dlg.trash_retention = QSpinBox(dlg)
-    dlg.trash_retention.setObjectName("trashRetention")
-    dlg.trash_retention.setRange(1, TRASH_RETENTION_DAYS_MAX)
+    dlg.trash_enabled, dlg._lbl_trash_enabled = _toggle_field(dlg, "trashEnabled")
+    dlg.trash_retention = _spin_box(dlg, "trashRetention", 1, TRASH_RETENTION_DAYS_MAX)
     dlg._lbl_trash_retention = QLabel(dlg)
     # A window (and a store budget) with the trash off would promise something
     # nothing backs: both spins follow the switch.
     dlg.trash_enabled.toggled.connect(dlg._set_trash_controls_enabled)
     # The store's budget (ADR-0056): 0 hands the cap back to the client, which
     # derives a share of the hosting filesystem.
-    dlg.trash_max_size = QSpinBox(dlg)
-    dlg.trash_max_size.setObjectName("trashMaxSize")
-    dlg.trash_max_size.setRange(0, GUI_TRASH_MAX_SIZE_GB_MAX)
-    dlg.trash_max_size.setSuffix(" GB")
-    dlg.trash_max_size.setSpecialValueText(tr("settings.auto"))
+    dlg.trash_max_size = _spin_box(
+        dlg,
+        "trashMaxSize",
+        0,
+        GUI_TRASH_MAX_SIZE_GB_MAX,
+        suffix=" GB",
+        special_text=tr("settings.auto"),
+    )
     dlg._lbl_trash_max_size = QLabel(dlg)
 
     # Hidden-file / .hsyncignore controls (dynamic, no .ui counterpart)
@@ -226,7 +216,7 @@ def _build_server_fields(dlg: SettingsDialog) -> None:
     dlg.ca_cert = dlg.findChild(QLineEdit, "caCert")
     dlg.http_timeout = dlg.findChild(QSpinBox, "httpTimeout")
 
-    # Server TLS trust policy combo (ADR-0036), inserted after http_timeout.
+    # Server TLS trust policy combo (ADR-0036).
     dlg.server_trust = QComboBox(dlg)
     dlg.server_trust.setObjectName("serverTrust")
     dlg._lbl_server_trust = QLabel(dlg)
@@ -240,29 +230,9 @@ def _build_server_fields(dlg: SettingsDialog) -> None:
     dlg.btn_manage_trusted_keys_server.setObjectName("btnManageTrustedKeysServer")
     dlg.btn_manage_trusted_keys_server.clicked.connect(dlg._open_server_trusted_keys)
 
-    conn_tab = dlg._tabs.widget(_CONNECTION_TAB_INDEX)
-    if conn_tab:
-        conn_layout = conn_tab.layout()
-        if isinstance(conn_layout, QFormLayout):
-            # Insert the server trust-policy combo after the http_timeout row,
-            # then the trusted-keys + Test Connection buttons below it.
-            for row in range(conn_layout.rowCount()):
-                item = conn_layout.itemAt(row, QFormLayout.ItemRole.FieldRole)
-                if item and item.widget() == dlg.http_timeout:
-                    conn_layout.insertRow(row + 1, dlg._lbl_server_trust, dlg.server_trust)
-                    conn_layout.insertRow(
-                        row + 2,
-                        "",
-                        _action_row(
-                            dlg.btn_manage_trusted_keys_server,
-                            dlg.btn_test_connection,
-                        ),
-                    )
-                    break
-
 
 def _build_direct_fields(dlg: SettingsDialog) -> None:
-    """Create the direct-mode fields and their dynamic rows."""
+    """Create the direct-mode fields (placed by ``reorganize_connection_tab``)."""
 
     dlg.p2p_group = dlg.findChild(QLineEdit, "p2pGroup")
     dlg.p2p_key = dlg.findChild(QLineEdit, "p2pKey")
@@ -286,39 +256,24 @@ def _build_direct_fields(dlg: SettingsDialog) -> None:
     dlg.rendezvous_timeout = dlg.findChild(QSpinBox, "rendezvousTimeout")
 
     # Rendezvous (optional) – cross-network rendezvous through a rdv/1 node.
-    # Dynamic, no .ui counterpart; inserted right after the group row.
     dlg.p2p_rendezvous = QLineEdit(dlg)
     dlg.p2p_rendezvous.setObjectName("p2pRendezvous")
     dlg.p2p_rendezvous.setPlaceholderText("rdv.example.net")
     dlg._lbl_p2p_rendezvous = QLabel(dlg)
-    _insert_row_after(dlg.p2p_group, dlg._lbl_p2p_rendezvous, dlg.p2p_rendezvous)
 
     # Trust policy (ADR-0035): how the client authenticates the rendezvous.
-    # Own form row so the label aligns under "Rendezvous (optional)".
     dlg.p2p_rendezvous_trust = QComboBox(dlg)
     dlg.p2p_rendezvous_trust.setObjectName("p2pRendezvousTrust")
     dlg._lbl_p2p_rendezvous_trust = QLabel(dlg)
-    trust_container = QWidget(dlg)
-    hl_trust = QHBoxLayout(trust_container)
-    hl_trust.setContentsMargins(0, 0, 0, 0)
-    hl_trust.addWidget(dlg.p2p_rendezvous_trust)
-    hl_trust.addStretch()
     dlg._populate_rendezvous_trust()
-    _insert_row_after(dlg.p2p_rendezvous, dlg._lbl_p2p_rendezvous_trust, trust_container)
 
     # Transport selector (RFC 8305): how the client reaches the discovery
     # server(s) — auto races QUIC/UDP (preferred) and TLS/TCP, quic/tcp use one
-    # transport only. Own form row, under the trust policy.
+    # transport only.
     dlg.p2p_rendezvous_transport = QComboBox(dlg)
     dlg.p2p_rendezvous_transport.setObjectName("p2pRendezvousTransport")
     dlg._lbl_p2p_rendezvous_transport = QLabel(dlg)
-    transport_container = QWidget(dlg)
-    hl_transport = QHBoxLayout(transport_container)
-    hl_transport.setContentsMargins(0, 0, 0, 0)
-    hl_transport.addWidget(dlg.p2p_rendezvous_transport)
-    hl_transport.addStretch()
     dlg._populate_rendezvous_transport()
-    _insert_row_after(trust_container, dlg._lbl_p2p_rendezvous_transport, transport_container)
 
     # Manage trusted keys (ADR-0035): opens the known-hosts / known-peers
     # dialog that edits the shared stores via the hsync CLI.
@@ -332,94 +287,41 @@ def _build_direct_fields(dlg: SettingsDialog) -> None:
     dlg.btn_test_rendezvous.setObjectName("btnTestRendezvous")
     dlg.btn_test_rendezvous.clicked.connect(dlg._on_test_rendezvous)
 
-    manage_container = _action_row(dlg.btn_manage_trusted_keys, dlg.btn_test_rendezvous)
-    _insert_row_after(transport_container, QLabel(""), manage_container)
-
     # UPnP toggle for the master TCP port (only effective with a rendezvous).
-    dlg.p2p_upnp = ToggleSwitch(dlg)
-    dlg.p2p_upnp.setObjectName("p2pUpnp")
-    dlg._lbl_p2p_upnp = QLabel(dlg)
-    _insert_row_after(manage_container, dlg._lbl_p2p_upnp, dlg.p2p_upnp)
+    dlg.p2p_upnp, dlg._lbl_p2p_upnp = _toggle_field(dlg, "p2pUpnp")
 
     # "Exclude the local network": disable mDNS discovery and rely on the
-    # configured discovery server(s) only. Placed with the other discovery-scope
-    # controls; enabled only while a discovery server is configured (see
-    # ``SettingsDialog._refresh_no_mdns_enabled``).
-    dlg.no_mdns = ToggleSwitch(dlg)
-    dlg.no_mdns.setObjectName("noMdns")
-    dlg._lbl_no_mdns = QLabel(dlg)
-    _insert_row_after(dlg.p2p_upnp, dlg._lbl_no_mdns, dlg.no_mdns)
+    # configured discovery server(s) only; enabled only while a discovery server
+    # is configured (see ``SettingsDialog._refresh_no_mdns_enabled``).
+    dlg.no_mdns, dlg._lbl_no_mdns = _toggle_field(dlg, "noMdns")
 
     # NTP hosts (ADR-0023) – comma-separated SNTP servers passed to
-    # hsync-client via the HSYNC_NTP_HOSTS environment variable. Dynamic,
-    # no .ui counterpart; inserted right after the rendezvous_timeout row.
+    # hsync-client via the HSYNC_NTP_HOSTS environment variable.
     dlg.ntp_hosts = QLineEdit(dlg)
     dlg.ntp_hosts.setObjectName("ntpHosts")
     dlg.ntp_hosts.setPlaceholderText("pool.ntp.org, time.cloudflare.com, time.google.com")
     dlg._lbl_ntp_hosts = QLabel(dlg)
-    disc_container = dlg.rendezvous_timeout.parent()
-    if isinstance(disc_container, QWidget):
-        disc_layout = disc_container.layout()
-        if isinstance(disc_layout, QFormLayout):
-            for row in range(disc_layout.rowCount()):
-                item = disc_layout.itemAt(row, QFormLayout.ItemRole.FieldRole)
-                if item and item.widget() is dlg.rendezvous_timeout:
-                    disc_layout.insertRow(row + 1, dlg._lbl_ntp_hosts, dlg.ntp_hosts)
-                    break
 
     dlg.prefer_master, dlg._lbl_prefer_master = _replace_checkbox_with_toggle(dlg, "preferMaster")
+    # Mutually exclusive with Prefer Master.
+    dlg.never_master, dlg._lbl_never_master = _toggle_field(dlg, "neverMaster")
 
-    # Never Master toggle (dynamic, no .ui counterpart) – mutually
-    # exclusive with Prefer Master. Inserted right after the prefer_master row.
-    dlg.never_master = ToggleSwitch(dlg)
-    dlg.never_master.setObjectName("neverMaster")
-    dlg._lbl_never_master = QLabel(dlg)
-    fm_container = dlg.prefer_master.parent()
-    if isinstance(fm_container, QWidget):
-        fm_parent = fm_container.parent()
-        fm_layout = fm_parent.layout() if isinstance(fm_parent, QWidget) else None
-        if isinstance(fm_layout, QFormLayout):
-            for row in range(fm_layout.rowCount()):
-                item = fm_layout.itemAt(row, QFormLayout.ItemRole.FieldRole)
-                if item and item.widget() is dlg.prefer_master:
-                    add_row(fm_layout, dlg._lbl_never_master, dlg.never_master, row + 1)
-                    break
-
-    # New-primary trust policy (dynamic, no .ui counterpart): how a first-seen
-    # master certificate becomes trusted (ADR-0040). Inserted after never_master.
+    # New-primary trust policy: how a first-seen master certificate becomes
+    # trusted (ADR-0040).
     dlg.p2p_trust = QComboBox(dlg)
     dlg.p2p_trust.setObjectName("p2pTrust")
     dlg._lbl_p2p_trust = QLabel(dlg)
-    nm_container = dlg.never_master.parent()
-    if isinstance(nm_container, QWidget):
-        nm_layout = nm_container.layout()
-        if isinstance(nm_layout, QFormLayout):
-            for row in range(nm_layout.rowCount()):
-                item = nm_layout.itemAt(row, QFormLayout.ItemRole.FieldRole)
-                if item and item.widget() is dlg.never_master:
-                    add_row(nm_layout, dlg._lbl_p2p_trust, dlg.p2p_trust, row + 1)
-                    break
 
     # Peer-mesh roles (p2p only): serve blocks to other devices, download
     # them from other devices, publish this device's file index. One switch
     # per capability, each with its own --no-* flag; the caps are env-only
     # (HSYNC_P2P_PEER_READ_CAP, HSYNC_P2P_PEER_SOURCES_MAX).
-    dlg.serve_blocks = ToggleSwitch(dlg)
-    dlg.serve_blocks.setObjectName("serveBlocks")
-    dlg._lbl_serve_blocks = QLabel(dlg)
-    dlg.fetch_from_peers = ToggleSwitch(dlg)
-    dlg.fetch_from_peers.setObjectName("fetchFromPeers")
-    dlg._lbl_fetch_from_peers = QLabel(dlg)
-    dlg.publish_inventory = ToggleSwitch(dlg)
-    dlg.publish_inventory.setObjectName("publishInventory")
-    dlg._lbl_publish_inventory = QLabel(dlg)
-    dlg.peer_read_cap = QSpinBox(dlg)
-    dlg.peer_read_cap.setObjectName("peerReadCap")
-    dlg.peer_read_cap.setRange(1, 32)
+    dlg.serve_blocks, dlg._lbl_serve_blocks = _toggle_field(dlg, "serveBlocks")
+    dlg.fetch_from_peers, dlg._lbl_fetch_from_peers = _toggle_field(dlg, "fetchFromPeers")
+    dlg.publish_inventory, dlg._lbl_publish_inventory = _toggle_field(dlg, "publishInventory")
+    dlg.peer_read_cap = _spin_box(dlg, "peerReadCap", 1, 32)
     dlg._lbl_peer_read_cap = QLabel(dlg)
-    dlg.peer_sources_max = QSpinBox(dlg)
-    dlg.peer_sources_max.setObjectName("peerSourcesMax")
-    dlg.peer_sources_max.setRange(1, 8)
+    dlg.peer_sources_max = _spin_box(dlg, "peerSourcesMax", 1, 8)
     dlg._lbl_peer_sources_max = QLabel(dlg)
 
 
@@ -440,45 +342,35 @@ def build_advanced_tab(dlg: SettingsDialog) -> None:
     dlg._lbl_quiet.hide()
     dlg.logfile = dlg.findChild(QLineEdit, "logfile")
 
-    dlg.max_concurrent_transfers = QSpinBox()
-    dlg.max_concurrent_transfers.setObjectName("maxConcurrentTransfers")
-    dlg.max_concurrent_transfers.setRange(0, 20)
-    dlg.max_concurrent_transfers.setSpecialValueText(tr("settings.auto"))
-
-    dlg.delta_min_file_size = QSpinBox()
-    dlg.delta_min_file_size.setObjectName("deltaMinFileSize")
-    dlg.delta_min_file_size.setRange(0, 10_000_000)
-    dlg.delta_min_file_size.setSuffix(" KB")
-
-    dlg.delta_min_file_size_p2p = QSpinBox()
-    dlg.delta_min_file_size_p2p.setObjectName("deltaMinFileSizeP2p")
-    dlg.delta_min_file_size_p2p.setRange(0, 10_000_000)
-    dlg.delta_min_file_size_p2p.setSuffix(" KB")
-
-    dlg.mass_delete_threshold = QSpinBox()
-    dlg.mass_delete_threshold.setObjectName("massDeleteThreshold")
-    dlg.mass_delete_threshold.setRange(0, 1_000_000)
-    dlg.mass_delete_threshold.setSpecialValueText(tr("settings.disabled"))
-
-    dlg.mass_delete_percent = QSpinBox()
-    dlg.mass_delete_percent.setObjectName("massDeletePercent")
-    dlg.mass_delete_percent.setRange(0, 100)
-    dlg.mass_delete_percent.setSuffix(" %")
-    dlg.mass_delete_percent.setSpecialValueText(tr("settings.disabled"))
-
-    dlg.bandwidth_upload = QDoubleSpinBox()
-    dlg.bandwidth_upload.setObjectName("bandwidthUpload")
-    dlg.bandwidth_upload.setRange(0.0, BANDWIDTH_MAX_MBPS)
-    dlg.bandwidth_upload.setDecimals(2)
-    dlg.bandwidth_upload.setSuffix(" MB/s")
-    dlg.bandwidth_upload.setSpecialValueText(tr("settings.unlimited"))
-
-    dlg.bandwidth_download = QDoubleSpinBox()
-    dlg.bandwidth_download.setObjectName("bandwidthDownload")
-    dlg.bandwidth_download.setRange(0.0, BANDWIDTH_MAX_MBPS)
-    dlg.bandwidth_download.setDecimals(2)
-    dlg.bandwidth_download.setSuffix(" MB/s")
-    dlg.bandwidth_download.setSpecialValueText(tr("settings.unlimited"))
+    disabled = tr("settings.disabled")
+    dlg.max_concurrent_transfers = _spin_box(
+        dlg, "maxConcurrentTransfers", 0, 20, special_text=tr("settings.auto")
+    )
+    dlg.delta_min_file_size = _spin_box(dlg, "deltaMinFileSize", 0, 10_000_000, suffix=" KB")
+    dlg.delta_min_file_size_p2p = _spin_box(dlg, "deltaMinFileSizeP2p", 0, 10_000_000, suffix=" KB")
+    dlg.mass_delete_threshold = _spin_box(
+        dlg, "massDeleteThreshold", 0, 1_000_000, special_text=disabled
+    )
+    dlg.mass_delete_percent = _spin_box(
+        dlg, "massDeletePercent", 0, 100, suffix=" %", special_text=disabled
+    )
+    unlimited = tr("settings.unlimited")
+    dlg.bandwidth_upload = _double_spin_box(
+        dlg,
+        "bandwidthUpload",
+        BANDWIDTH_MAX_MBPS,
+        decimals=2,
+        suffix=" MB/s",
+        special_text=unlimited,
+    )
+    dlg.bandwidth_download = _double_spin_box(
+        dlg,
+        "bandwidthDownload",
+        BANDWIDTH_MAX_MBPS,
+        decimals=2,
+        suffix=" MB/s",
+        special_text=unlimited,
+    )
 
     # The deletion-risk notice can be silenced from its own dialog; this is the
     # way back to it, so it lives with the other deletion-protection controls.
@@ -528,15 +420,11 @@ def build_general_tab(dlg: SettingsDialog) -> None:
     # "Check for updates at startup" (ADR-0048): the same preference the Help
     # dialog exposes, edited here too so the two surfaces cannot diverge. Its
     # state lives in ``updates`` (one QSettings key), not in this dialog.
-    dlg.update_check = ToggleSwitch(dlg)
-    dlg.update_check.setObjectName("updateCheck")
-    dlg._lbl_update_check = QLabel(dlg)
+    dlg.update_check, dlg._lbl_update_check = _toggle_field(dlg, "updateCheck")
 
     # "Show advanced options" toggle (no .ui counterpart): hides the Advanced tab
     # and the advanced sections in the Sync/p2p/Server tabs.
-    dlg.show_advanced = ToggleSwitch(dlg)
-    dlg.show_advanced.setObjectName("showAdvanced")
-    dlg._lbl_show_advanced = QLabel(dlg)
+    dlg.show_advanced, dlg._lbl_show_advanced = _toggle_field(dlg, "showAdvanced")
     # The page is rebuilt into grouped sections (``tab_layout.py::
     # reorganize_general_tab``): this builder only creates the widgets.
     dlg._reorganize_general_tab()

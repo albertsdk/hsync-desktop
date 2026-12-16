@@ -80,7 +80,6 @@ class PreviewStats:
     delete_size: int = 0
     # Deletions the client dropped because the policy keeps them.
     skipped_deletes: int = 0
-    skipped_delete_size: int = 0
     # Unconfirmed deletions the mass-deletion guard would pause, and the local
     # file count the guard compares them with.
     guard_deletes: int = 0
@@ -91,8 +90,6 @@ class PreviewStats:
     # they are not applied instead of counting them as pending work.
     blocked_download: int = 0
     blocked_upload: int = 0
-    blocked_download_size: int = 0
-    blocked_upload_size: int = 0
     deletes: list[PreviewItem] = field(default_factory=list)
     renames: list[PreviewItem] = field(default_factory=list)
     largest: list[PreviewItem] = field(default_factory=list)
@@ -109,14 +106,11 @@ class PreviewStats:
         self.upload_size = 0
         self.delete_size = 0
         self.skipped_deletes = 0
-        self.skipped_delete_size = 0
         self.guard_deletes = 0
         self.guard_local = 0
         self.guard_side = "local"
         self.blocked_download = 0
         self.blocked_upload = 0
-        self.blocked_download_size = 0
-        self.blocked_upload_size = 0
         self.deletes.clear()
         self.renames.clear()
         self.largest.clear()
@@ -242,7 +236,6 @@ class PreviewSummaryDialog(QDialog):
         download_bps: int | None = None,
         upload_bps: int | None = None,
         direction: str = "bidirectional",
-        deletions_kept: bool = False,
         scope: str = "",
         intent: str = "start",
         trash_retention_days: int = 0,
@@ -254,7 +247,6 @@ class PreviewSummaryDialog(QDialog):
         self._download_bps = download_bps if download_bps and download_bps > 0 else None
         self._upload_bps = upload_bps if upload_bps and upload_bps > 0 else None
         self._direction = direction
-        self._deletions_kept = deletions_kept
         self._scope = scope
         # 0 = nothing is restorable (the trash is off, or its window is unlimited)
         self._trash_retention_days = max(trash_retention_days, 0)

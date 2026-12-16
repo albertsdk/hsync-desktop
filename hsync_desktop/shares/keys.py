@@ -13,6 +13,8 @@ hold.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from hsync_desktop.config import (
     DEFAULT_AUTO_APPLY,
     DEFAULT_AUTO_SYNC,
@@ -132,3 +134,13 @@ SHARE_PREFIXES = ("path/", "sync/", "p2p/", "connection/", "advanced/")
 # ``connection/api_key`` and ``p2p/key`` hold Fernet-encrypted strings
 # (`hsync_desktop/settings/crypto.py`): the store copies them verbatim and never
 # decrypts or logs them.
+
+
+def direct_mode(values: Mapping[str, object]) -> bool:
+    """Whether a share's *values* select Direct (p2p) mode."""
+    return bool(values.get("p2p/enabled", SHARE_KEYS["p2p/enabled"][0]))
+
+
+def share_bucket(values: Mapping[str, object]) -> str:
+    """The bucket a share's *values* sync into (the share name on the wire)."""
+    return str(values.get("sync/bucket", SHARE_KEYS["sync/bucket"][0])).strip()

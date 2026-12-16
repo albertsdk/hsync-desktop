@@ -2009,7 +2009,8 @@ is not transferring.
 `_last_sync_label` beside `_sync_state_label` (hidden until there is something to
 say, re-rendered by `_sync_stamp_timer` every
 `hsync_desktop/config.py::SYNC_STAMP_REFRESH_MS`), the details-card rows for the
-two absolute moments, and `hsync_desktop/system_tray.py::SystemTray.set_last_sync`.
+two absolute moments, and `hsync_desktop/system_tray.py::SystemTray.set_last_sync`
+(headline only: tray tooltips stay short, the absolute moments live in the window).
 The per-file "last synced" is the engine's `synced_at`, buffered with the verdict
 (`EventsMixin._buffer_verdict`) and written by
 `FileTransferTable.update_file_status`; the front-end never dates a row itself

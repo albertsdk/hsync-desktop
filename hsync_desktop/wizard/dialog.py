@@ -67,6 +67,7 @@ from hsync_desktop.wizard.validation import (
     STEP_CONNECTION,
     STEP_FOLDER,
     STEP_REVIEW,
+    validate_share_owner,
     validate_step,
 )
 from hsync_desktop.wizard.widgets import InlineError, PrimaryButton, set_field_error
@@ -92,6 +93,7 @@ class SetupWizard(QDialog):
         settings: QSettings | None = None,
         *,
         folder_in_use: Callable[[str], bool] | None = None,
+        p2p_bucket_in_use: Callable[[str], bool] | None = None,
         temporary_enabled: bool = True,
         temporary_reason: str = "",
     ) -> None:
@@ -99,9 +101,10 @@ class SetupWizard(QDialog):
         self.setWindowTitle(tr("wizard.title"))
         self.setModal(True)
         self._settings = settings or QSettings(SETTINGS_ORG, SETTINGS_APP)
-        # Validator supplied by the window: a folder is owned by exactly one
-        # share, so the folder step refuses one another share already uses.
+        # Validators supplied by the window: a folder is owned by exactly one
+        # share, and a Direct-mode share name by at most one share.
         self._folder_in_use = folder_in_use
+        self._p2p_bucket_in_use = p2p_bucket_in_use
         self._draft = WizardDraft()
         self._step = 0
         self.applied = False
@@ -365,6 +368,7 @@ class SetupWizard(QDialog):
             step,
             min_free_mb=self._min_free_mb,
             folder_in_use=self._folder_in_use,
+            p2p_bucket_in_use=self._p2p_bucket_in_use,
         )
         blocked = step == STEP_CONNECTION and self.connection_page.blocks_progress()
         first_field = None
@@ -394,6 +398,12 @@ class SetupWizard(QDialog):
         # again, so the one-folder-per-share rule is enforced at apply too.
         if not self._validate_step(STEP_FOLDER):
             self._set_step(STEP_FOLDER)
+            return
+        # Same for the share name: another Direct-mode share may have claimed it
+        # since the draft was saved.
+        if validate_share_owner(self._draft, self._p2p_bucket_in_use):
+            self._set_step(STEP_CONNECTION)
+            self._validate_step(STEP_CONNECTION)
             return
         result = apply_draft(self._settings, self._draft)
         if result.pin_error:

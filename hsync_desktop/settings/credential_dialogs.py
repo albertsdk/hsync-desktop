@@ -94,9 +94,7 @@ class _SecretDialog(QDialog):
         self._button_box.addButton(
             escape_mnemonics(self._tr("save")), QDialogButtonBox.ButtonRole.AcceptRole
         )
-        self._cancel_btn = self._button_box.addButton(
-            self._tr("cancel"), QDialogButtonBox.ButtonRole.RejectRole
-        )
+        self._button_box.addButton(self._tr("cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         self._button_box.accepted.connect(self._on_save)
         self._button_box.rejected.connect(self.reject)
         insert_help_link_above(self._button_box, "help.open_guide", SECRETS)

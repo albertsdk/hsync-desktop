@@ -36,9 +36,9 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.ansi import strip_sgr
+from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.busy import BusyText
 from hsync_desktop.config import (
-    DEFAULT_P2P_ENABLED,
     SYNC_STAMP_REFRESH_MS,
 )
 from hsync_desktop.docs_links import (
@@ -751,7 +751,7 @@ class UiBuildMixin:
             self._last_attempt_value.setText(attempt or "—")
         tray = getattr(self, "_tray", None)
         if tray is not None:
-            tray.set_last_sync(bar, tooltip)
+            tray.set_last_sync(bar)
 
     def _install_file_panel(self) -> None:
         """Replace the .ui placeholder with the real FilePanel."""
@@ -1046,7 +1046,7 @@ class UiBuildMixin:
         share one account.
         """
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        p2p_enabled = bool(s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool))
+        p2p_enabled = is_p2p_enabled(s)
         self._lbl_peers.setText(tr("label.peers" if p2p_enabled else "label.users"))
 
     # ── Menu bar ──────────────────────────────────────────────────────────
@@ -1573,11 +1573,7 @@ class UiBuildMixin:
             return
 
         if self._selection_sync_active:
-            p2p_enabled = bool(
-                QSettings(SETTINGS_ORG, SETTINGS_APP).value(
-                    "p2p/enabled", DEFAULT_P2P_ENABLED, bool
-                )
-            )
+            p2p_enabled = is_p2p_enabled()
             outcome = (
                 "server_unreachable" if reason == "connection" and not p2p_enabled else "failed"
             )
@@ -1626,9 +1622,7 @@ class UiBuildMixin:
             self._notify_warning(title, text)
 
     def _is_p2p_mode(self) -> bool:
-        return bool(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value("p2p/enabled", DEFAULT_P2P_ENABLED, bool)
-        )
+        return is_p2p_enabled()
 
     def _server_configured(self) -> bool:
         """True when Server Mode has an endpoint (engine-reported or configured)."""
@@ -2275,9 +2269,7 @@ class UiBuildMixin:
 
     def _apply_role_visibility(self) -> None:
         """Show the role in p2p once known; the text also requires a connection."""
-        p2p_enabled = bool(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value("p2p/enabled", DEFAULT_P2P_ENABLED, bool)
-        )
+        p2p_enabled = is_p2p_enabled()
         self._role_icon.setVisible(p2p_enabled and self._role_known)
         self._role_label.setVisible(p2p_enabled and self._role_known and self._connected)
 

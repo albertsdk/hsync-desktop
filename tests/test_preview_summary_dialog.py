@@ -269,7 +269,7 @@ class TestContext:
 
     def test_kept_deletions_are_reported(self, qtbot):
         stats = _stats(to_upload=1, skipped_deletes=3)
-        dialog = PreviewSummaryDialog(stats, deletions_kept=True)
+        dialog = PreviewSummaryDialog(stats)
         qtbot.addWidget(dialog)
 
         assert tr("preview_summary.skipped_deletions").format(count=3) in (

@@ -21,9 +21,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
-from hsync_desktop.config import (
-    DEFAULT_P2P_ENABLED,
-)
+from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.file_panel import TransferStatus
 from hsync_desktop.file_panel.models import IN_FLIGHT_STATUSES
 from hsync_desktop.group_roster import GroupRosterView
@@ -793,7 +791,7 @@ class EventsMixin:
         self._group_label.setText(group)
         # Also update the remote label if p2p mode is active
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        if bool(s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool)):
+        if is_p2p_enabled(s):
             if group:
                 self._remote_label.setText(group)
             else:
@@ -1915,10 +1913,8 @@ class EventsMixin:
             # update_file_status, never the plan counters.
             if status == "to_download_blocked":
                 self._preview_stats.blocked_download += 1
-                self._preview_stats.blocked_download_size += size
             else:
                 self._preview_stats.blocked_upload += 1
-                self._preview_stats.blocked_upload_size += size
         elif status == "to_download":
             self._preview_stats.record_transfer("download", rel_path, size)
         elif status == "to_upload":
@@ -1951,7 +1947,7 @@ class EventsMixin:
 
     @Slot(str, int, int, str)
     def _on_preview_skipped(
-        self, _reason: str, count: int, size: int, comparison_id: str = ""
+        self, _reason: str, count: int, _size: int, comparison_id: str = ""
     ) -> None:
         """The plan dropped actions before emitting them (deletion policy)."""
         if comparison_id and (
@@ -1959,7 +1955,6 @@ class EventsMixin:
         ):
             return
         self._preview_stats.skipped_deletes = count
-        self._preview_stats.skipped_delete_size = size
 
     @Slot(str, int, int, str, str)
     def _on_preview_warning(

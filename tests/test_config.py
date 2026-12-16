@@ -135,3 +135,25 @@ class TestUIConstants:
 
     def test_consistency_check_interval_ms(self):
         assert config.CONSISTENCY_CHECK_INTERVAL_MS == 5000
+
+
+class TestP2PModeGetter:
+    """``is_p2p_enabled`` is the single read of the run mode."""
+
+    def test_a_fresh_install_defaults_to_p2p(self):
+        from hsync_desktop.app_settings import app_settings, is_p2p_enabled
+
+        s = app_settings()
+        s.remove("p2p/enabled")
+        assert is_p2p_enabled() is config.DEFAULT_P2P_ENABLED
+        assert is_p2p_enabled(s) is config.DEFAULT_P2P_ENABLED
+
+    def test_a_stored_mode_wins(self):
+        from hsync_desktop.app_settings import app_settings, is_p2p_enabled
+
+        s = app_settings()
+        s.setValue("p2p/enabled", False)
+        try:
+            assert is_p2p_enabled() is False
+        finally:
+            s.remove("p2p/enabled")

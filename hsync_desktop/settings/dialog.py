@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop import autostart
+from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_AUTO_APPLY,
     DEFAULT_AUTO_SYNC,
@@ -79,7 +80,6 @@ from hsync_desktop.config import (
     DEFAULT_NO_COMPRESSION,
     DEFAULT_NOTIFICATIONS,
     DEFAULT_NTP_HOSTS,
-    DEFAULT_P2P_ENABLED,
     DEFAULT_P2P_FETCH_FROM_PEERS,
     DEFAULT_P2P_KEY,
     DEFAULT_P2P_NO_MDNS,
@@ -263,16 +263,16 @@ class SettingsDialog(QDialog):
         parent: QWidget | None = None,
         *,
         folder_in_use: Callable[[str], bool] | None = None,
-        bucket_in_use: Callable[[str], bool] | None = None,
+        p2p_bucket_in_use: Callable[[str], bool] | None = None,
         engine_running: Callable[[], bool] | None = None,
         applied_ntp_hosts: Callable[[], str] | None = None,
     ) -> None:
         super().__init__(parent)
         # Optional share validators supplied by the window: a folder is owned by
-        # exactly one share (one client state DB, one lock); a duplicate p2p
-        # bucket means "same device" and only warns (non-blocking).
+        # exactly one share (one client state DB, one lock), and a bucket by at
+        # most one Direct-mode share (one device identity per installation).
         self._folder_in_use = folder_in_use
-        self._bucket_in_use = bucket_in_use
+        self._p2p_bucket_in_use = p2p_bucket_in_use
         # Time servers travel to the client only in the environment the engine is
         # launched with, so a running sync keeps the list it started with: the
         # window supplies the state and the applied value for the restart note.
@@ -358,6 +358,10 @@ class SettingsDialog(QDialog):
         # OK/Apply button left to confirm anything.
         self._applier = SettingsApplier(self._build_apply_table(), self)
         self._applier.applied.connect(self._on_applied)
+        # Connected after the applier: the pair is re-checked once its own
+        # commit ran.
+        self.mode_direct.toggled.connect(self._recheck_p2p_bucket_pair)
+        self.bucket.editingFinished.connect(self._recheck_p2p_bucket_pair)
         # The loaded values are the baseline: the close-time flush skips them.
         self._applier.mark_applied()
         # A live language change retranslates this window while it stays open.
@@ -2139,6 +2143,40 @@ class SettingsDialog(QDialog):
         self._shared_path_applied = self.shared_path.text()
         return None
 
+    def _validate_p2p_bucket(self) -> str | None:
+        """A bucket belongs to at most one Direct-mode share on this device.
+
+        Guards both edits that can create the clash: the share name and the
+        switch to Direct mode. The stored pair is a claim that predates the
+        edit, so it is never refused (same rule as the folder check).
+        """
+        if self._p2p_bucket_in_use is None or not self.mode_direct.isChecked():
+            return None
+        bucket = self.bucket.text().strip()
+        stored = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        if is_p2p_enabled(stored) and (
+            str(stored.value("sync/bucket", DEFAULT_BUCKET, str)).strip() == bucket
+        ):
+            return None
+        if self._p2p_bucket_in_use(bucket):
+            return tr("shares.error.bucket_duplicate")
+        return None
+
+    @Slot()
+    def _recheck_p2p_bucket_pair(self, *_args: object) -> None:
+        """Retry the other half of a refused share-name/mode pair.
+
+        The bucket and the switch to Direct mode are validated together, so
+        fixing one may make the other acceptable: a field still showing that
+        refusal is committed again instead of staying stale.
+        """
+        if self._applier is None:
+            return
+        source = self.sender()
+        for widget, error in ((self.bucket, self._err_bucket), (self.mode_direct, self._err_mode)):
+            if widget is not source and error.text():
+                self._applier.commit_now(widget)
+
     def _validate_filter_path(self) -> str | None:
         """The subfolder filter is bucket-relative and never resolved."""
         try:
@@ -2224,6 +2262,8 @@ class SettingsDialog(QDialog):
                 (self.bucket,),
                 "connection",
                 self._commit_share_name,
+                validate=self._validate_p2p_bucket,
+                error_label=self._err_bucket,
                 mode=EDITING,
                 current=lambda: self.bucket.text().strip(),
                 normalize=format_text,
@@ -2301,7 +2341,13 @@ class SettingsDialog(QDialog):
         """The direct-mode half of the connection page."""
         persist = partial(self._persist, "p2p")
         return [
-            FieldSpec((self.mode_direct,), "p2p", persist),
+            FieldSpec(
+                (self.mode_direct,),
+                "p2p",
+                persist,
+                validate=self._validate_p2p_bucket,
+                error_label=self._err_mode,
+            ),
             FieldSpec(
                 (self.p2p_group,),
                 "p2p",
@@ -2408,6 +2454,13 @@ class SettingsDialog(QDialog):
         self._err_server_url = self._add_inline_error(self.server_url)
         self._err_rendezvous = self._add_inline_error(self.p2p_rendezvous)
         self._err_p2p_key = self._add_inline_error(self.p2p_key)
+        self._err_bucket = self._add_inline_error(self.bucket)
+        # The mode choice is a plain box, not a form: the error goes right under
+        # the radios, where the refused switch was made.
+        self._err_mode = InlineError(self)
+        mode_layout = self._grp_mode.layout()
+        if mode_layout is not None:
+            mode_layout.addWidget(self._err_mode)
         self._add_share_status_row()
 
     def _add_inline_error(self, anchor: QWidget) -> InlineError:
@@ -2609,7 +2662,7 @@ class SettingsDialog(QDialog):
 
     def _load_p2p(self, s: QSettings) -> None:
         """Restore the connection mode and the direct-mode fields."""
-        direct = bool(s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool))
+        direct = is_p2p_enabled(s)
         self.mode_direct.setChecked(direct)
         self.mode_server.setChecked(not direct)
         self.p2p_group.setText(str(s.value("p2p/group", DEFAULT_GROUP, str)))

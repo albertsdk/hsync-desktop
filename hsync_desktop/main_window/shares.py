@@ -26,7 +26,6 @@ from PySide6.QtWidgets import (
 
 from hsync_desktop.config import (
     DEFAULT_HTTP_TIMEOUT,
-    DEFAULT_P2P_ENABLED,
     DEFAULT_SERVER_TRUST,
     DEFAULT_SYNC_DIRECTION,
     GUI_HTTP_TIMEOUT_MIN,
@@ -45,6 +44,7 @@ from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon
 from hsync_desktop.probe_messages import probe_reason_text
 from hsync_desktop.shares import Share, ShareStore
+from hsync_desktop.shares.keys import direct_mode
 from hsync_desktop.widgets.dialogs import (
     build_choice_box,
     confirm,
@@ -104,7 +104,7 @@ class SharesMixin:
 
     @staticmethod
     def _share_is_p2p(share: Share) -> bool:
-        return bool(share.values.get("p2p/enabled", True))
+        return direct_mode(share.values)
 
     def _share_tooltip(self, share: Share) -> str:
         lines: list[str] = []
@@ -239,18 +239,23 @@ class SharesMixin:
             is not None
         )
 
-    def _bucket_is_taken(self, bucket: str) -> bool:
-        """True when another share already uses *bucket* (p2p same-device warning)."""
-        target = bucket.strip()
-        if not target:
-            return False
+    def _p2p_bucket_is_taken(self, bucket: str) -> bool:
+        """True when another Direct-mode share syncs *bucket* (Settings/wizard validator)."""
         active = self._share_store.active()
-        for share in self._share_store.shares():
-            if active is not None and share.id == active.id:
-                continue
-            if str(share.values.get("sync/bucket", "")).strip() == target:
-                return True
-        return False
+        return (
+            self._share_store.p2p_bucket_in_use(
+                bucket, exclude_id=active.id if active is not None else None
+            )
+            is not None
+        )
+
+    def _new_share_bucket_taken(self, name: str, folder: str, values: dict) -> bool:
+        """Refuse a new Direct-mode share whose derived bucket another share syncs."""
+        bucket = ShareStore.bucket_for(name, folder)
+        if not direct_mode(values) or self._share_store.p2p_bucket_in_use(bucket) is None:
+            return False
+        self._warn(tr("shares.error.bucket_duplicate"))
+        return True
 
     def _warn(self, message: str) -> None:
         QMessageBox.warning(dialog_parent(self), tr("shares.manage.title"), message)
@@ -272,14 +277,15 @@ class SharesMixin:
         if store.folder_in_use(folder):
             self._warn(tr("shares.error.folder_duplicate"))
             return False
+        active = store.active()
+        values = dict(active.values) if active is not None else {}
+        if self._new_share_bucket_taken(name, folder, values):
+            return False
         # Stop a running sync before mutating the book, so a declined prompt
         # never leaves a share that was created but never activated.
         if not self._confirm_stop_for_switch():
             return False
-        active = store.active()
-        return self._create_with_access_check(
-            name, folder, dict(active.values) if active is not None else {}, None, on_done
-        )
+        return self._create_with_access_check(name, folder, values, None, on_done)
 
     def _duplicate_share(
         self,
@@ -303,12 +309,13 @@ class SharesMixin:
         if store.folder_in_use(folder):
             self._warn(tr("shares.error.folder_duplicate"))
             return False
+        source = store.get(share_id)
+        values = dict(source.values) if source is not None else {}
+        if self._new_share_bucket_taken(name, folder, values):
+            return False
         if not self._confirm_stop_for_switch():
             return False
-        source = store.get(share_id)
-        return self._create_with_access_check(
-            name, folder, dict(source.values) if source is not None else {}, share_id, on_done
-        )
+        return self._create_with_access_check(name, folder, values, share_id, on_done)
 
     # ── creation with the share-access check ───────────────────────────────
     def _create_with_access_check(
@@ -341,7 +348,7 @@ class SharesMixin:
         ``None`` also covers a share with no server or no key: there is nothing
         to confirm, so the creation stays offline and the first sync reports it.
         """
-        if bool(values.get("p2p/enabled", DEFAULT_P2P_ENABLED)):
+        if direct_mode(values):
             return None
         base = normalize_server_endpoint(str(values.get("connection/server_url", "")).strip())
         api_key = resolve_secret(str(values.get("connection/api_key", ""))).strip()

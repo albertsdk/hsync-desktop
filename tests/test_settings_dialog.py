@@ -805,6 +805,50 @@ class TestFolderOwnershipGate:
         assert settings.value("path/local", "", str) == stored
 
 
+class TestP2pBucketOwnershipGate:
+    """One Direct-mode share per bucket: an edit is vetoed, a stored pairing never."""
+
+    def _direct(self, dialog, settings, *, enabled=True):
+        settings.setValue("p2p/enabled", enabled)
+        settings.setValue("sync/bucket", "team")
+        dialog.load()
+        dialog._p2p_bucket_in_use = lambda _bucket: True
+
+    def test_the_stored_direct_mode_bucket_is_never_vetoed(self, dialog, settings):
+        self._direct(dialog, settings)
+
+        assert dialog._validate_p2p_bucket() is None
+
+    def test_a_changed_bucket_another_direct_share_uses_is_refused(self, dialog, settings):
+        self._direct(dialog, settings)
+        dialog.bucket.setText("other")
+        dialog._applier.flush()
+
+        assert dialog._err_bucket.text() == tr("shares.error.bucket_duplicate")
+        assert settings.value("sync/bucket", "", str) == "team"
+
+    def test_switching_to_direct_mode_on_a_taken_bucket_is_refused(self, dialog, settings):
+        self._direct(dialog, settings, enabled=False)
+        dialog.mode_direct.setChecked(True)
+        dialog._applier.flush()
+
+        assert dialog._err_mode.text() == tr("shares.error.bucket_duplicate")
+        assert settings.value("p2p/enabled", True, bool) is False
+
+    def test_server_mode_releases_a_refused_bucket(self, dialog, settings):
+        self._direct(dialog, settings)
+        dialog.bucket.setText("other")
+        dialog._applier.flush()
+        assert dialog._err_bucket.text()
+
+        dialog.mode_server.setChecked(True)
+        dialog._applier.flush()
+
+        assert not dialog._err_bucket.text()
+        assert settings.value("sync/bucket", "", str) == "other"
+        assert settings.value("p2p/enabled", True, bool) is False
+
+
 class TestSubfolderFilterGate:
     """A non-empty filter that is not bucket-relative blocks the save."""
 

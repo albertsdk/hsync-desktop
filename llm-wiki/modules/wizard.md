@@ -199,6 +199,11 @@ bump discards a stale draft. On finish the draft is cleared and
   the error code `folder_in_use` when another share already owns the folder.
   `hsync_desktop/wizard/dialog.py::SetupWizard._finish` re-checks that step, because a
   resumed draft can reach the review step without passing it again.
+- The connection step owns the one-Direct-mode-share-per-bucket rule:
+  `hsync_desktop/wizard/validation.py::validate_share_owner` (called by
+  `validate_connection` with the window's `p2p_bucket_in_use` predicate, Direct-mode
+  profiles only) returns the error code `share_in_use` on the `bucket` field;
+  `SetupWizard._finish` re-checks it for the same resumed-draft reason.
 - `hsync_desktop/engine/async_probe.py::AsyncProbe` runs blocking probes on a `QThread` (mirrors
   `hsync_desktop/file_panel/workers.py::DirectoryScanWorker`) with a generation counter; the
   wizard, the Settings probes, the trusted-keys read and the MainWindow trust

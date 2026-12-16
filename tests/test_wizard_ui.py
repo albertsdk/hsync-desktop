@@ -138,6 +138,43 @@ class TestLanFlow:
         assert wizard._draft.direction == "bidirectional"
 
 
+class TestDirectModeShareOwner:
+    """A Direct-mode share name another Direct-mode share syncs is refused."""
+
+    def _lan_to_connection(self, qtbot, settings, tmp_path, claimed):
+        dlg = SetupWizard(settings=settings, p2p_bucket_in_use=lambda _b: claimed[0])
+        qtbot.addWidget(dlg)
+        dlg.mode_page._cards[WizardMode.LAN_SYNC].set_selected(True)
+        dlg._on_primary()  # -> folder
+        dlg.folder_page.path.setText(str(tmp_path))
+        dlg._on_primary()  # -> connection
+        dlg.connection_page.bucket.setText("data")
+        return dlg
+
+    def test_the_connection_step_blocks_a_taken_name(self, qtbot, settings, tmp_path):
+        dlg = self._lan_to_connection(qtbot, settings, tmp_path, [True])
+
+        dlg._on_primary()
+
+        assert dlg._step == 2
+        dlg.close()
+
+    def test_finish_rechecks_a_name_claimed_after_the_connection_step(
+        self, qtbot, settings, tmp_path
+    ):
+        claimed = [False]
+        dlg = self._lan_to_connection(qtbot, settings, tmp_path, claimed)
+        dlg._on_primary()  # -> review
+        assert dlg._step == STEP_REVIEW
+        claimed[0] = True
+
+        dlg._on_primary()  # finish
+
+        assert dlg.applied is False
+        assert dlg._step == 2
+        dlg.close()
+
+
 class TestResume:
     def test_resumes_from_draft(self, qtbot, settings):
         save_draft(settings, WizardDraft(mode=WizardMode.LAN_SYNC, local_path="/data"), step=2)

@@ -151,6 +151,22 @@ class TestCrud:
         assert found is not None and found.id == first.id
         assert store.folder_in_use(str(tmp_path / "Team"), exclude_id=first.id) is None
 
+    def test_p2p_bucket_counts_only_direct_mode_shares(self, tmp_path):
+        s, store = _store_with_one_share(tmp_path)
+        s.setValue("p2p/enabled", True)
+        store.snapshot_active()
+        first = store.active()
+
+        found = store.p2p_bucket_in_use(" team ")
+        assert found is not None and found.id == first.id
+        assert store.p2p_bucket_in_use("team", exclude_id=first.id) is None
+        assert store.p2p_bucket_in_use("other") is None
+        assert store.p2p_bucket_in_use("  ") is None
+
+        s.setValue("p2p/enabled", False)
+        store.snapshot_active()
+        assert store.p2p_bucket_in_use("team") is None
+
     def test_secrets_are_scoped_per_share(self, tmp_path):
         """A legacy value moves into the share's own credential entry."""
         s, store = _store_with_one_share(tmp_path)

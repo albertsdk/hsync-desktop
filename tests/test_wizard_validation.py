@@ -21,6 +21,7 @@ from hsync_desktop.wizard.validation import (
     validate_connection,
     validate_folder,
     validate_purpose,
+    validate_share_owner,
 )
 
 
@@ -106,6 +107,32 @@ class TestFolderValidation:
 
 
 class TestConnectionValidation:
+    def _lan_draft(self) -> WizardDraft:
+        return WizardDraft(
+            mode=WizardMode.LAN_SYNC,
+            bucket="data",
+            p2p_group="grp",
+            p2p_key="abcdwxyz12345678",
+        )
+
+    def test_a_direct_mode_name_another_share_uses_is_an_error(self):
+        issues = validate_connection(self._lan_draft(), p2p_bucket_in_use=lambda _b: True)
+
+        assert [(i.level, i.code, i.field) for i in issues] == [("error", "share_in_use", "bucket")]
+
+    def test_a_free_direct_mode_name_passes(self):
+        assert validate_connection(self._lan_draft(), p2p_bucket_in_use=lambda _b: False) == []
+
+    def test_server_mode_never_asks_the_p2p_owner(self):
+        draft = WizardDraft(
+            mode=WizardMode.BACKUP, server_url="host.example.com", api_key="k", bucket="data"
+        )
+
+        assert validate_connection(draft, p2p_bucket_in_use=lambda _b: True) == []
+
+    def test_share_owner_ignores_a_missing_callback(self):
+        assert validate_share_owner(self._lan_draft(), None) == []
+
     def test_backup_needs_server_key_and_share(self):
         draft = WizardDraft(mode=WizardMode.BACKUP)
         codes = {i.code for i in validate_connection(draft)}

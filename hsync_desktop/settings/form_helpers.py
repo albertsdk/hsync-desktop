@@ -12,10 +12,12 @@ from PySide6.QtWidgets import (
     QBoxLayout,
     QCheckBox,
     QComboBox,
+    QDoubleSpinBox,
     QFormLayout,
     QLabel,
     QSizePolicy,
     QSpacerItem,
+    QSpinBox,
     QWidget,
 )
 
@@ -76,23 +78,6 @@ def _set_field_tooltip(widget: QWidget, text: str) -> None:
 def _maybe_tip(widget: QWidget, key: str, enabled: bool) -> None:
     """Set tooltip on *widget* (and its paired label) from *key* when *enabled*."""
     _set_field_tooltip(widget, tr(key) if enabled else "")
-
-
-def _insert_row_after(anchor: QWidget, label: QWidget, field: QWidget) -> bool:
-    """Insert a QFormLayout row right after the row holding ``anchor``."""
-    container = anchor.parent()
-    layout = container.layout() if isinstance(container, QWidget) else None
-    if not isinstance(layout, QFormLayout):
-        return False
-    for row in range(layout.rowCount()):
-        item = layout.itemAt(row, QFormLayout.ItemRole.FieldRole)
-        if item and item.widget() is anchor:
-            if isinstance(label, QLabel):
-                add_row(layout, label, field, row + 1)
-            else:
-                layout.insertRow(row + 1, label, field)
-            return True
-    return False
 
 
 class _ActionRow(QWidget):
@@ -197,6 +182,71 @@ def _action_row(*buttons: QWidget) -> QWidget:
     return _ActionRow(*buttons)
 
 
+def _swap_checkbox_row(checkbox: QCheckBox, label: QLabel, field: QWidget) -> None:
+    """Replace *checkbox*'s form row with ``label`` + ``field``; delete the checkbox."""
+    container = checkbox.parentWidget()
+    layout = container.layout() if container is not None else None
+    if isinstance(layout, QFormLayout):
+        for row in range(layout.rowCount()):
+            item = layout.itemAt(row, QFormLayout.ItemRole.FieldRole)
+            if item and item.widget() == checkbox:
+                layout.removeRow(row)
+                add_row(layout, label, field, row)
+                return
+    checkbox.deleteLater()
+
+
+def _toggle_field(parent: QWidget, name: str) -> tuple[ToggleSwitch, QLabel]:
+    """Create a named ``ToggleSwitch`` and its (empty) caption for a dynamic row."""
+    toggle = ToggleSwitch(parent)
+    toggle.setObjectName(name)
+    return toggle, QLabel(parent)
+
+
+def _spin_box(
+    parent: QWidget,
+    name: str,
+    minimum: int,
+    maximum: int,
+    *,
+    suffix: str = "",
+    special_text: str = "",
+) -> QSpinBox:
+    """Create a named ``QSpinBox``; *special_text* labels the minimum value."""
+    spin = QSpinBox(parent)
+    _configure_spin(spin, name, suffix, special_text)
+    spin.setRange(minimum, maximum)
+    return spin
+
+
+def _double_spin_box(
+    parent: QWidget,
+    name: str,
+    maximum: float,
+    *,
+    decimals: int,
+    suffix: str,
+    special_text: str,
+) -> QDoubleSpinBox:
+    """Create a named ``QDoubleSpinBox`` ranging from 0 to *maximum*."""
+    spin = QDoubleSpinBox(parent)
+    _configure_spin(spin, name, suffix, special_text)
+    spin.setRange(0.0, maximum)
+    spin.setDecimals(decimals)
+    return spin
+
+
+def _configure_spin(
+    spin: QSpinBox | QDoubleSpinBox, name: str, suffix: str, special_text: str
+) -> None:
+    """Apply the settings shared by both spin-box factories."""
+    spin.setObjectName(name)
+    if suffix:
+        spin.setSuffix(suffix)
+    if special_text:
+        spin.setSpecialValueText(special_text)
+
+
 def _replace_checkbox_with_combo(parent: QWidget, checkbox_name: str) -> tuple[QComboBox, QLabel]:
     """Replace a ``QCheckBox`` field with an empty ``QComboBox`` form row.
 
@@ -212,18 +262,7 @@ def _replace_checkbox_with_combo(parent: QWidget, checkbox_name: str) -> tuple[Q
 
     label.setText(checkbox.text())
     combo.setObjectName(checkbox.objectName())
-
-    container = checkbox.parentWidget()
-    layout = container.layout() if container is not None else None
-    if isinstance(layout, QFormLayout):
-        for row in range(layout.rowCount()):
-            item = layout.itemAt(row, QFormLayout.ItemRole.FieldRole)
-            if item and item.widget() == checkbox:
-                layout.removeRow(row)
-                add_row(layout, label, combo, row)
-                return combo, label
-
-    checkbox.deleteLater()
+    _swap_checkbox_row(checkbox, label, combo)
     return combo, label
 
 
@@ -255,17 +294,6 @@ def _replace_checkbox_with_toggle(
     toggle.setChecked(checked)
     toggle.setObjectName(checkbox.objectName())
     label.setText(text)
-
-    container = checkbox.parentWidget()
-    layout = container.layout() if container is not None else None
-    if isinstance(layout, QFormLayout):
-        for row in range(layout.rowCount()):
-            item = layout.itemAt(row, QFormLayout.ItemRole.FieldRole)
-            if item and item.widget() == checkbox:
-                # removeRow deletes the checkbox, so its state was read above.
-                layout.removeRow(row)
-                add_row(layout, label, toggle, row)
-                return toggle, label
-
-    checkbox.deleteLater()
+    # The swap deletes the checkbox, so its state was read above.
+    _swap_checkbox_row(checkbox, label, toggle)
     return toggle, label

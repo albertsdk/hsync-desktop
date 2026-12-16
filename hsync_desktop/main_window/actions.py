@@ -16,10 +16,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
+from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.bandwidth_dialog import BandwidthDialog
-from hsync_desktop.config import (
-    DEFAULT_P2P_ENABLED,
-)
 from hsync_desktop.engine import (
     TrashListResult,
     build_manual_command,
@@ -38,7 +36,6 @@ from hsync_desktop.settings import (
     SETTINGS_ORG,
     build_selection_args,
     get_bandwidth_limits,
-    get_deletion_policy,
     get_sync_direction,
     has_seen_plan_confirmation,
     is_auto_apply_enabled,
@@ -311,9 +308,7 @@ class ActionsMixin:
         self._link_down = False
         # The problems describe the run that reported them: a new one starts clean.
         self._problems.clear_all()
-        self._p2p_enabled = bool(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value("p2p/enabled", False, bool)
-        )
+        self._p2p_enabled = is_p2p_enabled()
         self._initial_reconcile_done = False
         self._pending_initial_reconcile = False
         self._dry_run_preview_reported = False
@@ -423,9 +418,7 @@ class ActionsMixin:
 
     def _selection_phase_text(self) -> str:
         """Progress-banner text at the start of a scoped operation."""
-        p2p_enabled = bool(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value("p2p/enabled", DEFAULT_P2P_ENABLED, bool)
-        )
+        p2p_enabled = is_p2p_enabled()
         return tr("sync.sel_search") if p2p_enabled else tr("sync.sel_server")
 
     def _begin_selection_sync(self, subdir: str, direction: str) -> None:
@@ -873,7 +866,6 @@ class ActionsMixin:
                 if self._pending_selection_sync
                 else get_sync_direction()
             ),
-            deletions_kept=get_deletion_policy() != "propagate",
             scope=scope,
             intent="preview" if preview_intent else "start",
             trash_retention_days=trash_retention_days(),

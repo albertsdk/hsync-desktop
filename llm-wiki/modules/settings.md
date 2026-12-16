@@ -25,11 +25,15 @@ migrate a stored `sync/no_compression` value into
 
 `DEFAULT_P2P_ENABLED` (`hsync_desktop/config.py::DEFAULT_P2P_ENABLED`) is **True**: a fresh
 install (no stored `p2p/enabled` yet) starts in direct mode. Every read of the
-`p2p/enabled` key passes it as the QSettings default — `build_hsync_args`
+`p2p/enabled` key goes through `hsync_desktop/app_settings.py::is_p2p_enabled` (the
+only place that states the default) — `build_hsync_args`
 (`hsync_desktop/settings/cli_args.py::build_hsync_args`, picks the `p2p`/`server` subcommand),
-`SettingsDialog.load` (`hsync_desktop/settings/dialog.py::SettingsDialog.load`) and the
-`main_window/` gate reads — so the dialog toggle, the path display and the
-emitted subcommand always agree.
+`SettingsDialog.load` (`hsync_desktop/settings/dialog.py::SettingsDialog.load`), the engine
+launcher and the `main_window/` gate reads — so the dialog toggle, the path display and the
+emitted subcommand always agree. `hsync_desktop/app_settings.py::app_settings` is the
+application `QSettings` factory; the module imports no widgets, so `engine/`, the wizard and
+the trust store use it without import cycles. Share profiles keep their own
+`p2p/enabled` value and fall back to the same `DEFAULT_P2P_ENABLED`.
 
 ## settings/ — the settings UI
 
@@ -39,11 +43,11 @@ emitted subcommand always agree.
 | per-field commits | `hsync_desktop/settings/instant_apply.py::SettingsApplier`, `hsync_desktop/settings/instant_apply.py::FieldSpec`, `hsync_desktop/settings/dialog.py::SettingsDialog._build_apply_table` | the one table of triggers: which widget commits when (`IMMEDIATE`/`EDITING`/`TYPING`), what it writes and how a rejected value is reported; no OK/Apply pair exists |
 | text formatting | `hsync_desktop/settings/text_format.py::format_text`, `hsync_desktop/settings/text_format.py::format_csv`, `hsync_desktop/settings/text_format.py::format_csv_typing` | canonical form applied by `SettingsApplier` before validation and storage: outer whitespace is trimmed and comma-separated lists (NTP hosts, ignore patterns) have each entry trimmed with blank entries dropped; the widget is rewritten to match the saved value except for the live list variant, which keeps one trailing comma while the user is still adding an entry |
 | inline validation | `hsync_desktop/widgets/validation.py::InlineError`, `hsync_desktop/widgets/validation.py::set_field_error` | the error label and the field border a rejected value gets, shared with the setup wizard (re-exported by `hsync_desktop/wizard/widgets.py`) |
-| tab builders | `hsync_desktop/settings/tab_builders.py::build_sync_tab`, `hsync_desktop/settings/tab_builders.py::build_connection_tab`, `hsync_desktop/settings/tab_builders.py::_build_server_fields`, `hsync_desktop/settings/tab_builders.py::_build_direct_fields`, `hsync_desktop/settings/tab_builders.py::build_advanced_tab`, `hsync_desktop/settings/tab_builders.py::build_general_tab`, `hsync_desktop/settings/tab_builders.py::setup_language_combo` (+ banner/icons/size helpers) | build each tab's widgets on the dialog; `_load_ui` only orchestrates them |
+| tab builders | `hsync_desktop/settings/tab_builders.py::build_sync_tab`, `hsync_desktop/settings/tab_builders.py::build_connection_tab`, `hsync_desktop/settings/tab_builders.py::_build_server_fields`, `hsync_desktop/settings/tab_builders.py::_build_direct_fields`, `hsync_desktop/settings/tab_builders.py::build_advanced_tab`, `hsync_desktop/settings/tab_builders.py::build_general_tab`, `hsync_desktop/settings/tab_builders.py::setup_language_combo` (+ banner/icons/size helpers) | create each tab's widgets on the dialog (no placement: the `reorganize_*` functions in `tab_layout.py` lay every widget out into its group); `_load_ui` only orchestrates them |
 | tab indices | `hsync_desktop/settings/tab_indices.py::_CONNECTION_TAB_INDEX` | sync/connection tab positions (shared by dialog + builders + layout) |
 | tab layout | `hsync_desktop/settings/tab_layout.py::reorganize_sync_tab`, `hsync_desktop/settings/tab_layout.py::reorganize_connection_tab`, `hsync_desktop/settings/tab_layout.py::_scrollable_page`, `hsync_desktop/settings/tab_layout.py::_group_box`, `hsync_desktop/settings/tab_layout.py::_mode_line` | regroup the Sync and Connection tabs into `QGroupBox` sections inside the scrolling page |
 | tab translations | `hsync_desktop/settings/tab_translations.py::apply_translations` | apply the i18n strings to every widget, including the tab titles and group titles |
-| form helpers | `hsync_desktop/settings/form_helpers.py::_replace_checkbox_with_toggle`, `hsync_desktop/settings/form_helpers.py::_maybe_tip`, `hsync_desktop/settings/form_helpers.py::_paired_label`, `hsync_desktop/settings/form_helpers.py::_set_field_tooltip`, `hsync_desktop/settings/form_helpers.py::_action_row`, `hsync_desktop/settings/form_helpers.py::_insert_row_after`, `hsync_desktop/settings/form_helpers.py::add_advanced_row` | QFormLayout/QWidget construction helpers shared by the dialogs (``add_advanced_row`` registers an in-place advanced row) |
+| form helpers | `hsync_desktop/settings/form_helpers.py::_replace_checkbox_with_toggle`, `hsync_desktop/settings/form_helpers.py::_maybe_tip`, `hsync_desktop/settings/form_helpers.py::_paired_label`, `hsync_desktop/settings/form_helpers.py::_set_field_tooltip`, `hsync_desktop/settings/form_helpers.py::_action_row`, `hsync_desktop/settings/form_helpers.py::add_advanced_row`, `hsync_desktop/settings/form_helpers.py::_toggle_field`, `hsync_desktop/settings/form_helpers.py::_spin_box`, `hsync_desktop/settings/form_helpers.py::_double_spin_box` | QFormLayout/QWidget construction helpers shared by the dialogs (``add_advanced_row`` registers an in-place advanced row; the factories create the named dynamic fields) |
 | `_SecretDialog` | `hsync_desktop/settings/credential_dialogs.py::_SecretDialog` | the one "type a secret" surface both prompts share: `.ui` resource, translation prefix, secret setting and field name are class attributes; `_validate_secret`/`_store_secret` are the subclass hooks |
 | `ApiKeyDialog` | `hsync_desktop/settings/credential_dialogs.py::ApiKeyDialog` | enter/replace the server API key (secret) |
 | `P2PKeyDialog` | `hsync_desktop/settings/credential_dialogs.py::P2PKeyDialog` | enter/replace the p2p key (secret); its `_validate_secret` applies `validate_group_passphrase` and its `_store_secret` records the passphrase mode and the rendezvous-key reminder |
@@ -510,8 +514,8 @@ field editable during a sync.
 **Rendezvous node** (user-facing label **Search server**, translated in every
 locale — `Server di individuazione`, `Erkennungsserver`, `Serveur de
 découverte`, … — `settings.p2p_rendezvous`):
-`p2p_rendezvous` (dynamic `QLineEdit` injected right after the
-group row via `_insert_row_after`) + `p2p_rendezvous_trust` (`QComboBox`, filled
+`p2p_rendezvous` (dynamic `QLineEdit`, placed in the discovery-server group by
+`reorganize_connection_tab`) + `p2p_rendezvous_trust` (`QComboBox`, filled
 by `_populate_rendezvous_trust`) + `p2p_rendezvous_transport` (`QComboBox`,
 filled by `_populate_rendezvous_transport` — `auto`/`quic`/`tcp`, the shared
 `hsync_common.constants.RDV_TRANSPORTS` vocabulary; RFC 8305 race with QUIC/UDP
@@ -587,8 +591,7 @@ gets the full form width; `addRow("", container)` would confine it to the field
 column (~330 px at the 640 px dialog minimum), where the localized labels do not
 fit and `QPushButton` clips instead of eliding. The row is **rebuilt** in
 `reorganize_*` from the two buttons (`_action_row(button, button)`) rather than
-captured via `btn.parent()`: the container created in `build_*_tab` is discarded
-with the old layout. `hsync_desktop/settings/form_helpers.py::_ActionRow`
+captured via `btn.parent()`: the builders create the buttons only. `hsync_desktop/settings/form_helpers.py::_ActionRow`
 re-evaluates on every resize and layout request and stacks the pair vertically
 when `_row_width` (both labels plus their spacing) does not fit the row; its
 `sizeHint` still reports that side-by-side width while stacked, so the page can
@@ -988,8 +991,20 @@ shares** and swaps the projection on switch.
   adopts a flat `path/local` another share claims: it keeps the record's folder,
   writes it back to the projection and returns the claiming share, which
   `hsync_desktop/main_window/start.py::StartMixin._apply_settings_changes` reports in the
-  log (never a dialog). Same bucket on two p2p shares is allowed but a
-  same-device hazard.
+  log (never a dialog).
+- **One Direct-mode share per bucket** — in Direct mode the client identity is the
+  device, so two Direct-mode shares with the same bucket on one PC would act as the
+  same peer (no discovery between them, mutual session eviction). The lookup is
+  `hsync_desktop/shares/store.py::ShareStore.p2p_bucket_in_use` (Server-mode shares
+  never count, mode read by `hsync_desktop/shares/keys.py::direct_mode`). Refused at
+  `hsync_desktop/main_window/shares.py::SharesMixin._new_share_bucket_taken` (new and
+  duplicated shares, error `shares.error.bucket_duplicate`), in the settings dialog
+  by `hsync_desktop/settings/dialog.py::SettingsDialog._validate_p2p_bucket` on both
+  the bucket field and the Direct-mode switch (skipped when the stored share is
+  already Direct mode on that bucket; `SettingsDialog._recheck_p2p_bucket_pair`
+  re-commits the other field once one changes), and in the wizard connection step
+  by `hsync_desktop/wizard/validation.py::validate_share_owner` (issue code
+  `share_in_use`, re-checked by `hsync_desktop/wizard/dialog.py::SetupWizard._finish`).
 - **Delete** — `hsync_desktop/shares/store.py::ShareStore.delete` only drops the
   configuration (never files); the window offers the default-checked *clear local
   sync state* (`hsync_desktop/engine/cli.py::reset_sync_state`), run **before** the

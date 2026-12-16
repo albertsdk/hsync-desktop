@@ -29,7 +29,7 @@ from hsync_desktop.crypto import (
     put_credential,
     resolve_secret,
 )
-from hsync_desktop.shares.keys import SHARE_KEYS, SHARE_PREFIXES
+from hsync_desktop.shares.keys import SHARE_KEYS, SHARE_PREFIXES, direct_mode, share_bucket
 from hsync_desktop.shares.model import Share, ShareBook
 from hsync_desktop.wizard.defaults import default_share_name
 
@@ -139,6 +139,24 @@ class ShareStore:
             if share.id == exclude_id:
                 continue
             if _canonical(str(share.values.get("path/local", ""))) == canonical:
+                return share
+        return None
+
+    def p2p_bucket_in_use(self, bucket: str, *, exclude_id: str | None = None) -> Share | None:
+        """The other Direct-mode share syncing *bucket*, if any.
+
+        In Direct mode the device identity is per installation (the client's
+        ``HSYNC_DEVICE_DIR``), so two Direct-mode shares on one bucket are the
+        same device to the mesh: they cannot discover each other and evict each
+        other's session. Server mode uses a per-session id and is unaffected.
+        """
+        target = bucket.strip()
+        if not target:
+            return None
+        for share in self._book().shares:
+            if share.id == exclude_id:
+                continue
+            if direct_mode(share.values) and share_bucket(share.values) == target:
                 return share
         return None
 

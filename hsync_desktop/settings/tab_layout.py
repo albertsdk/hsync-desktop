@@ -443,9 +443,7 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     lbl_ca_cert: QLabel = dlg.findChild(QLabel, "lblCaCert")  # type: ignore[assignment]
     lbl_timeout: QLabel = dlg.findChild(QLabel, "lblHttpTimeout")  # type: ignore[assignment]
 
-    # Rebuild the action pairs from the buttons: the containers created in the
-    # builders are discarded with the old layout, so capturing their current
-    # parent is fragile. A fresh row is a single aligned unit.
+    # The builders create the buttons only: each action pair is one aligned row.
     manage_direct = _action_row(dlg.btn_manage_trusted_keys, dlg.btn_test_rendezvous)
     manage_server = _action_row(dlg.btn_manage_trusted_keys_server, dlg.btn_test_connection)
 

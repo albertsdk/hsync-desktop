@@ -64,7 +64,7 @@ sizes per action (`to_download`/`to_upload`/`to_delete`/`to_rename`/`synced`,
 `download_size`/`upload_size`/`delete_size`), with `to_delete_remote` the subset
 of `to_delete` removed on the other devices (a `PreviewItem` whose `action` is
 `delete_remote`), the engine-reported facts
-(`skipped_deletes`/`skipped_delete_size`, `guard_deletes`/`guard_local` and the
+(`skipped_deletes`, `blocked_download`/`blocked_upload`, `guard_deletes`/`guard_local` and the
 `guard_side` that says whether they were held here or would have been sent) and the
 bounded detail rows (`deletes`, `renames`, `largest` of `PreviewItem`, capped by
 `DETAIL_CAP`/`LARGEST_CAP`). `record_*` are the only writers, `reset` clears the

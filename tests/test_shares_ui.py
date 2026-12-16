@@ -150,6 +150,33 @@ class TestCreateRenameDelete:
         assert window._create_share("Other", str(tmp_path / "team")) is False
         assert len(window._share_store.shares()) == 1
 
+    def _renamed_team(self, window, tmp_path, *, direct: bool):
+        """One share labelled "Alpha" that still syncs the bucket "team"."""
+        _configure(window, tmp_path, bucket="team")
+        window._share_store._s.setValue("p2p/enabled", direct)
+        window._share_store.snapshot_active()
+        share = window._share_store.active()
+        assert window._rename_share(share.id, "Alpha")
+        return share
+
+    def test_create_rejects_a_direct_mode_bucket_another_share_syncs(self, window, tmp_path):
+        self._renamed_team(window, tmp_path, direct=True)
+
+        assert window._create_share("Team", str(tmp_path / "other")) is False
+        assert len(window._share_store.shares()) == 1
+
+    def test_duplicate_rejects_a_direct_mode_bucket_another_share_syncs(self, window, tmp_path):
+        share = self._renamed_team(window, tmp_path, direct=True)
+
+        assert window._duplicate_share(share.id, "Team", str(tmp_path / "other")) is False
+        assert len(window._share_store.shares()) == 1
+
+    def test_server_mode_shares_may_share_a_bucket(self, window, tmp_path):
+        self._renamed_team(window, tmp_path, direct=False)
+
+        assert window._create_share("Team", str(tmp_path / "other"))
+        assert len(window._share_store.shares()) == 2
+
     def test_rename_changes_the_label_only(self, window, tmp_path):
         _configure(window, tmp_path, bucket="team")
         share = window._share_store.active()

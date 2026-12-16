@@ -1962,11 +1962,11 @@ class TestLastSyncStamp:
         assert "last attempt failed" in window._last_sync_label.text()
 
     def test_the_tray_carries_the_same_wording(self, window, monkeypatch):
-        calls: list[tuple[str, str]] = []
+        calls: list[str] = []
 
         class _Tray:
-            def set_last_sync(self, text: str, tooltip: str = "") -> None:
-                calls.append((text, tooltip))
+            def set_last_sync(self, text: str) -> None:
+                calls.append(text)
 
             def isVisible(self) -> bool:  # closeEvent asks before minimizing
                 return False
@@ -1978,8 +1978,7 @@ class TestLastSyncStamp:
 
         window._on_sync_completed({"failed": 0})
 
-        assert calls and calls[-1][0].startswith("Last sync")
-        assert "Last successful sync" in calls[-1][1]
+        assert calls and calls[-1] == window._last_sync_label.text()
 
     def test_an_unknown_stamp_shows_nothing(self, window):
         window._render_sync_stamp()
@@ -2374,6 +2373,20 @@ class TestInfoToast:
         window._prepare_engine_run(str(tmp_path))
 
         assert window._info_banner.isHidden()
+
+    def test_a_run_without_a_stored_mode_uses_the_p2p_default(self, window, monkeypatch, tmp_path):
+        """A fresh install has no ``p2p/enabled`` key: the window must agree with
+        the engine arguments, which start the ``p2p`` subcommand by default."""
+        from hsync_desktop.app_settings import app_settings
+        from hsync_desktop.config import DEFAULT_P2P_ENABLED
+
+        app_settings().remove("p2p/enabled")
+        monkeypatch.setattr(window._file_panel, "load_local_files", lambda *a, **k: None)
+        window._p2p_enabled = False
+
+        window._prepare_engine_run(str(tmp_path))
+
+        assert window._p2p_enabled is DEFAULT_P2P_ENABLED is True
 
     def test_banner_background_is_translucent(self, window):
         """The toast background is semi-transparent; the text stays opaque."""
@@ -3989,6 +4002,7 @@ class TestSetupWizardIntegration:
         # The wizard must carry the window's folder validator: it is the only
         # thing that keeps the folder step on one folder per share.
         assert created[0].folder_in_use == window._folder_is_taken
+        assert created[0].kwargs["p2p_bucket_in_use"] == window._p2p_bucket_is_taken
         assert window._setup_wizard is None
 
     def test_second_open_raises_existing(self, window, monkeypatch):

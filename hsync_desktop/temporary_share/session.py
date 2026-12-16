@@ -34,6 +34,7 @@ from pathlib import Path
 from hsync_common.constants import HSYNCFOLDER_FILENAME, HSYNCKEEP_FILENAME
 from hsync_common.fs import atomic_write_text, read_json_record
 from hsync_common.models.folder import is_folder_id
+from hsync_common.protocol.pairing import SYNC_DIRECTIONS
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
 from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
@@ -1097,7 +1098,7 @@ def discover_orphans(
             and (not folder_owned or owned_safe)
             and lock_free
             and role == "host"
-            and direction in ("upload-only", "download-only", "bidirectional")
+            and direction in SYNC_DIRECTIONS
         )
         orphans.append(
             OrphanedShare(

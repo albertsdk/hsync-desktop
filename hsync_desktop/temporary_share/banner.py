@@ -40,7 +40,6 @@ class TemporaryShareBanner(QFrame):
             "}"
             "#temporaryShareTitle { font-weight: bold; }"
         )
-        self._share_name = ""
         self._direction_key = "temporary.direction.exchange"
         self._participants = 0
         self._remaining = ""
@@ -76,7 +75,6 @@ class TemporaryShareBanner(QFrame):
     def set_state(
         self,
         *,
-        share_name: str,
         direction_key: str,
         participants: int,
         remaining: str,
@@ -84,7 +82,6 @@ class TemporaryShareBanner(QFrame):
         path_text: str = "",
     ) -> None:
         """Apply the session facts; every field is already localized."""
-        self._share_name = share_name
         self._direction_key = direction_key
         self._participants = participants
         self._remaining = remaining

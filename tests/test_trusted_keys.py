@@ -22,6 +22,7 @@ def _patch_store(
             return p2p_enabled if key == "p2p/enabled" else default
 
     monkeypatch.setattr(mod, "QSettings", lambda *a, **k: _FakeSettings())
+    monkeypatch.setattr(mod, "is_p2p_enabled", lambda settings=None: p2p_enabled)
     monkeypatch.setattr(mod, "find_hsync_binary", lambda: "/fake/hsync")
     monkeypatch.setattr(mod, "list_rendezvous_trust", lambda binary: list(rendezvouss))
     monkeypatch.setattr(mod, "list_server_trust", lambda binary: list(servers))

@@ -36,7 +36,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop.config import DEFAULT_P2P_ENABLED, SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import is_p2p_enabled
+from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
 from hsync_desktop.docs_links import TRUST_STORE
 from hsync_desktop.engine import (
     AsyncProbe,
@@ -295,9 +296,7 @@ class TrustedKeysDialog(QDialog):
         store belongs to Server Mode. Hiding the irrelevant ones keeps the
         dialog focused (each mode's settings panel opens its own tab).
         """
-        p2p_enabled = bool(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value("p2p/enabled", DEFAULT_P2P_ENABLED, bool)
-        )
+        p2p_enabled = is_p2p_enabled()
         visible = {"rendezvouss": p2p_enabled, "servers": not p2p_enabled, "peers": p2p_enabled}
         for name, index in self._TAB_INDEX.items():
             self._tabs.setTabVisible(index, visible[name])

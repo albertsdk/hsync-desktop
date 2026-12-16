@@ -24,7 +24,7 @@ they are code spans, not hyperlinks.
 | [modules/engine.md](modules/engine.md) | `engine/` package (`cli.py`, `process.py`, `async_probe.py`): subprocess lifecycle, pipe-FD secrets, event→signal bridge, capability probe, off-thread probe runner |
 | [modules/temporary-share.md](modules/temporary-share.md) | `temporary_share/` package (model, invite, session, args, dialogs, banner) + `main_window/temporary_share.py`: ephemeral sessions, isolated launch profile, direction enforcement, cleanup/recovery |
 | [modules/ui.md](modules/ui.md) | `sync_stamp.py` (the "last sync" moments), `main_window/` package, `trusted_keys.py` (trust dialogs), `file_panel/`, tray, themes, icons, i18n, splash + `about_dialog.py`/`credits.py` (About window, sharing `brand_panel.py` with the splash), `updates.py` (release check, ADR-0048) + `release_assets.py` (the artifact of this installation) |
-| [modules/settings.md](modules/settings.md) | `config.py`, `settings/` (dialog, cli_args, validators), `crypto.py` |
+| [modules/settings.md](modules/settings.md) | `config.py`, `app_settings.py`, `settings/` (dialog, cli_args, validators), `crypto.py` |
 | [modules/wizard.md](modules/wizard.md) | `wizard/` setup wizard (modes, pages, probes, draft/apply); `engine/endpoints.py`, `engine/probes.py` |
 | [data-models.md](data-models.md) | `TransferStats`, `FileTransfer`/`TransferStatus`, reused common types, wizard models |
 | [decisions.md](decisions.md) | ADR→desktop-code map; GUI-only rules |

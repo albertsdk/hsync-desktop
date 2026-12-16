@@ -50,6 +50,7 @@ from PySide6.QtCore import (
 )
 
 from hsync_desktop.ansi import strip_sgr
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_P2P_PEER_READ_CAP,
     DEFAULT_P2P_PEER_SOURCES_MAX,
@@ -446,7 +447,7 @@ def apply_settings_env(env: QProcessEnvironment, s: QSettings) -> None:
     # The p2p serving caps are env-only (no CLI flag); the three role switches
     # travel as --no-serve-peer-blocks/--no-fetch-from-peers/
     # --no-publish-inventory. Only meaningful in p2p mode.
-    if bool(s.value("p2p/enabled", True, bool)):
+    if is_p2p_enabled(s):
         env.insert(
             "HSYNC_P2P_PEER_READ_CAP",
             str(s.value("p2p/peer_read_cap", DEFAULT_P2P_PEER_READ_CAP, int)),
@@ -787,7 +788,7 @@ class HsyncEngine(QObject):
             # Inject environment variables from QSettings so that hsync-client
             # picks up values configured in the desktop GUI.
             env = QProcessEnvironment.systemEnvironment()
-            s = QSettings("HSYNC", "HSYNCDesktop")
+            s = app_settings()
             apply_settings_env(env, s)
             self.ntp_hosts_applied = env.value("HSYNC_NTP_HOSTS", "")
             # The GUI value wins: never let an exported variable conflict with

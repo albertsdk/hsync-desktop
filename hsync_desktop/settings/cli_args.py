@@ -19,9 +19,7 @@ from hsync_common.defaults import HTTP_TIMEOUT_MAX
 from hsync_common.format import bps_to_mbps, mbps_to_bps
 from hsync_common.models.trash import resolve_trash_settings
 from hsync_common.protocol.pairing import (
-    SYNC_DIRECTION_BIDIRECTIONAL,
-    SYNC_DIRECTION_DOWNLOAD_ONLY,
-    SYNC_DIRECTION_UPLOAD_ONLY,
+    SYNC_DIRECTIONS,
 )
 from PySide6.QtCore import QSettings
 
@@ -42,7 +40,6 @@ from hsync_desktop.config import (
     DEFAULT_MAX_INBOUND_SIZE,
     DEFAULT_MAX_WAIT,
     DEFAULT_MIN_FREE_DISK_SPACE,
-    DEFAULT_P2P_ENABLED,
     DEFAULT_P2P_FETCH_FROM_PEERS,
     DEFAULT_P2P_NO_MDNS,
     DEFAULT_P2P_PUBLISH_INVENTORY,
@@ -99,6 +96,7 @@ def secure_config_file() -> None:
         pass
 
 
+from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.settings.validators import (
     _validate_bucket,
     _validate_group_name,
@@ -146,7 +144,7 @@ def build_hsync_args(local_path: str, force_dry_run: bool = False) -> list[str]:
         ValueError: If input validation fails.
     """
     s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-    p2p_enabled = bool(s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool))
+    p2p_enabled = is_p2p_enabled(s)
     args: list[str] = ["p2p" if p2p_enabled else "server"]
     _append_target_args(args, s, local_path)
     _append_connection_args(args, s, p2p_enabled)
@@ -638,13 +636,6 @@ def is_simulation_mode() -> bool:
     """
     s = QSettings(SETTINGS_ORG, SETTINGS_APP)
     return bool(s.value("sync/dry_run", False, bool))
-
-
-SYNC_DIRECTIONS: tuple[str, ...] = (
-    SYNC_DIRECTION_BIDIRECTIONAL,
-    SYNC_DIRECTION_UPLOAD_ONLY,
-    SYNC_DIRECTION_DOWNLOAD_ONLY,
-)
 
 
 def get_sync_direction() -> str:

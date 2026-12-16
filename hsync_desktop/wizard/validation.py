@@ -134,7 +134,25 @@ def _check_p2p(draft: WizardDraft, requires_rendezvous_server: bool) -> list[Iss
     return issues
 
 
-def validate_connection(draft: WizardDraft) -> list[Issue]:
+def validate_share_owner(
+    draft: WizardDraft, p2p_bucket_in_use: Callable[[str], bool] | None
+) -> list[Issue]:
+    """A Direct-mode share name must not be another Direct-mode share's.
+
+    Direct mode presents one device identity per installation, so two shares
+    on one name would be the same device to the other peers.
+    """
+    if p2p_bucket_in_use is None or draft.mode is None or not profile_for(draft.mode).p2p_enabled:
+        return []
+    name = draft.bucket.strip()
+    if name and p2p_bucket_in_use(name):
+        return [Issue("error", "share_in_use", "bucket")]
+    return []
+
+
+def validate_connection(
+    draft: WizardDraft, *, p2p_bucket_in_use: Callable[[str], bool] | None = None
+) -> list[Issue]:
     """Step 3: validate the mode-specific connection fields."""
     if draft.mode is None:
         return []
@@ -146,6 +164,8 @@ def validate_connection(draft: WizardDraft) -> list[Issue]:
     share = _check_share(draft)
     if share is not None:
         issues.append(share)
+    else:
+        issues.extend(validate_share_owner(draft, p2p_bucket_in_use))
     return issues
 
 
@@ -155,6 +175,7 @@ def validate_step(
     *,
     min_free_mb: int = 0,
     folder_in_use: Callable[[str], bool] | None = None,
+    p2p_bucket_in_use: Callable[[str], bool] | None = None,
 ) -> list[Issue]:
     """Validate all fields owned by *step* (review owns none)."""
     if step == STEP_PURPOSE:
@@ -162,7 +183,7 @@ def validate_step(
     if step == STEP_FOLDER:
         return validate_folder(draft, min_free_mb=min_free_mb, folder_in_use=folder_in_use)
     if step == STEP_CONNECTION:
-        return validate_connection(draft)
+        return validate_connection(draft, p2p_bucket_in_use=p2p_bucket_in_use)
     return []
 
 
@@ -172,9 +193,16 @@ def first_error(
     *,
     min_free_mb: int = 0,
     folder_in_use: Callable[[str], bool] | None = None,
+    p2p_bucket_in_use: Callable[[str], bool] | None = None,
 ) -> Issue | None:
     """Return the first blocking issue for *step*, if any."""
-    for issue in validate_step(draft, step, min_free_mb=min_free_mb, folder_in_use=folder_in_use):
+    for issue in validate_step(
+        draft,
+        step,
+        min_free_mb=min_free_mb,
+        folder_in_use=folder_in_use,
+        p2p_bucket_in_use=p2p_bucket_in_use,
+    ):
         if issue.level == "error":
             return issue
     return None

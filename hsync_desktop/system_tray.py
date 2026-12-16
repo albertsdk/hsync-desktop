@@ -182,7 +182,6 @@ class SystemTray(QSystemTrayIcon):
         # The window's "last sync" wording, mirrored so the tooltip answers the
         # same question the status bar does while the window is closed.
         self._last_sync = ""
-        self._last_sync_tooltip = ""
         self._act_status.setText(self._status_text())
 
         # Register for language change notifications
@@ -225,10 +224,9 @@ class SystemTray(QSystemTrayIcon):
             text += f" ({tr('simulation.badge')})"
         self.setToolTip(text)
 
-    def set_last_sync(self, text: str, tooltip: str = "") -> None:
-        """Mirror the window's last-sync wording into the tray tooltip."""
+    def set_last_sync(self, text: str) -> None:
+        """Mirror the window's last-sync headline into the tray tooltip."""
         self._last_sync = text
-        self._last_sync_tooltip = tooltip
         self._update_tooltip()
 
     def set_running(self, running: bool) -> None:

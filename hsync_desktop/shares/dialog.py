@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from hsync_desktop.docs_links import SHARES
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon
+from hsync_desktop.shares.keys import direct_mode
 from hsync_desktop.widgets.dialogs import build_destructive_confirm_box
 from hsync_desktop.widgets.links import insert_help_link_above
 from hsync_desktop.widgets.name_dialog import ask_name
@@ -85,8 +86,7 @@ class SharesDialog(QDialog):
         for share in store.shares_sorted():
             item = QListWidgetItem(share.name or tr("shares.untitled"), self._list)
             item.setData(Qt.ItemDataRole.UserRole, share.id)
-            p2p = bool(share.values.get("p2p/enabled", True))
-            item.setIcon(icon("network-p2p" if p2p else "network-cloud"))
+            item.setIcon(icon("network-p2p" if direct_mode(share.values) else "network-cloud"))
             if share.id == target:
                 current = item
         if current is None and self._list.count():

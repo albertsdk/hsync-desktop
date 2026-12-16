@@ -18,8 +18,8 @@ from PySide6.QtWidgets import (
     QPushButton,
 )
 
+from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.config import (
-    DEFAULT_P2P_ENABLED,
     DEFAULT_P2P_RENDEZVOUS_TRUST,
     DEFAULT_SERVER_TRUST,
 )
@@ -292,7 +292,7 @@ class TrustMixin:
             self._engine.stop_and_wait()
 
             s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-            p2p_enabled = bool(s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool))
+            p2p_enabled = is_p2p_enabled(s)
 
             if p2p_enabled:
                 # p2p mode: prompt for the shared password (pre-filled with the
@@ -384,7 +384,7 @@ class TrustMixin:
     def _rendezvous_trust_check(self, binary: str) -> _TrustCheck | None:
         """Rendezvous pre-flight (ADR-0035), or ``None`` when nothing to ask."""
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        if not bool(s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool)):
+        if not is_p2p_enabled(s):
             return None
         host = str(s.value("p2p/rendezvous_server_endpoints", "", str)).strip()
         if not host:
@@ -411,7 +411,7 @@ class TrustMixin:
     def _server_trust_check(self, binary: str) -> _TrustCheck | None:
         """Sync-server pre-flight (ADR-0036), or ``None`` in p2p mode."""
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        if bool(s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool)):
+        if is_p2p_enabled(s):
             return None  # server trust applies to server mode only
         if str(s.value("connection/server_trust", DEFAULT_SERVER_TRUST, str)) != "ask":
             return None

@@ -14,9 +14,13 @@ import importlib
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QMessageBox
 
-_WINDOW_MODULES = tuple(
-    importlib.import_module(f"hsync_desktop.main_window.{name}")
-    for name in ("actions", "events", "lifecycle", "start", "trust", "ui", "window")
+# ``app_settings`` owns the shared getters (``is_p2p_enabled``) the window reads.
+_WINDOW_MODULES = (
+    importlib.import_module("hsync_desktop.app_settings"),
+    *(
+        importlib.import_module(f"hsync_desktop.main_window.{name}")
+        for name in ("actions", "events", "lifecycle", "start", "trust", "ui", "window")
+    ),
 )
 
 
@@ -51,11 +55,12 @@ def _patch_settings_qsettings(monkeypatch, settings) -> None:
     """
     import pkgutil
 
+    import hsync_desktop.app_settings as app_settings
     import hsync_desktop.crypto as crypto
     import hsync_desktop.i18n as i18n
     import hsync_desktop.settings as settings_pkg
 
-    modules = [crypto, i18n]
+    modules = [app_settings, crypto, i18n]
     for info in pkgutil.iter_modules(settings_pkg.__path__):
         modules.append(importlib.import_module(f"{settings_pkg.__name__}.{info.name}"))
     for module in modules:

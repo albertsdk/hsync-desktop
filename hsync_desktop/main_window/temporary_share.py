@@ -90,7 +90,6 @@ class TemporaryShareMixin:
     _temporary_session: TemporaryShareSession | None
     _temporary_banner: TemporaryShareBanner
     _temporary_ready: bool
-    _temporary_last_signature: tuple[int, int, int, int, int] | None
     _temporary_invite_dialog: InviteDialog | None
     _temporary_state: str
     _temporary_expecting_stop: bool
@@ -155,7 +154,6 @@ class TemporaryShareMixin:
         """Create the banner, timers and signal wiring (called once)."""
         self._temporary_session = None
         self._temporary_ready = False
-        self._temporary_last_signature = None
         self._temporary_invite_dialog = None
         self._temporary_state = "idle"
         self._temporary_expecting_stop = False
@@ -596,7 +594,6 @@ class TemporaryShareMixin:
         self._temporary_invite_auto_opened = False
         self._temporary_prompted_cids.clear()
         self._temporary_pass_complete = False
-        self._temporary_last_signature = None
         self._apply_temporary_file_policy(session)
         try:
             update_marker_phase(session, "prepared")
@@ -831,7 +828,6 @@ class TemporaryShareMixin:
             return
         key = "temporary.direction." + creator_direction_label(session.creator_direction)
         self._temporary_banner.set_state(
-            share_name=session.share_name,
             direction_key=key,
             participants=max(getattr(self, "_peers_connected", 0), 0),
             remaining=self._temporary_state_text(),
@@ -881,7 +877,6 @@ class TemporaryShareMixin:
 
     @Slot(str, str, int, str)
     def _on_temporary_activity(self, _direction: str, _path: str, _size: int, _id: str) -> None:
-        self._temporary_last_signature = None
         self._temporary_activity_generation += 1
 
     @Slot(dict)
@@ -1138,7 +1133,6 @@ class TemporaryShareMixin:
         self._temporary_session = None
         self._temporary_state = "idle"
         self._temporary_ready = False
-        self._temporary_last_signature = None
         self._temporary_invite_dialog = None
         self._temporary_prompted_cids.clear()
         self._temporary_banner.hide()

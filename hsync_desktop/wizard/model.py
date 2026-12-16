@@ -16,9 +16,9 @@ from typing import cast
 
 from PySide6.QtCore import QSettings
 
+from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_AUTO_SYNC,
-    DEFAULT_P2P_ENABLED,
     DEFAULT_P2P_RENDEZVOUS,
     DEFAULT_P2P_RENDEZVOUS_TRANSPORT,
     DEFAULT_SYNC_DIRECTION,
@@ -199,7 +199,7 @@ def infer_mode_from_settings(settings: QSettings | None = None) -> WizardMode | 
     s = settings or _settings()
     if not str(s.value("path/local", "", str)).strip():
         return None
-    p2p = bool(s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool))
+    p2p = is_p2p_enabled(s)
     direction = str(s.value("sync/direction", DEFAULT_SYNC_DIRECTION, str))
     if p2p:
         rendezvous_server = str(

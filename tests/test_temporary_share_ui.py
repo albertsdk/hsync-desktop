@@ -485,13 +485,11 @@ class TestBanner:
         banner = TemporaryShareBanner()
         qtbot.addWidget(banner)
         banner.set_state(
-            share_name="hsync_abc",
             direction_key="temporary.direction.send_only",
             participants=2,
             remaining="59:00",
             is_host=True,
         )
-        assert "hsync_abc" not in banner._title.text()
         assert banner._title.text()
         assert "2" in banner._detail.text()
         assert not banner._invite_btn.isHidden()

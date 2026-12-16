@@ -44,6 +44,12 @@ The name is only a label: it can contain spaces and capital letters. The
 **bucket** (the identifier the peers/servers use) is derived from the name when
 the share is created and can be changed later in the Settings dialog.
 
+Two shares in **Direct mode** cannot use the same bucket on one computer: in Direct
+mode this computer is a single device, so the two shares would see each other as
+the same peer and could not sync. The app refuses that name when you create or
+duplicate a share, change the bucket or switch a share to Direct mode, and in the
+setup wizard; pick a different name. Shares in Server mode are not affected.
+
 In Server mode the new share is checked against the server the first time you
 save those settings: when its name does not exist there yet, the app offers to
 **create it on the server** before saving, so the first sync does not stop on a

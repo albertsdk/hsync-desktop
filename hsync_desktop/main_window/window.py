@@ -80,7 +80,6 @@ class MainWindow(
         super().__init__()
 
         # Cache for findChild results to avoid repeated lookups.
-        self._child_cache: dict[str, object] = {}
 
         self._engine = engine
         self._tray = tray

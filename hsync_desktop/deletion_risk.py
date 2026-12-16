@@ -26,9 +26,9 @@ from hsync_common.hashing import sha256_hex
 from hsync_common.listing import folder_has_user_content as _folder_has_user_content
 from PySide6.QtCore import QSettings
 
+from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_DELETION_POLICY,
-    DEFAULT_P2P_ENABLED,
     DEFAULT_SYNC_DIRECTION,
 )
 
@@ -59,7 +59,7 @@ def acknowledgement(settings: QSettings, local_path: str, reason: str) -> str:
     posture = "|".join(
         (
             os.path.normcase(os.path.abspath(local_path)),
-            str(settings.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool)),
+            str(is_p2p_enabled(settings)),
             str(settings.value("p2p/prefer_master", False, bool)),
             str(settings.value("sync/direction", DEFAULT_SYNC_DIRECTION, str)),
             str(settings.value("sync/deletion_policy", DEFAULT_DELETION_POLICY, str)),
