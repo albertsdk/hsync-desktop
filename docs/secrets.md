@@ -24,6 +24,9 @@ never on a command line, and they never appear in logs or process listings.
   to load the settings.
 - Handed to the sync engine over a **private channel**, so they are not visible as
   command-line arguments or in the log.
+- Never shown in **Help → Engine command…**: the last-run view never shows a
+  value (`****` when the transport uses the environment), and the portable
+  template carries an ALL-CAPS placeholder instead.
 - Masked by default, with a **show/hide (eye) toggle** on the right of every
   secret field: reveal the value only on demand to check or copy it. The field is
   masked again the next time you open Settings.

@@ -744,6 +744,21 @@ class TestSubprocessTransport:
         assert proc.env.vars["HSYNC_P2P_PASSPHRASE"] == "correct horse battery staple"
         assert "HSYNC_P2P_KEY" not in proc.env.vars
 
+    def test_windows_snapshot_redacts_the_secret_environment(self, qtbot, monkeypatch, spawn):
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", True)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        prepared = _capture(engine.command_prepared)
+
+        assert engine.start(["p2p", "-b", "shared", "-p", "/tmp"])
+
+        snapshot = engine.last_launch
+        assert snapshot is not None
+        assert snapshot.args == tuple(spawn["proc"].argv)
+        assert ("HSYNC_P2P_PASSPHRASE", "****") in snapshot.env
+        assert "correct horse battery staple" not in snapshot.to_text()
+        assert prepared
+        assert prepared[0][0].endswith(f"(env: {len(snapshot.env)})")
+
     def test_posix_keeps_fd_secret_and_fd_events(self, qtbot, monkeypatch, spawn):
         monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
         engine = HsyncEngine(binary_path="/fake/hsync")
@@ -754,6 +769,21 @@ class TestSubprocessTransport:
         assert proc.argv[proc.argv.index("--p2p-passphrase-fd") + 1] == "99"
         assert proc.argv[proc.argv.index("--events-json-fd") + 1] == "101"
         assert "HSYNC_P2P_PASSPHRASE" not in proc.env.vars
+
+    def test_posix_snapshot_contains_the_transport_flags_but_no_secret(
+        self, qtbot, monkeypatch, spawn
+    ):
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+
+        assert engine.start(["p2p", "-b", "shared", "-p", "/tmp"])
+
+        snapshot = engine.last_launch
+        assert snapshot is not None
+        assert "--p2p-passphrase-fd" in snapshot.args
+        assert "--events-json-fd" in snapshot.args
+        assert "HSYNC_P2P_PASSPHRASE" not in dict(snapshot.env)
+        assert "correct horse battery staple" not in snapshot.to_text()
 
     def test_windows_stderr_channel_parses_events_and_logs_the_rest(self, qtbot):
         engine = HsyncEngine(binary_path="/fake/hsync")
@@ -813,6 +843,10 @@ class TestSubprocessTransport:
         }
         assert proc.argv[proc.argv.index("--p2p-passphrase-fd") + 1] == "99"
         assert "--allow-unauthenticated-p2p" not in proc.argv
+        snapshot = engine.last_launch
+        assert snapshot is not None
+        assert ("HSYNC_STATE_DIR", "/tmp/share-state") in snapshot.env
+        assert ("HSYNC_SERVER_URL", "https://persistent.example") not in snapshot.env
         assert "session passphrase value" not in proc.argv
 
     def test_a_profile_is_applied_without_system_environment_keys(self, qtbot, monkeypatch, spawn):

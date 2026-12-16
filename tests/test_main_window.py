@@ -1207,6 +1207,7 @@ class TestHelpMenu:
             tr("menu.help.github"),
             "",
             tr("menu.help.updates"),
+            tr("menu.help.engine_command"),
             tr("menu.help.about"),
         ]
 
@@ -1219,6 +1220,70 @@ class TestHelpMenu:
         window._act_help_about.trigger()
 
         assert opened == [1]
+
+    def test_engine_command_action_opens_the_dialog(self, window, monkeypatch, tmp_path):
+        from hsync_desktop.engine_command_dialog import EngineCommandDialog
+
+        opened: list[EngineCommandDialog] = []
+        monkeypatch.setattr(EngineCommandDialog, "exec", lambda self: opened.append(self))
+        window._local_path = str(tmp_path)
+
+        window._act_help_engine_command.trigger()
+
+        assert len(opened) == 1
+        dialog = opened[0]
+        assert dialog._actual is None
+        assert dialog._manual is not None
+        assert dialog._tabs.currentIndex() == 1
+
+    def test_engine_command_prefers_the_last_launch(self, window, monkeypatch):
+        from hsync_desktop.engine.launch_snapshot import LaunchSnapshot
+        from hsync_desktop.engine_command_dialog import EngineCommandDialog
+
+        snapshot = LaunchSnapshot.capture("/fake/hsync", ["p2p"], {}, started_at=1.0)
+        window._engine.last_launch = snapshot
+        window._local_path = ""
+        opened: list[EngineCommandDialog] = []
+        monkeypatch.setattr(EngineCommandDialog, "exec", lambda self: opened.append(self))
+
+        window._act_help_engine_command.trigger()
+
+        assert opened[0]._actual is snapshot
+        assert opened[0]._tabs.currentIndex() == 0
+
+    def test_engine_command_without_a_folder_disables_the_template(
+        self, window, monkeypatch, tmp_path
+    ):
+        from hsync_desktop.engine_command_dialog import EngineCommandDialog
+
+        window._local_path = str(tmp_path / "missing")
+        opened: list[EngineCommandDialog] = []
+        monkeypatch.setattr(EngineCommandDialog, "exec", lambda self: opened.append(self))
+
+        window._act_help_engine_command.trigger()
+
+        assert opened[0]._manual is None
+
+    def test_engine_command_aborts_after_an_invalid_filter_warning(
+        self, window, settings, monkeypatch, tmp_path
+    ):
+        from PySide6.QtWidgets import QMessageBox
+
+        from hsync_desktop.engine_command_dialog import EngineCommandDialog
+
+        settings.setValue("sync/filter_path", "../escape")
+        warned: list[tuple] = []
+        monkeypatch.setattr(
+            QMessageBox, "warning", staticmethod(lambda *args, **kwargs: warned.append(args))
+        )
+        opened: list[EngineCommandDialog] = []
+        monkeypatch.setattr(EngineCommandDialog, "exec", lambda self: opened.append(self))
+        window._local_path = str(tmp_path)
+
+        window._act_help_engine_command.trigger()
+
+        assert warned
+        assert not opened
 
 
 class TestSelectionSync:
@@ -3634,6 +3699,21 @@ class TestDesktopLogFormat:
         assert parsed is not None
         assert parsed.group("level") == "ERROR"
         assert parsed.group("message") == "[EVENT ERROR] boom"
+
+    def test_engine_command_is_a_debug_record(self, window):
+        from hsync_common.logger import LOG_LINE_RE
+
+        from hsync_desktop.main_window.ui import _LOG_ALL_LEVELS
+
+        window._log_levels = set(_LOG_ALL_LEVELS)
+
+        window._on_engine_command_prepared("hsync p2p -b shared")
+
+        line = window._log_view.toPlainText().splitlines()[-1]
+        parsed = LOG_LINE_RE.match(line)
+        assert parsed is not None
+        assert parsed.group("level") == "DEBUG"
+        assert parsed.group("message") == "[ENGINE COMMAND] hsync p2p -b shared"
 
     def test_timestamp_is_utc_like_the_client(self, window):
         from datetime import UTC, datetime

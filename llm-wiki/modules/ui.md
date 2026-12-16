@@ -476,11 +476,18 @@ instead of Ctrl on macOS), `F1` documentation; the log menu shows
 `StandardKey.SelectAll` / `.Copy` and lets the view handle them.
 
 Help menu (`hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar`): external links
-first (Documentation, Project on GitHub), then a separator, the update check
-and **About** last, the conventional position. **About** opens the tabbed
+first (Documentation, Project on GitHub), then a separator, the update check,
+**Engine command…** and **About** last, the conventional position. **About** opens the tabbed
 `hsync_desktop/about_dialog.py::AboutDialog` (information, credits and the bundled
 `LICENSE`) through `hsync_desktop/main_window/actions.py::ActionsMixin._show_about`; its label is the short
-`menu.help.about` text ("About" / "Informazioni"), without the app name. The two external
+`menu.help.about` text ("About" / "Informazioni"), without the app name. **Engine command…**
+(`hsync_desktop/main_window/actions.py::ActionsMixin._show_engine_command`) opens
+`hsync_desktop/engine_command_dialog.py::EngineCommandDialog`, whose **Last run** tab shows
+`HsyncEngine.last_launch` (exact argv + redacted `HSYNC_*`) and whose **Run it elsewhere** tab
+shows a `hsync_desktop/engine/manual_command.py::ManualCommand` built from the current settings
+(no pipe-fd options, `--env-file hsync.env`, credential placeholders). Each block has its own
+Copy through `hsync_desktop/widgets/clipboard.py::copy_with_feedback`; the engine also logs the
+redacted invocation as `[ENGINE COMMAND]` at DEBUG. The two external
 targets come from `docs_links.py` (`DOCS_INDEX`, `GITHUB_REPO`) and open through
 `docs_links.open_docs_link`, which only allows the project HTTPS pages.
 `DOCS_INDEX` is the documentation landing page (`docs/README.md`), distinct from
