@@ -740,13 +740,11 @@ class TemporaryShareMixin:
         window = cast(QMainWindow, self)
         self._temporary_previous_title = window.windowTitle()
         window.setWindowTitle(tr("temporary.window.title"))
-        # Hide the persistent chrome where supported; the banner keeps Invite,
-        # Open folder and End reachable.
+        # Hide the persistent menu bar; the banner keeps Invite, Open folder and
+        # End reachable. The log pane is not part of the persistent chrome: it
+        # keeps whatever visibility the user set before starting the share.
         self._temporary_menu_was_visible = bool(window.menuBar().isVisible())
         window.menuBar().setVisible(False)
-        log_pane = getattr(self, "_log_pane", None)
-        if log_pane is not None:
-            log_pane.setVisible(False)
         self._path_icon_label.setEnabled(False)
         self._path_label.setEnabled(False)
         self._remote_label.setEnabled(False)

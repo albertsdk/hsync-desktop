@@ -565,6 +565,24 @@ class TestTemporaryPathNormalization:
         assert window._local_path == str(previous)
 
 
+class TestTemporaryHeader:
+    def test_an_open_log_panel_stays_open_during_the_share(self, window, tmp_path):
+        session = _session(
+            TemporarySharePlan(role="host", direction="upload-only", password=PASSWORD), tmp_path
+        )
+        window._temporary_session = session
+        menu_visible = window.menuBar().isVisible()
+        window._log_pane.show()
+        try:
+            window._apply_temporary_header()
+
+            assert not window._log_pane.isHidden()
+        finally:
+            window._temporary_session = None
+            window._log_pane.hide()
+            window.menuBar().setVisible(menu_visible)
+
+
 class TestMainWindowLock:
     def test_the_trash_dialog_comes_back_when_the_session_ends(self, window, tmp_path):
         """Sync → Trash… is disabled for the session and derived again after it."""

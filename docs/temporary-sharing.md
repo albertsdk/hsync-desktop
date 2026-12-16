@@ -59,7 +59,9 @@ running the share starts without a prompt. An in-place folder receives the
 engine's hidden `.hsyncfolder` sentinel; your files are not modified by the app.
 
 The banner shows the local path and connected participants, with **Invite**,
-**Open folder** and **End**; there is no time limit.
+**Open folder** and **End**; there is no time limit. The log panel keeps the
+visibility it had before the session started: a share hides the menu bar, not
+the logs.
 
 While the session runs, the window header names the session instead of the saved
 share: **Temporary sharing** next to the folder icon, and the group as **HSYNC

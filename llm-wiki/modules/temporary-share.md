@@ -73,8 +73,10 @@ rebuilds that pixmap on every state change and would otherwise restore the LAN
 glyph. `EventsMixin._on_group_detected` ignores the engine group while a temporary
 session is active, and the same badging treats the session as p2p, so later
 group/status events cannot replace the label or icon.
-`TemporaryShareMixin._restore_temporary_header` returns the header/log pane to
-the persistent settings on exit.
+`TemporaryShareMixin._apply_temporary_header` hides the persistent menu bar but
+leaves the log pane at whatever visibility the user chose before the session;
+`_restore_temporary_header` restores the header and never has to re-show the
+logs.
 
 `InviteDialog` shows the copyable invite text only (the QR code is hidden for
 now); **Copy invite** writes the clipboard and briefly renames the button to
