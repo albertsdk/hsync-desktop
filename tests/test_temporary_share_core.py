@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import stat
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -292,6 +293,51 @@ class TestSessionLifecycle:
         cleanup_session(session, home=home)
 
         assert not folder.exists()
+
+    def test_a_created_receive_folder_with_both_root_sentinels_is_removed(self, tmp_path):
+        import uuid
+
+        session, home, _cache, folder = self._receive(
+            tmp_path,
+            (".hsyncfolder", str(uuid.uuid4())),
+            (".hsynckeep", ""),
+        )
+        assert folder.is_dir()
+
+        cleanup_session(session, home=home)
+
+        assert not folder.exists()
+
+    def test_a_created_receive_folder_with_a_non_empty_keep_sentinel_is_removed(self, tmp_path):
+        session, home, _cache, folder = self._receive(tmp_path, (".hsynckeep", "\n"))
+
+        cleanup_session(session, home=home)
+
+        assert not folder.exists()
+
+    def test_a_created_receive_folder_with_a_nested_empty_directory_is_kept(self, tmp_path):
+        session, home, _cache, folder = self._receive(tmp_path)
+        nested = folder / "empty" / ".hsynckeep"
+        nested.parent.mkdir()
+        nested.write_text("", encoding="utf-8")
+
+        cleanup_session(session, home=home)
+
+        assert nested.exists()
+
+    def test_a_created_receive_folder_with_a_symlinked_keep_sentinel_is_kept(self, tmp_path):
+        session, home, _cache, folder = self._receive(tmp_path)
+        target = tmp_path / "elsewhere"
+        target.write_text("x", encoding="utf-8")
+        try:
+            (folder / ".hsynckeep").symlink_to(target)
+        except OSError:
+            pytest.skip("symlinks not permitted here")
+
+        cleanup_session(session, home=home)
+
+        assert (folder / ".hsynckeep").is_symlink()
+        assert target.read_text(encoding="utf-8") == "x"
 
     def test_a_created_receive_folder_with_a_file_is_kept(self, tmp_path):
         session, home, _cache, folder = self._receive(tmp_path, ("received.txt", "payload"))
@@ -1148,6 +1194,38 @@ class TestInviteBytes:
         return INVITE_PREFIX + base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
+class TestSessionFolderContent:
+    """Root sentinels are internal; nested sentinels are content."""
+
+    def test_root_sentinels_are_not_user_content(self, tmp_path):
+        from hsync_desktop.temporary_share.session import has_user_content
+
+        folder = tmp_path / "HSYNC 2026-12-15 10-00"
+        folder.mkdir()
+        (folder / ".hsyncfolder").write_text(str(uuid.uuid4()), encoding="utf-8")
+        (folder / ".hsynckeep").write_text("", encoding="utf-8")
+
+        assert has_user_content(folder) is False
+
+    def test_a_nested_empty_directory_is_user_content(self, tmp_path):
+        from hsync_desktop.temporary_share.session import has_user_content
+
+        folder = tmp_path / "HSYNC 2026-12-15 10-00"
+        (folder / "empty").mkdir(parents=True)
+        (folder / "empty" / ".hsynckeep").write_text("", encoding="utf-8")
+
+        assert has_user_content(folder) is True
+
+    def test_a_malformed_folder_sentinel_is_user_content(self, tmp_path):
+        from hsync_desktop.temporary_share.session import has_user_content
+
+        folder = tmp_path / "HSYNC 2026-12-15 10-00"
+        folder.mkdir()
+        (folder / ".hsyncfolder").write_text("not-a-folder-id", encoding="utf-8")
+
+        assert has_user_content(folder) is True
+
+
 class TestEmptySessionSweep:
     """Abandoned ``HSYNC <date time>`` placeholders are removed at startup."""
 
@@ -1177,6 +1255,29 @@ class TestEmptySessionSweep:
         assert sweep_empty_session_folders(home=home) == 0
         assert kept.exists()
 
+    def test_a_sentinel_only_session_folder_is_removed(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        home, root = self._sessions_root(tmp_path)
+        folder = root / "HSYNC 2026-12-15 10-00"
+        folder.mkdir()
+        (folder / ".hsyncfolder").write_text(str(uuid.uuid4()), encoding="utf-8")
+        (folder / ".hsynckeep").write_text("", encoding="utf-8")
+
+        assert sweep_empty_session_folders(home=home) == 1
+        assert not folder.exists()
+
+    def test_a_nested_empty_directory_keeps_its_session_folder(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        home, root = self._sessions_root(tmp_path)
+        folder = root / "HSYNC 2026-12-15 10-00"
+        (folder / "empty").mkdir(parents=True)
+        (folder / "empty" / ".hsynckeep").write_text("", encoding="utf-8")
+
+        assert sweep_empty_session_folders(home=home) == 0
+        assert folder.is_dir()
+
     def test_a_stray_empty_directory_is_removed_too(self, tmp_path):
         from hsync_desktop.temporary_share.session import sweep_empty_session_folders
 
@@ -1202,6 +1303,99 @@ class TestEmptySessionSweep:
 
         assert sweep_empty_session_folders(home=home) == 0
         assert link.is_symlink() and target.exists()
+
+    def test_an_empty_generated_downloads_folder_is_removed(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        home, _root = self._sessions_root(tmp_path)
+        downloads = tmp_path / "Downloads"
+        downloads.mkdir()
+        empty = downloads / "HSYNC 2026-12-15 10-00"
+        empty.mkdir()
+
+        assert sweep_empty_session_folders(home=home, downloads=downloads) == 1
+        assert not empty.exists()
+
+    def test_a_downloads_folder_with_a_file_is_kept(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        home, _root = self._sessions_root(tmp_path)
+        downloads = tmp_path / "Downloads"
+        downloads.mkdir()
+        kept = downloads / "HSYNC 2026-12-15 10-00"
+        kept.mkdir()
+        (kept / "note.txt").write_text("hello")
+
+        assert sweep_empty_session_folders(home=home, downloads=downloads) == 0
+        assert kept.exists()
+
+    def test_a_downloads_folder_with_a_user_name_is_kept(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        home, _root = self._sessions_root(tmp_path)
+        downloads = tmp_path / "Downloads"
+        downloads.mkdir()
+        kept = downloads / "HSYNC notes"
+        kept.mkdir()
+
+        assert sweep_empty_session_folders(home=home, downloads=downloads) == 0
+        assert kept.exists()
+
+    def test_a_generated_downloads_folder_with_root_sentinels_is_removed(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        home, _root = self._sessions_root(tmp_path)
+        downloads = tmp_path / "Downloads"
+        downloads.mkdir()
+        folder = downloads / "HSYNC 2026-12-15 10-00"
+        folder.mkdir()
+        (folder / ".hsyncfolder").write_text(str(uuid.uuid4()), encoding="utf-8")
+        (folder / ".hsynckeep").write_text("", encoding="utf-8")
+
+        assert sweep_empty_session_folders(home=home, downloads=downloads) == 1
+        assert not folder.exists()
+
+    def test_a_generated_downloads_folder_with_a_nested_empty_directory_is_kept(self, tmp_path):
+        from hsync_desktop.temporary_share.session import sweep_empty_session_folders
+
+        home, _root = self._sessions_root(tmp_path)
+        downloads = tmp_path / "Downloads"
+        downloads.mkdir()
+        folder = downloads / "HSYNC 2026-12-15 10-00"
+        (folder / "empty").mkdir(parents=True)
+        (folder / "empty" / ".hsynckeep").write_text("", encoding="utf-8")
+
+        assert sweep_empty_session_folders(home=home, downloads=downloads) == 0
+        assert folder.is_dir()
+
+    def test_a_generated_downloads_folder_with_a_live_marker_is_kept(self, tmp_path):
+        from hsync_desktop.temporary_share.session import (
+            create_receive_session,
+            sweep_empty_session_folders,
+        )
+
+        home, _root = self._sessions_root(tmp_path)
+        downloads = tmp_path / "Downloads"
+        downloads.mkdir()
+        receive = downloads / "HSYNC 2026-12-15 10-00"
+        session = create_receive_session(
+            TemporarySharePlan(role="host", direction="download-only", password=PASSWORD),
+            receive,
+            creator_cid=CREATOR,
+            creator_fingerprint=FINGERPRINT,
+            home=home,
+            cache_root=tmp_path / "cache",
+            create=True,
+        )
+        assert session.folder_created is True
+
+        assert (
+            sweep_empty_session_folders(
+                home=home, downloads=downloads, cache_root=tmp_path / "cache"
+            )
+            == 0
+        )
+        assert receive.is_dir()
 
     def test_a_folder_a_live_marker_claims_is_kept(self, tmp_path):
         from hsync_desktop.temporary_share.session import (

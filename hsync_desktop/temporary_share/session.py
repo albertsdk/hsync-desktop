@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import shutil
 import stat
@@ -30,6 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from hsync_common.constants import HSYNCFOLDER_FILENAME, HSYNCKEEP_FILENAME
 from hsync_common.fs import atomic_write_text, read_json_record
 from hsync_common.models.folder import is_folder_id
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
@@ -84,7 +86,19 @@ _MAX_MARKERS = 64
 # simply omits the size, so starting a share never freezes the UI on a huge or
 # slow tree.
 _SIZE_SCAN_BUDGET_S = 2.0
-SESSIONS_SENTINEL = ".hsyncfolder"
+SESSIONS_SENTINEL = HSYNCFOLDER_FILENAME
+# The two engine markers the client writes into a bucket root: .hsyncfolder
+# names the bucket, .hsynckeep keeps an otherwise empty directory synchronized.
+# Nested .hsynckeep files belong to real subdirectories and are user-visible
+# structure, so only these root files are ignored for emptiness.
+_ROOT_SENTINELS = frozenset({HSYNCFOLDER_FILENAME, HSYNCKEEP_FILENAME})
+
+# The app-generated placeholder names: ``HSYNC YYYY-MM-DD HH-MM`` (receive) with
+# optional seconds/collision suffix (``HSYNC 2026-12-15 10-00-SS (2)``). Only
+# empty directories with this exact shape may be swept outside HSYNC Sessions.
+_GENERATED_SESSION_FOLDER_RE = re.compile(
+    r"^HSYNC \d{4}-\d{2}-\d{2} \d{2}-\d{2}(?:-\d{2})?(?: \(\d+\))?$"
+)
 
 
 class SessionError(RuntimeError):
@@ -647,104 +661,153 @@ def live_snapshot_roots(
     return roots, folders
 
 
-def _is_empty_session_folder(path: Path) -> bool:
-    """Whether *path* is a real, unchanged, empty directory (never a symlink)."""
+def _inspect_session_folder(folder: Path) -> tuple[bool, list[Path]] | None:
+    """Inspect *folder* once for the root-sentinel cleanup rule.
+
+    Returns ``None`` when the folder is not a safe target (missing, symlink,
+    reparse point, unreadable) or a root marker is malformed. Otherwise returns
+    ``(True, [])`` when the folder holds user content (a nested directory or
+    ``.hsynckeep`` included), or ``(False, sentinels)`` when only valid root
+    sentinel files are present. All sentinels are validated before any unlink.
+    """
     try:
-        info = path.lstat()
+        info = folder.lstat()
     except OSError:
-        return False
+        return None
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-        return False
-    # A redirected or reparse-point directory must be left for inspection.
-    if _safe_directory_stat(path) is None:
-        return False
+        return None
+    if _safe_directory_stat(folder) is None:
+        return None
     try:
-        with os.scandir(path) as iterator:
-            next(iterator)
-    except StopIteration:
-        return True
+        entries = list(os.scandir(folder))
     except OSError:
-        return False
-    return False
+        return None
+    sentinels: list[Path] = []
+    for entry in sorted(entries, key=lambda item: item.name):
+        if entry.name not in _ROOT_SENTINELS:
+            return True, []
+        try:
+            entry_info = entry.stat(follow_symlinks=False)
+        except OSError:
+            return None
+        if not stat.S_ISREG(entry_info.st_mode):
+            return True, []
+        sentinel = Path(entry.path)
+        if entry.name == HSYNCFOLDER_FILENAME:
+            try:
+                marker = sentinel.read_text(encoding="ascii", errors="strict").strip()
+            except (OSError, UnicodeDecodeError):
+                return True, []
+            if not is_folder_id(marker):
+                return True, []
+        sentinels.append(sentinel)
+    return False, sentinels
 
 
-def sweep_empty_session_folders(*, home: Path | None = None) -> int:
-    """Remove empty per-session folders under ``~/HSYNC Sessions``; returns the count.
+def _sweep_generated_downloads(downloads: Path, claimed_folders: set[Path]) -> int:
+    """Remove empty app-generated ``HSYNC <date time>`` placeholders in *downloads*.
+
+    Only the exact generated name shape is eligible, so arbitrary user folders
+    are never touched; a live marker still claims its folder and a folder with
+    user content (anything but the engine sentinel) is kept. Never raises.
+    """
+    try:
+        if not downloads.is_dir() or downloads.is_symlink():
+            return 0
+        candidates = sorted(downloads.iterdir())
+    except OSError:
+        return 0
+    claimed = {path.resolve() for path in claimed_folders}
+    removed = 0
+    for candidate in candidates:
+        if _GENERATED_SESSION_FOLDER_RE.fullmatch(candidate.name) is None:
+            continue
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            continue
+        if resolved in claimed:
+            continue
+        _remove_created_folder(candidate, created=True, owned=False)
+        if not candidate.exists():
+            removed += 1
+    return removed
+
+
+def sweep_empty_session_folders(
+    *, home: Path | None = None, downloads: Path | None = None, cache_root: Path | None = None
+) -> int:
+    """Remove empty per-session folders under ``~/HSYNC Sessions`` and *downloads*.
 
     A folder this app creates for a session (Exchange, or a suggested receive
     destination) is empty until its first file arrives, so one abandoned before
     that leaves a bare placeholder behind. Only a real, empty directory with no
     live recovery marker is removed: a folder inside a snapshot root, a folder a
-    marker still claims, a symlink and a non-empty folder are all kept.
+    marker still claims, a symlink and a non-empty folder are all kept. The
+    optional *downloads* root is swept for exact generated ``HSYNC <date time>``
+    names only; the startup worker passes the localized Downloads folder.
     """
     base_home = (home or Path.home()).resolve()
     sessions_root = base_home / SESSIONS_DIRNAME
-    try:
-        if not sessions_root.is_dir() or sessions_root.is_symlink():
-            return 0
-    except OSError:
-        return 0
-    claimed_roots, claimed_folders = live_snapshot_roots(home=base_home)
-    try:
-        candidates = sorted(sessions_root.iterdir())
-    except OSError:
-        return 0
+    claimed_roots, claimed_folders = live_snapshot_roots(cache_root, home=base_home)
     removed = 0
-    for candidate in candidates:
-        if any(candidate == root or root in candidate.parents for root in claimed_roots):
-            continue
-        if candidate in claimed_folders or not _is_empty_session_folder(candidate):
-            continue
+    try:
+        sessions_is_dir = sessions_root.is_dir() and not sessions_root.is_symlink()
+    except OSError:
+        sessions_is_dir = False
+    if sessions_is_dir:
         try:
-            candidate.rmdir()
+            candidates = sorted(sessions_root.iterdir())
         except OSError:
-            continue
-        removed += 1
+            candidates = []
+        for candidate in candidates:
+            if any(candidate == root or root in candidate.parents for root in claimed_roots):
+                continue
+            if candidate in claimed_folders:
+                continue
+            _remove_created_folder(candidate, created=True, owned=False)
+            if not candidate.exists():
+                removed += 1
+    if downloads is not None:
+        removed += _sweep_generated_downloads(downloads, claimed_folders)
     return removed
 
 
 def has_user_content(folder: Path | None) -> bool | None:
-    """Whether *folder* holds anything besides the engine's ``.hsyncfolder``.
+    """Whether *folder* holds anything besides the engine's root sentinels.
 
-    The client writes that sentinel into the bucket root at session start, so a
-    receive/exchange folder that transferred nothing still contains it and would
-    otherwise read as occupied forever. ``False`` is an empty or sentinel-only
-    real directory, ``True`` is user content, and ``None`` means the state
-    cannot be established (missing folder, symlink, unreadable entry, unknown
-    path): every caller treats ``None`` as "keep". Consumers: the Exchange
-    non-empty warning (`temporary_share/wizard.py`) and
+    The client writes ``.hsyncfolder`` and/or ``.hsynckeep`` into the bucket root
+    at session start, so a receive/exchange folder that transferred nothing still
+    contains them and would otherwise read as occupied forever. Only root files
+    are ignored: a nested ``.hsynckeep`` marks a real empty subdirectory and
+    keeps the whole folder as content. ``False`` is an empty or root-sentinel-only
+    real directory, ``True`` is user content, and ``None`` means the state cannot
+    be established (missing folder, symlink, unreadable entry, unknown path):
+    every caller treats ``None`` as "keep". Consumers: the Exchange and Receive
+    non-empty warnings (`temporary_share/wizard.py`) and
     :func:`remove_created_receive_folder`.
     """
     if folder is None:
         return None
-    try:
-        info = folder.lstat()
-    except OSError:
+    inspected = _inspect_session_folder(folder)
+    if inspected is None:
         return None
-    # A redirected or reparse-point directory is left for inspection.
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-        return None
-    try:
-        with os.scandir(folder) as entries:
-            for entry in entries:
-                if entry.name != SESSIONS_SENTINEL:
-                    return True
-    except OSError:
-        return None
-    return False
+    has_content, _sentinels = inspected
+    return has_content
 
 
 def remove_created_receive_folder(session: TemporaryShareSession) -> None:
     """Remove the receive/exchange folder this session created, once it is empty.
 
     Only a folder the app created (`folder_created`, never a snapshot and never
-    a folder the user picked) and only while it holds nothing but the engine
-    sentinel: the marker is written at start, so a share that transferred
+    a folder the user picked) and only while it holds nothing but the engine's
+    root sentinels: the markers are written at start, so a share that transferred
     nothing would otherwise leave a bare empty folder in the user's Downloads
-    behind forever. The sentinel is unlinked only when it is a regular file
-    carrying a folder identity, then the directory is removed non-recursively;
-    any other content, a symlink or an unreadable entry keeps the folder. Never
-    raises.
+    behind forever. Root sentinels are unlinked only when they are regular files
+    in their expected shape (.hsyncfolder carries a folder identity, .hsynckeep
+    is any regular file), then the directory is removed non-recursively; any
+    other content, a nested empty directory, a symlink or an unreadable entry
+    keeps the folder. Never raises.
     """
     _remove_created_folder(
         session.folder, created=session.folder_created, owned=session.folder_owned
@@ -754,24 +817,10 @@ def remove_created_receive_folder(session: TemporaryShareSession) -> None:
 def _remove_created_folder(folder: Path, *, created: bool, owned: bool) -> None:
     if owned or not created:
         return
-    if has_user_content(folder) is not False:
+    inspected = _inspect_session_folder(folder)
+    if inspected is None or inspected[0]:
         return
-    sentinel = folder / SESSIONS_SENTINEL
-    try:
-        info = sentinel.lstat()
-    except FileNotFoundError:
-        info = None
-    except OSError:
-        return
-    if info is not None:
-        if not stat.S_ISREG(info.st_mode):
-            return
-        try:
-            marker = sentinel.read_text(encoding="ascii", errors="strict").strip()
-        except (OSError, UnicodeDecodeError):
-            return
-        if not is_folder_id(marker):
-            return
+    for sentinel in inspected[1]:
         try:
             sentinel.unlink()
         except OSError:
@@ -1084,14 +1133,15 @@ class _FolderSweepWorker(QObject):
 
     finished = Signal()
 
-    def __init__(self, home: Path) -> None:
+    def __init__(self, home: Path, downloads: Path | None = None) -> None:
         super().__init__()
         self._home = home
+        self._downloads = downloads
 
     @Slot()
     def run(self) -> None:
         try:
-            sweep_empty_session_folders(home=self._home)
+            sweep_empty_session_folders(home=self._home, downloads=self._downloads)
         except OSError:
             # Housekeeping is best effort: a failed sweep never surfaces.
             pass
@@ -1107,7 +1157,7 @@ def start_folder_sweep(parent: QObject) -> None:
     owns its thread until the sweep ends.
     """
     thread = QThread(parent)
-    worker = _FolderSweepWorker(Path.home().resolve())
+    worker = _FolderSweepWorker(Path.home().resolve(), default_downloads_dir())
     worker.moveToThread(thread)
     thread.started.connect(worker.run)
     worker.finished.connect(thread.quit, Qt.ConnectionType.QueuedConnection)

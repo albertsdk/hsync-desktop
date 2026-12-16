@@ -103,7 +103,9 @@ warns you and does not let you start until you choose a folder with enough
 space. The size is an estimate taken
 when the invite was made, so a share that grew afterwards can still fill the
 disk. Received files stay in the folder after End; when the app created that
-folder and nothing arrived, End removes it again.
+folder and nothing arrived, End removes it again. Empty generated `HSYNC <date
+time>` folders left behind by an interrupted session are removed at the next
+launch; a folder with content or a folder you chose is kept.
 
 ## Send and receive
 
@@ -139,8 +141,9 @@ worker stop first, then the app removes only:
 - the recovery marker;
 - the app-owned selected-files snapshot, if you used one;
 - the receive/Exchange folder the app created for the session, when nothing was
-  received into it (it is empty once the engine's hidden `.hsyncfolder` marker
-  is left aside).
+  received into it (it is empty once the engine's hidden `.hsyncfolder` and
+  `.hsynckeep` root markers are left aside; a received empty subdirectory still
+  keeps the folder).
 
 **A folder you chose is never deleted by End.** The app-owned `HSYNC Sessions`
 parent remains, but its session folder is removed. Quit follows the same rule.

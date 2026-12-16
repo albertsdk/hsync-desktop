@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import sys
+import uuid
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -1174,7 +1175,7 @@ class TestSavedFolderWarning:
         assert not wizard._exchange_warning.isHidden()
         empty = tmp_path / "empty"
         empty.mkdir()
-        (empty / ".hsyncfolder").write_text("id", encoding="utf-8")
+        (empty / ".hsyncfolder").write_text(str(uuid.uuid4()), encoding="utf-8")
         wizard._selection.set_folder(empty)
         assert wizard._exchange_warning.isHidden()
 
