@@ -551,6 +551,11 @@ class TestTemporaryPathNormalization:
             window._temporary_state = "idle"
             window._temporary_banner.hide()
 
+    def test_rel_path_normalizes_windows_separators(self, window):
+        window._local_path = r"C:\Users\me\Shared"
+
+        assert window._rel_path(r"C:\Users\me\Shared\docs\a.txt") == "docs/a.txt"
+
     def test_restore_puts_the_previous_path_back(self, window, tmp_path, monkeypatch):
         previous = tmp_path / "previous"
         previous.mkdir()

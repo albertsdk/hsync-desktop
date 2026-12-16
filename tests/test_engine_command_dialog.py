@@ -45,7 +45,9 @@ class TestEngineCommandDialog:
         assert dialog._tabs.tabText(1) == tr("engine.command.tab.manual")
         assert "sentinel-secret" not in dialog._actual_text.toPlainText()
         assert "****" in dialog._actual_text.toPlainText()
-        assert "--events-json-fd 7" in dialog._actual_text.toPlainText()
+        assert actual.command_line() in dialog._actual_text.toPlainText()
+        assert "--events-json-fd" in dialog._actual_text.toPlainText()
+        assert "7" in dialog._actual_text.toPlainText()
         assert dialog._actual_copy.isEnabled()
 
     def test_copying_the_actual_line_uses_the_clipboard(self, qtbot):

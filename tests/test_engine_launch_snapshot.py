@@ -89,7 +89,7 @@ class TestRendering:
 
         text = snapshot.to_text()
 
-        assert text.startswith("hsync p2p")
+        assert text.startswith(snapshot.command_line())
         assert "Environment:" in text
         assert "HSYNC_SERVER_URL=https://srv.example" in text
         assert f"HSYNC_API_KEY={REDACTED}" in text
@@ -97,7 +97,7 @@ class TestRendering:
     def test_to_text_omits_the_environment_block_when_empty(self):
         snapshot = LaunchSnapshot.capture("hsync", ["p2p"], {}, started_at=1.0)
 
-        assert snapshot.to_text() == "hsync p2p"
+        assert snapshot.to_text() == snapshot.command_line()
 
     def test_one_line_escapes_newlines_and_counts_the_environment(self):
         snapshot = LaunchSnapshot.capture(

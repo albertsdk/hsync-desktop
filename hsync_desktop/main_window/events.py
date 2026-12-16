@@ -950,10 +950,13 @@ class EventsMixin:
 
     def _rel_path(self, path: str) -> str:
         """Map a client-reported absolute path onto the table's relative key."""
-        base = self._local_path
-        if base and path.startswith(base):
-            return path[len(base) :].lstrip("/\\")
-        return path
+        normalized = path.replace("\\", "/")
+        base = self._local_path.replace("\\", "/").rstrip("/")
+        if base and normalized.startswith(base + "/"):
+            return normalized[len(base) + 1 :]
+        if base and normalized == base:
+            return ""
+        return normalized
 
     @Slot(str, str, int, str)
     def _on_file_transferred(
