@@ -14,19 +14,14 @@ from hsync_desktop.system_tray import SystemTray
 
 
 @pytest.fixture
-def tray(qapp, monkeypatch) -> Iterator[SystemTray]:
+def tray(qapp) -> Iterator[SystemTray]:
     """A tray icon whose wrapper is released with its Qt object.
 
-    ``SystemTray`` builds its context menu with no parent and registers itself
-    as an i18n callback, so dropping the last local reference still leaves the
-    wrapper alive. That half-dead wrapper crashes PySide6 at interpreter exit
-    (``Shiboken::Object::destroy`` while ``destroyQCoreApplication`` tears the
-    object down), which killed CI after a green suite. Deleting the C++ object
-    here drops the Python wrapper with it.
+    The language-callback registry holds weak references and the context menu
+    is parented when a window exists, so the wrapper is collectible without the
+    old crash at interpreter exit. The fixture still deletes the C++ object for
+    deterministic teardown.
     """
-    import hsync_desktop.system_tray as tray_module
-
-    monkeypatch.setattr(tray_module, "register_language_callback", lambda _cb: None)
     widget = SystemTray()
     yield widget
     widget.hide()
@@ -112,6 +107,23 @@ class TestStoppingState:
         assert not tray._act_start.isEnabled()
         assert not tray._act_stop.isEnabled()
         assert not tray._act_preview_changes.isEnabled()
+
+
+class TestMenuOwnership:
+    def test_the_context_menu_is_parented_to_the_window(self, qapp):
+        """QSystemTrayIcon does not own its context menu; the window must."""
+        from PySide6.QtWidgets import QWidget
+
+        parent = QWidget()
+        widget = SystemTray(parent)
+        try:
+            menu = widget.contextMenu()
+            assert menu is not None
+            assert menu.parent() is parent
+        finally:
+            widget.setContextMenu(None)
+            widget.deleteLater()
+            parent.deleteLater()
 
 
 class TestMenuEntries:

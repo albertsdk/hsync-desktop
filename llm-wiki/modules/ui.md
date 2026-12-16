@@ -253,7 +253,10 @@ the run controls (Start, Stop, Compare), the **Notifications** pause submenu
 (`menu.help.about` → `about_requested` → `ActionsMixin._show_about`) and Quit.
 Signals are connected in `hsync_desktop/main.py`; every label is a `tray.*`
 key except About, which reuses the menu-bar string, and
-`SystemTray._apply_translations` re-applies them on a language change.
+`SystemTray._apply_translations` re-applies them on a language change. The
+`QMenu` is parented to the main window (or retained by the tray when it has no
+QWidget parent) because `QSystemTrayIcon.setContextMenu` does not take
+ownership: an unparented menu outliving the window aborts PySide6 at shutdown.
 
 ### Problems badge
 
@@ -2345,6 +2348,14 @@ language from a terminal and from autostart ([decisions.md](../decisions.md)).
 calls it only when the combo changed, so no other appearance commit can store the
 preference. `hsync_desktop/i18n.py::language_diagnostics` exposes the stored value, the
 resolved language and the locale variables for diagnostics.
+
+`hsync_desktop/i18n.py::register_language_callback` stores weak references
+(`WeakMethod` for bound methods, `weakref.ref` for functions) and
+`unregister_language_callback` removes by equality and dead holders are pruned
+on register/unregister/set_language, so a destroyed widget is not pinned by the
+registry. A strong
+registry kept QObject wrappers alive past `QCoreApplication` teardown and made
+PySide6 abort on quit; the tray menu's ownership follows the same rule.
 
 The dictionaries above only cover the app's own strings: Qt draws the standard
 dialog buttons (`OK`/`Cancel`/`Close`/`Yes`/`No`) from its own `qtbase_<locale>.qm`

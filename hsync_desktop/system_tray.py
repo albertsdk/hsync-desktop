@@ -85,7 +85,12 @@ class SystemTray(QSystemTrayIcon):
         # Context menu. The order follows the desktop convention for a status
         # icon: current state, window/folder navigation, run controls, the
         # configuration flows, app info, then Quit.
-        menu = QMenu()
+        # Parent the menu to the main window: QSystemTrayIcon does not own a
+        # context menu, and a top-level QMenu left alive past the window is a
+        # classic PySide shutdown abort. The Python reference keeps it alive if
+        # no QWidget parent was supplied (tests construct ``SystemTray()``).
+        menu = QMenu(parent)
+        self._menu = menu
         # The run entries carry a tooltip (see below); a menu shows them only
         # when asked, and QMenu defaults to off.
         menu.setToolTipsVisible(True)
@@ -171,7 +176,7 @@ class SystemTray(QSystemTrayIcon):
         self._act_quit.triggered.connect(self.quit_requested.emit)
         menu.addAction(self._act_quit)
 
-        self.setContextMenu(menu)
+        self.setContextMenu(self._menu)
         self.activated.connect(self._on_activated)
         self.messageClicked.connect(self.notification_clicked.emit)
 

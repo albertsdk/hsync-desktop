@@ -432,9 +432,25 @@ class TestCallbacks:
 
         i18n.register_language_callback(my_callback)
         try:
-            assert my_callback in i18n._language_change_callbacks
+            assert any(holder() is my_callback for holder in i18n._language_change_callbacks)
         finally:
             i18n.unregister_language_callback(my_callback)
+
+    def test_a_callback_does_not_keep_its_owner_alive(self):
+        """A registered QWidget bound method must not pin its Python wrapper."""
+        import gc
+        import weakref
+
+        class _Owner:
+            def callback(self) -> None:
+                pass
+
+        owner = _Owner()
+        owner_ref = weakref.ref(owner)
+        i18n.register_language_callback(owner.callback)
+        del owner
+        gc.collect()
+        assert owner_ref() is None
 
 
 class TestLanguageFunctions:

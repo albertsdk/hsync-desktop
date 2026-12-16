@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import locale
 import os
+import weakref
 from collections.abc import Callable
 from pathlib import Path
 
@@ -20,8 +21,22 @@ from PySide6.QtCore import QCoreApplication, QLibraryInfo, QLocale, QSettings, Q
 
 from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
 
-# Callbacks to notify when language changes
-_language_change_callbacks: list[Callable[[], None]] = []
+# Weak references to the callbacks notified when the language changes. A bound
+# method of a QWidget must not keep the Python wrapper alive after Qt destroys
+# the C++ object (PySide6 aborts during QCoreApplication teardown).
+_language_change_callbacks: list[Callable[[], Callable[[], None] | None]] = []
+
+
+def _callback_ref(callback: Callable[[], None]) -> Callable[[], Callable[[], None] | None]:
+    """Hold *callback* weakly, falling back to a strong holder if unsupported."""
+    try:
+        return weakref.WeakMethod(callback)  # bound method: follows the owner
+    except TypeError:
+        try:
+            return weakref.ref(callback)  # plain function
+        except TypeError:
+            return lambda: callback  # non-weakrefable callable: keep it alive
+
 
 # Language codes
 P2PG_EN = "en"
@@ -272,11 +287,17 @@ def set_language(lang: str) -> None:
         return
     _current_lang = resolved
     _install_qt_translator(_current_lang)
-    for callback in _language_change_callbacks:
+    alive: list[Callable[[], Callable[[], None] | None]] = []
+    for holder in _language_change_callbacks:
+        callback = holder()
+        if callback is None:
+            continue
+        alive.append(holder)
         try:
             callback()
         except Exception:
             pass  # Don't let one callback break others
+    _language_change_callbacks[:] = alive
 
 
 def language_diagnostics() -> dict[str, str | None]:
@@ -317,18 +338,28 @@ def auto_entry_label() -> str:
     return f"{tr('settings.language_system')} · {system_language_name()}"
 
 
+def _prune_callback_refs() -> None:
+    """Drop holders whose owner has already been collected."""
+    _language_change_callbacks[:] = [
+        holder for holder in _language_change_callbacks if holder() is not None
+    ]
+
+
 def register_language_callback(callback: Callable[[], None]) -> None:
     """Register a callback to be called when the language changes."""
-    if callback not in _language_change_callbacks:
-        _language_change_callbacks.append(callback)
+    _prune_callback_refs()
+    for holder in _language_change_callbacks:
+        if holder() == callback:
+            return
+    _language_change_callbacks.append(_callback_ref(callback))
 
 
 def unregister_language_callback(callback: Callable[[], None]) -> None:
     """Unregister a previously registered language-change callback."""
-    try:
-        _language_change_callbacks.remove(callback)
-    except ValueError:
-        pass
+    _prune_callback_refs()
+    _language_change_callbacks[:] = [
+        holder for holder in _language_change_callbacks if holder() != callback
+    ]
 
 
 def tr(key: str) -> str:
