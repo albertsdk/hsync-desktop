@@ -66,6 +66,18 @@ class TestPlanModel:
         assert stats.to_upload == LARGEST_CAP + 5
         assert stats.largest[0].size == LARGEST_CAP + 4
 
+    def test_many_large_uploads_still_list_the_downloads(self):
+        stats = PreviewStats()
+        for index in range(LARGEST_CAP + 5):
+            stats.record_transfer("upload", f"up{index}", 1_000_000 + index)
+        stats.record_transfer("download", "small.bin", 10)
+
+        downloads = [item.path for item in stats.largest if item.action == "download"]
+        uploads = [item for item in stats.largest if item.action == "upload"]
+        assert downloads == ["small.bin"]
+        assert len(uploads) == LARGEST_CAP
+        assert min(item.size for item in uploads) == 1_000_005
+
     def test_deletions_and_renames_are_counted_and_listed(self):
         stats = PreviewStats()
         stats.record_delete("gone.bin", 12)

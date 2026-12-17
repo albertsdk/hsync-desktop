@@ -5,10 +5,36 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+
 from PySide6.QtWidgets import QLabel, QMessageBox
 
 from hsync_desktop.i18n import tr
-from hsync_desktop.trusted_keys import TrustedKeysDialog, _format_local_time, _PeerAddDialog
+from hsync_desktop.trusted_keys import (
+    TrustedKeysDialog,
+    _format_local_time,
+    _PeerAddDialog,
+    readable_fingerprint,
+)
+
+_SHA256 = ":".join(f"{i:02x}" for i in range(32))
+
+
+class TestReadableFingerprint:
+    def test_a_sha256_reads_as_four_lines_of_eight_octets(self):
+        lines = readable_fingerprint(_SHA256).split("\n")
+
+        assert len(lines) == 4
+        assert all(len(line.split(":")) == 8 for line in lines)
+
+    def test_only_line_breaks_are_added(self):
+        assert readable_fingerprint(_SHA256).replace("\n", ":") == _SHA256
+
+    def test_a_short_or_bare_value_is_left_alone(self):
+        assert readable_fingerprint("ab:cd") == "ab:cd"
+        assert readable_fingerprint("b" * 64) == "b" * 64
 
 
 def _patch_store(
@@ -378,7 +404,7 @@ class TestLocalTimeFormatting:
     def test_utc_is_converted_to_local(self):
         from datetime import datetime
 
-        from hsync_desktop.file_panel.utils import format_mtime
+        from hsync_desktop.date_format import format_mtime
 
         iso = "2020-01-02T03:04:05.000Z"
         expected = format_mtime(
@@ -442,3 +468,15 @@ class TestDevicesTerminology:
         assert nl.translations["trusted_keys.fingerprint"] == "Vingerafdruk"
         assert pl.translations["trusted_keys.fingerprint"] == "Odcisk"
         assert ja.translations["trusted_keys.fingerprint"] == "フィンガープリント"
+
+
+def test_the_trust_store_imports_first_in_a_fresh_interpreter() -> None:
+    """Importing ``trusted_keys`` before anything else must not hit an import cycle."""
+    result = subprocess.run(
+        [sys.executable, "-c", "import hsync_desktop.trusted_keys"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

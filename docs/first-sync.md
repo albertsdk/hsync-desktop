@@ -86,7 +86,8 @@ show a percentage and a speed, and turn **Synced** when they are done.
 
 ## What you'll see
 
-- `Connecting…`, then `Syncing…`, then `All files in sync` in the status bar.
+- `Connecting…` (or `Transferring…` while the first files already move), then
+  `Connected`, then `All files in sync` in the status bar.
 - Rows filling in the file list as files move.
 - In Direct mode, a role appears once the devices have agreed who serves the files
   (see [Key concepts](concepts.md)).

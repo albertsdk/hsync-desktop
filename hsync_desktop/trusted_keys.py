@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 
 from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.date_format import format_mtime
 from hsync_desktop.docs_links import TRUST_STORE
 from hsync_desktop.engine import (
     AsyncProbe,
@@ -56,7 +57,6 @@ from hsync_desktop.engine import (
     remove_server_trust,
     supports_peer_trust,
 )
-from hsync_desktop.file_panel.utils import format_mtime
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon, style_ok_cancel_button_box
 from hsync_desktop.widgets.links import insert_help_link_above
@@ -96,6 +96,25 @@ def _format_local_time(iso: str) -> str:
     except ValueError:
         return iso
     return format_mtime(dt.timestamp())
+
+
+# Octets per line of a fingerprint shown for comparison by eye.
+FINGERPRINT_OCTETS_PER_LINE = 8
+
+
+def readable_fingerprint(fingerprint: str) -> str:
+    """Break a colon-separated fingerprint into short lines for reading aloud.
+
+    The characters are unchanged (only line breaks are added), so the text
+    still matches what the other device displays, while a 32-octet SHA-256 is
+    compared four short lines at a time instead of one 95-character run.
+    Consumers: the trust prompts in ``main_window/trust.py``.
+    """
+    octets = fingerprint.split(":")
+    if len(octets) <= FINGERPRINT_OCTETS_PER_LINE:
+        return fingerprint
+    step = FINGERPRINT_OCTETS_PER_LINE
+    return "\n".join(":".join(octets[i : i + step]) for i in range(0, len(octets), step))
 
 
 class _HostAddDialog(QDialog):

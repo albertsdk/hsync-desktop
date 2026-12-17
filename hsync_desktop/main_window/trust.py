@@ -46,6 +46,7 @@ from hsync_desktop.settings import (
     ApiKeyDialog,
     P2PKeyDialog,
 )
+from hsync_desktop.trusted_keys import readable_fingerprint
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,7 +169,7 @@ class TrustMixin:
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(tr(title_key))
-        box.setText(tr(body_key).format(peer=peer, fingerprint=fingerprint))
+        box.setText(tr(body_key).format(peer=peer, fingerprint=readable_fingerprint(fingerprint)))
         added: list[tuple[QPushButton, QMessageBox.ButtonRole]] = []
         for label_key, role in buttons:
             added.append((box.addButton(tr(label_key), role), role))
@@ -517,7 +518,11 @@ class TrustMixin:
         answer = QMessageBox.question(
             self,
             tr("dialogs.rendezvous_trust_title"),
-            tr("dialogs.rendezvous_trust_body").format(host=check.host, fingerprint=fingerprint),
+            tr("dialogs.rendezvous_trust_body").format(
+                host=check.host,
+                # The label ends its line, so the grouped octets start as a block.
+                fingerprint="\n" + readable_fingerprint(fingerprint),
+            ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )

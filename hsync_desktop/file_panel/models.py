@@ -92,6 +92,13 @@ IN_FLIGHT_STATUSES = frozenset(
     }
 )
 
+# Rows whose bytes still have to move: planned transfers and those under way.
+# The share-wide "left" total and its arrival estimate sum over these.
+TRANSFER_WORK_STATUSES = IN_FLIGHT_STATUSES | {
+    TransferStatus.TO_DOWNLOAD,
+    TransferStatus.TO_UPLOAD,
+}
+
 # Statuses that mean "nothing pending": the row is not a change the user still
 # has to see. LOCAL is the pre-comparison state (exists here, not classified
 # yet), so it is not pending work either; DELETED only lives for a moment.

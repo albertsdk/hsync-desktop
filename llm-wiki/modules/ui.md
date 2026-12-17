@@ -658,7 +658,9 @@ and the destructive part in the open:
   non-empty category, destructive first (Deletions, Renames, Downloads,
   Uploads). Rows are paths with their size, renames as `src → dst`, transfers
   largest-first from `PreviewStats.largest`; `more_items` reports what the bounded
-  lists do not name (`DETAIL_CAP` deletions/renames, `LARGEST_CAP` transfers).
+  lists do not name (`DETAIL_CAP` deletions/renames, `LARGEST_CAP` transfers
+  **per direction**, `hsync_desktop/preview_summary_dialog.py::PreviewStats.record_transfer`,
+  so many large uploads never leave the downloads without a named row).
   Counts and totals are always exact.
 * **Estimate**: `estimate` ("≈ {time} at {rate}/s") is computed per direction
   from `hsync_desktop/settings/cli_args.py::get_bandwidth_limits`; with no limit there is no
@@ -940,7 +942,10 @@ terminal (the client keeps retrying on the mDNS path, so the handlers dedupe):
 - `_on_pairing_needed` / `_on_fingerprint_changed` (`hsync_desktop/main_window/trust.py::TrustMixin._on_pairing_needed` / `hsync_desktop/main_window/trust.py::TrustMixin._on_fingerprint_changed`)
   build their box through `_trust_prompt` (`hsync_desktop/main_window/trust.py::TrustMixin._trust_prompt`),
   the single warning-box construction (translated title/body, reject as default,
-  returns the clicked button *role*), then
+  returns the clicked button *role*; the fingerprint is shown through
+  `hsync_desktop/trusted_keys.py::readable_fingerprint` — line breaks every
+  `FINGERPRINT_OCTETS_PER_LINE` octets, same characters, while the pin keeps the
+  raw value; the rendezvous trust prompt uses it too), then
   route by `scope`: `master` → `add_peer_pin`/`remove_peer_pin`; `rendezvous`/`server`
   → the helpers returned by `_host_trust_actions` (`hsync_desktop/main_window/trust.py::TrustMixin._host_trust_actions`) (`add_rendezvous_trust`/
   `remove_rendezvous_trust` or `add_server_trust`/`remove_server_trust`). Dedupe is
@@ -1019,7 +1024,7 @@ The devices tab shows
 | `DirectoryScanWorker` | `hsync_desktop/file_panel/workers.py::DirectoryScanWorker` | off-thread local tree scan |
 | `ImportWorker` | `hsync_desktop/file_panel/workers.py::ImportWorker` | off-thread copy/move of the dropped sources, reporting per-item and per-file progress |
 | `count_tree` / `copy_tree` | `hsync_desktop/file_panel/import_ops.py::count_tree` / `hsync_desktop/file_panel/import_ops.py::copy_tree` | bounded metadata count and per-file copy behind the import progress |
-| `_classify_file` / `format_mtime` | `hsync_desktop/file_panel/utils.py::_classify_file` / `hsync_desktop/file_panel/utils.py::format_mtime` | type/icon + mtime formatting |
+| `_classify_file` / `format_mtime` | `hsync_desktop/file_panel/utils.py::_classify_file` / `hsync_desktop/date_format.py::format_mtime` | type/icon + mtime formatting; `format_mtime` lives outside `file_panel/` because the trust store (`trusted_keys.py`, imported by the settings dialog) uses it too, and importing any `file_panel` submodule loads the whole panel |
 
 The detail pane is a splitter child (`ui/file_panel.ui` `detailPanel`) with a 220 px
 floor and a 420 px ceiling, so the user can both shrink and widen it.
@@ -1067,7 +1072,7 @@ patterns, internal names and `*.part` artifacts are excluded) plus an explicit
 `.hsynckeep` exclusion — the sentinel is synced by the engine but stays internal
 to the UI, and the client's folder-size totals exclude it too. `.hsyncignore` is
 re-read when its `(mtime_ns, size)` changes (`hsync_desktop/file_panel/filter.py::ignore_file_stamp`).
-The **extra patterns** of *Settings → Sync* are part of that matcher, read through
+The per-device **extra patterns** (*Settings → Sync → Ignore on this device only*; kept in `QSettings`, unlike the synced `.hsyncignore`) are part of that matcher, read through
 `hsync_desktop/settings/ignore_rules.py::extra_ignore_patterns` — the same reader
 `hsync_desktop/settings/cli_args.py::build_hsync_args` turns into
 `--ignore-pattern` — and `FilePanel._refresh_matcher` rebuilds the matcher when
@@ -1532,6 +1537,17 @@ transfer), the bar keeps the last known link state, records what it was told in
 notice still fires immediately: hiding the *label* must not hide a disappeared
 peer.
 
+**The status label never reads "Connecting…" while bytes move.** The dot/label
+/tray show `EventsMixin._displayed_status`
+(`hsync_desktop/main_window/events.py::EventsMixin._displayed_status`): the link
+state, except that a `connecting`/`waiting` link (`_LINK_PENDING_STATUSES`) with
+a transfer in flight shows `transferring` (`status.transferring`, connected
+colour). `_link_status` keeps the true link state for every other consumer (the
+connection badge, loss confirmation). `_on_file_progress` re-derives the label
+only while the link is pending and the label is not already `transferring`, and
+`_settle_deferred_link_state` restores it when the last in-flight row settles
+(`EventsMixin._refresh_status_label` / `_render_status_label`).
+
 A status refresh must never downgrade a live in-flight row:
 `update_file_status` ignores a *planned* status (`TO_*` — the master's
 `master_status` re-emits every file on each pass) while the row is
@@ -1932,7 +1948,7 @@ state remembered in `EventsMixin._set_sync_state`:
 | `waiting_inventory` | `comparison_end` with `reason="awaiting_inventory"` (a device is connected but has not published its inventory) | `sync.state.waiting_inventory` |
 | `no_devices` | `no_peers` (one-shot abort) or p2p with `total <= 1` | `sync.state.no_devices` |
 | `in_sync` | a comparison end (`comparison_end` or `comparison_end`) with nothing pending | `sync.state.in_sync` |
-| `pending` | a comparison end with downloads/uploads (a serving pass reports the **worst device's** backlog) | `sync.state.pending` (`{download}`/`{upload}`) |
+| `pending` | a comparison end with downloads/uploads (a serving pass reports the **worst device's** backlog) | `sync.state.pending` (`{download}`/`{upload}`), plus `sync.state.remaining` / `sync.state.remaining_eta` (see *Bytes left*) |
 | `pending_other` | a preview end with only deletes/renames (a serving pass never reports them) | `sync.state.pending_other` (`{count}`) |
 
 The counts come from two sources, one per side of the comparison.
@@ -2125,6 +2141,26 @@ next preview, until a live link clears `_is_dry_run_preview` in
 `EventsMixin._on_status`. `_dry_run_preview_reported` keeps the "nothing to sync"
 toast to a single message.
 
+
+#### Bytes left
+
+A `pending` state appends what is left to move:
+`EventsMixin._remaining_transfer_text` sums the share-wide planned and in-flight
+file rows (`hsync_desktop/file_panel/transfer_table.py::FileTransferTable.pending_transfer_totals`,
+over `hsync_desktop/file_panel/models.py::TRANSFER_WORK_STATUSES`; an unknown total
+adds nothing) and their aggregate rate. With a rate it renders
+`sync.state.remaining_eta`, the estimate rendered by
+`hsync_desktop/main_window/events.py::format_eta` (to the minute past two
+minutes); without one,
+`sync.state.remaining`. Deriving it scans every row, and the bar re-renders on
+every completed transfer (whatever the engine activity, a serving master
+included), so `EventsMixin._remaining_transfer_text` derives at most once per
+`REMAINING_REFRESH_MS`: a render inside the window reuses the last text and arms
+one deferred re-render (`_remaining_throttle`), so a row scan per completion
+never turns a large plan quadratic and the text is never older than the window.
+While a cycle moves bytes (`_activity == "syncing"`) a repeating
+`_remaining_ticker` (`EventsMixin._track_remaining_while_syncing`) also re-renders
+the bar, since progress samples alone do not.
 ### Share size
 
 The status bar (right side, before Peers) shows a muted `QLabel`, rendered by

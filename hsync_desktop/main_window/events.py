@@ -9,14 +9,14 @@ from __future__ import annotations
 import os
 import time
 
-from hsync_common.format import format_bytes
+from hsync_common.format import format_bytes, format_duration
 from hsync_common.models.presence import (
     ActivityState,
     ConnectionState,
     DevicePresence,
     InventoryState,
 )
-from PySide6.QtCore import QSettings, Qt, Slot
+from PySide6.QtCore import QSettings, Qt, QTimer, Slot
 from PySide6.QtWidgets import (
     QMessageBox,
 )
@@ -110,6 +110,40 @@ def _scoped_outcome(counters: dict) -> tuple[str, int]:
     return ("done" if applied else "already_synced"), applied
 
 
+# Refresh period of the share-wide "left" total while a cycle moves bytes.
+REMAINING_REFRESH_MS = 1000
+
+
+def format_eta(seconds: float) -> str:
+    """Render an arrival estimate only as precisely as it can honestly claim.
+
+    A rate measured over about a second swings by a lot: past two minutes the
+    estimate is given to the minute (``"6m"``, not ``"6m 0s"``), below that to
+    the second; past an hour ``format_duration`` already drops the seconds.
+    """
+    if seconds < 120:
+        return format_duration(round(seconds))
+    minutes = round(seconds / 60)
+    if minutes < 60:
+        return f"{minutes}m"
+    return format_duration(minutes * 60)
+
+
+# Link states a moving transfer overrides in the status label.
+_LINK_PENDING_STATUSES = frozenset({"connecting", "waiting"})
+
+# Shown state → (i18n key, dot colour) of the status bar.
+_STATUS_LABELS = {
+    "connected": ("status.connected", COLOR_CONNECTED),
+    "transferring": ("status.transferring", COLOR_CONNECTED),
+    "disconnected": ("status.disconnected", COLOR_DISCONNECTED),
+    "connecting": ("status.connecting", COLOR_WAITING),
+    "waiting": ("status.waiting", COLOR_WAITING),
+    "stopping": ("status.stopping", COLOR_WAITING),
+    "error": ("status.error", COLOR_DISCONNECTED),
+}
+
+
 class EventsMixin:
     # p2p role state (unknown until the election event). Declared here so the
     # mixin typing agrees with MainWindow.__init__/ActionsMixin.
@@ -153,6 +187,8 @@ class EventsMixin:
     # transfer instead of "no device", and these are applied as soon as the last
     # in-flight row settles (`_settle_deferred_link_state`).
     _deferred_link_status: str | None
+    _link_status: str
+    _shown_status: str
     _deferred_peers: tuple[int, int] | None
     # The engine reported a connection failure: the link is down until the client
     # says otherwise, so no "checking" may be claimed meanwhile.
@@ -189,20 +225,36 @@ class EventsMixin:
             self._conn_reason_code = ""
             self._conn_reason_override = ""
             self._link_down = False
-        i18n_map = {
-            "connected": ("status.connected", COLOR_CONNECTED),
-            "disconnected": ("status.disconnected", COLOR_DISCONNECTED),
-            "connecting": ("status.connecting", COLOR_WAITING),
-            "waiting": ("status.waiting", COLOR_WAITING),
-            "stopping": ("status.stopping", COLOR_WAITING),
-            "error": ("status.error", COLOR_DISCONNECTED),
-        }
-        key, color = i18n_map.get(status, ("status.unknown", COLOR_DISCONNECTED))
+        self._render_status_label()
+        self._render_connection_badge()
+
+    def _displayed_status(self) -> str:
+        """The state the dot/label/tray show: the link, unless bytes are moving.
+
+        A p2p slave transfers before it opens its WebSocket, and a reconnecting
+        link keeps finishing the transfers already under way: while the link
+        still reads ``connecting``/``waiting``, a moving transfer is the truer
+        answer to "is anything happening?".
+        """
+        status = self._link_status
+        if status in _LINK_PENDING_STATUSES and self._transfer_in_flight():
+            return "transferring"
+        return status
+
+    def _render_status_label(self) -> None:
+        """Paint the dot, the label and the tray from :meth:`_displayed_status`."""
+        status = self._displayed_status()
+        self._shown_status = status
+        key, color = _STATUS_LABELS.get(status, ("status.unknown", COLOR_DISCONNECTED))
         self._status_dot.setStyleSheet(f"color: {color.name()}; font-size: 14px;")
         self._status_label.setText(tr(key))
         if self._tray:
             self._tray.update_status(status)
-        self._render_connection_badge()
+
+    def _refresh_status_label(self) -> None:
+        """Re-derive the shown state when transfers start or settle."""
+        if self._displayed_status() != getattr(self, "_shown_status", None):
+            self._render_status_label()
 
     @Slot(str)
     def _on_status(self, status: str) -> None:
@@ -296,7 +348,69 @@ class EventsMixin:
         if activity == self._activity:
             return
         self._activity = activity
+        self._track_remaining_while_syncing()
         self._render_sync_state()
+
+    def _remaining_timer_obj(self, name: str, *, single_shot: bool) -> QTimer:
+        """The lazily created timer *name*, firing ``_on_remaining_tick``."""
+        timer = getattr(self, name, None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setInterval(REMAINING_REFRESH_MS)
+            timer.setSingleShot(single_shot)
+            timer.timeout.connect(self._on_remaining_tick)
+            setattr(self, name, timer)
+        return timer
+
+    def _track_remaining_while_syncing(self) -> None:
+        """Re-render the bar every second while a cycle moves bytes.
+
+        Progress samples do not re-render the bar, so without this tick the
+        amount left and the estimate would only move when a file completes.
+        """
+        timer = self._remaining_timer_obj("_remaining_ticker", single_shot=False)
+        if self._activity == "syncing":
+            timer.start()
+        else:
+            timer.stop()
+
+    def _on_remaining_tick(self) -> None:
+        self._remaining_at = None
+        self._render_sync_state()
+
+    def _remaining_transfer_text(self) -> str:
+        """``"1.2 GB left · about 6m"`` for the pending transfers, or ``""``.
+
+        Deriving it scans every row of the share, and the bar re-renders on
+        every completed transfer (whatever the engine's activity, a serving
+        master included): at most one scan per ``REMAINING_REFRESH_MS``. A
+        render inside that window reuses the last text and arms one deferred
+        re-render, so the value shown is never older than the window.
+        """
+        now = time.monotonic()
+        cached = getattr(self, "_remaining_text", None)
+        derived_at = getattr(self, "_remaining_at", None)
+        if (
+            cached is not None
+            and derived_at is not None
+            and now - derived_at < REMAINING_REFRESH_MS / 1000
+        ):
+            throttle = self._remaining_timer_obj("_remaining_throttle", single_shot=True)
+            if not throttle.isActive():
+                throttle.start()
+            return cached
+        self._remaining_at = now
+        self._remaining_text = text = self._derive_remaining_text()
+        return text
+
+    def _derive_remaining_text(self) -> str:
+        remaining, speed = self._file_panel.table.pending_transfer_totals()
+        if remaining <= 0:
+            return ""
+        size = format_bytes(remaining)
+        if speed <= 0:
+            return tr("sync.state.remaining").format(size=size)
+        return tr("sync.state.remaining_eta").format(size=size, time=format_eta(remaining / speed))
 
     def _on_connected_refresh(self) -> None:
         """Refresh the file list after a connect, with a one-off catch-up.
@@ -386,6 +500,9 @@ class EventsMixin:
                 .replace("{download}", str(downloads))
                 .replace("{upload}", str(uploads))
             )
+            remaining = self._remaining_transfer_text()
+            if remaining:
+                text = f"{text} · {remaining}"
         elif state == "pending_other":
             text = tr("sync.state.pending_other").replace("{count}", str(others))
         else:
@@ -851,6 +968,8 @@ class EventsMixin:
         """
         if self._transfer_in_flight():
             return
+        if getattr(self, "_shown_status", "") == "transferring":
+            self._render_status_label()
         deferred_status = self._deferred_link_status
         deferred_peers = self._deferred_peers
         self._deferred_link_status = None
@@ -1021,6 +1140,11 @@ class EventsMixin:
         """Handle real-time file transfer progress updates."""
         rel = self._rel_path(filepath)
         self._file_panel.update_transfer_progress(rel, bytes_transferred, total_bytes, op)
+        if (
+            getattr(self, "_shown_status", "") != "transferring"
+            and getattr(self, "_link_status", "") in _LINK_PENDING_STATUSES
+        ):
+            self._refresh_status_label()
 
     @Slot(str, str)
     def _on_file_renamed(self, old_path: str, new_path: str) -> None:

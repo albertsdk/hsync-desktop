@@ -78,7 +78,7 @@ Settings are persisted by Qt `QSettings`; the secrets themselves live in the OS
 credential store and the file keeps only a reference (see
 [Secrets](secrets.md)). A text value is saved in its canonical form: leading and
 trailing spaces are removed, and a comma-separated list such as **Time servers**
-or **Extra ignore patterns** has each entry trimmed and blank entries dropped.
+or **Ignore on this device only** has each entry trimmed and blank entries dropped.
 The settings live in the per-user Qt location:
 
 - Linux: `~/.config/HSYNC/HSYNCDesktop.conf`

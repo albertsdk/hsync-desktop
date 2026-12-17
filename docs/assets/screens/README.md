@@ -21,8 +21,8 @@ account ids, keys or passwords).
 
 | File | What it shows |
 | ---- | ------------- |
-| `01-main-window.png` | The main window during a sync: toolbar, path bar, file list, log panel, status bar. |
-| `02-status-bar.png` | Close-up of the status bar: role, `Shared: X / Y`, download/send counts, `Sent`/`Received`. |
+| `01-main-window.png` | The main window during a sync (log panel hidden, its default): toolbar, path bar, file list, status bar. |
+| `02-status-bar.png` | Close-up of the status bar during a transfer: `Transferring…`, the download/send counts with the amount left and the estimate, **Details ▾**. |
 | `03-menu-bar.png` | The menu bar: **Sync**, **File**, **Settings**, **Setup wizard**, **Help**. |
 | `04-tray-menu.png` | The tray icon menu (Show, Open synced folder, Start, Stop, Compare, Notifications, Settings, Setup wizard, About, Quit). |
 | `05-settings-sync.png` | **Settings → Sync**, the whole tab. |

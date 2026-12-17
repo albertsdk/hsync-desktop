@@ -13,8 +13,9 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QLabel, QToolButton
 
+from hsync_desktop.date_format import format_mtime
 from hsync_desktop.file_panel.models import FileTransfer, status_text_key
-from hsync_desktop.file_panel.utils import folder_count_text, format_mtime
+from hsync_desktop.file_panel.utils import folder_count_text
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import icon as get_icon
 

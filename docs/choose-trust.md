@@ -23,7 +23,9 @@ never accepted silently.
 <img src="assets/screens/16-trust-prompt.png" alt="A trust prompt asking whether to trust a fingerprint that was refused" width="520">
 
 - **Pairing required** — strict pairing refused a device seen for the first time.
-  Trust it (after checking the fingerprint) or ignore it.
+  Trust it (after checking the fingerprint) or ignore it. The prompt splits the
+  fingerprint into four short lines of the same characters, so you can compare it
+  line by line with what the other device shows.
 - **Fingerprint changed** — a device you had trusted now presents a different
   fingerprint. You can trust the new one, **forget** the stored key, or ignore it.
 

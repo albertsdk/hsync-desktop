@@ -62,6 +62,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.date_format import format_mtime
 from hsync_desktop.engine import AsyncCall, TrashAddResult, find_hsync_binary, trash_add
 from hsync_desktop.file_panel.delegates import ProgressBarDelegate
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
@@ -76,6 +77,7 @@ from hsync_desktop.file_panel.models import (
     STATUS_COLORS,
     STATUS_COLORS_DARK,
     STATUS_TEXT_KEYS,
+    TRANSFER_WORK_STATUSES,
     FileTransfer,
     TransferStatus,
     clamp_upload_progress,
@@ -92,7 +94,6 @@ from hsync_desktop.file_panel.utils import (
     COL_TYPE,
     _classify_file,
     folder_count_text,
-    format_mtime,
 )
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon as get_icon
@@ -2114,6 +2115,23 @@ class FileTransferTable(QTableView):
             # A path is either synchronised or side-listed, never both, so this
             # cannot overwrite a real row.
             items.setdefault(remainder, (transfer, {}))
+
+    def pending_transfer_totals(self) -> tuple[int, float]:
+        """Bytes the share still has to move, and the rate they move at now.
+
+        Sums every planned or in-flight file row (``TRANSFER_WORK_STATUSES``)
+        across the whole share, not the folder on screen. A row with an unknown
+        total adds nothing, as in the folder aggregate.
+        """
+        remaining = 0
+        speed = 0.0
+        for transfer in self._transfers.values():
+            if transfer.status not in TRANSFER_WORK_STATUSES or transfer.filepath.endswith("/"):
+                continue
+            if transfer.total_bytes > 0:
+                remaining += transfer.remaining
+            speed += transfer.speed_bps or 0.0
+        return remaining, speed
 
     def _aggregate_folder(
         self, files: list[FileTransfer], *, nested_dirs: Collection[str] = frozenset()

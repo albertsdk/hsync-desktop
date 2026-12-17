@@ -40,9 +40,6 @@ from hsync_desktop.file_panel.utils import (
     COL_TYPE,
     _classify_file,
 )
-from hsync_desktop.file_panel.utils import (
-    format_mtime as _format_mtime,
-)
 from hsync_desktop.file_panel.workers import DirectoryScanWorker
 
 __all__ = [
@@ -63,5 +60,4 @@ __all__ = [
     "FileTransferTable",
     "TransferStatus",
     "_classify_file",
-    "_format_mtime",
 ]

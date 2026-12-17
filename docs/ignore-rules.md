@@ -7,10 +7,12 @@ as if it were not there — it is never uploaded, downloaded or deleted.
 Patterns come from two places, applied together:
 
 - the folder's **`.hsyncignore`** file, edited from **Settings → Sync →
-  What to sync → Ignore rules…** (or with any text editor, at the root of the
-  shared folder);
-- the **Extra ignore patterns** field in the same group, for a few one-off
-  patterns you do not want in the file.
+  What to sync → Shared ignore rules…** (or with any text editor, at the root of
+  the shared folder). The file is synced with the folder, so **every device**
+  applies its rules;
+- the **Ignore on this device only** field in the same group, for patterns only
+  this computer should skip. They stay in the app settings and never reach the
+  other devices.
 
 ## The patterns
 
@@ -69,7 +71,7 @@ itself says nothing. Two places answer the question.
   not opened.
 
 Both the editor and the report's **Edit ignore rules…** button are disabled while
-a sync runs (*Settings → Sync → Ignore rules…* shows the banner that explains
+a sync runs (*Settings → Sync → Shared ignore rules…* shows the banner that explains
 it): the plan already computed describes the rules as they were, so changing
 them mid-run would leave the window disagreeing with the disk. The report itself
 stays readable.

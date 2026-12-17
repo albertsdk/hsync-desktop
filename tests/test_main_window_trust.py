@@ -167,6 +167,26 @@ class TestTrustDialogs:
         window._on_pairing_needed("master", "master-1", "10.0.0.2", "b" * 64)
         assert pinned == [("master-1", "b" * 64)]
 
+    def test_the_pairing_prompt_groups_the_fingerprint_but_pins_it_unchanged(
+        self, window, monkeypatch
+    ):
+        fingerprint = ":".join(f"{i:02x}" for i in range(32))
+        shown: list[str] = []
+        _resolve_dialog(monkeypatch, tr("dialogs.trust_accept"))
+        monkeypatch.setattr(QMessageBox, "setText", lambda self, text: shown.append(text))
+        _patch_all(monkeypatch, "supports_peer_trust", lambda *a, **k: True)
+        pinned: list[str] = []
+        _patch_all(
+            monkeypatch,
+            "add_peer_pin",
+            lambda binary, cid, bucket, fp: pinned.append(fp) or True,
+        )
+
+        window._on_pairing_needed("master", "master-1", "10.0.0.2", fingerprint)
+
+        assert "00:01:02:03:04:05:06:07\n08:09" in shown[0]
+        assert pinned == [fingerprint]
+
     def test_pairing_needed_is_deduped_and_reprompts_on_change(self, window, monkeypatch):
 
         calls = _resolve_dialog(monkeypatch, tr("dialogs.trust_ignore"))

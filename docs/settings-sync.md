@@ -72,13 +72,13 @@ This group decides *which files* the folder syncs.
 
 - **Sync only a specific subfolder** — restrict the sync to one subfolder of the
   local folder. Leave it empty to sync the whole folder.
-- **Extra ignore patterns** — gitignore-style patterns excluded from the sync, in
-  addition to the folder's `.hsyncignore`. Entries are comma-separated; spaces
-  around an entry are removed and blank entries are dropped when the field is
-  saved.
-- **Ignore rules…** — edit the patterns for the selected folder; they are stored
-  in its `.hsyncignore`. The syntax and the common cases are in
-  [Ignore files you do not want to sync](ignore-rules.md).
+- **Ignore on this device only** — gitignore-style patterns this computer skips,
+  in addition to the folder's `.hsyncignore`. They are kept in the app settings
+  and never reach the other devices. Entries are comma-separated; spaces around an
+  entry are removed and blank entries are dropped when the field is saved.
+- **Shared ignore rules…** — edit the folder's `.hsyncignore`. The file is synced
+  with the folder, so every device applies its rules. The syntax and the common
+  cases are in [Ignore files you do not want to sync](ignore-rules.md).
 
 ## Trash
 

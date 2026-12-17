@@ -103,6 +103,7 @@ class MainWindow(
         # Last engine link status (``connected``/``waiting``/…) and the endpoint's
         # own tooltip, restored when the badge is healthy.
         self._link_status = ""
+        self._shown_status = ""
         self._remote_base_tip = ""
         # Discovery plan the client reported (``rendezvous_changed``): the badge
         # tooltip names the active channel, which is the first thing to check when

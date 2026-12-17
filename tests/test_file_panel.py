@@ -994,6 +994,29 @@ class TestOptionalColumns:
         assert folder["speed"] == pytest.approx(3_000)
         assert _cell_text(table, 0, tt.COL_SPEED).endswith("/s")
 
+    def test_share_totals_cover_planned_and_moving_rows_only(self, qtbot):
+        """The share-wide "left" total sums the work rows across every folder."""
+        table = self._table(qtbot)
+        moving = FileTransfer(filepath="dir/a.bin", direction="↑", size=10_000)
+        moving.start_transfer("↑", now=0.0)
+        moving.note_progress(0, now=0.0)
+        moving.note_progress(4_000, now=1.0)
+        table.add_transfer(moving)
+        for filepath, status in (
+            ("other/b.bin", TransferStatus.TO_DOWNLOAD),
+            ("other/c.bin", TransferStatus.SYNCED),
+            ("other/d.bin", TransferStatus.TO_DELETE),
+            ("other/", TransferStatus.TO_DOWNLOAD),
+        ):
+            table.add_transfer(
+                FileTransfer(filepath=filepath, direction="—", size=500, status=status)
+            )
+
+        remaining, speed = table.pending_transfer_totals()
+
+        assert remaining == 6_000 + 500
+        assert speed == pytest.approx(4_000)
+
     def test_visibility_is_persisted(self, qtbot, tmp_path, monkeypatch):
         from PySide6.QtCore import QSettings
 
@@ -4830,8 +4853,8 @@ class TestFolderProperties:
         assert table.folder_summary(table._transfers["a.bin"]) is None
 
     def test_properties_panel_shows_the_folder_aggregate(self, qtbot):
+        from hsync_desktop.date_format import format_mtime
         from hsync_desktop.file_panel import FilePanel
-        from hsync_desktop.file_panel.utils import format_mtime
         from hsync_desktop.i18n import tr
 
         panel = FilePanel()

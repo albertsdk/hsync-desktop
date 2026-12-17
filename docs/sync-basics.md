@@ -30,9 +30,10 @@ splash appears only on the first launch.
 2. A confirmation opens showing the plan: how many changes it holds and how much
    data it moves, the scope and the sync type when they are not the default, and
    the plan grouped by action — **deletions first**, then renames, then the
-   downloads and uploads largest-first. The deletions are stated before you
-   confirm, with an estimate of the transfer time at the bandwidth limit you set
-   (no limit, no estimate — the number is never invented), and with how long they
+   largest downloads and the largest uploads, each listed separately. The
+   deletions are stated before you confirm, with an estimate of the transfer
+   time at the bandwidth limit you set (no limit, no estimate — the number is
+   never invented), and with how long they
    stay restorable in the trash (`HSYNC_TRASH_RETENTION_DAYS`, 30 days by
    default; with the trash off the warning says they cannot be undone). If the
    plan would trip the mass-deletion guard, the dialog says those deletions will

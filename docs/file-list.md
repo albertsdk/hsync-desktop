@@ -81,7 +81,7 @@ The columns are:
 | **Type** | The kind of file (hidden until you enable it). |
 | **Modified** | The last modification date. |
 | **Progress** | A bar with the percentage while a transfer runs. A file you are sending reaches 100% only once the other device has received it. |
-| **Status** | The planned action ("To upload" / "To download" / …) or the result ("Syncing", "Synced"). A file whose remote copy kept changing while it was being fetched reads as a wait ("Waiting: remote copy changed"): the transfer is retried by itself, so it is not an error, and the row keeps that status until the retry runs. |
+| **Status** | The planned action ("To upload" / "To download" / …) or the result ("Syncing", "Synced"). A file whose remote copy kept changing while it was being fetched reads as a wait ("Waiting: remote copy changed"): the transfer is retried by itself, so it is not an error, and the row keeps that status until the retry runs. While no device is connected a synced file reads "Synced (last known)": it was in sync at the last check, which its tooltip dates. |
 | **Time left** | The estimated time left for a running transfer, once the rate is known (hidden until you enable it; blank until the first samples arrive). |
 | **Speed** | The live transfer rate (hidden until you enable it). |
 
@@ -219,7 +219,7 @@ reported — it never lingers as a stale "Not applied".
 
 Right-click a file or folder and pick **Exclude from sync…** to stop transferring
 it: HSYNC adds one anchored rule for it to the folder's `.hsyncignore` (the file
-**Ignore rules…** edits), so nothing else with the same name is affected. Select
+**Shared ignore rules…** edits), so nothing else with the same name is affected. Select
 several rows to exclude them in one go — one rule per row.
 
 An excluded row offers **Include in sync again…**, which removes that rule and

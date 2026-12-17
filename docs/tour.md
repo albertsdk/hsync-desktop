@@ -4,7 +4,7 @@ This page shows what you see when HSYNC Desktop is open, so the rest of the
 documentation can refer to each part by name. You do not have to read it before
 using the app — it is here to answer "what is that icon?".
 
-<img src="assets/screens/01-main-window.png" alt="HSYNC Desktop main window: toolbar, path bar, file list, log panel and status bar" width="720">
+<img src="assets/screens/01-main-window.png" alt="HSYNC Desktop main window during a sync: toolbar, path bar, file list and status bar" width="720">
 
 ## The menu bar
 
@@ -92,16 +92,20 @@ labels are explained in [Log Labels](log-labels.md); the close button turns off
 
 ## The status bar
 
-<img src="assets/screens/02-status-bar.png" alt="The status bar: connection state, sync state, status badges and the Details button" width="720">
+<img src="assets/screens/02-status-bar.png" alt="The status bar while files move: Transferring…, the pending counts with the amount left and the estimate, and the Details button" width="720">
 
 The bottom bar answers the two questions that matter, left to right:
 
 - **Are we connected?** — the coloured dot and its label (`Connecting…`,
-  `Syncing…`, `Stopping…`, `Connected`, …).
+  `Connected`, `Stopping…`, …). While files are moving before the connection is
+  fully up — in Direct mode a device can receive files before it joins the group's
+  live channel — the label reads `Transferring…` instead of `Connecting…`.
 - **Is everything in sync?** — `All files in sync`, `2 to download · 1 to send`,
   `No devices`, `Checking…` and the other states described in
-  [Warnings and notifications](warnings.md). While it names pending work, clicking
-  it compares.
+  [Warnings and notifications](warnings.md). Pending work also says how much is
+  left to move and, once a transfer rate is measured, about how long it takes
+  (`2 to download · 1 to send · 1.2 GB left · about 6m`). While it names pending
+  work, clicking it compares.
 
 On the right it keeps the badges that explain an active behaviour —
 **Simulation — no changes**, **Deletions kept** — the **⚠ problems** badge, and

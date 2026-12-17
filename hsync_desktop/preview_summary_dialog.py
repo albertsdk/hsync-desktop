@@ -35,7 +35,8 @@ from hsync_desktop.widgets.links import insert_help_link_above
 
 # A plan can hold one row per scanned file: the confirmation lists every
 # destructive action (bounded) and only the largest transfers, so it never
-# builds a 100k-row tree.
+# builds a 100k-row tree. ``LARGEST_CAP`` applies per direction, so a plan of
+# many large uploads still names its downloads.
 DETAIL_CAP = 500
 LARGEST_CAP = 20
 
@@ -204,7 +205,10 @@ class PreviewStats:
             self.upload_size += size
         self.largest.append(PreviewItem(action, path, size))
         self.largest.sort(key=lambda item: item.size, reverse=True)
-        del self.largest[LARGEST_CAP:]
+        same = [index for index, item in enumerate(self.largest) if item.action == action]
+        if len(same) > LARGEST_CAP:
+            # Sorted by size, so the last entry of this direction is its smallest.
+            del self.largest[same[-1]]
 
     def truncated_deletes(self) -> int:
         return max(self.to_delete - len(self.deletes), 0)

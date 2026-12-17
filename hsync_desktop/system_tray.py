@@ -20,6 +20,7 @@ from hsync_desktop.themes import COLOR_CONNECTED, COLOR_DISCONNECTED, COLOR_WAIT
 # Connection status → i18n key, shared by the tooltip builder.
 _STATUS_KEYS = {
     "connected": "status.connected",
+    "transferring": "status.transferring",
     "disconnected": "status.disconnected",
     "connecting": "status.connecting",
     "waiting": "status.waiting",
@@ -199,7 +200,7 @@ class SystemTray(QSystemTrayIcon):
         self._current_status = status
         icon_key = (
             "connected"
-            if status == "connected"
+            if status in ("connected", "transferring")
             else ("waiting" if status in ("connecting", "waiting", "stopping") else "disconnected")
         )
         self.setIcon(self._icons[icon_key])

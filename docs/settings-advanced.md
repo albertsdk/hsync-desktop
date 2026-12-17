@@ -32,11 +32,11 @@ appear: **Performance**, **Changed parts only**, **Deletion protection**,
 - **Send only the parts that changed** — transfer only the changed blocks of
   large files (rsync-style) instead of the whole file. It is on by default and
   saves bandwidth on big files that change a little.
-- **Only for files larger than** — the minimum size that uses changed-parts
-  transfer in Server mode. Below it the whole file is sent, which is cheaper than
-  the block comparison.
-- **Only for files larger than (direct)** — the same threshold for Direct mode,
-  which has its own default because peer transfers behave differently.
+- **Only for files larger than (server mode)** — the minimum size that uses
+  changed-parts transfer in Server mode. Below it the whole file is sent, which is
+  cheaper than the block comparison.
+- **Only for files larger than (direct mode)** — the same threshold for Direct
+  mode, which has its own default because peer transfers behave differently.
 
 Lowering a threshold is not always a win: many small files make the block
 comparison cost more than the transfer it saves.
@@ -101,8 +101,8 @@ here.
 
 - **Show the deletion-risk warning again** — the pre-flight notice about
   **Receive only** can be silenced from its own dialog, for the folder and
-  settings you confirmed. This button clears that acknowledgement, so the next
-  start asks again; nothing else changes. See
+  settings you confirmed. This button clears that acknowledgement, so the warning
+  shows again from the next sync on; nothing else changes. See
   [Warnings before a sync](warnings.md#warnings-before-a-sync).
 - **Reset sync state…** — forget this folder's sync history so the next cycle
   rebuilds it. Your files are never touched; see

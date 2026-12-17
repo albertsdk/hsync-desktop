@@ -11,6 +11,7 @@ import sys
 from contextlib import contextmanager
 
 import pytest
+from hsync_common.format import format_bytes, format_duration
 from hsync_common.protocol.events import UiEventName, build_event
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QFont, QGuiApplication, QMouseEvent
@@ -3124,6 +3125,94 @@ class TestInFlightRowsSurviveStatusFlap:
         assert row.status is TransferStatus.UPLOADING
 
 
+class TestStatusWhileTransferring:
+    """The status label never says "Connecting…" while bytes visibly move."""
+
+    def _setup(self, window, tmp_path) -> str:
+        window._local_path = str(tmp_path)
+        window._file_panel._table.set_base_directory(str(tmp_path))
+        return str(tmp_path / "big.bin")
+
+    def test_a_moving_transfer_reads_as_transferring_while_the_link_connects(
+        self, window, tmp_path
+    ):
+        path = self._setup(window, tmp_path)
+        window._on_status("connecting")
+
+        window._on_file_progress(path, 100, 1000, "upload")
+
+        assert window._status_label.text() == tr("status.transferring")
+
+    def test_the_link_state_returns_once_the_transfer_settles(self, window, tmp_path):
+        path = self._setup(window, tmp_path)
+        window._on_status("connecting")
+        window._on_file_progress(path, 1000, 1000, "download")
+
+        window._on_file_transferred("↓", path, 1000)
+
+        assert window._status_label.text() == tr("status.connecting")
+
+    def test_a_connected_link_keeps_its_own_label(self, window, tmp_path):
+        path = self._setup(window, tmp_path)
+        window._on_status("connected")
+
+        window._on_file_progress(path, 100, 1000, "upload")
+
+        assert window._status_label.text() == tr("status.connected")
+
+
+class TestRemainingTransferTotal:
+    """The bar names how much is left (and, when measurable, how long)."""
+
+    def test_pending_work_names_the_bytes_left(self, window, tmp_path):
+        window._local_path = str(tmp_path)
+        window._file_panel._table.set_base_directory(str(tmp_path))
+        window._on_file_status("to_download", str(tmp_path / "a.bin"), 3 * 1024 * 1024)
+        window._set_sync_state("pending", 1, 0, 0)
+
+        expected = tr("sync.state.remaining").format(size=format_bytes(3 * 1024 * 1024))
+        assert expected in window._sync_state_label.text()
+
+    def test_a_measured_rate_adds_the_estimate(self, window, monkeypatch):
+        monkeypatch.setattr(
+            window._file_panel.table, "pending_transfer_totals", lambda: (600 * 1000, 1000.0)
+        )
+        text = window._derive_remaining_text()
+
+        assert text == tr("sync.state.remaining_eta").format(
+            size=format_bytes(600 * 1000), time="10m"
+        )
+
+    def test_the_row_scan_runs_at_most_once_per_window(self, window, monkeypatch):
+        scans: list[int] = []
+        monkeypatch.setattr(
+            window._file_panel.table,
+            "pending_transfer_totals",
+            lambda: scans.append(1) or (1000, 0.0),
+        )
+
+        window._set_sync_state("pending", 1, 0, 0)
+        window._set_sync_state("pending", 0, 1, 0)
+        assert len(scans) == 1
+        assert window._remaining_throttle.isActive()  # a deferred re-render is armed
+
+        window._on_remaining_tick()
+        assert len(scans) == 2
+
+    def test_nothing_left_adds_nothing(self, window, monkeypatch):
+        monkeypatch.setattr(window._file_panel.table, "pending_transfer_totals", lambda: (0, 0.0))
+
+        assert window._derive_remaining_text() == ""
+
+    def test_the_estimate_is_only_as_precise_as_it_can_claim(self):
+        from hsync_desktop.main_window.events import format_eta
+
+        assert format_eta(59.4) == format_duration(59)
+        assert format_eta(150) == "2m"
+        assert format_eta(3_570) == format_duration(3_600)
+        assert format_eta(10_000) == format_duration(10_020)
+
+
 class TestSettledRowsSurviveStalePlan:
     """A comparison's snapshot never downgrades a path that settled while it ran.
 
@@ -5977,7 +6066,9 @@ class TestSyncState:
         window._on_file_transferred("↑", "/share/done.bin", 1)
 
         expected = tr("sync.state.pending").replace("{download}", "0").replace("{upload}", "1")
-        assert window._sync_state_label.text() == expected
+        # The planned 1-byte upload is also named as what is left to move.
+        remaining = tr("sync.state.remaining").format(size=format_bytes(1))
+        assert window._sync_state_label.text() == f"{expected} · {remaining}"
 
     def test_a_transfer_while_checking_without_plan_rows_reads_in_sync(self, window):
         window._on_preview_started()
