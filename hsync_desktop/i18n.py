@@ -72,6 +72,24 @@ SUPPORTED_LANGUAGES = {
     P2PG_JA: "日本語",
 }
 
+# A counted message is stored once per plural category, as ``<key>#<category>``,
+# and each locale defines exactly the categories its language distinguishes for
+# integers (CLDR). ``tr(key, count=n)`` picks the form.
+PLURAL_SEPARATOR = "#"
+PLURAL_CATEGORIES: dict[str, tuple[str, ...]] = {
+    P2PG_EN: ("one", "other"),
+    P2PG_IT: ("one", "other"),
+    P2PG_DE: ("one", "other"),
+    P2PG_FR: ("one", "other"),
+    P2PG_ES: ("one", "other"),
+    P2PG_PT: ("one", "other"),
+    P2PG_NL: ("one", "other"),
+    P2PG_ZH: ("other",),
+    P2PG_JA: ("other",),
+    P2PG_RU: ("one", "few", "many"),
+    P2PG_PL: ("one", "few", "many"),
+}
+
 _current_lang: str = P2PG_EN
 _translations: dict[str, dict[str, str]] = {}
 
@@ -362,15 +380,52 @@ def unregister_language_callback(callback: Callable[[], None]) -> None:
     ]
 
 
-def tr(key: str) -> str:
-    """Translate a key to the current language. Falls back to English."""
-    lang_dict = _translations.get(_current_lang, {})
-    result = lang_dict.get(key)
-    if result is not None:
-        return result
-    # Fallback to English
-    en_dict = _translations.get(P2PG_EN, {})
-    return en_dict.get(key, key)
+def plural_category(count: int, lang: str) -> str:
+    """The CLDR plural category of the integer *count* in *lang*.
+
+    Integer rules only: the Romance "many" category (``1 000 000 de fichiers``)
+    is not used.
+    """
+    n = abs(count)
+    if lang in (P2PG_ZH, P2PG_JA):
+        return "other"
+    if lang in (P2PG_FR, P2PG_PT):
+        return "one" if n in (0, 1) else "other"
+    if lang in (P2PG_RU, P2PG_PL):
+        last, last_two = n % 10, n % 100
+        if lang == P2PG_RU and last == 1 and last_two != 11:
+            return "one"
+        if lang == P2PG_PL and n == 1:
+            return "one"
+        if 2 <= last <= 4 and not 12 <= last_two <= 14:
+            return "few"
+        return "many"
+    return "one" if n == 1 else "other"
+
+
+def _lookup(lang: str, key: str, count: int | None) -> str | None:
+    entries = _translations.get(lang, {})
+    if count is not None:
+        form = entries.get(f"{key}{PLURAL_SEPARATOR}{plural_category(count, lang)}")
+        if form is not None:
+            return form
+    return entries.get(key)
+
+
+def tr(key: str, count: int | None = None) -> str:
+    """Translate a key to the current language. Falls back to English.
+
+    With *count* the plural form of that count is chosen (``key#one``,
+    ``key#few``, ``key#many``, ``key#other``, per :data:`PLURAL_CATEGORIES`) and
+    its ``{count}`` placeholder is filled; a key without plural forms is still
+    filled, so a generic renderer can pass the count of any message.
+    """
+    text = _lookup(_current_lang, key, count)
+    if text is None:
+        text = _lookup(P2PG_EN, key, count)
+    if text is None:
+        return key
+    return text if count is None else text.replace("{count}", str(count))
 
 
 # ─── Load translations from locale modules ──────────────────────────────────

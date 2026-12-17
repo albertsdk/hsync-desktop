@@ -3,9 +3,10 @@
 
 """Blocking server reachability probes for the desktop GUI.
 
-Shared by the Settings dialog "Test connection" action and the setup wizard.
-Both must interpret the result identically, so the HTTP call, the REST paths
-and the reason codes live here instead of being duplicated.
+Shared by the Settings dialog "Test connection" action, the setup wizard and the
+temporary-share reach step. They must interpret a result identically, so the
+HTTP call, the REST paths and the reason codes live here instead of being
+duplicated.
 """
 
 from __future__ import annotations
@@ -13,11 +14,14 @@ from __future__ import annotations
 import json
 import ssl
 import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from hsync_common.constants import RDV_DEFAULT_PORT
+from hsync_common.endpoint import HostPort, format_authority
 from hsync_common.protocol.rest import (
     REST_BUCKET_PATH_TEMPLATE,
     REST_BUCKETS_PREFIX,
@@ -26,8 +30,11 @@ from hsync_common.protocol.rest import (
 from hsync_common.ssl_utils import fingerprint_from_der
 from hsync_common.tls_context import fetch_peer_certificate, unverified_ssl_context
 
+from hsync_desktop.engine.async_probe import ProbeOutcome
+
 __all__ = [
     "REASON_QUOTA",
+    "REASON_UNREACHABLE",
     "ServerProbeResult",
     "certificate_ssl_context",
     "create_server_bucket",
@@ -35,6 +42,7 @@ __all__ = [
     "probe_server_bucket",
     "probe_server_bucket_access",
     "probe_server_health",
+    "rendezvous_probe_outcome",
     "server_failure_reason",
 ]
 
@@ -245,3 +253,33 @@ def probe_server_bucket_access(
     if result.status == 400:
         return result, REASON_BAD_SHARE
     return result, server_failure_reason(result)
+
+
+def rendezvous_probe_outcome(
+    binary: str,
+    endpoints: Sequence[HostPort],
+    *,
+    fetch: Callable[[str, str, int | None], str | None],
+) -> ProbeOutcome:
+    """Read every discovery server's fingerprint; ok when at least one answered.
+
+    One line per server, so a partial outage is visible while the client keeps
+    working through the others. ``fetch`` is
+    ``engine/cli.py::fetch_rendezvous_fingerprint`` (injected so each caller
+    keeps its own patchable reference).
+    """
+    lines: list[str] = []
+    reachable = 0
+    for endpoint in endpoints:
+        fingerprint = fetch(binary, endpoint.host, endpoint.port)
+        where = format_authority(endpoint.host, endpoint.port or RDV_DEFAULT_PORT)
+        if fingerprint:
+            reachable += 1
+            lines.append(f"✓ {where}: {fingerprint}")
+        else:
+            lines.append(f"✗ {where}: {REASON_UNREACHABLE}")
+    return ProbeOutcome(
+        reachable > 0,
+        fingerprint="\n".join(lines),
+        reason="" if reachable else REASON_UNREACHABLE,
+    )

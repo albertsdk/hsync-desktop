@@ -61,7 +61,11 @@ Every blocking probe — the `engine/probes.py` HTTP calls and the
 thread it freezes the window for the whole timeout (the desktop environment then
 reports the app as unresponsive). Consumers: `settings/dialog.py` (both Test
 Connection actions), `trusted_keys.py` (Read from server), `main_window/trust.py`
-(start pre-flight) and the wizard connection page.
+(start pre-flight), the wizard connection page and the temporary-share reach
+step. `hsync_desktop/engine/probes.py::rendezvous_probe_outcome` is the one
+rendezvous-list probe (one fingerprint line per server, ok when at least one
+answered) shared by the Settings test and the reach step; each caller injects
+`fetch_rendezvous_fingerprint`.
 
 ## Binary rendezvous & compatibility
 

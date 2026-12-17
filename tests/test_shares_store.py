@@ -274,3 +274,29 @@ class TestModel:
     def test_unsupported_version_raises(self):
         with pytest.raises(ValueError):
             ShareBook.from_json_text('{"version": 999, "active": "", "shares": []}')
+
+
+class TestRendezvousEndpoints:
+    def test_every_saved_server_is_offered_once_active_first(self, tmp_path):
+        s, store = _store_with_one_share(tmp_path)
+        s.setValue("p2p/rendezvous_server_endpoints", "rdv.example.net")
+        store.snapshot_active()
+        other = store.create_from_active("Office", str(tmp_path / "Office"))
+        other.values["p2p/rendezvous_server_endpoints"] = "rdv2.example.net:8443, rdv.example.net"
+        book = store._book()
+        book.shares = [other if share.id == other.id else share for share in book.shares]
+        store._write(book)
+        s.setValue("p2p/rendezvous_server_endpoints", "rdv3.example.net")
+
+        assert store.rendezvous_endpoints() == (
+            "rdv3.example.net",
+            "rdv2.example.net:8443",
+            "rdv.example.net",
+        )
+
+    def test_a_value_that_no_longer_parses_is_skipped(self, tmp_path):
+        s, store = _store_with_one_share(tmp_path)
+        s.setValue("p2p/rendezvous_server_endpoints", "not a host")
+        store.snapshot_active()
+
+        assert store.rendezvous_endpoints() == ()

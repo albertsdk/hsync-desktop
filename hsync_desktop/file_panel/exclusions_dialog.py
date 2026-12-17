@@ -279,7 +279,7 @@ class ExclusionsDialog(QDialog):
             prefix, token, suffix = rule_label_parts(group.reason)
             # The Size column now carries bytes, so the entry count moves into the
             # normal-weight description; the painted text then matches DisplayRole.
-            suffix = f"{suffix} · {tr('exclusions.group_count').format(count=group.count)}"
+            suffix = f"{suffix} · {tr('exclusions.group_count', group.count)}"
             group_item.setText(0, f"{prefix}{token}{suffix}")
             group_item.setData(0, _RULE_PARTS_ROLE, (prefix, token, suffix))
             has_file = any(not entry.is_dir for entry in group.entries)
@@ -293,9 +293,8 @@ class ExclusionsDialog(QDialog):
                 child.setText(1, "—" if entry.is_dir else format_bytes(entry.size))
                 rows.append((child, entry.path.casefold()))
             self._rows.append((group_item, rows))
-        summary = tr("exclusions.summary").format(
-            count=report.entry_count,
-            rules=len(report.groups),
+        summary = tr("exclusions.summary", report.entry_count).format(
+            rules=tr("exclusions.rules_count", len(report.groups)),
             size=format_bytes(report.file_bytes),
         )
         if report.cancelled:

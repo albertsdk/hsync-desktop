@@ -102,7 +102,7 @@ def test_the_summary_counts_the_rows_of_this_share(qtbot):
 
     dlg = _dialog(qtbot, fake)
 
-    assert dlg._lbl_summary.text() == tr("trash.summary").format(count=2)
+    assert dlg._lbl_summary.text() == tr("trash.summary", 2)
 
 
 def test_no_summary_is_shown_for_an_empty_share(qtbot):
@@ -304,8 +304,8 @@ def test_confirmed_empty_clears_and_reloads(qtbot, monkeypatch):
 
     assert fake.emptied == 1
     assert dlg._table.rowCount() == 0
-    assert dlg._lbl_status.text() == tr("trash.empty_done").format(
-        removed=1, freed=format_bytes(10_161_646)
+    assert dlg._lbl_status.text() == tr("trash.empty_done", 1).format(
+        freed=format_bytes(10_161_646)
     )
 
 
@@ -339,7 +339,7 @@ def test_the_dialog_stays_responsive_while_an_empty_runs(qtbot, monkeypatch):
 
     gate.set()
     _settle(qtbot, dlg, fake, loads=2)
-    assert dlg._lbl_status.text() == tr("trash.empty_done").format(removed=1, freed=format_bytes(0))
+    assert dlg._lbl_status.text() == tr("trash.empty_done", 1).format(freed=format_bytes(0))
 
 
 def test_an_unreadable_store_reports_the_client_message(qtbot):

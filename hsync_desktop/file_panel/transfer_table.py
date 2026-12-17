@@ -2752,14 +2752,14 @@ class FileTransferTable(QTableView):
                 name=allowed[0].filepath.rstrip("/"), dest=dest_dir
             )
         else:
-            message = tr("ctx.confirm_copy_many").format(count=len(allowed), dest=dest_dir)
+            message = tr("ctx.confirm_copy_many", len(allowed)).format(dest=dest_dir)
         return _confirm_dialog(self, tr("ctx.confirm_copy_title"), message)
 
     def _overwrite_confirmation(self, clashes: list[str], dest_dir: str) -> bool:
         if len(clashes) == 1:
             message = tr("ctx.confirm_overwrite").format(name=clashes[0], dest=dest_dir)
         else:
-            message = tr("ctx.confirm_overwrite_many").format(count=len(clashes), dest=dest_dir)
+            message = tr("ctx.confirm_overwrite_many", len(clashes)).format(dest=dest_dir)
         return _confirm_dialog(self, tr("ctx.confirm_overwrite_title"), message)
 
     def _build_copy_plan(
@@ -2809,11 +2809,11 @@ class FileTransferTable(QTableView):
             if len(allowed) == 1:
                 message = tr("ctx.error_copy").format(error=failures[0])
             else:
-                message = tr("ctx.copy_many_failed").format(count=len(failures))
+                message = tr("ctx.copy_many_failed", len(failures))
             QMessageBox.warning(self, tr("ctx.error_title"), message)
         elif copied > 1:
             QMessageBox.information(
-                self, tr("ctx.copy_dialog_title"), tr("ctx.copy_many_done").format(count=copied)
+                self, tr("ctx.copy_dialog_title"), tr("ctx.copy_many_done", copied)
             )
 
     def _ctx_rename(self, transfer: FileTransfer) -> None:
@@ -2975,7 +2975,7 @@ class FileTransferTable(QTableView):
         if len(allowed) == 1:
             message = tr("ctx.confirm_trash").format(name=allowed[0].filepath.rstrip("/"))
         else:
-            message = tr("ctx.confirm_trash_many").format(count=len(allowed))
+            message = tr("ctx.confirm_trash_many", len(allowed))
         if not _confirm_dialog(self, tr("ctx.confirm_trash_title"), message):
             return
 
@@ -2985,7 +2985,7 @@ class FileTransferTable(QTableView):
             QMessageBox.warning(
                 self,
                 tr("ctx.error_title"),
-                tr("ctx.trash_many_failed").format(count=len(allowed)),
+                tr("ctx.trash_many_failed", len(allowed)),
             )
             return
 
@@ -3005,7 +3005,7 @@ class FileTransferTable(QTableView):
         if not isinstance(result, TrashAddResult) or not result.ok:
             message = result.message if isinstance(result, TrashAddResult) else ""
             if not message:
-                message = tr("ctx.trash_many_failed").format(count=len(batch))
+                message = tr("ctx.trash_many_failed", len(batch))
             QMessageBox.warning(self, tr("ctx.error_title"), message)
             return
         trashed = [batch[path] for path in result.added if path in batch]
@@ -3020,7 +3020,7 @@ class FileTransferTable(QTableView):
                 error=result.failed[0][1] or next(iter(batch.values()), "")
             )
         else:
-            message = tr("ctx.trash_many_failed").format(count=len(result.failed))
+            message = tr("ctx.trash_many_failed", len(result.failed))
         QMessageBox.warning(self, tr("ctx.error_title"), message)
 
     def _ctx_properties(self, transfer: FileTransfer) -> None:

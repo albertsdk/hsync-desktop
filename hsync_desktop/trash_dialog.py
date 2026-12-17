@@ -213,9 +213,7 @@ class TrashDialog(QDialog):
 
     def _render_summary(self, entries: tuple[TrashListRow, ...]) -> None:
         """Count the files *this share's* trash holds (the rows shown)."""
-        self._lbl_summary.setText(
-            "" if not entries else tr("trash.summary").format(count=len(entries))
-        )
+        self._lbl_summary.setText("" if not entries else tr("trash.summary", len(entries)))
 
     def selected_path(self) -> str:
         """Path of the selected row, or ``""`` when nothing is selected."""
@@ -319,7 +317,7 @@ class TrashDialog(QDialog):
             return
         # Show the client's counts through our own localized wording: its stdout
         # ("Removed N entries, M B freed") is English-only.
-        self._status_after_reload = tr("trash.empty_done").format(
-            removed=result.removed, freed=format_bytes(result.freed)
+        self._status_after_reload = tr("trash.empty_done", result.removed).format(
+            freed=format_bytes(result.freed)
         )
         self.reload()

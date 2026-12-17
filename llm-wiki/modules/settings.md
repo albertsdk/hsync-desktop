@@ -521,7 +521,8 @@ filled by `_populate_rendezvous_transport` — `auto`/`quic`/`tcp`, the shared
 `hsync_common.constants.RDV_TRANSPORTS` vocabulary; RFC 8305 race with QUIC/UDP
 preferred and TLS/TCP as the fallback for `auto`) + `btn_manage_trusted_keys` (`QPushButton`,
 opens `TrustedKeysDialog` on the rendezvouss tab) + `btn_test_rendezvous`
-(`QPushButton`, probes the rendezvous via `fetch_rendezvous_fingerprint` on
+(`QPushButton`, probes every listed rendezvous through
+`hsync_desktop/engine/probes.py::rendezvous_probe_outcome` on
 `hsync_desktop/engine/async_probe.py::AsyncProbe`) +
 `p2p_upnp` (`ToggleSwitch`) + `no_mdns` (`ToggleSwitch`, "Exclude the local
 network": enabled only with a search server set, `_refresh_no_mdns_enabled`),
@@ -941,6 +942,10 @@ The flat `QSettings` keys stay the **active projection** (the live config), so
 unchanged. On top of them, `hsync_desktop/shares/store.py::ShareStore` keeps a list of **named
 shares** and swaps the projection on switch.
 
+- **Discovery servers** — `hsync_desktop/shares/store.py::ShareStore.rendezvous_endpoints`
+  lists every rendezvous endpoint the configurations use, each once: the active
+  flat value first, then the shares by name; an unparsable value is skipped. The
+  temporary-share reach step offers this list.
 - **Key set** — `hsync_desktop/shares/keys.py::SHARE_KEYS` is the typed registry
   (`key -> (default, type)`) of the per-share settings: `path/local`, all of
   `sync/*`, `p2p/*`, `connection/*`, `advanced/*` and `output/logfile`. The type

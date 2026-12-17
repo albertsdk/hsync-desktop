@@ -29,11 +29,13 @@ from hsync_desktop.crypto import (
     put_credential,
     resolve_secret,
 )
+from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
 from hsync_desktop.shares.keys import SHARE_KEYS, SHARE_PREFIXES, direct_mode, share_bucket
 from hsync_desktop.shares.model import Share, ShareBook
 from hsync_desktop.wizard.defaults import default_share_name
 
 BOOK_KEY = "shares/v1"
+RENDEZVOUS_KEY = "p2p/rendezvous_server_endpoints"
 
 # The two secret keys: each share owns its own credential-store entries
 # (``shares/<id>/<key>``), so its record only references them.
@@ -122,6 +124,26 @@ class ShareStore:
 
     def get(self, share_id: str) -> Share | None:
         return next((s for s in self._book().shares if s.id == share_id), None)
+
+    def rendezvous_endpoints(self) -> tuple[str, ...]:
+        """Every discovery server a saved configuration uses, each listed once.
+
+        The active configuration's flat value comes first (it may hold edits the
+        record has not snapshotted yet), then the shares by name. A value that
+        no longer parses is skipped: it cannot be offered as a working server.
+        """
+        raws = [str(self._s.value(RENDEZVOUS_KEY, "", str))]
+        raws += [str(share.values.get(RENDEZVOUS_KEY) or "") for share in self.shares_sorted()]
+        found: dict[str, None] = {}
+        for raw in raws:
+            try:
+                normalized = normalize_rendezvous_server_endpoints(raw.strip())
+            except ValueError:
+                continue
+            for endpoint in (normalized or "").split(","):
+                if endpoint:
+                    found.setdefault(endpoint)
+        return tuple(found)
 
     def name_in_use(self, name: str, *, exclude_id: str | None = None) -> bool:
         target = (name or "").strip().casefold()

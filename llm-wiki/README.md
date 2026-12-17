@@ -50,4 +50,6 @@ events it reads are the **contract** owned by the `hsync` client
   `::store_secret`), referenced from `QSettings`, with a machine-keyed Fernet
   fallback (`_ENC_PREFIX`).
 - **i18n lock-step**: every user string exists in all locales
-  (`hsync_desktop/locales/{en,it,de,es,fr,pt,zh,ru,nl,pl,ja}.py`); look up via `i18n.tr`.
+  (`hsync_desktop/locales/{en,it,de,es,fr,pt,zh,ru,nl,pl,ja}.py`); look up via `i18n.tr`,
+  and pass the number of a counted message as `tr(key, count)` (plural forms
+  `key#one`/`#few`/`#many`/`#other`, see [modules/ui.md](modules/ui.md)).

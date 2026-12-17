@@ -81,8 +81,8 @@ class TestImportMode:
         assert not overlay.isHidden()
         assert not overlay._cancel_button.isHidden()
         assert (overlay._progress.value(), overlay._progress.maximum()) == (10, 100)
-        assert overlay._detail.text() == tr("loading.import_progress_total").format(
-            files=1, total_files=5, size=format_bytes(10), total_size=format_bytes(100)
+        assert overlay._detail.text() == tr("loading.import_progress_total", 5).format(
+            done=1, size=format_bytes(10), total_size=format_bytes(100)
         )
 
     def test_unknown_totals_keep_the_bar_busy(self, qtbot):
@@ -92,15 +92,15 @@ class TestImportMode:
         overlay.show_import(_progress(phase=ImportPhase.SCAN, files_done=3, bytes_done=500))
         assert (overlay._progress.minimum(), overlay._progress.maximum()) == (0, 0)
         assert overlay._label.text() == tr("loading.import_scan")
-        assert overlay._detail.text() == tr("loading.import_progress").format(
-            files=3, size=format_bytes(500)
+        assert overlay._detail.text() == tr("loading.import_progress", 3).format(
+            size=format_bytes(500)
         )
 
     def test_a_multi_item_batch_reports_the_item_position(self, qtbot):
         overlay = LoadingOverlay()
         qtbot.addWidget(overlay)
         overlay.show_import(_progress(items_done=1, items_total=3, files_done=2))
-        assert overlay._detail.text().startswith(tr("loading.import_items").format(done=1, total=3))
+        assert overlay._detail.text().startswith(tr("loading.import_items", 3).format(done=1))
 
     def test_the_bar_falls_back_to_files_when_the_bytes_are_zero(self, qtbot):
         overlay = LoadingOverlay()

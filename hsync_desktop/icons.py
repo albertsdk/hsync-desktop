@@ -20,9 +20,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QEvent, QObject
-from PySide6.QtGui import QIcon, QPalette, QPixmap
-from PySide6.QtWidgets import QApplication, QDialogButtonBox, QMessageBox
+from PySide6.QtCore import QByteArray, QEvent, QObject, QRect, QSize, Qt
+from PySide6.QtGui import QIcon, QIconEngine, QPainter, QPalette, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QMessageBox, QStyleOption
 
 
 def _is_dark_theme() -> bool:
@@ -40,36 +41,81 @@ def _is_dark_theme() -> bool:
     return luminance < 128
 
 
-def _load_themed_svg(svg_path: Path, custom_color: str | None = None) -> QIcon:
-    """Load an SVG file and replace 'currentColor' with theme-appropriate color.
+THEME_ICON_COLOR_LIGHT = "#424242"
+THEME_ICON_COLOR_DARK = "#e0e0e0"
 
-    Args:
-        svg_path: Path to the SVG file
-        custom_color: Optional custom color (e.g., "#FF0000"). If provided, overrides theme color.
 
-    Returns:
-        QIcon with the themed SVG
+def theme_icon_color() -> str:
+    """The ``currentColor`` an uncoloured bundled icon is drawn with right now."""
+    return THEME_ICON_COLOR_DARK if _is_dark_theme() else THEME_ICON_COLOR_LIGHT
+
+
+class _ThemedSvgEngine(QIconEngine):
+    """Draws a bundled SVG with its ``currentColor`` resolved at paint time.
+
+    An icon coloured once at creation keeps the old theme's colour on every widget
+    that already holds it (a dark glyph on a dark background after a live theme
+    switch). Resolving the colour when Qt asks for a pixmap makes every open
+    window follow the theme on the repaint the stylesheet change triggers. A
+    ``custom_color`` is fixed and ignores the theme.
     """
+
+    def __init__(self, svg_text: str, custom_color: str | None) -> None:
+        super().__init__()
+        self._svg_text = svg_text
+        self._custom_color = custom_color
+        self._pixmaps: dict[tuple[int, int, QIcon.Mode, str], QPixmap] = {}
+
+    def _render(self, size: QSize, mode: QIcon.Mode) -> QPixmap:
+        color = self._custom_color or theme_icon_color()
+        key = (size.width(), size.height(), mode, color)
+        cached = self._pixmaps.get(key)
+        if cached is not None:
+            return cached
+        pixmap = QPixmap(size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        renderer = QSvgRenderer(QByteArray(self._svg_text.replace("currentColor", color).encode()))
+        painter = QPainter(pixmap)
+        renderer.render(painter)
+        painter.end()
+        if mode == QIcon.Mode.Disabled:
+            app = QApplication.instance()
+            if isinstance(app, QApplication):
+                pixmap = app.style().generatedIconPixmap(mode, pixmap, QStyleOption())
+        if len(self._pixmaps) >= _MAX_ENGINE_PIXMAPS:
+            self._pixmaps.clear()
+        self._pixmaps[key] = pixmap
+        return pixmap
+
+    def pixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QPixmap:
+        return self._render(size, mode)
+
+    def scaledPixmap(
+        self, size: QSize, mode: QIcon.Mode, state: QIcon.State, scale: float
+    ) -> QPixmap:
+        pixmap = QPixmap(self._render(size * scale, mode))
+        pixmap.setDevicePixelRatio(scale)
+        return pixmap
+
+    def paint(self, painter: QPainter, rect: QRect, mode: QIcon.Mode, state: QIcon.State) -> None:
+        scale = painter.device().devicePixelRatioF() if painter.device() else 1.0
+        painter.drawPixmap(rect, self._render(rect.size() * scale, mode))
+
+    def clone(self) -> QIconEngine:
+        return _ThemedSvgEngine(self._svg_text, self._custom_color)
+
+
+# Sizes x modes x themes one icon realistically renders; a bound, not a tuning.
+_MAX_ENGINE_PIXMAPS = 32
+
+
+def _load_themed_svg(svg_path: Path, custom_color: str | None = None) -> QIcon:
+    """Load a bundled SVG whose ``currentColor`` follows the theme (or *custom_color*)."""
     try:
         svg_content = svg_path.read_text(encoding="utf-8")
     except OSError:
         return QIcon()
-
-    # Use custom color if provided, otherwise fall back to theme-based color
-    # Light theme: dark gray (#424242), Dark theme: light gray (#e0e0e0)
-    color = ("#e0e0e0" if _is_dark_theme() else "#424242") if custom_color is None else custom_color
-
-    # Replace currentColor with the appropriate color
-    themed_svg = svg_content.replace("currentColor", color)
-
-    # Create QIcon from the modified SVG content
-    pixmap = QPixmap()
-    pixmap.loadFromData(QByteArray(themed_svg.encode("utf-8")))
-    if pixmap.isNull():
-        # Fallback: try loading the original file
-        return QIcon(str(svg_path))
-
-    return QIcon(pixmap)
+    return QIcon(_ThemedSvgEngine(svg_content, custom_color))
 
 
 # Directory containing fallback icons

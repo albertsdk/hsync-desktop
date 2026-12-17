@@ -473,7 +473,8 @@ class EventsMixin:
 
     @staticmethod
     def _stale_text(key: str, params: dict[str, object]) -> str:
-        text = tr(key)
+        count = params.get("count")
+        text = tr(key, count) if isinstance(count, int) else tr(key)
         for name, value in params.items():
             text = text.replace(f"{{{name}}}", str(value))
         return text
@@ -504,7 +505,7 @@ class EventsMixin:
             if remaining:
                 text = f"{text} · {remaining}"
         elif state == "pending_other":
-            text = tr("sync.state.pending_other").replace("{count}", str(others))
+            text = tr("sync.state.pending_other", others)
         else:
             text = tr(f"sync.state.{state}")
         # The busy glyph tracks work in progress on either axis: a comparison this
@@ -707,7 +708,7 @@ class EventsMixin:
         # Scoped op in progress: surface how many other devices are in reach.
         if self._selection_sync_active and total > 1:
             self._show_info_banner(
-                tr("sync.sel_peers_fmt").replace("{count}", str(total - 1)),
+                tr("sync.sel_peers_fmt", total - 1),
                 auto_hide_ms=0,
                 kind="progress",
             )
@@ -744,12 +745,15 @@ class EventsMixin:
             stale = view.with_state("stale")
             self._group_roster = stale
             self._render_group_roster(stale)
-            return
-        self._peers_label.setText("–")
-        if self._p2p_enabled:
-            self._peers_label.setToolTip(tr("roster.unavailable_tip"))
         else:
-            self._peers_label.setToolTip("")
+            self._peers_label.setText("–")
+            if self._p2p_enabled:
+                self._peers_label.setToolTip(tr("roster.unavailable_tip"))
+            else:
+                self._peers_label.setToolTip("")
+        # Last: the stale render above restores the old connected count.
+        if getattr(self, "_temporary_session", None) is not None:
+            self._on_temporary_roster_lost()
 
     @Slot(dict, str)
     def _on_group_presence(self, presence: dict, self_cid: str = "") -> None:
@@ -1292,7 +1296,7 @@ class EventsMixin:
         self._problems.record_failure(rel_path, message)
         if not self._selection_sync_active:
             self._show_info_banner(
-                tr("notif.transfers_failed").replace("{count}", str(self._problems.failure_count)),
+                tr("notif.transfers_failed", self._problems.failure_count),
                 kind="error",
                 title=tr("notif.error"),
             )
@@ -1353,7 +1357,7 @@ class EventsMixin:
         """
         outgoing = side == "remote"
         msg_key = "notif.sync_paused_remote_msg" if outgoing else "notif.sync_paused_msg"
-        msg = tr(msg_key).replace("{deletes}", str(deletes)).replace("{reason}", reason)
+        msg = tr(msg_key, deletes).replace("{reason}", reason)
         self._guard_paused_this_cycle = True
         if outgoing:
             # Only the outgoing pause is confirmed, so only its count is kept: an
@@ -2228,7 +2232,7 @@ class EventsMixin:
             # The run ended with transfers still failing: one toast, whose count
             # the badge keeps reporting until the user acts on it.
             self._show_info_banner(
-                tr("notif.transfers_failed").replace("{count}", str(self._problems.failure_count)),
+                tr("notif.transfers_failed", self._problems.failure_count),
                 kind="error",
                 title=tr("notif.error"),
             )

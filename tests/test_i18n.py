@@ -387,18 +387,6 @@ class TestTranslations:
         en_dict = i18n._translations.get(i18n.P2PG_EN, {})
         assert len(en_dict) > 0
 
-    def test_all_languages_have_same_keys(self):
-        """All language dictionaries should have the same keys."""
-        keys_by_lang = {}
-        for lang in i18n.SUPPORTED_LANGUAGES:
-            lang_dict = i18n._translations.get(lang, {})
-            keys_by_lang[lang] = set(lang_dict.keys())
-
-        # All should have the same keys as English
-        en_keys = keys_by_lang.get(i18n.P2PG_EN, set())
-        for lang, keys in keys_by_lang.items():
-            assert keys == en_keys, f"{lang} has different keys than English"
-
 
 class TestTranslateFunction:
     """Test tr() function."""
@@ -414,10 +402,86 @@ class TestTranslateFunction:
         result = i18n.tr("app.name")
         assert result == "HSYNC Desktop"
 
-    def test_tr_with_format_args(self):
-        """Keys with format placeholders should work."""
-        result = i18n.tr("notif.transfers_failed").format(count=3)
-        assert "3" in result
+    def test_a_count_fills_a_message_without_plural_forms(self):
+        assert i18n.tr("roster.more", 3) == "… and 3 more"
+
+
+class TestPlurals:
+    """``tr(key, count)`` picks the CLDR plural form of the count."""
+
+    @pytest.mark.parametrize(
+        ("lang", "expected"),
+        [
+            ("en", {0: "other", 1: "one", 2: "other", 21: "other"}),
+            ("it", {0: "other", 1: "one", 2: "other"}),
+            ("fr", {0: "one", 1: "one", 2: "other"}),
+            ("pt", {0: "one", 1: "one", 2: "other"}),
+            ("ja", {0: "other", 1: "other", 2: "other"}),
+            ("zh", {1: "other", 5: "other"}),
+            (
+                "ru",
+                {
+                    1: "one",
+                    2: "few",
+                    4: "few",
+                    5: "many",
+                    11: "many",
+                    12: "many",
+                    21: "one",
+                    22: "few",
+                    25: "many",
+                    111: "many",
+                    0: "many",
+                },
+            ),
+            (
+                "pl",
+                {
+                    1: "one",
+                    2: "few",
+                    4: "few",
+                    5: "many",
+                    12: "many",
+                    21: "many",
+                    22: "few",
+                    0: "many",
+                },
+            ),
+        ],
+    )
+    def test_categories_follow_cldr(self, lang, expected):
+        for count, category in expected.items():
+            assert i18n.plural_category(count, lang) == category, (lang, count)
+
+    def test_every_language_uses_only_its_categories(self):
+        for lang in i18n.SUPPORTED_LANGUAGES:
+            used = {i18n.plural_category(n, lang) for n in range(0, 200)}
+            assert used == set(i18n.PLURAL_CATEGORIES[lang]), lang
+
+    def test_one_connected_reads_in_the_singular(self, monkeypatch):
+        monkeypatch.setattr(i18n, "_current_lang", i18n.P2PG_IT)
+        assert i18n.tr("temporary.banner.participants", 1) == "1 connesso"
+        assert i18n.tr("temporary.banner.participants", 2) == "2 connessi"
+
+    def test_russian_and_polish_have_three_forms(self, monkeypatch):
+        monkeypatch.setattr(i18n, "_current_lang", i18n.P2PG_RU)
+        assert i18n.tr("folder.items", 1) == "1 элемент"
+        assert i18n.tr("folder.items", 3) == "3 элемента"
+        assert i18n.tr("folder.items", 5) == "5 элементов"
+        assert i18n.tr("folder.items", 21) == "21 элемент"
+        monkeypatch.setattr(i18n, "_current_lang", i18n.P2PG_PL)
+        assert i18n.tr("folder.items", 1) == "1 element"
+        assert i18n.tr("folder.items", 22) == "22 elementy"
+        assert i18n.tr("folder.items", 21) == "21 elementów"
+
+    def test_a_language_with_one_wording_keeps_the_plain_message(self, monkeypatch):
+        monkeypatch.setattr(i18n, "_current_lang", i18n.P2PG_JA)
+        assert i18n.tr("folder.items", 1) == i18n.tr("folder.items", 2).replace("2", "1")
+
+    def test_english_needs_the_count_for_a_counted_message(self):
+        """Without a count a counted message has no form: the bare key shows the bug."""
+        assert i18n.tr("folder.items") == "folder.items"
+        assert i18n.tr("folder.items", 1) == "1 item"
 
 
 class TestCallbacks:

@@ -212,7 +212,7 @@ class NotificationManager:
         if name is not None:
             self.download_complete(name)
         else:
-            message = tr("notif.sync_summary").replace("{count}", str(batch.total))
+            message = tr("notif.sync_summary", batch.total)
             self.info(tr("notif.sync_complete"), message)
         self._last_sync_notification_at = now
         batch.clear()
@@ -248,11 +248,7 @@ class NotificationManager:
         self.info(tr("notif.sync_complete"), msg)
 
     def peer_joined(self, connected: int, total: int) -> None:
-        msg = (
-            tr("notif.peer_update_msg")
-            .replace("{connected}", str(connected))
-            .replace("{total}", str(total))
-        )
+        msg = tr("notif.peer_update_msg", total).replace("{connected}", str(connected))
         self.info(tr("notif.peer_update"), msg, category="peers")
 
     def became_master(self) -> None:

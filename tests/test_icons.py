@@ -126,3 +126,53 @@ class TestActionBarCompareIcon:
 
     def test_the_compare_icon_loads(self, qapp):
         assert not icons.icon("view-refresh").isNull()
+
+
+def _first_opaque_color(qicon, size: int = 24) -> str:
+    from PySide6.QtCore import QSize
+
+    image = qicon.pixmap(QSize(size, size)).toImage()
+    for x in range(size):
+        for y in range(size):
+            color = image.pixelColor(x, y)
+            if color.alpha() == 255:
+                return color.name()
+    raise AssertionError("the icon rendered no opaque pixel")
+
+
+class TestLiveThemeSwitch:
+    """An icon already handed to a widget follows a later theme switch."""
+
+    def test_the_same_icon_redraws_in_the_new_theme(self, qapp, monkeypatch):
+        icons.clear_icon_cache()
+        monkeypatch.setattr(icons, "_is_dark_theme", lambda: False)
+        held = icons.icon("go-next")
+        assert _first_opaque_color(held) == icons.THEME_ICON_COLOR_LIGHT
+        monkeypatch.setattr(icons, "_is_dark_theme", lambda: True)
+        assert _first_opaque_color(held) == icons.THEME_ICON_COLOR_DARK
+
+    def test_a_custom_colour_ignores_the_theme(self, qapp, monkeypatch):
+        icons.clear_icon_cache()
+        monkeypatch.setattr(icons, "_is_dark_theme", lambda: True)
+        assert _first_opaque_color(icons.themed_icon("go-next", "#ff0000")) == "#ff0000"
+
+
+class TestDisabledActionButtons:
+    """A disabled Start/Stop/Compare button has the theme's face, so its glyph
+    must follow the theme instead of a fixed dark grey."""
+
+    def test_a_disabled_action_button_uses_the_dark_theme_colour(self, window, monkeypatch):
+        icons.clear_icon_cache()
+        monkeypatch.setattr(icons, "_is_dark_theme", lambda: True)
+        for button in (window._btn_start, window._btn_stop, window._btn_preview_changes):
+            button.setEnabled(False)
+        window._apply_button_styles()
+        for button in (window._btn_start, window._btn_stop, window._btn_preview_changes):
+            assert _first_opaque_color(button.icon()) == icons.THEME_ICON_COLOR_DARK
+
+    def test_an_enabled_action_button_keeps_its_white_glyph(self, window, monkeypatch):
+        icons.clear_icon_cache()
+        monkeypatch.setattr(icons, "_is_dark_theme", lambda: False)
+        window._btn_start.setEnabled(True)
+        window._apply_button_styles()
+        assert _first_opaque_color(window._btn_start.icon()) == "#ffffff"

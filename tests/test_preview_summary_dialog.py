@@ -284,9 +284,7 @@ class TestContext:
         dialog = PreviewSummaryDialog(stats)
         qtbot.addWidget(dialog)
 
-        assert tr("preview_summary.skipped_deletions").format(count=3) in (
-            dialog._lbl_context.text()
-        )
+        assert tr("preview_summary.skipped_deletions", 3) in (dialog._lbl_context.text())
 
 
 class TestWarnings:
@@ -297,7 +295,7 @@ class TestWarnings:
         qtbot.addWidget(dialog)
 
         assert dialog._lbl_warning.isVisibleTo(dialog)
-        assert tr("preview_summary.warning_delete").format(count=3) in (dialog._lbl_warning.text())
+        assert tr("preview_summary.warning_delete", 3) in (dialog._lbl_warning.text())
 
     def test_a_trashed_deletion_promises_the_restore_window(self, qtbot):
         """ "Cannot be undone" is false while the trash keeps the bytes (ADR-0056)."""
@@ -305,25 +303,25 @@ class TestWarnings:
         qtbot.addWidget(dialog)
 
         assert (
-            tr("preview_summary.warning_delete_recoverable").format(count=3, days=30)
+            tr("preview_summary.warning_delete_recoverable", 3).format(
+                days=tr("common.days_count", 30)
+            )
             in dialog._lbl_warning.text()
         )
-        assert tr("preview_summary.warning_delete").format(count=3) not in (
-            dialog._lbl_warning.text()
-        )
+        assert tr("preview_summary.warning_delete", 3) not in (dialog._lbl_warning.text())
 
     def test_without_the_trash_the_plain_warning_stays(self, qtbot):
         dialog = PreviewSummaryDialog(_stats(to_delete=3), trash_retention_days=0)
         qtbot.addWidget(dialog)
 
-        assert tr("preview_summary.warning_delete").format(count=3) in (dialog._lbl_warning.text())
+        assert tr("preview_summary.warning_delete", 3) in (dialog._lbl_warning.text())
 
     def test_the_guard_warning_takes_precedence(self, qtbot):
         stats = _stats(to_delete=3, guard_deletes=3, guard_local=10)
         dialog = PreviewSummaryDialog(stats)
         qtbot.addWidget(dialog)
 
-        assert tr("preview_summary.warning_guard").format(deletes=3, local=10) in (
+        assert tr("preview_summary.warning_guard", 3).format(local=10) in (
             dialog._lbl_warning.text()
         )
 
@@ -446,8 +444,8 @@ class TestDirectionBlocked:
         qtbot.addWidget(dialog)
 
         text = dialog._lbl_context.text()
-        assert tr("preview_summary.blocked_download").format(count=3) in text
-        assert tr("preview_summary.blocked_upload").format(count=2) in text
+        assert tr("preview_summary.blocked_download", 3) in text
+        assert tr("preview_summary.blocked_upload", 2) in text
 
     def test_nothing_blocked_adds_no_context(self, qtbot):
         dialog = PreviewSummaryDialog(PreviewStats())
@@ -483,14 +481,11 @@ class TestRemoteDeletions:
         dialog = PreviewSummaryDialog(stats, trash_retention_days=30)
         qtbot.addWidget(dialog)
 
-        assert (
-            tr("preview_summary.warning_delete_remote").format(count=2)
-            in dialog._lbl_warning.text()
-        )
+        assert tr("preview_summary.warning_delete_remote", 2) in dialog._lbl_warning.text()
         # No local removal means this device's trash is irrelevant.
-        assert tr("preview_summary.warning_delete_recoverable").format(count=2, days=30) not in (
-            dialog._lbl_warning.text()
-        )
+        assert tr("preview_summary.warning_delete_recoverable", 2).format(
+            days=tr("common.days_count", 30)
+        ) not in (dialog._lbl_warning.text())
 
     def test_a_mixed_plan_states_both(self, qtbot):
         stats = _stats(to_delete=3, to_delete_remote=1)
@@ -498,8 +493,13 @@ class TestRemoteDeletions:
         qtbot.addWidget(dialog)
 
         text = dialog._lbl_warning.text()
-        assert tr("preview_summary.warning_delete_recoverable").format(count=2, days=30) in text
-        assert tr("preview_summary.warning_delete_remote").format(count=1) in text
+        assert (
+            tr("preview_summary.warning_delete_recoverable", 2).format(
+                days=tr("common.days_count", 30)
+            )
+            in text
+        )
+        assert tr("preview_summary.warning_delete_remote", 1) in text
 
     def test_the_tree_marks_a_remote_row(self, qtbot):
         stats = PreviewStats()
@@ -516,7 +516,4 @@ class TestRemoteDeletions:
         dialog = PreviewSummaryDialog(stats)
         qtbot.addWidget(dialog)
 
-        assert (
-            tr("preview_summary.warning_guard_remote").format(deletes=2)
-            in dialog._lbl_warning.text()
-        )
+        assert tr("preview_summary.warning_guard_remote", 2) in dialog._lbl_warning.text()

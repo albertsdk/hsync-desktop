@@ -212,7 +212,8 @@ def warning_text(source: str, reason: str, details: Mapping[str, Any] | None = N
     key = _WARNING_KEYS.get((source, reason))
     if key is None:
         return ""
-    return _fill(tr(key), _facts(details))
+    count = (details or {}).get("count")
+    return _fill(tr(key, count) if isinstance(count, int) else tr(key), _facts(details))
 
 
 def remedy_text(source: str, details: Mapping[str, Any] | None) -> str:

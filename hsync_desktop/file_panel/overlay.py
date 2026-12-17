@@ -228,21 +228,18 @@ class LoadingOverlay(QWidget):
         parts: list[str] = []
         if progress.items_total > 1:
             parts.append(
-                tr("loading.import_items").format(
-                    done=progress.items_done, total=progress.items_total
-                )
+                tr("loading.import_items", progress.items_total).format(done=progress.items_done)
             )
         if progress.files_total is None:
             parts.append(
-                tr("loading.import_progress").format(
-                    files=progress.files_done, size=format_bytes(progress.bytes_done)
+                tr("loading.import_progress", progress.files_done).format(
+                    size=format_bytes(progress.bytes_done)
                 )
             )
             return " · ".join(parts)
         parts.append(
-            tr("loading.import_progress_total").format(
-                files=progress.files_done,
-                total_files=progress.files_total,
+            tr("loading.import_progress_total", progress.files_total).format(
+                done=progress.files_done,
                 size=format_bytes(progress.bytes_done),
                 total_size=format_bytes(progress.bytes_total or 0),
             )

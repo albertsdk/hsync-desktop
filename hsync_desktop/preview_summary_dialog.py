@@ -294,7 +294,7 @@ class PreviewSummaryDialog(QDialog):
 
     def _summary_text(self) -> str:
         """One line: how many changes and how much data they move."""
-        changes = tr("preview_summary.summary_changes").format(count=self._stats.action_count)
+        changes = tr("preview_summary.summary_changes", self._stats.action_count)
         size = f"{tr('preview_summary.total_size')}: {format_bytes(self._stats.transfer_size)}"
         return f"<b>{changes}</b> · {size}"
 
@@ -309,21 +309,13 @@ class PreviewSummaryDialog(QDialog):
         if self._simulation:
             parts.append(tr("preview_summary.simulation"))
         if self._stats.skipped_deletes:
-            parts.append(
-                tr("preview_summary.skipped_deletions").format(count=self._stats.skipped_deletes)
-            )
+            parts.append(tr("preview_summary.skipped_deletions", self._stats.skipped_deletes))
         if self._stats.blocked_count:
             reasons = []
             if self._stats.blocked_download:
-                reasons.append(
-                    tr("preview_summary.blocked_download").format(
-                        count=self._stats.blocked_download
-                    )
-                )
+                reasons.append(tr("preview_summary.blocked_download", self._stats.blocked_download))
             if self._stats.blocked_upload:
-                reasons.append(
-                    tr("preview_summary.blocked_upload").format(count=self._stats.blocked_upload)
-                )
+                reasons.append(tr("preview_summary.blocked_upload", self._stats.blocked_upload))
             parts.append(" · ".join(reasons))
         self._lbl_context.setText(" · ".join(parts))
         self._lbl_context.setVisible(bool(parts))
@@ -336,12 +328,9 @@ class PreviewSummaryDialog(QDialog):
                 if self._stats.guard_side == "remote"
                 else "preview_summary.warning_guard"
             )
-            if self._stats.guard_side == "remote":
-                text = tr(key).format(deletes=self._stats.guard_deletes)
-            else:
-                text = tr(key).format(
-                    deletes=self._stats.guard_deletes, local=self._stats.guard_local
-                )
+            text = tr(key, self._stats.guard_deletes).replace(
+                "{local}", str(self._stats.guard_local)
+            )
         elif self._stats.to_delete:
             # Only a removal on this device goes to its trash (ADR-0056); a remote
             # one is the other side's business, so it gets its own sentence.
@@ -350,17 +339,15 @@ class PreviewSummaryDialog(QDialog):
             if local_deletes:
                 if self._trash_retention_days > 0:
                     parts.append(
-                        tr("preview_summary.warning_delete_recoverable").format(
-                            count=local_deletes, days=self._trash_retention_days
+                        tr("preview_summary.warning_delete_recoverable", local_deletes).format(
+                            days=tr("common.days_count", self._trash_retention_days)
                         )
                     )
                 else:
-                    parts.append(tr("preview_summary.warning_delete").format(count=local_deletes))
+                    parts.append(tr("preview_summary.warning_delete", local_deletes))
             if self._stats.to_delete_remote:
                 parts.append(
-                    tr("preview_summary.warning_delete_remote").format(
-                        count=self._stats.to_delete_remote
-                    )
+                    tr("preview_summary.warning_delete_remote", self._stats.to_delete_remote)
                 )
             text = " · ".join(parts)
         else:
@@ -445,7 +432,7 @@ class PreviewSummaryDialog(QDialog):
             child = QTreeWidgetItem(group, [path, format_bytes(size) if size else ""])
             child.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         if more:
-            QTreeWidgetItem(group, [tr("preview_summary.more_items").format(count=more), ""])
+            QTreeWidgetItem(group, [tr("preview_summary.more_items", more), ""])
 
     @staticmethod
     def _size_suffix(size: int) -> str:

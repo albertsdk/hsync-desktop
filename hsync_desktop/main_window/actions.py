@@ -211,11 +211,7 @@ class ActionsMixin:
         window would say nothing about when the removal reaches the other
         devices (``FileTransferTable.trash_queued``).
         """
-        text = (
-            tr("ctx.trash_queued")
-            if count == 1
-            else tr("ctx.trash_queued_many").format(count=count)
-        )
+        text = tr("ctx.trash_queued") if count == 1 else tr("ctx.trash_queued_many", count)
         self._append_desktop_log("INFO", text)
 
     def _menu_file_properties(self) -> None:
@@ -479,7 +475,7 @@ class ActionsMixin:
             self._report_result(tr("sync.sel_already_synced"), success=False)
         elif outcome == "done":
             key = "sync.sel_sent_fmt" if direction == "upload-only" else "sync.sel_received_fmt"
-            message = tr(key).replace("{count}", str(count))
+            message = tr(key, count)
             accepted, ignored = send_report if send_report is not None else (0, 0)
             # The report describes an upload; a receive has no such split.
             if direction == "upload-only" and ignored > 0:

@@ -73,8 +73,8 @@ class TestExclusionsDialog:
         # under two rules, so the summary must not drop either. Its size is the
         # on-disk file (newlines may be more than one byte off POSIX).
         ignore_size = (tmp_path / ".hsyncignore").stat().st_size
-        assert dialog._lbl_summary.text() == tr("exclusions.summary").format(
-            count=2, rules=2, size=format_bytes(3 + ignore_size)
+        assert dialog._lbl_summary.text() == tr("exclusions.summary", 2).format(
+            rules=tr("exclusions.rules_count", 2), size=format_bytes(3 + ignore_size)
         )
 
     def test_an_empty_report_says_so(self, qtbot, tmp_path):

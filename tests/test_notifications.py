@@ -305,7 +305,7 @@ class TestSyncBatching:
         manager.flush()
 
         assert tray_icon.showMessage.call_count == 1
-        expected = tr("notif.sync_summary").replace("{count}", "40")
+        expected = tr("notif.sync_summary", 40)
         assert tray_icon.showMessage.call_args[0][1] == expected
 
     def test_a_cycle_that_moved_nothing_says_nothing(self):

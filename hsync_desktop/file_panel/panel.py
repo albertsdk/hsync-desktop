@@ -553,6 +553,9 @@ class FilePanel(QWidget):
         self._table.reset_verification()
         self._detail.clear()
         self._status_snapshot = None
+        # The table resets its navigation to the root without emitting
+        # ``path_changed``, so the breadcrumb would keep the old folder.
+        self._update_nav_buttons(self._table.current_path)
 
     def release_threads(self) -> None:
         """Let the scan/import threads finish on their own across a reset.
@@ -831,7 +834,7 @@ class FilePanel(QWidget):
         return _confirm_dialog(
             self,
             tr("dnd.confirm_move_title"),
-            tr("dnd.confirm_move").format(count=len(sources), dest=dest_label),
+            tr("dnd.confirm_move", len(sources)).format(dest=dest_label),
         )
 
     def _resolve_conflicts(
@@ -957,17 +960,17 @@ class FilePanel(QWidget):
             )
         if cancelled:
             self.import_finished.emit(
-                tr("dnd.import_cancelled").format(done=imported, total=total), "warning"
+                tr("dnd.import_cancelled", total).format(done=imported), "warning"
             )
         elif failed and imported:
             self.import_finished.emit(
-                tr("dnd.import_partial").format(done=imported, failed=failed), "warning"
+                tr("dnd.import_partial", imported).format(failed=failed), "warning"
             )
         elif failed:
             detail = errors[0] if errors else ""
             self.import_finished.emit(tr("dnd.import_failed").format(error=detail), "warning")
         else:
-            self.import_finished.emit(tr("dnd.imported").format(count=imported), "success")
+            self.import_finished.emit(tr("dnd.imported", imported), "success")
 
     def _stop_import(self) -> None:
         """Cancel and join a running import (panel teardown)."""

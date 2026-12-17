@@ -20,7 +20,6 @@ from typing import cast
 
 from hsync_common.constants import RDV_DEFAULT_PORT
 from hsync_common.endpoint import (
-    format_authority,
     parse_endpoint_list,
     server_fallback_url,
 )
@@ -131,6 +130,7 @@ from hsync_desktop.engine import (
     p2p_secret_mode,
     probe_server_health,
     provision_share_bucket,
+    rendezvous_probe_outcome,
     unverified_ssl_context,
 )
 from hsync_desktop.engine.server_trust_probe import (
@@ -1293,7 +1293,7 @@ class SettingsDialog(QDialog):
         # leases all of them and one unreachable server must be visible here.
         self._start_probe(
             "rendezvous",
-            lambda: self._rendezvous_probe_outcome(binary, endpoints),
+            lambda: rendezvous_probe_outcome(binary, endpoints, fetch=fetch_rendezvous_fingerprint),
         )
 
     @Slot()
@@ -1490,30 +1490,6 @@ class SettingsDialog(QDialog):
                 if fallback_result.ok:
                     return ProbeOutcome(True, fallback_result.status, reason=f"fallback:{fallback}")
         return ProbeOutcome(result.ok, result.status, reason=result.reason)
-
-    @staticmethod
-    def _rendezvous_probe_outcome(binary: str, endpoints: tuple) -> ProbeOutcome:
-        """Read every discovery servers fingerprint, from the probe thread.
-
-        The field accepts a list, so the outcome reports one line per server and
-        fails only when none answered: a partial outage is exactly what the
-        operator needs to see (the client keeps working through the others).
-        """
-        lines: list[str] = []
-        reachable = 0
-        for endpoint in endpoints:
-            fingerprint = fetch_rendezvous_fingerprint(binary, endpoint.host, endpoint.port)
-            where = format_authority(endpoint.host, endpoint.port or RDV_DEFAULT_PORT)
-            if fingerprint:
-                reachable += 1
-                lines.append(f"✓ {where}: {fingerprint}")
-            else:
-                lines.append(f"✗ {where}: unreachable")
-        return ProbeOutcome(
-            reachable > 0,
-            fingerprint="\n".join(lines),
-            reason="" if reachable else "unreachable",
-        )
 
     def _test_button(self, target: str) -> QPushButton:
         """The Test Connection button of the given panel."""

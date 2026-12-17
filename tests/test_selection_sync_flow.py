@@ -81,7 +81,7 @@ class TestProgressBanner:
 
         window._on_peers(2, 3)
 
-        assert window._info_banner_label.text() == tr("sync.sel_peers_fmt").replace("{count}", "2")
+        assert window._info_banner_label.text() == tr("sync.sel_peers_fmt", 2)
 
     def test_a_lone_peer_keeps_the_searching_banner(self, window):
         window._begin_selection_sync("media", "upload-only")
@@ -174,7 +174,7 @@ class TestSuccessOutcomes:
 
         window._on_sync_completed({"uploaded": 3})
 
-        assert recorded == [tr("sync.sel_sent_fmt").replace("{count}", "3")]
+        assert recorded == [tr("sync.sel_sent_fmt", 3)]
         assert window._selection_sync_active is False
 
     def test_a_receive_run_uses_the_received_text(self, window, monkeypatch):
@@ -183,7 +183,7 @@ class TestSuccessOutcomes:
 
         window._on_sync_completed({"downloaded": 1})
 
-        assert recorded == [tr("sync.sel_received_fmt").replace("{count}", "1")]
+        assert recorded == [tr("sync.sel_received_fmt", 1)]
 
     def test_a_run_with_no_transfers_reports_already_synced(self, window, monkeypatch):
         recorded = _capture_info(monkeypatch, window)
@@ -200,7 +200,7 @@ class TestSuccessOutcomes:
 
         window._on_sync_completed({"renamed": 1})
 
-        assert recorded == [tr("sync.sel_sent_fmt").replace("{count}", "1")]
+        assert recorded == [tr("sync.sel_sent_fmt", 1)]
 
     def test_finishing_twice_surfaces_the_result_once(self, window, monkeypatch):
         recorded = _capture_info(monkeypatch, window)
@@ -208,7 +208,7 @@ class TestSuccessOutcomes:
 
         assert window._finish_selection_sync("done", applied=1) is True
         assert window._finish_selection_sync("done", applied=1) is False
-        assert recorded == [tr("sync.sel_sent_fmt").replace("{count}", "1")]
+        assert recorded == [tr("sync.sel_sent_fmt", 1)]
 
 
 class TestDirectionNeutralResults:
@@ -234,8 +234,8 @@ class TestDirectionNeutralResults:
         window._surface_selection_outcome("done", direction="download-only", count=2)
 
         assert recorded == [
-            tr("sync.sel_sent_fmt").replace("{count}", "2"),
-            tr("sync.sel_received_fmt").replace("{count}", "2"),
+            tr("sync.sel_sent_fmt", 2),
+            tr("sync.sel_received_fmt", 2),
         ]
 
 

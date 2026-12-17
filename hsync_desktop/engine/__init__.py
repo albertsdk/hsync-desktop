@@ -60,6 +60,7 @@ from hsync_desktop.engine.probes import (
     probe_server_bucket,
     probe_server_bucket_access,
     probe_server_health,
+    rendezvous_probe_outcome,
     server_failure_reason,
 )
 from hsync_desktop.engine.process import (
@@ -132,6 +133,7 @@ __all__ = [
     "remove_peer_pin",
     "remove_rendezvous_trust",
     "remove_server_trust",
+    "rendezvous_probe_outcome",
     "reset_sync_state",
     "restore_all_from_trash",
     "restore_from_trash",

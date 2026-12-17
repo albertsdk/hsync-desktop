@@ -4317,7 +4317,7 @@ class TestMultiSelection:
         self._settle_trash(qtbot, table)
 
         assert table.model().rowCount() == 1
-        assert shown == [tr("ctx.trash_many_failed").format(count=1)]
+        assert shown == [tr("ctx.trash_many_failed", 1)]
 
     def test_a_cancelled_confirmation_moves_nothing(self, qtbot, monkeypatch):
         table, calls, tt = self._trashing_table(qtbot, monkeypatch, "a.bin")
@@ -4345,7 +4345,7 @@ class TestMultiSelection:
         self._select(table, 0, 1)
         table._trash_many(table.selected_transfers())
 
-        assert shown == [tr("ctx.confirm_trash_many").format(count=2)]
+        assert shown == [tr("ctx.confirm_trash_many", 2)]
         question, _, scope = shown[0].partition("\n\n")
         assert question and scope, "the scope must be its own paragraph"
         # "Sync → Trash…" is the path the user restores from, in every locale.
@@ -4402,7 +4402,7 @@ class TestMultiSelection:
         table._trash_many(table.selected_transfers())
 
         assert calls == []
-        assert shown == [tr("ctx.trash_many_failed").format(count=1)]
+        assert shown == [tr("ctx.trash_many_failed", 1)]
         assert table.model().rowCount() == 1
 
     def test_trash_many_is_refused_while_deletions_are_kept(self, qtbot, monkeypatch):
@@ -4869,7 +4869,7 @@ class TestFolderProperties:
         assert detail._lbl_status.text() == tr("folder.status.synced")
         assert detail._lbl_devices.text() == "2/2"
         assert detail._lbl_last_synced.text() == format_mtime(60.0)
-        assert detail._lbl_elements.text() == tr("folder.items").format(count=2)
+        assert detail._lbl_elements.text() == tr("folder.items", 2)
         assert not detail._lbl_elements.isHidden()
         assert not detail._lbl_elements_label.isHidden()
 
@@ -4926,16 +4926,12 @@ class TestFolderSizeColumn:
         table.add_transfer(self._row("Moto/a.bin", size=10, status=TransferStatus.SYNCED))
         table.add_transfer(self._row("Moto/b.bin", size=10, status=TransferStatus.SYNCED))
         table.refresh_view()
-        assert _cell(table, 0, tt.COL_SIZE, Qt.ItemDataRole.ToolTipRole) == tr(
-            "folder.items"
-        ).format(count=2)
+        assert _cell(table, 0, tt.COL_SIZE, Qt.ItemDataRole.ToolTipRole) == tr("folder.items", 2)
 
         single = self._table(qtbot)
         single.add_transfer(self._row("Solo/x.bin", size=10, status=TransferStatus.SYNCED))
         single.refresh_view()
-        assert _cell(single, 0, tt.COL_SIZE, Qt.ItemDataRole.ToolTipRole) == tr(
-            "folder.item"
-        ).format(count=1)
+        assert _cell(single, 0, tt.COL_SIZE, Qt.ItemDataRole.ToolTipRole) == tr("folder.items", 1)
 
     def test_sorting_by_size_orders_folders_by_bytes(self, qtbot):
         from hsync_desktop.file_panel import transfer_table as tt
@@ -5738,3 +5734,26 @@ class TestPanelLayout:
         panel.clear()
         assert layout.count() == rows
         assert panel.last_verified_at is None
+
+
+class TestReloadResetsTheBreadcrumb:
+    """A reload starts at the root, and the breadcrumb must say so."""
+
+    def test_loading_another_folder_clears_the_old_breadcrumb(self, qtbot, tmp_path):
+        from hsync_desktop.file_panel import FilePanel
+
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        panel._table.set_base_directory(str(tmp_path))
+        panel._table.add_transfer(FileTransfer(filepath="docs/report.pdf", direction="—", size=1))
+        panel._table.refresh_view()
+        panel._table.navigate_to("docs")
+        assert "docs" in panel._breadcrumb_label.text()
+        assert panel._btn_up.isEnabled()
+
+        panel.load_local_files(str(tmp_path / "missing"))
+
+        assert panel.current_path == ""
+        assert "docs" not in panel._breadcrumb_label.text()
+        assert not panel._btn_up.isEnabled()
+        assert not panel._btn_back.isEnabled()

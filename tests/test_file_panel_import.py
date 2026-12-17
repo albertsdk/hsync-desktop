@@ -582,7 +582,7 @@ class TestPanelImport:
         )
         panel._on_import_finished(1, 0, [], True)
         assert messages == [
-            (tr("dnd.import_cancelled").format(done=1, total=3), "warning"),
+            (tr("dnd.import_cancelled", 3).format(done=1), "warning"),
         ]
 
     def test_the_import_reload_keeps_the_other_rows_classified(self, window, qtbot, tmp_path):

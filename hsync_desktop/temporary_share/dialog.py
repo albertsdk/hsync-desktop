@@ -164,9 +164,7 @@ class FolderSelectionControls(QWidget):
         chosen, _ = QFileDialog.getOpenFileNames(self, tr("temporary.select.files_title"))
         if chosen:
             self._sources = tuple(Path(item) for item in chosen)
-            self.files_label.setText(
-                tr("temporary.select.files_count").replace("{count}", str(len(self._sources)))
-            )
+            self.files_label.setText(tr("temporary.select.files_count", len(self._sources)))
             self.selection_changed.emit()
 
     def selection(self) -> tuple[str, Path | None, tuple[Path, ...], str | None]:

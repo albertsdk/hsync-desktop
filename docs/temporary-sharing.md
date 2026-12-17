@@ -16,14 +16,14 @@ you can point the wizard at an existing folder instead.
 
 - Local network only: both devices must be on the same network (mDNS, the
   default). To reach across networks, pick a discovery server in the **Reach**
-  step, or configure one in Settings first.
+  step: one your saved configurations already use, or another one you type.
 - The other device must run HSYNC Desktop with the same version.
 - Decide what the other side may do: **Share your files**, **Receive files from
   others** or **Exchange**.
 
 ## Create a share
 
-1. Choose **Sync → Temporary sharing → Start temporary share**.
+1. Choose **Sync → Temporary sharing → Create temporary share**.
 2. In the wizard, pick one of the three direction cards.
 3. Choose what to share:
    - **Share your files**: pick **Share a folder** (used in place, no copy) or
@@ -43,20 +43,33 @@ you can point the wizard at an existing folder instead.
    the share cannot start there: choose a folder outside saved shares.
 4. Turn on **Add a verification code** if you want one, and adjust **End
    automatically after a successful sync** (on by default).
-5. On **Reach**, choose **Local network only** (default), the **configured
-   discovery server** (offered only when Settings has one), or **another
-   discovery server** typed for this session only — it is never saved. The
-   invite carries the chosen server; guests use exactly that one. If you pick
-   **Local network only**, the invite tells the guest the same. The server
+5. On **Reach**, choose one of:
+   - **Local network only** (default).
+   - **Use a saved discovery server**: pick it from the list of servers your
+     saved configurations use (offered only when at least one does).
+   - **Use another discovery server**: type it for this session only — it is
+     never saved. When you continue, HSYNC checks that the server answers
+     (the step shows **Checking…**); if it does not, the step tells you so and
+     stays open so you can fix the address.
+   The invite carries the chosen server; guests use exactly that one. If you
+   pick **Local network only**, the invite tells the guest the same. The server
    certificate is accepted on first use for that session and not stored.
 6. Review the summary, which shows the direction, the options and the reach, and
-   choose **Start**.
+   choose **Start sharing**.
 
 Starting a temporary share only asks for confirmation when a persistent sync
 is actually running: the dialog says the running sync will stop and will not
 restart automatically. Declining returns to the review step. With no sync
 running the share starts without a prompt. An in-place folder receives the
 engine's hidden `.hsyncfolder` sentinel; your files are not modified by the app.
+
+While the share starts, a toast in the bottom-right corner says so, and the
+banner reads **Starting…** until the share is ready for participants (for the
+creator) or has reached the creator (for a participant); then only the
+direction and the connected count remain. The count includes your own device
+and follows devices joining and leaving; a participant that loses the creator —
+because the creator ended the share or the connection dropped — counts only
+itself again.
 
 The banner shows the local path and connected participants, with **Invite**,
 **Open folder** and **End**; there is no time limit. The log panel keeps the
@@ -134,8 +147,9 @@ End; the originals are untouched.
 
 ## End the share
 
-Choose **End share** in the banner (or **Stop**). The engine and any import
-worker stop first, then the app removes only:
+Choose **End share** in the banner (or **Stop**). A toast says the share is
+ending while the engine and any import worker stop, and confirms when it has
+ended. The app then removes only:
 
 - the hidden session state (identity, pins, sync DB, locks, trash);
 - the recovery marker;

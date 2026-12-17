@@ -18,12 +18,22 @@ import re
 import pytest
 from hsync_common.protocol.events import WarningReason, WarningSource
 
+from hsync_desktop.i18n import PLURAL_SEPARATOR
 from hsync_desktop.locales import de, en, es, fr, it, ja, nl, pl, pt, ru, zh
 from hsync_desktop.warnings import _WARNING_KEYS, _WATCHER_REMEDY_KEYS
 
 ALL_LOCALES = (en, it, de, fr, es, pt, zh, ru, nl, pl, ja)
 
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
+
+
+def _wordings(module, key: str) -> list[str]:
+    """The plain message *key*, or each of its plural forms."""
+    if key in module.translations:
+        return [module.translations[key]]
+    prefix = f"{key}{PLURAL_SEPARATOR}"
+    return [text for name, text in module.translations.items() if name.startswith(prefix)]
+
 
 # Keys the window asks for directly (an error toast, the engine's own failure
 # literals), so they need the same all-locales guarantee as the catalogue.
@@ -65,7 +75,7 @@ def test_every_catalogue_entry_names_a_real_pair():
 
 @pytest.mark.parametrize("module", ALL_LOCALES, ids=lambda module: module.__name__)
 def test_every_locale_carries_every_key(module):
-    missing = sorted(key for key in _covered_keys() if not module.translations.get(key))
+    missing = sorted(key for key in _covered_keys() if not all(_wordings(module, key) or [""]))
     assert not missing, f"{module.__name__} is missing: {missing}"
 
 
@@ -74,8 +84,9 @@ def test_the_placeholders_match_english(module):
     """A sentence that drops ``{needed}`` would lose a fact the user needs."""
     wrong: list[str] = []
     for key in _covered_keys():
-        expected = set(_PLACEHOLDER.findall(en.translations[key]))
-        actual = set(_PLACEHOLDER.findall(module.translations[key]))
-        if expected != actual:
-            wrong.append(f"{key}: {sorted(actual)} != {sorted(expected)}")
+        expected = set(_PLACEHOLDER.findall(_wordings(en, key)[0]))
+        for text in _wordings(module, key):
+            actual = set(_PLACEHOLDER.findall(text))
+            if expected != actual:
+                wrong.append(f"{key}: {sorted(actual)} != {sorted(expected)}")
     assert not wrong, f"{module.__name__}: {wrong}"

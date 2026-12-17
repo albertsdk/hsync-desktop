@@ -98,11 +98,11 @@ def format_relative(epoch: float, now: float | None = None) -> str:
     if delta < _SECONDS_PER_MINUTE:
         return tr("time.just_now")
     if delta < _SECONDS_PER_HOUR:
-        return tr("time.minutes_ago").replace("{count}", str(int(delta // _SECONDS_PER_MINUTE)))
+        return tr("time.minutes_ago", int(delta // _SECONDS_PER_MINUTE))
     if delta < _SECONDS_PER_DAY:
-        return tr("time.hours_ago").replace("{count}", str(int(delta // _SECONDS_PER_HOUR)))
+        return tr("time.hours_ago", int(delta // _SECONDS_PER_HOUR))
     if delta < _RELATIVE_LIMIT_SECONDS:
-        return tr("time.days_ago").replace("{count}", str(int(delta // _SECONDS_PER_DAY)))
+        return tr("time.days_ago", int(delta // _SECONDS_PER_DAY))
     return format_absolute(epoch)
 
 
@@ -112,6 +112,14 @@ def format_absolute(epoch: float) -> str:
         return ""
     moment = QDateTime.fromSecsSinceEpoch(int(epoch))
     return QLocale().toString(moment, QLocale.FormatType.ShortFormat)
+
+
+def last_attempt_warning(stamp: SyncStamp) -> str:
+    """The tooltip sentence naming the last attempt's failed transfers and conflicts."""
+    return tr("tip.last_sync_warn").format(
+        failed=tr("problems.failures", stamp.last_attempt_failed_count),
+        conflicts=tr("sync.conflicts_count", stamp.last_attempt_conflicts),
+    )
 
 
 def to_display(stamp: SyncStamp, now: float | None = None) -> tuple[str, str]:
@@ -132,18 +140,10 @@ def to_display(stamp: SyncStamp, now: float | None = None) -> tuple[str, str]:
         never = tr("status.sync_never")
         if not stamp.warning:
             return never, never
-        return never, tr("tip.last_sync_warn").format(
-            failed=stamp.last_attempt_failed_count, conflicts=stamp.last_attempt_conflicts
-        )
+        return never, last_attempt_warning(stamp)
     relative = format_relative(stamp.last_success_at, now)
     absolute = format_absolute(stamp.last_success_at)
-    verdict = (
-        tr("tip.last_sync_warn").format(
-            failed=stamp.last_attempt_failed_count, conflicts=stamp.last_attempt_conflicts
-        )
-        if stamp.warning
-        else tr("tip.last_sync_ok")
-    )
+    verdict = last_attempt_warning(stamp) if stamp.warning else tr("tip.last_sync_ok")
     tooltip = f"{tr('tip.last_sync_absolute').replace('{time}', absolute)} · {verdict}"
     if stamp.last_attempt_failed and stamp.last_attempt_at >= stamp.last_success_at:
         return tr("status.last_sync_failed").replace("{when}", relative), tooltip

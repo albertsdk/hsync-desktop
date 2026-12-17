@@ -21,6 +21,7 @@ from hsync_common.format import format_bytes
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QComboBox,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hsync_desktop.engine.async_probe import AsyncProbe, ProbeOutcome
 from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon, themed_icon
@@ -70,6 +72,8 @@ _MIN_HEIGHT = 520
 REACH_LAN = "lan"
 REACH_CONFIGURED = "configured"
 REACH_ANOTHER = "another"
+# The create wizard's reach step (direction, content, options, reach, review).
+_REACH_PAGE = 3
 
 
 def _direction_label_key(direction: str) -> str:
@@ -346,6 +350,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         preflight_start: Callable[[TemporarySharePlan], str | None] | None = None,
         confirm_start: Callable[[], bool] | None = None,
         configured_endpoints: tuple[str, ...] = (),
+        probe_rendezvous: Callable[[str], ProbeOutcome] | None = None,
     ) -> None:
         super().__init__(
             tr("temporary.create.title"),
@@ -364,6 +369,12 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             confirm_start=confirm_start,
         )
         self._configured_endpoints = configured_endpoints
+        self._probe_rendezvous = probe_rendezvous
+        # The typed list the last probe confirmed: Next re-probes only after an edit.
+        self._reach_verified: str | None = None
+        self._reach_probing: str | None = None
+        self._reach_probe = AsyncProbe(self)
+        self._reach_probe.done.connect(self._on_reach_probe_done)
         self._reach = REACH_LAN
         self._direction = "bidirectional"
 
@@ -449,17 +460,21 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         self._reach_group.addButton(lan_card.radio)
         lan_card.selected.connect(self._on_reach)
         reach_layout.addWidget(lan_card)
+        self._reach_saved = QComboBox(reach_page)
+        self._reach_saved.addItems(list(configured_endpoints))
+        self._reach_saved.setAccessibleName(tr("temporary.reach.saved_label"))
+        self._reach_saved.setVisible(False)
         if configured_endpoints:
-            configured = ", ".join(configured_endpoints)
             configured_card = RadioCard(
                 REACH_CONFIGURED,
                 tr("temporary.reach.configured"),
-                tr("temporary.reach.configured.desc").replace("{endpoints}", configured),
+                tr("temporary.reach.configured.desc"),
             )
             self._reach_cards[REACH_CONFIGURED] = configured_card
             self._reach_group.addButton(configured_card.radio)
             configured_card.selected.connect(self._on_reach)
             reach_layout.addWidget(configured_card)
+            reach_layout.addWidget(self._reach_saved)
         another_card = RadioCard(
             REACH_ANOTHER, tr("temporary.reach.another"), tr("temporary.reach.another.desc")
         )
@@ -467,12 +482,16 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         self._reach_group.addButton(another_card.radio)
         another_card.selected.connect(self._on_reach)
         reach_layout.addWidget(another_card)
+        self._reach_error = _warning_label(tr("temporary.reach.endpoints_invalid"))
         self._reach_endpoints = QLineEdit(reach_page)
         self._reach_endpoints.setPlaceholderText(tr("temporary.reach.endpoints_placeholder"))
         self._reach_endpoints.setVisible(False)
         self._reach_endpoints.setAccessibleName(tr("temporary.reach.endpoints_label"))
+        self._reach_endpoints.textEdited.connect(self._reach_error.hide)
         reach_layout.addWidget(self._reach_endpoints)
-        self._reach_error = _warning_label(tr("temporary.reach.endpoints_invalid"))
+        self._reach_status = QLabel(tr("common.checking"), reach_page)
+        self._reach_status.hide()
+        reach_layout.addWidget(self._reach_status)
         reach_layout.addWidget(self._reach_error)
         reach_layout.addStretch(1)
         lan_card.set_selected(True)
@@ -578,6 +597,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             (key for key, card in self._reach_cards.items() if card.is_selected()),
             REACH_LAN,
         )
+        self._reach_saved.setVisible(self._reach == REACH_CONFIGURED)
         self._reach_endpoints.setVisible(self._reach == REACH_ANOTHER)
         self._reach_error.hide()
 
@@ -599,7 +619,8 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
 
     def _reach_endpoints_for_plan(self) -> tuple[str, ...]:
         if self._reach == REACH_CONFIGURED:
-            return self._configured_endpoints
+            chosen = self._reach_saved.currentText()
+            return (chosen,) if chosen else ()
         if self._reach == REACH_ANOTHER:
             normalized = self._reach_endpoints_value()
             return tuple(normalized.split(",")) if normalized else ()
@@ -617,11 +638,57 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         )
         return tr(key).replace("{endpoints}", joined)
 
+    def _on_next(self) -> None:
+        """Probe a typed discovery server before leaving the reach step.
+
+        A server that does not answer would make every invite unusable, so the
+        reach step only advances once the list answered; an unchanged list is
+        not probed twice.
+        """
+        if (
+            self._index == _REACH_PAGE
+            and self._reach == REACH_ANOTHER
+            and self._probe_rendezvous is not None
+        ):
+            normalized = self._reach_endpoints_value()
+            if normalized is not None and normalized != self._reach_verified:
+                self._start_reach_probe(normalized)
+                return
+        super()._on_next()
+
+    def _start_reach_probe(self, normalized: str) -> None:
+        probe = cast(Callable[[str], ProbeOutcome], self._probe_rendezvous)
+        self._reach_probing = normalized
+        self._set_reach_busy(True)
+        self._reach_probe.start(lambda: probe(normalized))
+
+    def _set_reach_busy(self, busy: bool) -> None:
+        self._reach_error.hide()
+        self._error.hide()
+        self._reach_status.setVisible(busy)
+        for widget in (self._next, self._back, self._reach_endpoints):
+            widget.setEnabled(not busy)
+        for card in self._reach_cards.values():
+            card.setEnabled(not busy)
+
+    def _on_reach_probe_done(self, outcome: object) -> None:
+        self._set_reach_busy(False)
+        if isinstance(outcome, ProbeOutcome) and outcome.ok:
+            self._reach_verified = self._reach_probing
+            super()._on_next()
+            return
+        self._reach_error.setText(tr("temporary.reach.endpoints_unreachable"))
+        self._reach_error.show()
+
+    def done(self, result: int) -> None:
+        self._reach_probe.cancel()
+        super().done(result)
+
     def validate_page(self, index: int) -> str | None:
         if index == 1:
             _mode, _folder, _sources, problem = self._selection.selection()
             return problem
-        if index == 3:
+        if index == _REACH_PAGE:
             if self._reach == REACH_ANOTHER and self._reach_endpoints_value() is None:
                 # Keep the inline error as the specific message; the shared banner
                 # carries the same reason so Next never advances on an invalid list.

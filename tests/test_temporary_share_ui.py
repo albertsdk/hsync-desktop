@@ -1851,3 +1851,177 @@ class TestStartSpaceBlock:
             required_bytes=10_000,
         )
         assert window._temporary_start_problem(plan) is None
+
+
+class TestSavedDiscoveryServers:
+    """The reach step offers the saved servers and checks a typed one answers."""
+
+    def test_the_saved_list_offers_each_server_and_the_plan_takes_the_choice(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(
+            initial_folder=tmp_path,
+            configured_endpoints=("rdv.example.net", "rdv2.example.net:8443"),
+        )
+        qtbot.addWidget(wizard)
+        assert wizard._reach_saved.isHidden()
+
+        wizard._reach_cards[REACH_CONFIGURED].set_selected(True)
+        assert not wizard._reach_saved.isHidden()
+        assert [wizard._reach_saved.itemText(i) for i in range(2)] == [
+            "rdv.example.net",
+            "rdv2.example.net:8443",
+        ]
+        wizard._reach_saved.setCurrentIndex(1)
+        assert wizard.build_plan().endpoints == ("rdv2.example.net:8443",)
+
+    @staticmethod
+    def _typed(qtbot, tmp_path, outcome):
+        from hsync_desktop.engine.async_probe import ProbeOutcome
+
+        probed: list[str] = []
+
+        def probe(normalized: str) -> ProbeOutcome:
+            probed.append(normalized)
+            return ProbeOutcome(outcome)
+
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path, probe_rendezvous=probe)
+        qtbot.addWidget(wizard)
+        wizard._show_page(3)
+        wizard._reach_cards[REACH_ANOTHER].set_selected(True)
+        wizard._reach_endpoints.setText("rdv.example.net")
+        return wizard, probed
+
+    def test_a_typed_server_that_answers_reaches_the_review_once_probed(self, qtbot, tmp_path):
+        wizard, probed = self._typed(qtbot, tmp_path, True)
+
+        wizard._on_next()
+        qtbot.waitUntil(lambda: wizard._index == 4)
+        assert probed == ["rdv.example.net"]
+
+        wizard._show_page(3)
+        wizard._on_next()
+        assert wizard._index == 4
+        assert probed == ["rdv.example.net"]
+
+    def test_a_typed_server_that_does_not_answer_keeps_the_reach_step(self, qtbot, tmp_path):
+        wizard, probed = self._typed(qtbot, tmp_path, False)
+
+        wizard._on_next()
+        qtbot.waitUntil(lambda: not wizard._reach_error.isHidden())
+        assert wizard._index == 3
+        assert wizard._reach_error.text() == tr("temporary.reach.endpoints_unreachable")
+        assert wizard._next.isEnabled()
+        assert probed == ["rdv.example.net"]
+
+
+class TestSessionFeedback:
+    """The banner, the participant count and the toast follow the session state."""
+
+    def test_the_creator_leaves_starting_once_the_share_is_ready(self, window, tmp_path):
+        session = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        window._temporary_session = session
+        window._temporary_state = "starting"
+        # The first readiness opens the modal invite dialog: a test must not block on it.
+        window._temporary_invite_auto_opened = True
+        window._show_temporary_progress("temporary.toast.starting")
+        try:
+            window._render_temporary_banner()
+            assert tr("temporary.state.starting") in window._temporary_banner._detail.text()
+
+            window._on_temporary_host_ready(CREATOR, FINGERPRINT)
+
+            assert window._temporary_state == "running"
+            assert tr("temporary.state.starting") not in window._temporary_banner._detail.text()
+            assert window._info_banner.isHidden()
+        finally:
+            window._temporary_session = None
+            window._temporary_state = "idle"
+
+    def test_a_participant_that_loses_the_creator_counts_only_itself(self, window, tmp_path):
+        session = _session(
+            TemporarySharePlan(
+                role="joiner",
+                direction="download-only",
+                password=PASSWORD,
+                share_name="hsync_" + "0123456789abcdef" * 2,
+            ),
+            tmp_path,
+        )
+        window._temporary_session = session
+        try:
+            window._on_temporary_peers(2, 2)
+            window._render_temporary_banner()
+            assert tr("temporary.banner.participants", 2) in (
+                window._temporary_banner._detail.text()
+            )
+
+            window._mark_group_roster_stale()
+
+            detail = window._temporary_banner._detail.text()
+            assert tr("temporary.banner.participants", 1) in detail
+            window._render_temporary_banner()
+            assert tr("temporary.banner.participants", 1) in (
+                window._temporary_banner._detail.text()
+            )
+        finally:
+            window._temporary_session = None
+
+    def test_the_creator_count_ignores_a_stale_roster(self, window, tmp_path):
+        session = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        window._temporary_session = session
+        try:
+            window._on_temporary_peers(3, 3)
+            window._mark_group_roster_stale()
+            assert tr("temporary.banner.participants", 3) in (
+                window._temporary_banner._detail.text()
+            )
+        finally:
+            window._temporary_session = None
+
+    def test_ending_announces_the_stop_then_confirms_it(self, window, tmp_path, monkeypatch):
+        session = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        window._temporary_session = session
+        window._temporary_state = "running"
+        shown: list[tuple[str, str]] = []
+        real_show = window._show_info_banner
+
+        def record(message, auto_hide_ms=None, kind="info", **kwargs):
+            shown.append((kind, message))
+            real_show(message, auto_hide_ms, kind, **kwargs)
+
+        monkeypatch.setattr(window, "_show_info_banner", record)
+        monkeypatch.setattr(window, "_stop_temporary_engine", lambda: None)
+        monkeypatch.setattr(window, "_finish_temporary_cleanup", lambda _s: True)
+        monkeypatch.setattr(window, "_restore_temporary_path", lambda: None)
+        try:
+            window._end_temporary_session(after_sync=True)
+        finally:
+            window._temporary_session = None
+            window._temporary_state = "idle"
+
+        assert shown == [
+            ("progress", tr("temporary.toast.ending")),
+            ("success", tr("temporary.log.auto_ended")),
+        ]
+
+    def test_a_failed_start_withdraws_the_starting_toast(self, window, tmp_path):
+        session = _session(
+            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
+            tmp_path,
+        )
+        window._show_temporary_progress("temporary.toast.starting")
+        assert not window._info_banner.isHidden()
+        with patch("hsync_desktop.main_window.temporary_share.cleanup_session"):
+            window._discard_failed_temporary_session(session)
+        assert window._info_banner.isHidden()
+
+    def test_the_create_entry_reads_create(self, window):
+        assert tr("temporary.menu.create") == "Create temporary share…"

@@ -303,5 +303,4 @@ def _classify_file(filepath: str) -> tuple[str, str]:
 
 def folder_count_text(count: int) -> str:
     """Localized item count for a folder row ("1 elemento", "N elementi")."""
-    key = "folder.item" if count == 1 else "folder.items"
-    return tr(key).format(count=count)
+    return tr("folder.items", count)

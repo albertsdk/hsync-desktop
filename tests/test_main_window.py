@@ -2823,7 +2823,7 @@ class TestInfoToast:
         window._on_process_finished(0, "normal")
 
         assert window._info_banner_kind == "error"
-        expected = tr("notif.transfers_failed").replace("{count}", "2")
+        expected = tr("notif.transfers_failed", 2)
         assert expected in window._info_banner_label.text()
 
     def test_a_deferred_transfer_is_logged_as_a_warning_not_a_problem(self, window, tmp_path):
@@ -2877,15 +2877,11 @@ class TestInfoToast:
 
         assert window._info_banner_kind == "error"
         assert not window._info_banner.isHidden()
-        assert (
-            tr("notif.transfers_failed").replace("{count}", "1") in window._info_banner_label.text()
-        )
+        assert tr("notif.transfers_failed", 1) in window._info_banner_label.text()
 
         window._on_transfer_failed("upload", str(tmp_path / "other.bin"), "boom")
 
-        assert (
-            tr("notif.transfers_failed").replace("{count}", "2") in window._info_banner_label.text()
-        )
+        assert tr("notif.transfers_failed", 2) in window._info_banner_label.text()
 
 
 class TestProblemsBadge:
@@ -5769,7 +5765,7 @@ class TestSyncState:
 
         window._on_preview_ended()
 
-        expected = tr("sync.state.pending_other").replace("{count}", "3")
+        expected = tr("sync.state.pending_other", 3)
         assert window._sync_state_label.text() == expected
 
     def test_pending_work_invites_the_click(self, window, tmp_path, monkeypatch):
@@ -5853,9 +5849,7 @@ class TestSyncState:
         assert window._sync_state[0] == "waiting_inventory"
         # The bar states the reason (a shorter form of the same fact) and the
         # state itself stays in the tooltip.
-        assert window._sync_state_label.text() == tr("sync.state.stale_waiting").replace(
-            "{count}", "1"
-        )
+        assert window._sync_state_label.text() == tr("sync.state.stale_waiting", 1)
         assert tr("tip.sync_state") in window._sync_state_label.toolTip()
 
     def test_no_device_pending_reads_no_devices(self, window):
@@ -6050,9 +6044,7 @@ class TestSyncState:
 
         window._on_file_transferred("↓", "/share/a.bin", 10)
 
-        assert window._sync_state_label.text() == tr("sync.state.pending_other").replace(
-            "{count}", "1"
-        )
+        assert window._sync_state_label.text() == tr("sync.state.pending_other", 1)
 
     def test_a_transfer_while_checking_settles_from_the_plan_rows(self, window):
         """A file actually moving proves the peer is reconciled, not "checking"."""
@@ -6623,9 +6615,9 @@ class TestPerDeviceSyncState:
         )
 
         label = window._sync_state_label
-        assert label.text() == tr("sync.state.stale_waiting").replace("{count}", "2")
+        assert label.text() == tr("sync.state.stale_waiting", 2)
         tooltip = label.toolTip()
-        assert tooltip.startswith(tr("tip.stale_waiting").replace("{count}", "2"))
+        assert tooltip.startswith(tr("tip.stale_waiting", 2))
         # The reason, not the device ids: the bar and its first line stay short.
         assert "BBBBBBBB" not in tooltip and "CCCCCCCC" not in tooltip
 
@@ -6633,9 +6625,7 @@ class TestPerDeviceSyncState:
         window._on_status_pass_started()
         window._on_status_pass_ended({"outcome": "awaiting_inventory"})
 
-        assert window._sync_state_label.text() == tr("sync.state.stale_waiting").replace(
-            "{count}", "1"
-        )
+        assert window._sync_state_label.text() == tr("sync.state.stale_waiting", 1)
 
     def test_the_tooltip_carries_the_full_wording_and_the_last_check(self, window):
         from hsync_desktop.sync_stamp import format_absolute
@@ -7518,7 +7508,7 @@ class TestFileMenuMultiSelection:
         text = window._log_view.toPlainText()
 
         assert tr("ctx.trash_queued") in text
-        assert tr("ctx.trash_queued_many").format(count=3) in text
+        assert tr("ctx.trash_queued_many", 3) in text
 
     def test_an_empty_selection_disables_the_whole_menu(self, window):
         table = self._setup(window, "a.bin")
@@ -7732,7 +7722,7 @@ class TestSendReport:
             "done", direction="upload-only", count=3, send_report=(3, 0)
         )
 
-        assert messages == [tr("sync.sel_sent_fmt").replace("{count}", "3")]
+        assert messages == [tr("sync.sel_sent_fmt", 3)]
 
     def test_a_receive_never_uses_the_send_report(self, window):
         messages: list[str] = []
@@ -7742,7 +7732,7 @@ class TestSendReport:
             "done", direction="download-only", count=2, send_report=(2, 1)
         )
 
-        assert messages == [tr("sync.sel_received_fmt").replace("{count}", "2")]
+        assert messages == [tr("sync.sel_received_fmt", 2)]
 
     def test_the_counters_are_forwarded_from_the_engine_event(self, window):
         """The engine payload carries the two keys; the window must not lose them."""

@@ -30,12 +30,10 @@ class TestRelativeWording:
 
     def test_minutes_hours_and_days(self):
         # Against ``tr``, not a literal: another test may leave a language set.
-        def ago(key: str, count: int) -> str:
-            return tr(key).replace("{count}", str(count))
-
-        assert format_relative(NOW - 3 * MINUTE, NOW) == ago("time.minutes_ago", 3)
-        assert format_relative(NOW - 2 * HOUR, NOW) == ago("time.hours_ago", 2)
-        assert format_relative(NOW - 3 * DAY, NOW) == ago("time.days_ago", 3)
+        assert format_relative(NOW - 3 * MINUTE, NOW) == tr("time.minutes_ago", 3)
+        assert format_relative(NOW - 2 * HOUR, NOW) == tr("time.hours_ago", 2)
+        assert format_relative(NOW - 3 * DAY, NOW) == tr("time.days_ago", 3)
+        assert format_relative(NOW - 1 * DAY, NOW) == tr("time.days_ago", 1)
 
     def test_beyond_a_week_the_date_takes_over(self):
         """A relative wording stops helping on a scale of weeks."""
@@ -96,7 +94,12 @@ class TestDisplay:
         assert bar.startswith(tr("status.last_sync").split("{when}")[0])
         assert "⚠" in bar
         assert stamp.last_attempt_failed is False
-        assert tr("tip.last_sync_warn").format(failed=0, conflicts=2) in tooltip
+        assert (
+            tr("tip.last_sync_warn").format(
+                failed=tr("problems.failures", 0), conflicts=tr("sync.conflicts_count", 2)
+            )
+            in tooltip
+        )
 
 
 class TestPersistence:

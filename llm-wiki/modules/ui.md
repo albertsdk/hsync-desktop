@@ -1658,7 +1658,11 @@ clickable. In the breadcrumb a parent segment navigates to its folder, while the
 current segment — the folder the list already shows — re-scans it instead of
 performing a dead navigation (`hsync_desktop/file_panel/panel.py::FilePanel._on_breadcrumb_clicked`),
 so a click never navigates to the folder already displayed; the root icon stays
-inert when the list already shows the root.
+inert when the list already shows the root. A reload resets the table's
+navigation to the root without `path_changed`, so
+`hsync_desktop/file_panel/panel.py::FilePanel.clear` re-renders the breadcrumb and
+the back/forward/up buttons itself (otherwise a temporary share started after
+browsing a subfolder kept the old path).
 
 **Path-bar menu**: the breadcrumb label and the root icon carry a context menu
 (`Qt.ContextMenuPolicy.CustomContextMenu`) whose entries act on the segment under
@@ -2014,7 +2018,7 @@ coverage: `file_status` carries `holders`/`devices`, and
 surface reports — `SyncStamp` (last **successful** cycle, last **attempt** with the
 engine's `failed`/`conflicts` counters, last answered comparison), `to_display`
 (short relative phrase + absolute tooltip carrying `tip.last_sync_ok` /
-`tip.last_sync_warn`), `format_relative`/`format_absolute`, and
+`tip.last_sync_warn`, the latter built by `last_attempt_warning`), `format_relative`/`format_absolute`, and
 `save_stamp`/`load_stamp` (`QSettings`, per share path). `EventsMixin._record_cycle_outcome`
 stamps a cycle from `sync_complete`'s counters (`EventsMixin._on_sync_completed`,
 i.e. the `sync_complete` that `hsync-client/hsync_client/sync/cycle.py::_finalize_cycle`
@@ -2341,7 +2345,7 @@ into extra sections.
 | Name prompt | `widgets/name_dialog.py` | `ask_name` (`hsync_desktop/widgets/name_dialog.py::ask_name`) — the one single-field prompt (rename/new/duplicate share, file rename): `NAME_DIALOG_MIN_WIDTH` floor so a long title is never clipped, verb label from locale keys, `style_ok_cancel_button_box` icons, optional `(start, length)` pre-selection |
 | Form rows | `widgets/forms.py` | `add_row` (`hsync_desktop/widgets/forms.py::add_row`) — the labelled `QFormLayout` row shared by the Settings dialog and the setup wizard: caption in the label column, control in the field column, `setBuddy` for focus/mnemonics, alignment left to the platform style hints |
 | Fonts | `fonts.py` | `resolve_system_fonts` (`hsync_desktop/fonts.py::resolve_system_fonts`), `apply_system_fonts` (`hsync_desktop/fonts.py::apply_system_fonts`), `ui_font` (`hsync_desktop/fonts.py::ui_font`), `monospace_font` (`hsync_desktop/fonts.py::monospace_font`), `table_font` (`hsync_desktop/fonts.py::table_font`), `small_monospace_font` (`hsync_desktop/fonts.py::small_monospace_font`), `log_monospace_font` (`hsync_desktop/fonts.py::log_monospace_font`) — desktop UI/monospace fonts + text scaling |
-| Icons | `icons.py` | themed SVG load `_load_themed_svg` (`hsync_desktop/icons.py::_load_themed_svg`), `icon` (`hsync_desktop/icons.py::icon`)/`themed_icon` (`hsync_desktop/icons.py::themed_icon`), cache `clear_icon_cache` (`hsync_desktop/icons.py::clear_icon_cache`) |
+| Icons | `icons.py` | themed SVG load `_load_themed_svg` (`hsync_desktop/icons.py::_load_themed_svg`) through the paint-time engine `_ThemedSvgEngine` (`hsync_desktop/icons.py::_ThemedSvgEngine`) and the theme colour `theme_icon_color` (`hsync_desktop/icons.py::theme_icon_color`), `icon` (`hsync_desktop/icons.py::icon`)/`themed_icon` (`hsync_desktop/icons.py::themed_icon`), cache `clear_icon_cache` (`hsync_desktop/icons.py::clear_icon_cache`) |
 | Tray | `hsync_desktop/system_tray.py::SystemTray` | tray icon/menu, including the **Notifications** pause submenu (`pause_notifications_requested`, `show_notifications_paused`); `_make_icon` (`hsync_desktop/system_tray.py::_make_icon`) |
 | Notifications | `hsync_desktop/notifications.py::NotificationManager` + `hsync_desktop/notification_batch.py::SyncNotificationBatch` | OS notifications gated by the notifications pref, the tray being visible and the tray pause; suppressed while the main window is in the foreground (`is_foreground` callback wired in `main.py`); sync activity leaves as one notification per burst (*Sync activity is coalesced*) |
 | Single instance | `hsync_desktop/single_instance.py::SingleInstance` | reject a 2nd launch |
@@ -2378,6 +2382,28 @@ honouring it as a request for English made the same user get a different
 language from a terminal and from autostart ([decisions.md](../decisions.md)).
 `hsync_desktop/i18n.py::_language_from_locale` maps a POSIX locale name
 (`it`, `it_IT`, `it_IT.UTF-8`, `it_IT@euro`) to its supported base code.
+
+**Counted messages.** A message whose wording changes with a number is stored once
+per plural category, as `<key>#<category>`, and read with `tr(key, count)`
+(`hsync_desktop/i18n.py::tr`), which picks the form through
+`hsync_desktop/i18n.py::plural_category` (CLDR integer rules) and fills `{count}`.
+`hsync_desktop/i18n.py::PLURAL_CATEGORIES` lists each language's categories:
+`one`/`other` for the Germanic and Romance locales (French and Portuguese put 0 in
+`one`), `other` only for Chinese and Japanese, `one`/`few`/`many` for Russian and
+Polish. English splits every counted message, so a caller that forgets the count
+shows the bare key in the reference language; another locale keeps a message
+whole when its wording does not change with the count (Japanese always, a Russian
+`Label: {count}` form). `tr(key, count)` on a message without forms only fills
+`{count}`, so the generic renderers
+(`hsync_desktop/warnings.py::warning_text`,
+`hsync_desktop/main_window/events.py::EventsMixin._stale_text`) pass the payload's
+count to every message. A sentence with two counts takes one count as `{count}`
+and the other as a counted phrase of its own (`tip.last_sync_warn` with
+`problems.failures` and `sync.conflicts_count`, `exclusions.summary` with
+`exclusions.rules_count`, `preview_summary.warning_delete_recoverable` with
+`common.days_count`). `tests/test_locales.py::TestTranslationConsistency` checks
+that every locale carries the same messages, that a split message holds exactly its
+language's categories, and that every form keeps the English placeholders.
 
 `hsync_desktop/i18n.py::set_language` is the **only** writer of
 `appearance/language`; `hsync_desktop/settings/dialog.py::SettingsDialog._persist_appearance`
@@ -2508,8 +2534,19 @@ of truth) and a single line by `hsync_desktop/main_window/ui.py::_LOG_LINE_MAX_C
 sequence is never cut in half, marked with `…`).
 
 Dialog buttons use the **bundled (app-theme)** icons: `icon(name)` always prefers
-the bundled SVG (recoloured per light/dark) over the system theme, falling back
-to the system theme only when no bundled icon exists. The application icon
+the bundled SVG over the system theme, falling back to the system theme only
+when no bundled icon exists. A bundled icon is drawn by
+`hsync_desktop/icons.py::_ThemedSvgEngine`, which resolves the SVG's
+`currentColor` when Qt asks for a pixmap (`theme_icon_color`), not when the icon
+is created: an icon already set on an open window (the Settings dialog where the
+theme is switched included) follows a live theme switch on the repaint the
+stylesheet change triggers, and the SVG renders sharp at any size and device
+pixel ratio. `themed_icon(name, color)` fixes the colour and ignores the theme.
+A pixmap copied into a `QLabel` is static and still needs
+`UiBuildMixin._refresh_icons_for_theme`. The Start/Stop/Compare buttons
+(`UiBuildMixin._apply_button_styles`) draw a white glyph on their coloured face
+when enabled and the theme's own `icon(name)` when disabled, since a disabled
+button has the theme's face. The application icon
 `hsync-desktop` is bundled in `resources/icons/` and applied in
 `hsync_desktop/main.py::_configure_app` together with `setDesktopFileName("hsync-desktop")`, so
 the running window's WM_CLASS/app_id matches `hsync-desktop.desktop` and the

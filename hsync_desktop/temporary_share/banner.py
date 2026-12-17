@@ -99,9 +99,7 @@ class TemporaryShareBanner(QFrame):
         # dialogs (invite/end/recovery).
         self._title.setText(tr("temporary.banner.generic"))
         detail = tr(self._direction_key)
-        detail = f"{detail} · " + tr("temporary.banner.participants").replace(
-            "{count}", str(self._participants)
-        )
+        detail = f"{detail} · " + tr("temporary.banner.participants", self._participants)
         if self._remaining:
             detail = f"{detail} · {self._remaining}"
         self._detail.setText(detail)

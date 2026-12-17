@@ -465,7 +465,7 @@ class UiBuildMixin:
         elif not self._log_levels:
             text = tr("log.levels_none")
         else:
-            text = tr("log.levels_count").format(count=groups_on)
+            text = tr("log.levels_count", groups_on)
         self._log_levels_button.setText(text)
 
     @Slot(str)
@@ -929,10 +929,10 @@ class UiBuildMixin:
         failures = [problem for problem in problems if problem.kind == FAILURE]
         warnings = [problem for problem in problems if problem.kind == WARNING]
         if failures:
-            lines.append(tr("problems.failures").replace("{count}", str(len(failures))))
+            lines.append(tr("problems.failures", len(failures)))
             lines.extend(UiBuildMixin._problem_line(problem) for problem in failures)
         if warnings:
-            lines.append(tr("problems.warnings").replace("{count}", str(len(warnings))))
+            lines.append(tr("problems.warnings", len(warnings)))
             lines.extend(UiBuildMixin._problem_line(problem) for problem in warnings)
         return "\n".join(lines)
 
@@ -959,7 +959,7 @@ class UiBuildMixin:
         msg = QMessageBox(self)
         msg.setIcon(QMessageBox.Icon.Warning)
         msg.setWindowTitle(tr("guard.override_title"))
-        msg.setText(tr("guard.override_msg").replace("{deletes}", str(self._guard_pause_deletes)))
+        msg.setText(tr("guard.override_msg", self._guard_pause_deletes))
         apply_btn = msg.addButton(
             tr("guard.override_apply"), QMessageBox.ButtonRole.DestructiveRole
         )
@@ -2199,28 +2199,19 @@ class UiBuildMixin:
 
     def _apply_button_styles(self) -> None:
         """Apply colored styles to the Start/Stop/Check-for-changes buttons."""
-        from hsync_desktop.icons import themed_icon
+        from hsync_desktop.icons import icon, themed_icon
 
-        # Start button: green background when enabled
-        self._btn_start.setStyleSheet(
-            _BTN_START_ACTIVE if self._btn_start.isEnabled() else _BTN_IDLE
-        )
-        # Start icon: white when enabled, dark when disabled
-        start_icon_color = "#FFFFFF" if self._btn_start.isEnabled() else "#424242"
-        self._btn_start.setIcon(themed_icon("media-playback-start", start_icon_color))
-
-        # Stop button: red background when enabled
-        self._btn_stop.setStyleSheet(_BTN_STOP_ACTIVE if self._btn_stop.isEnabled() else _BTN_IDLE)
-        # Stop icon: white when enabled, dark when disabled
-        stop_icon_color = "#FFFFFF" if self._btn_stop.isEnabled() else "#424242"
-        self._btn_stop.setIcon(themed_icon("media-playback-stop", stop_icon_color))
-
-        self._btn_preview_changes.setStyleSheet(
-            _BTN_PREVIEW_ACTIVE if self._btn_preview_changes.isEnabled() else _BTN_IDLE
-        )
-        # Check-for-changes icon: white when enabled, dark when disabled
-        preview_icon_color = "#FFFFFF" if self._btn_preview_changes.isEnabled() else "#424242"
-        self._btn_preview_changes.setIcon(themed_icon("view-refresh", preview_icon_color))
+        for button, active_style, icon_name in (
+            (self._btn_start, _BTN_START_ACTIVE, "media-playback-start"),
+            (self._btn_stop, _BTN_STOP_ACTIVE, "media-playback-stop"),
+            (self._btn_preview_changes, _BTN_PREVIEW_ACTIVE, "view-refresh"),
+        ):
+            enabled = button.isEnabled()
+            button.setStyleSheet(active_style if enabled else _BTN_IDLE)
+            # White on the coloured face; a disabled button has the theme's own
+            # face, so its glyph must follow the theme (a fixed dark grey
+            # vanishes on the dark one).
+            button.setIcon(themed_icon(icon_name, "#FFFFFF") if enabled else icon(icon_name))
 
     # ── Actions ──────────────────────────────────────────────────────────
 

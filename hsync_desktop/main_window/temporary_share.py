@@ -18,6 +18,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
+from hsync_common.constants import RDV_DEFAULT_PORT
+from hsync_common.endpoint import parse_endpoint_list
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
@@ -32,7 +34,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop.engine import HsyncEngine
+from hsync_desktop.engine import (
+    REASON_UNREACHABLE,
+    HsyncEngine,
+    ProbeOutcome,
+    fetch_rendezvous_fingerprint,
+    rendezvous_probe_outcome,
+)
 from hsync_desktop.file_panel import FilePanel
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import HEADER_ICON_PX, icon
@@ -117,6 +125,11 @@ class TemporaryShareMixin:
     _temporary_last_counters: dict
     _temporary_copy_dialog: QProgressDialog | None
     _temporary_capability_ok: bool
+    _temporary_progress_shown: bool
+    _info_banner: Any
+    _info_banner_kind: str | None
+    _hide_info_banner: Callable[[], None]
+    _peers_connected: int
     _update_path_display: Callable[[], None]
     _apply_sync_direction_indicator: Callable[[str], None]
     _apply_log_visibility: Callable[[], None]
@@ -170,6 +183,7 @@ class TemporaryShareMixin:
         self._temporary_last_counters = {}
         self._temporary_copy_dialog = None
         self._temporary_capability_ok = False
+        self._temporary_progress_shown = False
 
         widget = cast(QMainWindow, self)
         self._temporary_banner = TemporaryShareBanner(widget.centralWidget())
@@ -419,21 +433,16 @@ class TemporaryShareMixin:
         self._run_temporary_create()
 
     def _configured_rendezvous_endpoints(self) -> tuple[str, ...]:
-        """The operator's rendezvous servers, offered read-only in the reach step."""
-        from PySide6.QtCore import QSettings
+        """The discovery servers of every saved configuration, offered in the reach step."""
+        return self._share_store.rendezvous_endpoints()
 
-        from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
-        from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
-
-        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        raw = str(settings.value("p2p/rendezvous_server_endpoints", "", str)).strip()
-        if not raw:
-            return ()
-        try:
-            normalized = normalize_rendezvous_server_endpoints(raw)
-        except ValueError:
-            return ()
-        return tuple(normalized.split(",")) if normalized else ()
+    def _probe_temporary_rendezvous(self, normalized: str) -> ProbeOutcome:
+        """Check that a typed discovery-server list answers; runs off the UI thread."""
+        binary = self._engine.binary_path
+        if not binary:
+            return ProbeOutcome(False, reason=REASON_UNREACHABLE)
+        endpoints = parse_endpoint_list(normalized, strict=True, default_port=RDV_DEFAULT_PORT)
+        return rendezvous_probe_outcome(binary, endpoints, fetch=fetch_rendezvous_fingerprint)
 
     def _temporary_initial_folder(self) -> Path | None:
         """The folder a wizard opens on, unless it belongs to a persistent share.
@@ -460,6 +469,7 @@ class TemporaryShareMixin:
             preflight_start=self._temporary_start_problem,
             confirm_start=self._confirm_stop_running_sync,
             configured_endpoints=self._configured_rendezvous_endpoints(),
+            probe_rendezvous=self._probe_temporary_rendezvous,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return dialog.return_to_setup()
@@ -585,6 +595,7 @@ class TemporaryShareMixin:
         a failed start keeps the roots for another recovery instead of deleting
         them.
         """
+        self._show_temporary_progress("temporary.toast.starting")
         self._temporary_previous_path = self._local_path
         self._temporary_session = session
         self._temporary_state = "starting"
@@ -608,6 +619,8 @@ class TemporaryShareMixin:
         # and the table renders its leading segments as stray rows.
         self._set_path(str(session.folder))
         self._prepare_engine_run(str(session.folder), persist_path=False)
+        # The run boundary above clears every toast, the starting one included.
+        self._show_temporary_progress("temporary.toast.starting")
         self._p2p_enabled = True
         self._apply_temporary_header()
         args = build_temporary_share_args(session)
@@ -671,6 +684,7 @@ class TemporaryShareMixin:
         self, session: TemporaryShareSession, *, keep_roots: bool = False
     ) -> None:
         """The engine never started: remove empty roots, or keep recovered data."""
+        self._hide_temporary_progress()
         self._temporary_session = None
         self._temporary_state = "idle"
         self._file_panel.set_temporary_drop(False)
@@ -695,6 +709,9 @@ class TemporaryShareMixin:
             return
         self._temporary_session = replace(session, creator_cid=cid, creator_fingerprint=fingerprint)
         self._temporary_ready = True
+        if self._temporary_state == "starting":
+            self._temporary_state = "running"
+            self._hide_temporary_progress()
         self._render_temporary_banner()
         self._append_desktop_log("INFO", tr("temporary.log.ready"))
         if not self._temporary_invite_auto_opened:
@@ -822,6 +839,25 @@ class TemporaryShareMixin:
 
     # ── Banner / countdown / presence ────────────────────────────────────
 
+    def _show_temporary_progress(self, key: str) -> None:
+        """Announce a slow start/end step in the progress toast.
+
+        Starting (pin subprocess, client launch) and ending (bounded wait for the
+        client to exit) block the event loop, so the toast is painted right away:
+        a queued paint would only land once the step is over.
+        """
+        self._show_info_banner(tr(key), kind="progress")
+        self._temporary_progress_shown = True
+        self._info_banner.repaint()
+
+    def _hide_temporary_progress(self) -> None:
+        """Withdraw the start/end toast, never a toast something else showed since."""
+        if not self._temporary_progress_shown:
+            return
+        self._temporary_progress_shown = False
+        if self._info_banner_kind == "progress":
+            self._hide_info_banner()
+
     def _render_temporary_banner(self) -> None:
         session = self._temporary_session
         if session is None:
@@ -870,10 +906,24 @@ class TemporaryShareMixin:
         if session is not None:
             if not session.is_host and self._temporary_state == "starting" and total >= 2:
                 self._temporary_state = "running"
+                self._hide_temporary_progress()
                 self._render_temporary_banner()
             # The banner counts connected devices, self included, so it matches
             # the roster numerator in Details instead of the known-member total.
             self._temporary_banner.set_participants(max(connected, 0))
+
+    def _on_temporary_roster_lost(self) -> None:
+        """A participant that lost the creator reaches nobody but itself.
+
+        The roster a participant shows is the creator's broadcast; once the link
+        to the creator drops no later snapshot arrives, so the banner would keep
+        the last count. The creator's own count stays roster-driven.
+        """
+        session = self._temporary_session
+        if session is None or session.is_host:
+            return
+        self._peers_connected = 1
+        self._temporary_banner.set_participants(1)
 
     @Slot(str, str, int, str)
     def _on_temporary_activity(self, _direction: str, _path: str, _size: int, _id: str) -> None:
@@ -1008,8 +1058,10 @@ class TemporaryShareMixin:
         )
         if after_sync:
             self._temporary_state = "ending"
+            self._show_temporary_progress("temporary.toast.ending")
             self._stop_temporary_engine()
             if self._temporary_state == "cleanup_failed":
+                self._hide_temporary_progress()
                 return
         else:
             dialog = EndShareDialog(
@@ -1025,17 +1077,20 @@ class TemporaryShareMixin:
                 self._apply_temporary_file_policy(session)
                 return
             self._temporary_state = "ending"
+            self._show_temporary_progress("temporary.toast.ending")
             self._stop_temporary_engine()
             if self._temporary_state == "cleanup_failed":
+                self._hide_temporary_progress()
                 return
 
         if not self._finish_temporary_cleanup(session):
+            self._hide_temporary_progress()
             return
         self._restore_temporary_path()
-        self._append_desktop_log(
-            "INFO",
-            tr("temporary.log.auto_ended") if after_sync else tr("temporary.log.ended"),
-        )
+        ended = tr("temporary.log.auto_ended") if after_sync else tr("temporary.log.ended")
+        self._append_desktop_log("INFO", ended)
+        self._temporary_progress_shown = False
+        self._show_info_banner(ended, kind="success")
         self._update_menu_state()
 
     def _apply_temporary_file_policy(self, session: TemporaryShareSession) -> None:
@@ -1334,12 +1389,14 @@ class TemporaryShareMixin:
         except OSError:
             pass
         self._prepare_engine_run(str(session.folder), persist_path=False)
+        self._show_temporary_progress("temporary.toast.starting")
         self._p2p_enabled = True
         self._apply_temporary_header()
         args = build_temporary_share_args(session)
         profile = build_launch_profile(session)
         if not self._start_engine(args, profile=profile):
             self._temporary_state = "client_exited"
+            self._hide_temporary_progress()
             self._render_temporary_banner()
             self._update_menu_state()
             return
@@ -1384,6 +1441,7 @@ class TemporaryShareMixin:
         if self._temporary_state in ("blocked", "ending", "cleanup_failed"):
             return
         self._temporary_state = "client_exited"
+        self._hide_temporary_progress()
         self._render_temporary_banner()
         self._append_desktop_log("WARNING", tr("temporary.log.client_exited"))
         self._update_menu_state()
@@ -1406,6 +1464,7 @@ class TemporaryShareMixin:
             return
         self._temporary_state = "blocked"
         self._temporary_ready = False
+        self._hide_temporary_progress()
         self._invalidate_temporary_invite()
         self._render_temporary_banner()
         self._append_desktop_log("ERROR", tr("temporary.log.blocked"))

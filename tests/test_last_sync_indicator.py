@@ -42,7 +42,12 @@ class TestLastSyncIndicator:
 
         label = _label(window)
         assert label.text() == tr("status.sync_never")
-        assert tr("tip.last_sync_warn").format(failed=2, conflicts=1) in label.toolTip()
+        assert (
+            tr("tip.last_sync_warn").format(
+                failed=tr("problems.failures", 2), conflicts=tr("sync.conflicts_count", 1)
+            )
+            in label.toolTip()
+        )
 
     def test_a_failed_attempt_after_a_success_names_the_failure(self, window):
         window._on_sync_completed({"failed": 0, "conflicts": 0})
@@ -51,7 +56,12 @@ class TestLastSyncIndicator:
 
         label = _label(window)
         assert label.text().startswith(tr("status.last_sync_failed").split("{when}")[0])
-        assert tr("tip.last_sync_warn").format(failed=2, conflicts=0) in label.toolTip()
+        assert (
+            tr("tip.last_sync_warn").format(
+                failed=tr("problems.failures", 2), conflicts=tr("sync.conflicts_count", 0)
+            )
+            in label.toolTip()
+        )
 
     def test_conflicts_alone_warn_without_failing(self, window):
         """Nothing gave up, so the sync stands, but the leftovers stay visible."""
@@ -59,7 +69,12 @@ class TestLastSyncIndicator:
 
         label = _label(window)
         assert "⚠" in label.text()
-        assert tr("tip.last_sync_warn").format(failed=0, conflicts=1) in label.toolTip()
+        assert (
+            tr("tip.last_sync_warn").format(
+                failed=tr("problems.failures", 0), conflicts=tr("sync.conflicts_count", 1)
+            )
+            in label.toolTip()
+        )
 
     def test_a_failed_cycle_keeps_the_last_success(self, window):
         window._on_sync_completed({"failed": 0, "conflicts": 0})

@@ -6,9 +6,37 @@
 import re
 import string
 
+from hsync_desktop.i18n import PLURAL_CATEGORIES, PLURAL_SEPARATOR
 from hsync_desktop.locales import de, en, es, fr, it, ja, nl, pl, pt, ru, zh
 
 ALL_MODULES = [en, it, de, fr, es, pt, zh, ru, nl, pl, ja]
+
+
+def _message_key(key):
+    """The message a translation key belongs to (``a.b#one`` → ``a.b``)."""
+    return key.partition(PLURAL_SEPARATOR)[0]
+
+
+def _message_keys(module):
+    return {_message_key(key) for key in module.translations}
+
+
+def _message_text(module, key):
+    """Every wording of a message: the plain text or all its plural forms."""
+    if key in module.translations:
+        return module.translations[key]
+    prefix = f"{key}{PLURAL_SEPARATOR}"
+    return "\n".join(text for name, text in module.translations.items() if name.startswith(prefix))
+
+
+def _plural_forms(module):
+    """Each counted message of *module* with the plural categories it defines."""
+    forms = {}
+    for key in module.translations:
+        message, separator, category = key.partition(PLURAL_SEPARATOR)
+        if separator:
+            forms.setdefault(message, set()).add(category)
+    return forms
 
 
 class TestTranslationsPresent:
@@ -37,12 +65,29 @@ class TestTranslationConsistency:
     """Test that all languages have consistent keys."""
 
     def test_all_languages_have_same_keys(self):
-        """All languages should have the same translation keys as English."""
-        en_keys = set(en.translations.keys())
+        """All languages carry the same messages as English, plural forms aside."""
+        en_keys = _message_keys(en)
         for module in ALL_MODULES:
-            assert set(module.translations.keys()) == en_keys, (
+            assert _message_keys(module) == en_keys, (
                 f"{module.__name__} has different keys than English"
             )
+
+    def test_plural_forms_match_the_language_categories(self):
+        """A counted message holds exactly its language's plural categories.
+
+        English splits every counted message, so a caller that forgets the count
+        shows the bare key in the reference language; another language may keep
+        a message whole when its wording does not change with the count.
+        """
+        for module in ALL_MODULES:
+            lang = module.__name__.rsplit(".", 1)[-1]
+            forms = _plural_forms(module)
+            for key, categories in forms.items():
+                assert key not in module.translations, f"{module.__name__}:{key}"
+                assert categories == set(PLURAL_CATEGORIES[lang]), f"{module.__name__}:{key}"
+            for key in _plural_forms(en):
+                assert key in forms or key in module.translations, f"{module.__name__}:{key}"
+            assert set(forms) <= set(_plural_forms(en)), module.__name__
 
     def test_identity_check_labels_are_plain_and_shared(self):
         """The three trust labels read just "Identity check" in every locale.
@@ -269,7 +314,7 @@ class TestTerminologyConsistency:
                 "sync.sel_no_devices_msg",
                 "sync.sel_already_synced",
             ):
-                text = module.translations[key].lower()
+                text = _message_text(module, key).lower()
                 for token in tokens_by_locale[name]:
                     assert token not in text, f"{module.__name__}:{key}: {token!r}"
 
@@ -297,11 +342,10 @@ class TestTerminologyConsistency:
         def fields(text):
             return {name for _, name, _, _ in string.Formatter().parse(text) if name}
 
+        expected = {_message_key(key): fields(text) for key, text in en.translations.items()}
         for module in self.ALL:
-            for key, english in en.translations.items():
-                assert fields(module.translations[key]) == fields(english), (
-                    f"{module.__name__}:{key}"
-                )
+            for key, text in module.translations.items():
+                assert fields(text) == expected[_message_key(key)], f"{module.__name__}:{key}"
 
     def test_invite_carries_share_group_and_password(self):
         """The invite must let another device join the same share and group.
@@ -387,7 +431,7 @@ class TestTerminologyConsistency:
         """Deletion protection is worded plainly, never as a "guard"."""
         for module in self.ALL:
             for key in ("notif.sync_paused_title", "notif.sync_paused_msg"):
-                low = module.translations[key].lower()
+                low = _message_text(module, key).lower()
                 for token in ("guard", "garde", "guarda"):
                     assert re.search(rf"\b{token}\b", low) is None, (
                         f"{module.__name__}:{key}:{token}"
@@ -398,7 +442,7 @@ class TestTerminologyConsistency:
         """Deletion protection skips deletions for a cycle; the sync keeps running."""
         en_t = en.translations
         title = en_t["notif.sync_paused_title"].lower()
-        msg = en_t["notif.sync_paused_msg"].lower()
+        msg = _message_text(en, "notif.sync_paused_msg").lower()
         assert "paused" not in title and "paused" not in msg
         assert "skipped" in title and "skipped" in msg
         assert "advanced" in msg
