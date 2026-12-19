@@ -45,7 +45,6 @@ from hsync_desktop.engine.endpoints import (
     build_probe_ssl_context,
     normalize_rendezvous_server_endpoints,
     normalize_server_endpoint,
-    unverified_ssl_context,
 )
 from hsync_desktop.engine.launch import EngineLaunchProfile
 from hsync_desktop.engine.launch_snapshot import LaunchSnapshot
@@ -140,6 +139,5 @@ __all__ = [
     "server_failure_reason",
     "supports_peer_trust",
     "trash_add",
-    "unverified_ssl_context",
     "write_secret_pipe",
 ]

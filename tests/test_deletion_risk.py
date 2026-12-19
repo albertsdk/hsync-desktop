@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import pytest
+from hsync_common.listing import folder_has_user_content
 
 from hsync_desktop.deletion_risk import (
     _ACK_KEY,
@@ -13,7 +14,6 @@ from hsync_desktop.deletion_risk import (
     REASON_DOWNLOAD_ONLY,
     acknowledge,
     acknowledgement,
-    folder_has_user_content,
     forget_acknowledgement,
     is_acknowledged,
 )

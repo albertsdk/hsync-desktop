@@ -592,7 +592,7 @@ run uploads the local-only files instead), so `_check_deletion_risk`
 other direction and when **Simulation Mode** (`sync/dry_run`) is on or when the
 deletion policy is `keep` (`hsync_desktop/settings/cli_args.py::get_deletion_policy`): none of
 them can remove a local file, and an automatic startup run must not be dropped
-for a risk that cannot materialise. `deletion_risk.folder_has_user_content`
+for a risk that cannot materialise. `hsync-common/hsync_common/listing.py::folder_has_user_content`
 skips the entries the engine ignores (`is_hidden_file` / `is_hidden_dir` /
 `.hsynckeep`, the same walk as the client), and `deletion_risk.is_acknowledged`
 ends the gate for a folder and posture the user confirmed with the dialog's
@@ -2442,8 +2442,7 @@ language's categories, and that every form keeps the English placeholders.
 `hsync_desktop/i18n.py::set_language` is the **only** writer of
 `appearance/language`; `hsync_desktop/settings/dialog.py::SettingsDialog._persist_appearance`
 calls it only when the combo changed, so no other appearance commit can store the
-preference. `hsync_desktop/i18n.py::language_diagnostics` exposes the stored value, the
-resolved language and the locale variables for diagnostics.
+preference.
 
 `hsync_desktop/i18n.py::register_language_callback` stores weak references
 (`WeakMethod` for bound methods, `weakref.ref` for functions) and

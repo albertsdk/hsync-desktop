@@ -909,7 +909,7 @@ The validating commit writes the canonical form back into the field
 (`SettingsDialog._server_probe_outcome`) also tries the shared 443 fallback
 (`hsync_common/endpoint.py::server_fallback_url`) so the test agrees with the
 client's startup port resolution, and under `auto` retries
-`hsync_desktop/engine/endpoints.py::unverified_ssl_context` when the chain is
+`hsync-common/hsync_common/tls_context.py::unverified_ssl_context` when the chain is
 not trusted (ADR-0051 TOFU). The authenticated bucket probe resolves the same
 trust (`hsync_desktop/engine/server_trust_probe.py::resolve_bucket_trust`) before
 it sends the API key: `auto` confines an untrusted first sighting to the presented

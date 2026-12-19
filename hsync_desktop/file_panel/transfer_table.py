@@ -68,7 +68,7 @@ from hsync_desktop.file_panel.delegates import ProgressBarDelegate
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
 from hsync_desktop.file_panel.exclusions import rule_label
 from hsync_desktop.file_panel.filter import has_dot_segment
-from hsync_desktop.file_panel.import_ops import validate_sources
+from hsync_desktop.file_panel.import_ops import target_rel_dir, validate_sources
 from hsync_desktop.file_panel.models import (
     _NO_PROGRESS_STATUSES,
     IN_FLIGHT_STALE_SECONDS,
@@ -1756,11 +1756,8 @@ class FileTransferTable(QTableView):
     def _drop_target_rel(self, pos) -> str:
         """Destination folder (relative to the share root) for a drop at ``pos``."""
         index = self.indexAt(pos)
-        if index.isValid():
-            folder = self._folder_rel_at_row(index.row())
-            if folder is not None:
-                return folder
-        return self._current_path
+        hovered = self._folder_rel_at_row(index.row()) if index.isValid() else None
+        return target_rel_dir(hovered, self._current_path)
 
     @staticmethod
     def _drop_sources(event) -> list[str]:

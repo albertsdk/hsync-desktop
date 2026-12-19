@@ -80,7 +80,7 @@ answered) shared by the Settings test and the reach step; each caller injects
 | `get_binary_capabilities_cached` | `hsync_desktop/engine/cli.py::get_binary_capabilities_cached` | `get_binary_capabilities` + QSettings cache (only parsed docs are stored) |
 | `BinaryVersionProbe` | `hsync_desktop/engine/cli.py::BinaryVersionProbe` | async `QProcess` resolver for `--version` (cache hit emits synchronously; hung binary killed after 5 s) |
 | `_probe_settings` | `hsync_desktop/engine/cli.py::_probe_settings` | QSettings accessor (patchable in tests) |
-| `_platform_tag` | `hsync_desktop/engine/cli.py::_platform_tag` | OS/arch tag for bundled-binary lookup |
+| `platform_tag` | `hsync-common/hsync_common/runtime.py::platform_tag` | OS/arch tag for the sibling `dist/` binary lookup |
 
 The version/capabilities probes are cached in `QSettings(SETTINGS_ORG,
 SETTINGS_APP)` under `binary/version_cache` / `binary/capabilities_cache`. An

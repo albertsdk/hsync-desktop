@@ -50,6 +50,9 @@ class LoadingOverlay(QWidget):
         # flashes over the table is worse than none at all. ``delay_ms`` lets a
         # test drive the behaviour without waiting for the real threshold.
         self._scan_delay_ms = delay_ms
+        self._reveal_timer = QTimer(self)
+        self._reveal_timer.setSingleShot(True)
+        self._reveal_timer.timeout.connect(self._reveal)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
         self.setAutoFillBackground(True)
 
@@ -132,24 +135,12 @@ class LoadingOverlay(QWidget):
             # every resize).
             self._show_raised()
             return
-        timer = self._reveal_timer()
-        if timer.isActive():
-            return
-        timer.start(self._delay_ms())
+        if not self._reveal_timer.isActive():
+            self._reveal_timer.start(self._delay_ms())
 
     def _delay_ms(self) -> int:
         """The configured delay, falling back to the shared threshold."""
         return BUSY_DELAY_MS if self._scan_delay_ms is None else self._scan_delay_ms
-
-    def _reveal_timer(self) -> QTimer:
-        """The one-shot timer that reveals the overlay when the delay elapses."""
-        timer = self.__dict__.get("_reveal_timer_obj")
-        if timer is None:
-            timer = QTimer(self)
-            timer.setSingleShot(True)
-            timer.timeout.connect(self._reveal)
-            self._reveal_timer_obj = timer
-        return timer
 
     def _reveal(self) -> None:
         """Reveal the overlay with its spinner.
@@ -198,9 +189,7 @@ class LoadingOverlay(QWidget):
 
     def _cancel_reveal(self) -> None:
         """Cancel the pending reveal, if any (never rescheduled by ``start``)."""
-        timer = self.__dict__.get("_reveal_timer_obj")
-        if timer is not None:
-            timer.stop()
+        self._reveal_timer.stop()
 
     def reset_cancel(self) -> None:
         """Re-arm Cancel for a new import batch.

@@ -29,6 +29,7 @@ from hsync_common.protocol.rdv_tokens import (
     WeakGroupPassphrase,
     validate_group_passphrase,
 )
+from hsync_common.tls_context import unverified_ssl_context
 from PySide6.QtCore import QSettings, QTimer, Signal, Slot
 from PySide6.QtGui import QAction, QKeySequence, QShowEvent
 from PySide6.QtWidgets import (
@@ -131,7 +132,6 @@ from hsync_desktop.engine import (
     probe_server_health,
     provision_share_bucket,
     rendezvous_probe_outcome,
-    unverified_ssl_context,
 )
 from hsync_desktop.engine.server_trust_probe import (
     REASON_TRUST_CHANGED,

@@ -16,10 +16,12 @@ created) and the File actions (reason shown when unsupported).
 
 from __future__ import annotations
 
-import json
-import subprocess
 from dataclasses import dataclass, field
 from functools import lru_cache
+
+from hsync_common.protocol.capabilities import supports_cli_option
+
+from hsync_desktop.engine.cli import get_binary_capabilities
 
 __all__ = ["TemporaryShareCapabilities", "probe_temporary_capabilities"]
 
@@ -50,46 +52,20 @@ class TemporaryShareCapabilities:
 
 
 def _probe(binary: str) -> TemporaryShareCapabilities:
-    try:
-        result = subprocess.run(
-            [binary, "--capabilities-json"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
+    document = get_binary_capabilities(binary)
+    if document is None:
         return TemporaryShareCapabilities(False, "probe_failed")
-    if result.returncode != 0:
-        return TemporaryShareCapabilities(False, "probe_failed")
-    try:
-        document = json.loads(result.stdout)
-    except ValueError:
-        return TemporaryShareCapabilities(False, "invalid_document")
-    if not isinstance(document, dict):
-        return TemporaryShareCapabilities(False, "invalid_document")
-    options = document.get("cli_options")
-    p2p_options = options.get("p2p") if isinstance(options, dict) else None
-    if not isinstance(p2p_options, list):
-        return TemporaryShareCapabilities(False, "missing_options")
-    available = {str(option) for option in p2p_options}
-    missing = tuple(option for option in _REQUIRED_P2P_OPTIONS if option not in available)
+    app_version = document["app_version"]
+    missing = tuple(
+        option
+        for option in _REQUIRED_P2P_OPTIONS
+        if not supports_cli_option(document, option, "p2p")
+    )
     if missing:
-        return TemporaryShareCapabilities(
-            False,
-            "missing_option",
-            str(document.get("app_version") or ""),
-            missing,
-        )
-    try:
-        schema = int(document.get("events_schema_version") or 0)
-    except (TypeError, ValueError):
-        schema = 0
-    if schema < _MIN_EVENTS_SCHEMA:
-        return TemporaryShareCapabilities(
-            False, "events_contract", str(document.get("app_version") or "")
-        )
-    return TemporaryShareCapabilities(True, app_version=str(document.get("app_version") or ""))
+        return TemporaryShareCapabilities(False, "missing_option", app_version, missing)
+    if document["events_schema_version"] < _MIN_EVENTS_SCHEMA:
+        return TemporaryShareCapabilities(False, "events_contract", app_version)
+    return TemporaryShareCapabilities(True, app_version=app_version)
 
 
 @lru_cache(maxsize=8)

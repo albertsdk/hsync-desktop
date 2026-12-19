@@ -30,10 +30,9 @@ from hsync_common.protocol.tls_trust import (
     evaluate_tls_trust,
     resolve_auto_policy,
 )
-from hsync_common.tls_context import verified_ssl_context
+from hsync_common.tls_context import unverified_ssl_context, verified_ssl_context
 
 from hsync_desktop.engine.cli import add_server_trust, list_server_trust
-from hsync_desktop.engine.endpoints import unverified_ssl_context
 from hsync_desktop.engine.probes import (
     REASON_UNREACHABLE,
     certificate_ssl_context,

@@ -129,7 +129,7 @@ class TestSystemWideLocaleFallback:
 
     @staticmethod
     def _no_process_locale(monkeypatch):
-        for name in i18n._LANGUAGE_ENV_VARS:
+        for name in (*i18n._LOCALE_PRECEDENCE, "LANGUAGE"):
             monkeypatch.delenv(name, raising=False)
 
     @staticmethod
@@ -605,34 +605,6 @@ class TestAutoLanguage:
 
         assert i18n.get_language() == "it"
         assert data["appearance/language"] == "auto"
-
-    def test_diagnostics_report_the_stored_value_and_the_process_locale(self, monkeypatch):
-        self._store(monkeypatch, {"appearance/language": "auto"})
-        for name in i18n._LANGUAGE_ENV_VARS:
-            monkeypatch.delenv(name, raising=False)
-        monkeypatch.setenv("LANG", "C.UTF-8")
-        monkeypatch.setattr(i18n, "_current_lang", "it")
-
-        assert i18n.language_diagnostics() == {
-            "stored": "auto",
-            "resolved": "it",
-            "LC_ALL": None,
-            "LC_MESSAGES": None,
-            "LANG": "C.UTF-8",
-            "LANGUAGE": None,
-        }
-
-    def test_diagnostics_tell_an_absent_preference_from_auto(self, qtbot, monkeypatch, tmp_path):
-        # A real QSettings store: it answers ``""`` (not ``None``) for a missing key.
-        from PySide6.QtCore import QSettings
-
-        store = QSettings(str(tmp_path / "diag.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(i18n, "QSettings", lambda *a, **k: store)
-        assert i18n.language_diagnostics()["stored"] is None
-
-        store.setValue("appearance/language", "auto")
-
-        assert i18n.language_diagnostics()["stored"] == "auto"
 
     def test_set_language_persists_an_explicit_choice(self, monkeypatch):
         data = self._store(monkeypatch, {"appearance/language": "auto"})

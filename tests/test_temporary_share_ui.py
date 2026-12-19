@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import uuid
 from pathlib import Path
@@ -815,6 +816,23 @@ class TestReceivingRoleDrops:
         window._temporary_session = None
 
 
+def _capability_stub(tmp_path, name: str, p2p_options: tuple[str, ...], events_schema: int) -> str:
+    """A POSIX stub binary printing a complete, valid capabilities document."""
+    document = {
+        "schema_version": 1,
+        "app_version": "9.9.9",
+        "protocol_version": {"rest": "api/1", "ws": "ws/1", "p2p": "p2p/2", "rdv": "rdv/1"},
+        "events_schema_version": events_schema,
+        "capabilities": [],
+        "subcommands": [],
+        "cli_options": {"p2p": list(p2p_options)},
+    }
+    script = tmp_path / f"{name}-client"
+    script.write_text(f"#!/usr/bin/env python3\nprint({json.dumps(json.dumps(document))})\n")
+    script.chmod(0o755)
+    return str(script)
+
+
 class TestCapabilityProbe:
     @pytest.mark.skipif(
         sys.platform == "win32",
@@ -823,32 +841,45 @@ class TestCapabilityProbe:
     def test_probe_requires_every_option_and_the_event_schema(self, tmp_path):
         from hsync_desktop.temporary_share.capabilities import probe_temporary_capabilities
 
-        script = tmp_path / "cap-client"
-        script.write_text(
-            "#!/usr/bin/env python3\n"
-            "import json\n"
-            "print(json.dumps({'app_version': '9.9.9', 'events_schema_version': 4, "
-            "'cli_options': {'p2p': ['--temporary-host', '--temporary-creator-cid', "
-            "'--never-master', '--no-delta', '--no-serve-peer-blocks', "
-            "'--no-fetch-from-peers', '--p2p-passphrase-fd', '--events-json-fd', "
-            "'--sync-direction', '--deletion-policy', '--allow-deletions']}}))\n"
+        full = (
+            "--temporary-host",
+            "--temporary-creator-cid",
+            "--never-master",
+            "--no-delta",
+            "--no-serve-peer-blocks",
+            "--no-fetch-from-peers",
+            "--p2p-passphrase-fd",
+            "--events-json-fd",
+            "--sync-direction",
+            "--deletion-policy",
+            "--allow-deletions",
         )
-        script.chmod(0o755)
         # The unauthenticated flags are no longer required: temporary shares
         # always run with a session key.
-        assert probe_temporary_capabilities(str(script)).supported is True
+        assert probe_temporary_capabilities(_capability_stub(tmp_path, "cap", full, 4)).supported
 
-        too_old = tmp_path / "old-client"
-        too_old.write_text(
-            "#!/usr/bin/env python3\n"
-            "import json\n"
-            "print(json.dumps({'app_version': '1.0', 'events_schema_version': 3, "
-            "'cli_options': {'p2p': ['--temporary-host']}}))\n"
+        too_old = probe_temporary_capabilities(
+            _capability_stub(tmp_path, "old", ("--temporary-host",), 3)
         )
-        too_old.chmod(0o755)
-        result = probe_temporary_capabilities(str(too_old))
-        assert result.supported is False
-        assert result.reason == "missing_option"
+        assert too_old.supported is False
+        assert too_old.reason == "missing_option"
+        assert too_old.app_version == "9.9.9"
+
+        old_schema = probe_temporary_capabilities(_capability_stub(tmp_path, "schema", full, 3))
+        assert (old_schema.supported, old_schema.reason) == (False, "events_contract")
+
+    @pytest.mark.skipif(
+        sys.platform == "win32",
+        reason="POSIX shebang stub; Windows cannot exec it without an interpreter",
+    )
+    def test_an_unreadable_document_is_a_probe_failure(self, tmp_path):
+        from hsync_desktop.temporary_share.capabilities import probe_temporary_capabilities
+
+        script = tmp_path / "garbage-client"
+        script.write_text("#!/bin/sh\necho not-json\n")
+        script.chmod(0o755)
+        result = probe_temporary_capabilities(str(script))
+        assert (result.supported, result.reason) == (False, "probe_failed")
 
     def test_a_missing_binary_is_never_permissive(self):
         from hsync_desktop.temporary_share.capabilities import probe_temporary_capabilities
