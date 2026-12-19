@@ -350,3 +350,13 @@ def test_group_name_uses_the_shared_rule():
     assert _validate_group_name("home/1") is None
     assert _validate_group_name("-home") is None
     assert _validate_group_name("") is None
+
+
+def test_a_nul_byte_is_rejected_not_stripped():
+    """A NUL inside a name is invalid input, never silently repaired into another name."""
+    from hsync_desktop.settings.validators import _validate_bucket, _validate_group_name
+
+    assert _validate_bucket("ab\x00c") is None
+    assert _validate_group_name("home\x00group") is None
+    assert _validate_bucket("abc") == "abc"
+    assert _validate_group_name(" home ") == "home"
