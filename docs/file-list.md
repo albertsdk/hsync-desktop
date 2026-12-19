@@ -142,7 +142,12 @@ there is no verdict to invalidate, so no notice is added.
 
 While bytes are moving, the table is the single progress surface: rows show the
 file status, percentage, speed and time left, and the folder row aggregates its
-children. There is no separate activity line above the table.
+children. A folder's percentage is the share of the current sync's work in that
+folder that is done: files that were already in sync do not count, a finished
+file keeps its share, and the next sync starts again from 0%. Its speed and time
+left are measured over the last few seconds of the whole folder, so they stay
+steady from one file to the next, even with many small files. There is no
+separate activity line above the table.
 
 ## Pending items
 

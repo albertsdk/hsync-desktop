@@ -212,13 +212,17 @@ def clamp_upload_progress(percent: int, *, uploading: bool) -> int:
 # ~1 s of samples: unbiased (no ramp like an EMA), reacts within a second and
 # still hides the per-chunk staircase of the limiter.
 SPEED_WINDOW_SECONDS = 1.0
+# A folder's counter advances in steps (one per child sample, one per child that
+# starts or ends), so its window spans several steps; shorter, a file boundary
+# would still read as a dip.
+FOLDER_SPEED_WINDOW_SECONDS = 3.0
 _SAMPLE_HISTORY = 64
-# A progress gap longer than this re-anchors the rate calculation. Progress
-# samples arrive every 0.25 s while bytes move, so a gap of a few seconds means
+# A sample gap longer than this many windows re-anchors the rate calculation.
+# Samples arrive every 0.25 s while bytes move, so a gap of a few windows means
 # a pause/resume (or a resumed upload whose first sample jumps to the
 # resumption offset): the measurement restarts at the fresh sample instead of
 # folding the idle time into the window.
-_SAMPLE_GAP_RESET_SECONDS = SPEED_WINDOW_SECONDS * 4
+_SAMPLE_GAP_RESET_WINDOWS = 4
 # Shortest interval a rate may be measured over. The client ticks every 0.25 s
 # but flushes its final sample as soon as ``transferred >= total``, so the last
 # two samples of a burst can be milliseconds apart — dividing by such an
@@ -226,13 +230,101 @@ _SAMPLE_GAP_RESET_SECONDS = SPEED_WINDOW_SECONDS * 4
 # previous measurement stands (and none is shown when there never was one).
 _RATE_MIN_INTERVAL = 0.1
 
+# Settled outcomes of a transfer: a planned row that reached one of these moved
+# all of its bytes.
+_DONE_STATUSES = frozenset({TransferStatus.SYNCED, TransferStatus.COMPLETED})
+# Statuses in which bytes are moving now (a rate and a fraction exist).
+MOVING_STATUSES = frozenset({TransferStatus.DOWNLOADING, TransferStatus.UPLOADING})
+
+
+class RateMeter:
+    """Rate of a cumulative counter, measured over a sliding time window.
+
+    The rate is ``advance / elapsed`` across the samples of the last ``window``
+    seconds: a since-start average would stay low after an idle pause and
+    overshoot on a burst, and a per-sample rate would flicker with the sample
+    granularity. A sample that goes backwards or arrives after a long gap
+    clears the history and anchors the measurement at the new sample.
+
+    ``monotonic`` counters (a folder's sum over its children) instead absorb a
+    decrease — a child restarting or leaving the sum — as "no advance", so one
+    retry does not discard the whole window.
+    """
+
+    __slots__ = ("_last_raw", "_monotonic", "_offset", "_samples", "_window", "rate")
+
+    def __init__(self, window: float = SPEED_WINDOW_SECONDS, *, monotonic: bool = False) -> None:
+        self._window = window
+        self._monotonic = monotonic
+        self._samples: deque[tuple[float, float]] = deque(maxlen=_SAMPLE_HISTORY)
+        self._offset = 0.0
+        self._last_raw: float | None = None
+        # ``None`` until a first interval was measured.
+        self.rate: float | None = None
+
+    def reset(self) -> None:
+        self._samples.clear()
+        self._offset = 0.0
+        self._last_raw = None
+        self.rate = None
+
+    def note(self, value: float, now: float) -> None:
+        """Record the counter's *value* at *now* and refresh ``rate``."""
+        if self._monotonic:
+            if self._last_raw is not None and value < self._last_raw:
+                self._offset += self._last_raw - value
+            self._last_raw = value
+            value += self._offset
+        samples = self._samples
+        if samples and (
+            value < samples[-1][1]
+            or now - samples[-1][0] > self._window * _SAMPLE_GAP_RESET_WINDOWS
+        ):
+            samples.clear()
+            self.rate = None
+        samples.append((now, value))
+        if len(samples) < 2:
+            return
+        # Keep one anchor sample at (or just before) the window edge, so the
+        # measured interval is the window itself, not the whole history.
+        edge = now - self._window
+        while len(samples) > 2 and samples[1][0] <= edge:
+            samples.popleft()
+        t0, v0 = samples[0]
+        dt = now - t0
+        if dt < _RATE_MIN_INTERVAL:
+            return
+        self.rate = max(0.0, (value - v0) / dt)
+
+
+class FolderRateMeter:
+    """A folder's transfer rate and its progress rate, sampled per view refresh.
+
+    A folder's rate is measured on its own cumulative counters, not summed from
+    its children's rates: a child that finishes keeps its bytes in the counter
+    and a child too small to produce a rate of its own still advances it, so the
+    folder speed does not drop at every file boundary. ``wire`` counts the bytes
+    crossing the network (the Speed column); ``work`` counts the plan units
+    completed (``FileTransfer.work_done``), the scale of the bar and the time left.
+    """
+
+    __slots__ = ("wire", "work")
+
+    def __init__(self) -> None:
+        self.wire = RateMeter(FOLDER_SPEED_WINDOW_SECONDS, monotonic=True)
+        self.work = RateMeter(FOLDER_SPEED_WINDOW_SECONDS, monotonic=True)
+
+    def note(self, wire_moved: float, work_done: float, now: float) -> None:
+        self.wire.note(wire_moved, now)
+        self.work.note(work_done, now)
+
 
 @dataclass(slots=True)
 class FileTransfer:
     """Represents a file transfer (download or upload).
 
     ``slots=True`` drops the per-instance ``__dict__`` (the panel can hold one
-    row per scanned file), and ``_samples`` is allocated lazily so a resting or
+    row per scanned file), and ``_meter`` is allocated lazily so a resting or
     never-transferred row does not carry a 64-slot deque.
     """
 
@@ -261,10 +353,14 @@ class FileTransfer:
     # size) driving the progress bar; ``size`` keeps the on-disk size for the
     # Size column. 0 means "same as size".
     progress_total: int = 0
-    _speed_bps: float = field(default=0.0, repr=False, compare=False)
-    # Rate-sampling history, created on the first ``note_progress`` of a real
-    # transfer only; ``None`` means "never transferred".
-    _samples: deque[tuple[float, int]] | None = field(default=None, repr=False, compare=False)
+    # The row's weight in its folder's progress, pinned from the plan (on-disk
+    # size) when the row becomes transfer work, so a wire total that differs
+    # (compression, delta) or turns out unknown never rescales the folder bar.
+    # 0 = not pinned (see ``work_bytes``).
+    plan_bytes: int = 0
+    # Rate sampler, created on the first ``note_progress`` of a real transfer
+    # only; ``None`` means "never transferred".
+    _meter: RateMeter | None = field(default=None, repr=False, compare=False)
 
     @property
     def filename(self) -> str:
@@ -285,12 +381,44 @@ class FileTransfer:
     def remaining(self) -> int:
         return max(0, self.total_bytes - self.bytes_transferred)
 
-    def _ensure_samples(self) -> deque[tuple[float, int]]:
-        """Allocate (once) the rate-sampling deque for a transferring row."""
-        samples = self._samples
-        if samples is None:
-            samples = self._samples = deque(maxlen=_SAMPLE_HISTORY)
-        return samples
+    @property
+    def work_bytes(self) -> int:
+        """Weight of this file in its folder's progress, in plan units.
+
+        The pinned plan size, or — for a row that is transfer work but was never
+        pinned — its on-disk size. A row that is neither (resting before the
+        cycle) is not part of the folder's work, nor is a failed one: nothing
+        will move it in this cycle, so it is not left to do (a retry's progress
+        makes it work again).
+        """
+        if self.status is TransferStatus.ERROR:
+            return 0
+        if self.plan_bytes > 0:
+            return self.plan_bytes
+        if self.status in TRANSFER_WORK_STATUSES and not self.filepath.endswith("/"):
+            return max(0, self.size)
+        return 0
+
+    @property
+    def work_done(self) -> float:
+        """Plan units of ``work_bytes`` already moved.
+
+        The wire fraction scaled onto the plan size; a settled row moved all of
+        it. A transfer with an unknown wire total has no measurable fraction.
+        """
+        weight = self.work_bytes
+        if weight <= 0:
+            return 0.0
+        if self.status in _DONE_STATUSES:
+            return float(weight)
+        if self.status in MOVING_STATUSES and self.total_bytes > 0:
+            return weight * min(1.0, self.bytes_transferred / self.total_bytes)
+        return 0.0
+
+    def pin_plan(self) -> None:
+        """Pin the row's weight in its folder's progress, unless already pinned."""
+        if self.plan_bytes <= 0 and not self.filepath.endswith("/"):
+            self.plan_bytes = max(0, self.size)
 
     def start_transfer(self, direction: str, now: float | None = None) -> None:
         """Mark a (re)started transfer and restart rate sampling."""
@@ -301,9 +429,8 @@ class FileTransfer:
         self.progress_total = 0
         self.start_time = ts
         self.last_progress_at = ts
-        self._speed_bps = 0.0
-        if self._samples is not None:
-            self._samples.clear()
+        if self._meter is not None:
+            self._meter.reset()
 
     def stop_transfer(self) -> None:
         """Return an interrupted row to its resting state."""
@@ -312,49 +439,18 @@ class FileTransfer:
         self.bytes_transferred = 0
         self.progress_total = 0
         self.last_progress_at = 0.0
-        self._speed_bps = 0.0
-        if self._samples is not None:
-            self._samples.clear()
+        if self._meter is not None:
+            self._meter.reset()
 
     def note_progress(self, transferred: int, now: float | None = None) -> None:
-        """Record a progress sample and refresh the transfer rate.
-
-        The rate is ``bytes moved / time elapsed`` across the samples of the
-        last ``SPEED_WINDOW_SECONDS``: a since-start average would stay low
-        after an idle pause and overshoot on a burst, and a per-sample rate
-        would flicker with the chunk granularity of the limiter. A sample that
-        goes backwards (restart) or arrives after a gap longer than the window
-        (pause/resume) clears the history and anchors the measurement at the
-        new sample, so a resumed upload never folds its idle time into the rate.
-        """
+        """Record a progress sample and refresh the transfer rate (``RateMeter``)."""
         ts = time() if now is None else now
         self.bytes_transferred = transferred
         self.last_progress_at = ts
-        samples = self._ensure_samples()
-        if samples and (
-            transferred < samples[-1][1] or ts - samples[-1][0] > _SAMPLE_GAP_RESET_SECONDS
-        ):
-            # Progress went backwards (restart/resume) or the gap since the
-            # last sample is longer than the rate window: drop the history and
-            # anchor the measurement at this sample.
-            samples.clear()
-            self._speed_bps = 0.0
-        samples.append((ts, transferred))
-        if len(samples) < 2:
-            return
-        # Keep one anchor sample at (or just before) the window edge, so the
-        # measured interval is the window itself, not the whole transfer.
-        edge = ts - SPEED_WINDOW_SECONDS
-        while len(samples) > 2 and samples[1][0] <= edge:
-            samples.popleft()
-        t0, b0 = samples[0]
-        dt = ts - t0
-        if dt < _RATE_MIN_INTERVAL:
-            # Too short an interval to be a measurement (the engine's final
-            # flush can land milliseconds after the previous sample): keep the
-            # last real rate instead of dividing a burst by a millisecond.
-            return
-        self._speed_bps = max(0.0, (transferred - b0) / dt)
+        meter = self._meter
+        if meter is None:
+            meter = self._meter = RateMeter()
+        meter.note(transferred, ts)
 
     def upload_completion_pending(
         self, now: float, grace: float = UPLOAD_COMMIT_GRACE_SECONDS
@@ -371,9 +467,10 @@ class FileTransfer:
     @property
     def speed_bps(self) -> float | None:
         """Current transfer rate in bytes/second, or None when not transferring."""
-        if self.status not in (TransferStatus.DOWNLOADING, TransferStatus.UPLOADING):
+        if self.status not in MOVING_STATUSES or self._meter is None:
             return None
-        return self._speed_bps if self._speed_bps > 0 else None
+        rate = self._meter.rate
+        return rate or None
 
     @property
     def eta_seconds(self) -> float | None:
@@ -388,3 +485,66 @@ class FileTransfer:
         if rate is None or self.total_bytes <= 0 or self.remaining <= 0:
             return None
         return self.remaining / rate
+
+
+class FolderWork:
+    """Running totals of a folder's transfer work, fed one child at a time.
+
+    ``total``/``done`` are in plan units (``FileTransfer.work_bytes`` /
+    ``work_done``), the scale of the folder bar and its time left;
+    ``wire_moved`` counts the bytes the children put on the wire, the counter
+    behind the folder speed.
+    """
+
+    __slots__ = ("children_speed", "done", "total", "unmeasured", "wire_moved")
+
+    def __init__(self) -> None:
+        self.total = 0
+        self.done = 0.0
+        self.wire_moved = 0
+        # Work in flight with an unknown wire total: no fraction to measure.
+        self.unmeasured = 0
+        self.children_speed = 0.0
+
+    def add(self, transfer: FileTransfer) -> None:
+        weight = transfer.work_bytes
+        if weight > 0:
+            self.total += weight
+            self.done += transfer.work_done
+            self.wire_moved += max(0, transfer.bytes_transferred)
+            if transfer.status in MOVING_STATUSES and transfer.total_bytes <= 0:
+                self.unmeasured += weight
+        self.children_speed += transfer.speed_bps or 0.0
+
+    @property
+    def progress(self) -> int:
+        """Percentage of the work done, -1 when nothing is measurable.
+
+        Work made only of unknown-total transfers gets an indeterminate bar, not
+        a 0% that would read as stalled.
+        """
+        if self.total <= 0 or self.unmeasured >= self.total:
+            return -1
+        return int(self.done / self.total * 100)
+
+    @property
+    def remaining(self) -> float:
+        """Plan units of work still to move."""
+        return max(0.0, self.total - self.done)
+
+    def rates(self, meter: FolderRateMeter | None, now: float) -> tuple[float, float | None]:
+        """The folder speed and its time left (``None`` without an estimate).
+
+        With a ``meter`` both are sampled from the folder's own counters; without
+        one, or before it has measured, the children's summed rates stand in.
+        """
+        speed = work_rate = self.children_speed
+        if meter is not None and self.total > 0:
+            meter.note(self.wire_moved, self.done, now)
+            if meter.wire.rate is not None:
+                speed = meter.wire.rate
+            if meter.work.rate is not None:
+                work_rate = meter.work.rate
+        remaining = self.remaining
+        eta = remaining / work_rate if work_rate > 0 and remaining > 0 else None
+        return speed, eta

@@ -1057,9 +1057,9 @@ callers that need a row's transfer or display name.
 **A folder's Size cell reads bytes**, like a file row (the industry norm: Windows
 Explorer, Finder and Dolphin treat "Size" as bytes; only Nautilus puts the item
 count there). `FileTransferModel._display_value` (`COL_SIZE`) uses the `size_bytes`
-aggregate — the sum of the children's on-disk `size` — while `total_size` stays the
-progress denominator (a compressed/in-flight child's `total_bytes` is the wire
-size). A folder with no known file children shows "—". The count is not lost:
+aggregate — the sum of the children's on-disk `size` — while `work_bytes` is the
+progress scale (the folder's transfer work, see *Folder progress, speed and time
+left*). A folder with no known file children shows "—". The count is not lost:
 `FileTransferModel._tooltip` shows it on the Size cell and prepends it to the
 Name/Status ops tooltip through `hsync_desktop/file_panel/utils.py::folder_count_text`
 (singular at one), and the detail pane shows it in its **Contents** row.
@@ -1559,7 +1559,8 @@ sample is older than `hsync_desktop/file_panel/models.py::IN_FLIGHT_STALE_SECOND
 live: it accepts any status, preview included, so the engine's answer can resolve
 it when its terminal event was lost.
 The rate is the bytes moved over the last `SPEED_WINDOW_SECONDS` of progress
-samples (`hsync_desktop/file_panel/models.py::FileTransfer.note_progress`), not
+samples (`hsync_desktop/file_panel/models.py::FileTransfer.note_progress` over a
+`hsync_desktop/file_panel/models.py::RateMeter`), not
 `bytes / (now - start_time)`: the column follows the real stream, drops back to
 the sustained rate within a second and hides the per-chunk pacing of the
 limiter. A sample pair closer than `_RATE_MIN_INTERVAL` measures nothing — the
@@ -1572,17 +1573,47 @@ left to project (`hsync_desktop/file_panel/models.py::FileTransfer.eta_seconds` 
 the wire total (delta payload) separate from the on-disk `size`. A **negative**
 `total` in a `progress` event means "explicitly unknown" (a peer that cannot map
 whose wire bytes cannot be mapped onto the file size): the row stores `-1`,
-renders no percentage and no ETA, and the folder aggregate skips it instead of
-summing it as a size. A `0` total keeps the older meaning — "use the row's own
+renders no percentage and no ETA; in the folder aggregate it keeps its plan
+weight with no measurable fraction. A `0` total keeps the older meaning — "use the row's own
 size" — which is what a delta literal payload relies on.
-A **folder row** is synthetic, so the Time left column reads the aggregate
-instead: `_aggregate_folder`
+#### Folder progress, speed and time left
+
+A **folder row** is synthetic: `_aggregate_folder`
 (`hsync_desktop/file_panel/transfer_table.py::FileTransferTable._aggregate_folder`)
-derives `eta = remaining wire bytes / summed speed` from its in-flight children,
-and `_row_eta`
-(`hsync_desktop/file_panel/transfer_table.py::FileTransferModel._row_eta`) picks
-it for the row. Without it the column stayed empty on the default folder view
-even while the folder's status read "In ricezione"/"In invio".
+feeds its children into `hsync_desktop/file_panel/models.py::FolderWork`, and
+`_row_eta` (`hsync_desktop/file_panel/transfer_table.py::FileTransferModel._row_eta`)
+reads the folder's estimate (without it the Time left column stayed empty on the
+default folder view).
+
+- **Scale = the cycle's planned work**, in plan units: each file weighs
+  `FileTransfer.work_bytes`, pinned from the plan's on-disk size
+  (`FileTransfer.pin_plan`) when `update_file_status` receives `to_download` /
+  `to_upload` (which also zeroes the counters of an earlier transfer of the
+  path) or, for a transfer the plan did not announce, on its first
+  `update_transfer_progress`. Files outside the work (synced before the cycle)
+  do not dilute the bar, and a wire total that differs (compression, delta) or
+  is unknown never rescales it. A failed (`ERROR`) file weighs nothing: nothing
+  moves it in this cycle, and a retry's progress makes it work again.
+- **Done** = `FileTransfer.work_done`: the wire fraction scaled onto the plan
+  weight; a settled (`SYNCED`/`COMPLETED`) file counts in full, so a finished
+  child keeps its share and the bar never drops at a file boundary. Work made
+  only of unknown-total transfers yields `-1` (indeterminate), not a stalled 0%.
+- **Cycle end**: `FileTransferTable._release_finished_plan` (per `refresh_view`)
+  clears every pin once no row is in `TRANSFER_WORK_STATUSES` share-wide, so the
+  next cycle's bar starts from its own work. Mid-cycle the next file is still
+  planned work, so the share is never idle between two files.
+- **Speed and time left** come from `hsync_desktop/file_panel/models.py::FolderRateMeter`,
+  one per folder with work at the current level (`FileTransferTable._folder_meters`,
+  pruned on each rebuild), sampled at every view rebuild over
+  `FOLDER_SPEED_WINDOW_SECONDS`: `wire` measures the children's cumulative wire
+  bytes (the Speed column), `work` the plan units done (time left =
+  remaining work / work rate). A finished child keeps its bytes in the counter and
+  a file too small to produce a rate of its own still advances it, so the speed
+  no longer falls to zero between files. Both are monotonic
+  `hsync_desktop/file_panel/models.py::RateMeter`s: a child restarting lowers
+  the sum, which is absorbed as no advance. Until the meter has measured (and
+  for `folder_summary`, which passes none) the children's summed `speed_bps`
+  stands in.
 
 An in-flight **upload** never reads as finished:
 `hsync_desktop/file_panel/models.py::clamp_upload_progress` caps its percentage at
@@ -2149,10 +2180,13 @@ toast to a single message.
 #### Bytes left
 
 A `pending` state appends what is left to move:
-`EventsMixin._remaining_transfer_text` sums the share-wide planned and in-flight
-file rows (`hsync_desktop/file_panel/transfer_table.py::FileTransferTable.pending_transfer_totals`,
-over `hsync_desktop/file_panel/models.py::TRANSFER_WORK_STATUSES`; an unknown total
-adds nothing) and their aggregate rate. With a rate it renders
+`EventsMixin._remaining_transfer_text` reads
+`hsync_desktop/file_panel/transfer_table.py::FileTransferTable.pending_transfer_totals`,
+the share-wide counterpart of a folder row (see *Folder progress, speed and time
+left*): the cycle's remaining work in plan units (`FolderWork.remaining` over every
+file row) and its arrival estimate from `FileTransferTable._share_meter`, a
+`FolderRateMeter` sampled at each derivation and reset with the cycle's pins.
+With an estimate it renders
 `sync.state.remaining_eta`, the estimate rendered by
 `hsync_desktop/main_window/events.py::format_eta` (to the minute past two
 minutes); without one,

@@ -404,13 +404,13 @@ class EventsMixin:
         return text
 
     def _derive_remaining_text(self) -> str:
-        remaining, speed = self._file_panel.table.pending_transfer_totals()
+        remaining, eta = self._file_panel.table.pending_transfer_totals()
         if remaining <= 0:
             return ""
-        size = format_bytes(remaining)
-        if speed <= 0:
+        size = format_bytes(int(remaining))
+        if eta is None:
             return tr("sync.state.remaining").format(size=size)
-        return tr("sync.state.remaining_eta").format(size=size, time=format_eta(remaining / speed))
+        return tr("sync.state.remaining_eta").format(size=size, time=format_eta(eta))
 
     def _on_connected_refresh(self) -> None:
         """Refresh the file list after a connect, with a one-off catch-up.

@@ -1012,10 +1012,11 @@ class TestOptionalColumns:
                 FileTransfer(filepath=filepath, direction="—", size=500, status=status)
             )
 
-        remaining, speed = table.pending_transfer_totals()
+        remaining, eta = table.pending_transfer_totals()
 
         assert remaining == 6_000 + 500
-        assert speed == pytest.approx(4_000)
+        # Before the share meter has measured, the moving rows' rate stands in.
+        assert eta == pytest.approx(6_500 / 4_000)
 
     def test_visibility_is_persisted(self, qtbot, tmp_path, monkeypatch):
         from PySide6.QtCore import QSettings
@@ -4516,24 +4517,202 @@ class TestUnknownTransferTotal:
 
         assert table._transfers["a.bin"].total_bytes == 1_000
 
-    def test_an_unknown_row_does_not_poison_the_folder_percentage(self, qtbot):
+    def test_an_unknown_row_stays_in_the_folder_work(self, qtbot):
+        """An unknown wire total has no measurable fraction, yet the file is work.
+
+        Dropping it from the scale would make the folder bar fall back the
+        moment the file completes and rejoins it at its full weight.
+        """
         table = self._table(qtbot)
-        known = FileTransfer(
-            filepath="dir/known.bin", direction="↓", size=1_000, status=TransferStatus.DOWNLOADING
-        )
-        known.note_progress(500)
-        unknown = FileTransfer(
-            filepath="dir/unknown.bin", direction="↑", size=9_000, status=TransferStatus.UPLOADING
-        )
-        unknown.progress_total = -1
-        unknown.bytes_transferred = 900
-        table.add_transfer(known)
-        table.add_transfer(unknown)
+        table.update_file_status("dir/known.bin", "to_download", size=1_000)
+        table.update_file_status("dir/unknown.bin", "to_upload", size=9_000)
+        table.update_transfer_progress("dir/known.bin", 500, 1_000, "download")
+        table.update_transfer_progress("dir/unknown.bin", 900, -1, "upload")
+        rows = [table._transfers["dir/known.bin"], table._transfers["dir/unknown.bin"]]
 
-        data = table._aggregate_folder([known, unknown])
+        data = table._aggregate_folder(rows)
 
-        assert data["total_size"] == 1_000
-        assert data["progress"] == 50
+        assert data["work_bytes"] == 10_000
+        assert data["progress"] == 5
+
+        table.update_file_status("dir/unknown.bin", "synced", size=9_000)
+        assert table._aggregate_folder(rows)["progress"] == 95
+
+
+class TestFolderProgressStability:
+    """A folder's bar, speed and time left follow its planned work, not the file in flight.
+
+    Regression: the folder summed whatever its children held — files outside the
+    transfer diluted the bar, a re-planned file kept the counters of its previous
+    transfer, and the speed was the sum of per-file rates, which dropped to zero
+    at every file boundary and never saw a file too small to produce a rate.
+    """
+
+    @pytest.fixture
+    def clock(self, monkeypatch):
+        from hsync_desktop.file_panel import models
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        now = [1000.0]
+        monkeypatch.setattr(models, "time", lambda: now[0])
+        monkeypatch.setattr(tt, "time", lambda: now[0])
+        return now
+
+    @staticmethod
+    def _table(qtbot):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = tt.FileTransferTable()
+        qtbot.addWidget(table)
+        table.set_base_directory("/share")
+        return table
+
+    @staticmethod
+    def _folder(table, name="dir"):
+        table.refresh_view()
+        assert table._cached_items is not None
+        return next(fd for row, _transfer, fd in table._cached_items if row == name)
+
+    def test_files_outside_the_transfer_do_not_dilute_the_bar(self, qtbot, clock):
+        table = self._table(qtbot)
+        table.update_file_status("dir/old.bin", "synced", size=500_000)
+        table.update_file_status("dir/a.bin", "to_upload", size=100_000)
+        table.update_file_status("dir/b.bin", "to_upload", size=100_000)
+        table.update_transfer_progress("dir/a.bin", 40_000, 40_000, "upload")
+        table.update_file_status("dir/a.bin", "synced", size=100_000)
+        table.update_transfer_progress("dir/b.bin", 0, 40_000, "upload")
+
+        assert self._folder(table)["progress"] == 50
+
+    def test_a_compressed_child_does_not_rescale_the_bar(self, qtbot, clock):
+        """The plan size is the scale: a smaller wire total keeps the file's share."""
+        table = self._table(qtbot)
+        table.update_file_status("dir/a.bin", "to_upload", size=100_000)
+        table.update_file_status("dir/b.bin", "to_upload", size=300_000)
+        table.update_transfer_progress("dir/a.bin", 20_000, 40_000, "upload")
+
+        assert self._folder(table)["progress"] == 12  # 50% of 100k over 400k
+
+    def test_a_replanned_file_does_not_reuse_its_old_counters(self, qtbot, clock):
+        table = self._table(qtbot)
+        table.update_file_status("dir/a.bin", "to_download", size=1_000)
+        table.update_transfer_progress("dir/a.bin", 1_000, 1_000, "download")
+        table.update_file_status("dir/a.bin", "synced", size=1_000)
+        self._folder(table)  # the cycle ends: nothing is left to transfer
+
+        table.update_file_status("dir/a.bin", "to_download", size=1_000)
+        table.update_file_status("dir/b.bin", "to_download", size=1_000)
+        seen = []
+        for path in ("dir/b.bin", "dir/a.bin"):
+            for moved in (0, 500, 1_000):
+                clock[0] += 0.25
+                table.update_transfer_progress(path, moved, 1_000, "download")
+                seen.append(self._folder(table)["progress"])
+            table.update_file_status(path, "synced", size=1_000)
+
+        assert seen == sorted(seen)
+        assert seen[0] == 0
+
+    def test_a_new_cycle_starts_from_its_own_work(self, qtbot, clock):
+        table = self._table(qtbot)
+        table.update_file_status("dir/a.bin", "to_download", size=1_000)
+        table.update_transfer_progress("dir/a.bin", 1_000, 1_000, "download")
+        table.update_file_status("dir/a.bin", "synced", size=1_000)
+        self._folder(table)
+
+        table.update_file_status("dir/b.bin", "to_download", size=1_000)
+        table.update_transfer_progress("dir/b.bin", 500, 1_000, "download")
+
+        assert self._folder(table)["progress"] == 50
+
+    def test_the_speed_holds_across_a_file_boundary(self, qtbot, clock):
+        table = self._table(qtbot)
+        for path in ("dir/a.bin", "dir/b.bin"):
+            table.update_file_status(path, "to_download", size=1_000_000)
+        for step in range(1, 11):
+            clock[0] += 0.25
+            table.update_transfer_progress("dir/a.bin", step * 100_000, 1_000_000, "download")
+            self._folder(table)
+        table.update_file_status("dir/a.bin", "synced", size=1_000_000)
+        clock[0] += 0.25
+        table.update_transfer_progress("dir/b.bin", 100_000, 1_000_000, "download")
+
+        folder = self._folder(table)
+        assert folder["speed"] == pytest.approx(400_000)
+        # 1.9 MB of 2 MB still to come at 400 kB/s... 0.9 MB.
+        assert folder["eta"] == pytest.approx(900_000 / 400_000)
+
+    def test_the_share_estimate_holds_across_a_file_boundary(self, qtbot, clock):
+        """The status bar's "left" estimate is measured like a folder row."""
+        table = self._table(qtbot)
+        for path in ("dir/a.bin", "other/b.bin"):
+            table.update_file_status(path, "to_download", size=1_000_000)
+        for step in range(1, 11):
+            clock[0] += 0.25
+            table.update_transfer_progress("dir/a.bin", step * 100_000, 1_000_000, "download")
+            table.pending_transfer_totals()
+        table.update_file_status("dir/a.bin", "synced", size=1_000_000)
+        clock[0] += 0.25
+        table.update_transfer_progress("other/b.bin", 100_000, 1_000_000, "download")
+
+        remaining, eta = table.pending_transfer_totals()
+
+        assert remaining == 900_000
+        assert eta == pytest.approx(900_000 / 400_000)
+
+    def test_a_failed_file_is_not_left_to_move(self, qtbot, clock):
+        table = self._table(qtbot)
+        table.update_file_status("dir/a.bin", "to_download", size=1_000)
+        table.update_file_status("dir/b.bin", "to_download", size=3_000)
+        table.update_transfer_progress("dir/a.bin", 500, 1_000, "download")
+        table.mark_failed("dir/a.bin")
+
+        assert table.pending_transfer_totals()[0] == 3_000
+
+    def test_small_files_still_move_the_folder_speed(self, qtbot, clock):
+        """A file done within one sample has no rate of its own."""
+        table = self._table(qtbot)
+        paths = [f"dir/{i}.bin" for i in range(8)]
+        # A file still queued keeps the cycle open while the others complete.
+        for path in [*paths, "dir/last.bin"]:
+            table.update_file_status(path, "to_download", size=50_000)
+        for path in paths:
+            clock[0] += 0.25
+            table.update_transfer_progress(path, 50_000, 50_000, "download")
+            table.update_file_status(path, "synced", size=50_000)
+            folder = self._folder(table)
+
+        assert folder["speed"] == pytest.approx(200_000)
+
+    def test_only_unknown_totals_give_an_indeterminate_bar(self, qtbot, clock):
+        table = self._table(qtbot)
+        table.update_file_status("dir/a.bin", "to_upload", size=9_000)
+        table.update_transfer_progress("dir/a.bin", 900, -1, "upload")
+
+        assert self._folder(table)["progress"] == -1
+
+
+class TestRateMeter:
+    def test_a_monotonic_counter_absorbs_a_decrease(self):
+        """A child restarting lowers a folder's sum; the window keeps measuring."""
+        from hsync_desktop.file_panel.models import RateMeter
+
+        meter = RateMeter(1.0, monotonic=True)
+        for t, value in ((0.0, 0), (0.5, 500), (1.0, 1_000), (1.25, 200), (1.5, 450)):
+            meter.note(value, t)
+
+        # Window 0.5 → 1.5 s: +500, then +0 across the restart, then +250.
+        assert meter.rate == pytest.approx(750)
+
+    def test_a_plain_counter_restarts_on_a_decrease(self):
+        from hsync_desktop.file_panel.models import RateMeter
+
+        meter = RateMeter(1.0)
+        meter.note(0, 0.0)
+        meter.note(1_000, 1.0)
+        meter.note(100, 1.25)
+
+        assert meter.rate is None
 
 
 class TestFolderDirection:
@@ -4838,7 +5017,6 @@ class TestFolderProperties:
         summary = table.folder_summary(table._transfers["Moto/"])
 
         assert summary is not None
-        assert summary["total_size"] == 150
         assert summary["size_bytes"] == 150
         assert summary["mtime"] == 20.0
         assert summary["devices"] == 2
