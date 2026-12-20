@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A folder's progress, speed and time left in the file list, and the bytes left
+  in the status bar, no longer jump back and forth between files during a sync.
 - **Help → Check for Updates…** no longer spends the daily slot of the startup
   check, and the release it already found is reported on the next launch
   instead of after a day.

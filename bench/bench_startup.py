@@ -38,26 +38,10 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from hsync_common.runtime import platform_tag
+
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _VERSION_RE = re.compile(r"hsync \d+\.\d+\.\d+")
-
-
-def _platform_tag() -> str:
-    system = platform.system().lower()
-    if system.startswith("mingw") or system.startswith("cygwin") or system.startswith("msys"):
-        system = "windows"
-    machine = platform.machine().lower()
-    arch_map = {
-        "x86_64": "amd64",
-        "amd64": "amd64",
-        "aarch64": "arm64",
-        "arm64": "arm64",
-        "armv7l": "armv7",
-        "armv7": "armv7",
-        "i386": "x86",
-        "i686": "x86",
-    }
-    return f"{system}-{arch_map.get(machine, machine)}"
 
 
 def _default_binary() -> str | None:
@@ -65,7 +49,7 @@ def _default_binary() -> str | None:
     pkg_dir = _PROJECT_ROOT / "hsync_desktop"
     candidates = [
         pkg_dir / "bin" / bin_name,
-        _PROJECT_ROOT.parent / "hsync-client" / "dist" / _platform_tag() / bin_name,
+        _PROJECT_ROOT.parent / "hsync-client" / "dist" / platform_tag() / bin_name,
     ]
     for candidate in candidates:
         if candidate.is_file() and os.access(candidate, os.X_OK):

@@ -3171,7 +3171,7 @@ class TestRemainingTransferTotal:
 
     def test_a_measured_rate_adds_the_estimate(self, window, monkeypatch):
         monkeypatch.setattr(
-            window._file_panel.table, "pending_transfer_totals", lambda: (600 * 1000, 1000.0)
+            window._file_panel.table, "pending_transfer_totals", lambda: (600 * 1000, 600.0)
         )
         text = window._derive_remaining_text()
 
@@ -3184,7 +3184,7 @@ class TestRemainingTransferTotal:
         monkeypatch.setattr(
             window._file_panel.table,
             "pending_transfer_totals",
-            lambda: scans.append(1) or (1000, 0.0),
+            lambda: scans.append(1) or (1000, None),
         )
 
         window._set_sync_state("pending", 1, 0, 0)
@@ -3196,7 +3196,7 @@ class TestRemainingTransferTotal:
         assert len(scans) == 2
 
     def test_nothing_left_adds_nothing(self, window, monkeypatch):
-        monkeypatch.setattr(window._file_panel.table, "pending_transfer_totals", lambda: (0, 0.0))
+        monkeypatch.setattr(window._file_panel.table, "pending_transfer_totals", lambda: (0, None))
 
         assert window._derive_remaining_text() == ""
 

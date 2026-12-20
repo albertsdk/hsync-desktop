@@ -68,7 +68,7 @@ from hsync_desktop.file_panel.delegates import ProgressBarDelegate
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
 from hsync_desktop.file_panel.exclusions import rule_label
 from hsync_desktop.file_panel.filter import has_dot_segment
-from hsync_desktop.file_panel.import_ops import validate_sources
+from hsync_desktop.file_panel.import_ops import target_rel_dir, validate_sources
 from hsync_desktop.file_panel.models import (
     _NO_PROGRESS_STATUSES,
     IN_FLIGHT_STALE_SECONDS,
@@ -79,6 +79,8 @@ from hsync_desktop.file_panel.models import (
     STATUS_TEXT_KEYS,
     TRANSFER_WORK_STATUSES,
     FileTransfer,
+    FolderRateMeter,
+    FolderWork,
     TransferStatus,
     clamp_upload_progress,
 )
@@ -932,6 +934,14 @@ class FileTransferTable(QTableView):
         self._scope_return_selection: tuple[str, ...] = ()
         self._pending_count = 0
         self._cached_path: str = ""
+        # Rate meters of the folders shown at the current level that hold
+        # transfer work, keyed by folder path (``_get_items_at_current_level``).
+        self._folder_meters: dict[str, FolderRateMeter] = {}
+        # Whether some row carries a pinned ``plan_bytes``: the cycle's pins are
+        # released once no transfer work is left (``_release_finished_plan``).
+        self._plan_pinned = False
+        # The share-wide counterpart, sampled by ``pending_transfer_totals``.
+        self._share_meter = FolderRateMeter()
 
         self._direction_font: QFont | None = None
         # Read before the header lays out: see has_saved_layout.
@@ -1746,11 +1756,8 @@ class FileTransferTable(QTableView):
     def _drop_target_rel(self, pos) -> str:
         """Destination folder (relative to the share root) for a drop at ``pos``."""
         index = self.indexAt(pos)
-        if index.isValid():
-            folder = self._folder_rel_at_row(index.row())
-            if folder is not None:
-                return folder
-        return self._current_path
+        hovered = self._folder_rel_at_row(index.row()) if index.isValid() else None
+        return target_rel_dir(hovered, self._current_path)
 
     @staticmethod
     def _drop_sources(event) -> list[str]:
@@ -2066,13 +2073,24 @@ class FileTransferTable(QTableView):
             else:
                 items[head] = (transfer, {})
 
+        now = time()
+        meters: dict[str, FolderRateMeter] = {}
         for folder_name, files in folder_files.items():
-            folder_data = self._aggregate_folder(files, nested_dirs=nested_dirs)
+            key = f"{prefix}{folder_name}"
+            meter = self._folder_meters.get(key) or FolderRateMeter()
+            folder_data = self._aggregate_folder(
+                files, nested_dirs=nested_dirs, meter=meter, now=now
+            )
+            if folder_data["work_bytes"] > 0:
+                meters[key] = meter
             if folder_name in items:
                 existing_transfer, _ = items[folder_name]
                 items[folder_name] = (existing_transfer, folder_data)
             else:
                 items[folder_name] = (None, folder_data)
+        # Only the folders on screen that hold work keep sampling: a folder left
+        # and revisited re-anchors its rate instead of spanning the absence.
+        self._folder_meters = meters
 
         # Side rows come last and never touch ``folder_files``: they are not part
         # of what a folder will transfer, so its size, status and counts stay
@@ -2116,25 +2134,28 @@ class FileTransferTable(QTableView):
             # cannot overwrite a real row.
             items.setdefault(remainder, (transfer, {}))
 
-    def pending_transfer_totals(self) -> tuple[int, float]:
-        """Bytes the share still has to move, and the rate they move at now.
+    def pending_transfer_totals(self) -> tuple[float, float | None]:
+        """Bytes the share still has to move, and their arrival estimate.
 
-        Sums every planned or in-flight file row (``TRANSFER_WORK_STATUSES``)
-        across the whole share, not the folder on screen. A row with an unknown
-        total adds nothing, as in the folder aggregate.
+        The share-wide counterpart of a folder row: the cycle's work across the
+        whole share, not the folder on screen, measured like a folder
+        (``FolderWork`` in plan units, the estimate from ``_share_meter``) so
+        the "left" figure and its time do not jump at every file boundary.
         """
-        remaining = 0
-        speed = 0.0
+        work = FolderWork()
         for transfer in self._transfers.values():
-            if transfer.status not in TRANSFER_WORK_STATUSES or transfer.filepath.endswith("/"):
-                continue
-            if transfer.total_bytes > 0:
-                remaining += transfer.remaining
-            speed += transfer.speed_bps or 0.0
-        return remaining, speed
+            if not transfer.filepath.endswith("/"):
+                work.add(transfer)
+        _speed, eta = work.rates(self._share_meter, time())
+        return work.remaining, eta
 
     def _aggregate_folder(
-        self, files: list[FileTransfer], *, nested_dirs: Collection[str] = frozenset()
+        self,
+        files: list[FileTransfer],
+        *,
+        nested_dirs: Collection[str] = frozenset(),
+        meter: FolderRateMeter | None = None,
+        now: float | None = None,
     ) -> dict:
         """Aggregate data for a folder from its contained files.
 
@@ -2143,11 +2164,17 @@ class FileTransferTable(QTableView):
         directory, not about the content, and only their children may speak for
         them. A leaf (empty) folder has no children, so its own status is the
         only description it has and stays in the aggregate.
+
+        Progress is measured on the folder's transfer work in plan units
+        (``FileTransfer.work_bytes`` / ``work_done``): files outside the work do
+        not dilute it, and a child's wire total (compressed, delta, unknown)
+        never rescales it. With a ``meter`` the speed and the time left are
+        sampled from the folder's own cumulative counters; without one (or
+        before the meter has measured) they fall back to the children's rates.
         """
         count = len(files)
-        total_size = 0
         size_bytes = 0
-        total_transferred = 0
+        work = FolderWork()
         max_mtime = 0.0
         status_priority = 100
         uploading = False
@@ -2166,14 +2193,8 @@ class FileTransferTable(QTableView):
             if is_folder and f.filepath.rstrip("/") in nested_dirs:
                 continue
             if not is_folder:
-                # On-disk size for the Size column/properties; ``total_size``
-                # below is the progress scale (wire/compressed while in flight).
                 size_bytes += max(0, f.size)
-                # An unknown total is not a size: summing it would poison the
-                # folder percentage.
-                if f.total_bytes > 0:
-                    total_size += f.total_bytes
-                    total_transferred += f.bytes_transferred
+                work.add(f)
             p = _STATUS_PRIORITY.get(f.status, 100)
             status_priority = min(status_priority, p)
             if f.status is TransferStatus.UPLOADING:
@@ -2196,24 +2217,18 @@ class FileTransferTable(QTableView):
                     receiving += 1
 
         status_key = _folder_status_key(status_priority, sending, receiving)
-        progress = int(total_transferred / total_size * 100) if total_size > 0 else -1
         # The aggregate inherits the row rule: a folder still uploading a child
         # is never shown as finished.
-        progress = clamp_upload_progress(progress, uploading=uploading)
-        # Aggregate throughput of the folder's in-flight children
-        # (speed_bps is None for anything not transferring).
-        speed = sum(f.speed_bps or 0.0 for f in files)
-        # The folder's own arrival estimate: the bytes still to move over the
-        # aggregate rate of the children moving them right now. A folder row is
-        # synthetic (no ``FileTransfer`` of its own), so without this the Time
-        # left column stays empty for every folder — the default view — even
-        # while its status reads "Receiving"/"Sending".
-        remaining = max(0, total_size - total_transferred)
-        eta = remaining / speed if speed > 0 and remaining > 0 else None
+        progress = clamp_upload_progress(work.progress, uploading=uploading)
+        # A folder row is synthetic (no ``FileTransfer`` of its own), so without
+        # its own estimate the Time left column stays empty for every folder —
+        # the default view — even while its status reads "Receiving"/"Sending".
+        speed, eta = work.rates(meter, time() if now is None else now)
 
         return {
             "count": count,
-            "total_size": total_size,
+            # The progress scale: the folder's transfer work in plan units.
+            "work_bytes": work.total,
             "size_bytes": size_bytes,
             "mtime": max_mtime,
             "progress": progress,
@@ -2285,6 +2300,27 @@ class FileTransferTable(QTableView):
             self._refresh_pending = False
             self.refresh_view()
 
+    def _release_finished_plan(self) -> None:
+        """Unpin the cycle's ``plan_bytes`` once the share has no transfer work left.
+
+        The pins keep a finished file in its folder's progress for as long as
+        the cycle runs (a folder bar never drops when a child completes); the
+        next cycle's progress must start from its own work only. The release is
+        share-wide: between two files of a cycle the next one is still planned
+        work, so the share is never idle mid-cycle.
+        """
+        if not self._plan_pinned:
+            return
+        with QMutexLocker(self._transfers_mutex):
+            if any(t.status in TRANSFER_WORK_STATUSES for t in self._transfers.values()):
+                return
+            for transfer in self._transfers.values():
+                transfer.plan_bytes = 0
+        self._plan_pinned = False
+        self._folder_meters.clear()
+        self._share_meter = FolderRateMeter()
+        self._cached_items = None
+
     def refresh_view(self) -> None:
         """Refresh the table to show items at the current navigation level."""
         self._refresh_timer.stop()
@@ -2297,6 +2333,7 @@ class FileTransferTable(QTableView):
             for path, transfer in self._transfers.items()
             if not path.endswith("/") and row_is_change(transfer)
         )
+        self._release_finished_plan()
         cache_key = (
             _PENDING_SCOPE_CACHE_KEY
             if self._pending_scope
@@ -3218,6 +3255,14 @@ class FileTransferTable(QTableView):
                     devices=devices,
                 )
                 self._transfers[filepath] = t
+            if transfer_status in (TransferStatus.TO_DOWNLOAD, TransferStatus.TO_UPLOAD):
+                # A (re)planned transfer starts from nothing: the counters of an
+                # earlier transfer of this path must not read as moved work.
+                t.bytes_transferred = 0
+                t.progress_total = 0
+                t.plan_bytes = 0
+                t.pin_plan()
+                self._plan_pinned = True
             if transfer_status is TransferStatus.SYNCED:
                 # The engine's record of this path's last agreement; 0 means it
                 # holds none, which the detail pane renders as "—".
@@ -3410,6 +3455,10 @@ class FileTransferTable(QTableView):
                 # falling back to ``size`` and inventing a figure that will never
                 # reach 100.
                 t.progress_total = -1
+            # A transfer the plan did not announce (a peer's pull) joins its
+            # folder's work here, once.
+            t.pin_plan()
+            self._plan_pinned = True
             t.note_progress(bytes_transferred)
             if (
                 op == "upload"

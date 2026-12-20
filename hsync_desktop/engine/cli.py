@@ -41,11 +41,6 @@ from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
 from hsync_desktop.subprocess_utils import no_console_kwargs
 
 
-def _platform_tag() -> str:
-    """Platform tag used by both compile scripts (SSOT: hsync_common.runtime)."""
-    return platform_tag()
-
-
 def _run_hsync_capture(
     binary: str,
     args: list[str],
@@ -524,9 +519,8 @@ def find_hsync_binary() -> str | None:
         return on_path
 
     # 3. Sibling project dist/<os>-<arch>/hsync (development / source tree)
-    platform_tag = _platform_tag()
     client_root = pkg_root.parent.parent / "hsync-client"
-    sibling = client_root / "dist" / platform_tag / bin_name
+    sibling = client_root / "dist" / platform_tag() / bin_name
     if sibling.is_file() and os.access(sibling, os.X_OK):
         return str(sibling)
 

@@ -188,16 +188,7 @@ def _validate_bucket(bucket: str) -> str | None:
     Bucket names must be alphanumeric, may contain hyphens and underscores in
     the middle, and cannot start or end with a hyphen or underscore.
     """
-    if not bucket:
-        return None
-
-    # Remove null bytes
-    bucket = bucket.replace("\x00", "")
-
-    if is_valid_bucket_name(bucket):
-        return bucket
-
-    return None
+    return bucket if bucket and is_valid_bucket_name(bucket) else None
 
 
 def _validate_group_name(group: str) -> str | None:
@@ -210,5 +201,5 @@ def _validate_group_name(group: str) -> str | None:
     """
     if not group:
         return None
-    name = group.replace("\x00", "").strip()
+    name = group.strip()
     return name if is_valid_group_name(name) else None

@@ -620,7 +620,8 @@ class FilePanel(QWidget):
         # into ``--ignore-pattern``: the panel must exclude exactly what the
         # engine does, or it lists files that will never be transferred.
         pattern_set = tuple(extra_ignore_patterns())
-        self._matcher = IgnoreMatcher(directory, pattern_set)
+        matcher = IgnoreMatcher(directory, pattern_set)
+        self._matcher = matcher
         self._extras_stamp = pattern_set
         self._ignore_stamp = ignore_file_stamp(directory)
         self._table.set_base_directory(directory)
@@ -628,9 +629,9 @@ class FilePanel(QWidget):
         if restore_view is not None:
             # Keep the folder/row the user acted on after the reload clears them.
             self._table.restore_view(*restore_view)
-        self._start_scan(directory, emit_rows=True)
+        self._start_scan(directory, matcher, emit_rows=True)
 
-    def _start_scan(self, directory: str, *, emit_rows: bool) -> None:
+    def _start_scan(self, directory: str, matcher: IgnoreMatcher, *, emit_rows: bool) -> None:
         """Run a scan worker in its own thread (table rows and/or the size).
 
         Only a row-emitting scan takes over the busy overlay: the silent size
@@ -639,7 +640,7 @@ class FilePanel(QWidget):
         self._overlay_scan_active = emit_rows
         self._sync_loading_overlay()
         self._scan_thread = QThread()
-        self._scan_worker = DirectoryScanWorker(directory, self._matcher, emit_rows=emit_rows)
+        self._scan_worker = DirectoryScanWorker(directory, matcher, emit_rows=emit_rows)
         self._scan_worker.moveToThread(self._scan_thread)
         self._scan_thread.started.connect(self._scan_worker.run)
         if emit_rows:
@@ -670,7 +671,7 @@ class FilePanel(QWidget):
             return
         if self._scan_worker is not None:
             return
-        self._start_scan(self._current_directory, emit_rows=False)
+        self._start_scan(self._current_directory, self._matcher, emit_rows=False)
 
     def _stop_scan(self) -> None:
         """Cancel and join a running scan without ever destroying it alive."""

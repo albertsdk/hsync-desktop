@@ -21,9 +21,9 @@ must not assume fields beyond that schema.
 Dataclass for one row in the transfer table.
 
 It is a `slots=True` dataclass (the panel can hold one row per scanned file, so
-no per-instance `__dict__`), and its rate-sampling deque (backing `speed_bps` /
+no per-instance `__dict__`), and its `RateMeter` (backing `speed_bps` /
 `eta_seconds`) is allocated lazily on the first `note_progress` of a real
-transfer — a resting or never-transferred row carries none. `note_progress`
+transfer — a resting or never-transferred row carries none. The meter
 re-anchors the measurement when a sample goes backwards (restart) or arrives
 after a gap longer than four rate windows (pause/resume or a resumed upload
 whose first sample jumps to the resumption offset): the fresh sample alone
@@ -38,11 +38,26 @@ burst nor folds its idle time into the window.
 | `start_time` | for ETA |
 | `status` | a `TransferStatus` |
 | `mtime` | last-modified time for the detail pane |
+| `progress_total` | wire total of the transfer (compressed/delta size; `-1` = unknown, `0` = use `size`) |
+| `plan_bytes` | the row's weight in its folder's progress, pinned from the plan's on-disk size (0 = not pinned); see *Folder progress, speed and time left* in [modules/ui.md](modules/ui.md) |
 | `last_synced_at` | the engine's moment of the last agreement on the row (epoch s from `file_status.synced_at`; 0 = the causal store holds no agreement); feeds the detail-pane Last synced row, never dated by this process (ADR-0060) |
 
 Derived: `filename` (`hsync_desktop/file_panel/models.py::FileTransfer.filename`), `path` (`hsync_desktop/file_panel/models.py::FileTransfer.path`),
 `remaining` (`hsync_desktop/file_panel/models.py::FileTransfer.remaining`), `eta_seconds`
-(`hsync_desktop/file_panel/models.py::FileTransfer.eta_seconds`, computed from the elapsed rate only while `DOWNLOADING`/`UPLOADING`).
+(`hsync_desktop/file_panel/models.py::FileTransfer.eta_seconds`, computed from the elapsed rate only while `DOWNLOADING`/`UPLOADING`),
+`work_bytes` / `work_done` (`hsync_desktop/file_panel/models.py::FileTransfer.work_bytes` /
+`hsync_desktop/file_panel/models.py::FileTransfer.work_done`, the row's folder-progress weight and the plan units it has moved).
+
+### RateMeter / FolderRateMeter / FolderWork (`hsync_desktop/file_panel/models.py`)
+
+- `hsync_desktop/file_panel/models.py::RateMeter` — windowed rate of a cumulative
+  counter (re-anchors on a long gap; a `monotonic` meter absorbs a decrease as no
+  advance, a plain one restarts). Shared by a file row and a folder.
+- `hsync_desktop/file_panel/models.py::FolderRateMeter` — a folder's `wire` and
+  `work` meters, owned by `FileTransferTable._folder_meters`.
+- `hsync_desktop/file_panel/models.py::FolderWork` — per-aggregation accumulator
+  of a folder's work (`total`/`done` in plan units, `wire_moved`), giving its
+  `progress` and `rates` (speed, time left).
 
 ### ImportPhase / CopyProgress (`hsync_desktop/file_panel/import_ops.py::ImportPhase` / `hsync_desktop/file_panel/import_ops.py::CopyProgress`)
 

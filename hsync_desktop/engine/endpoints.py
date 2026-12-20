@@ -16,19 +16,13 @@ from pathlib import Path
 
 from hsync_common.constants import SERVER_DEFAULT_PORT
 from hsync_common.endpoint import normalize_endpoint_list, normalize_server_url
-from hsync_common.tls_context import (
-    unverified_ssl_context as _unverified_ssl_context,
-)
-from hsync_common.tls_context import (
-    verified_ssl_context,
-)
+from hsync_common.tls_context import unverified_ssl_context, verified_ssl_context
 
 __all__ = [
     "SERVER_DEFAULT_PORT",
     "build_probe_ssl_context",
     "normalize_rendezvous_server_endpoints",
     "normalize_server_endpoint",
-    "unverified_ssl_context",
 ]
 
 # The client's server-mode default port (hsync_common SSOT): the server field
@@ -60,15 +54,6 @@ def normalize_rendezvous_server_endpoints(raw: str) -> str | None:
     normalize differently, and a typo is reported instead of silently dropped.
     """
     return normalize_endpoint_list(raw, strict=True)
-
-
-def unverified_ssl_context() -> ssl.SSLContext:
-    """An SSLContext that skips chain/hostname verification (fingerprint mode).
-
-    Delegates to ``hsync_common.ssl_utils.unverified_ssl_context`` so the
-    "trust is established elsewhere" rule has one definition.
-    """
-    return _unverified_ssl_context()
 
 
 def build_probe_ssl_context(

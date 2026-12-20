@@ -102,7 +102,6 @@ _translations: dict[str, dict[str, str]] = {}
 # it as a choice kept the interface in English on a machine configured in another
 # language.
 _LOCALE_PRECEDENCE = ("LC_ALL", "LC_MESSAGES", "LANG")
-_LANGUAGE_ENV_VARS = (*_LOCALE_PRECEDENCE, "LANGUAGE")
 _NEUTRAL_LOCALES = ("", "c", "posix")
 
 # Machine-wide locale configuration, read only when the process names no
@@ -316,23 +315,6 @@ def set_language(lang: str) -> None:
         except Exception:
             pass  # Don't let one callback break others
     _language_change_callbacks[:] = alive
-
-
-def language_diagnostics() -> dict[str, str | None]:
-    """Why the interface came up in :func:`get_language` (stored value + process locale).
-
-    Consumers: ``hsync_desktop/main.py::main`` (the ``language_resolved`` debug
-    event), which makes a wrong-language start diagnosable from its log.
-    """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-    stored = (
-        str(s.value("appearance/language", "", str)) if s.contains("appearance/language") else None
-    )
-    return {
-        "stored": stored,
-        "resolved": _current_lang,
-        **{name: os.environ.get(name) for name in _LANGUAGE_ENV_VARS},
-    }
 
 
 def get_language() -> str:

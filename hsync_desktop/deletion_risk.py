@@ -23,7 +23,6 @@ from __future__ import annotations
 import os
 
 from hsync_common.hashing import sha256_hex
-from hsync_common.listing import folder_has_user_content as _folder_has_user_content
 from PySide6.QtCore import QSettings
 
 from hsync_desktop.app_settings import is_p2p_enabled
@@ -37,16 +36,6 @@ from hsync_desktop.config import (
 DELETION_RISK_NOTICE_VERSION = 1
 _ACK_KEY = "ui/deletion_risk_ack"
 REASON_DOWNLOAD_ONLY = "download-only"
-
-
-def folder_has_user_content(local_path: str) -> bool:
-    """True when the folder holds user data a deletion could remove.
-
-    Delegates to the shared rule
-    (``hsync_common.listing.folder_has_user_content``), so the window and the
-    client's deletion guard cannot drift on what "the folder is not empty" means.
-    """
-    return _folder_has_user_content(local_path)
 
 
 def acknowledgement(settings: QSettings, local_path: str, reason: str) -> str:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from typing import cast
 
+from hsync_common.listing import folder_has_user_content
 from PySide6.QtCore import QSettings, Qt, QTimer, Slot
 from PySide6.QtGui import (
     QFontMetrics,
@@ -30,7 +31,6 @@ from hsync_desktop.crypto import load_secret
 from hsync_desktop.deletion_risk import (
     REASON_DOWNLOAD_ONLY,
     acknowledge,
-    folder_has_user_content,
     is_acknowledged,
 )
 from hsync_desktop.engine import (

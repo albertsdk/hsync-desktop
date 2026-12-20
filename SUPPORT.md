@@ -15,12 +15,12 @@
    issue:
 
    ```bash
-   hsync server server.example.com -b mybucket -p /path -v
+   hsync server --server-url server.example.com -b mybucket -p /path -v
    ```
 
 3. Include the log excerpt, your operating system and the app version
    (**Help → About**) in the report.
 
-## 💚 Solo project
+## 💚 Volunteer project
 
-HSYNC is a passion project maintained in spare time by volunteers. Feature requests, bug reports, and pull requests are reviewed as soon as possible, but response times may vary. Thank you for your patience and support!
+HSYNC is a passion project maintained in spare time by a small group of volunteers. Feature requests, bug reports, and pull requests are reviewed as soon as possible, but response times may vary. Thank you for your patience and support!

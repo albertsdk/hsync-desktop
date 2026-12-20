@@ -368,7 +368,6 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
             preflight_start=preflight_start,
             confirm_start=confirm_start,
         )
-        self._configured_endpoints = configured_endpoints
         self._probe_rendezvous = probe_rendezvous
         # The typed list the last probe confirmed: Next re-probes only after an edit.
         self._reach_verified: str | None = None
