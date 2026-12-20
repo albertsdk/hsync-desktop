@@ -1,12 +1,5 @@
 <p align="center">
-  <img src="docs/assets/hsync-logo-horizontal.svg" alt="HSYNC logo" width="320">
-</p>
-
-<h1 align="center">HSYNC Desktop</h1>
-
-<p align="center">
-  The graphical app for <strong>real-time file synchronization</strong> on Windows, macOS, and Linux.<br>
-  Guided setup, a preview before changes, and per-file progress — without the command line.
+  <img src="docs/assets/hsync-desktop-social-preview.png" alt="HSYNC Desktop — Real-time file sync, no command line. Guided setup, a preview before changes, and per-file progress. No cloud account. Windows, macOS, Linux, Raspberry Pi (64-bit). Screenshot of the main window.">
 </p>
 
 <p align="center">
@@ -20,32 +13,25 @@
   <a href="https://github.com/albertsdk/hsync-desktop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/albertsdk/hsync-desktop/ci.yml?branch=main&amp;label=CI&amp;logo=github" alt="CI build status"></a>
   <a href="https://codecov.io/gh/albertsdk/hsync-desktop"><img src="https://codecov.io/gh/albertsdk/hsync-desktop/graph/badge.svg?branch=main" alt="Test coverage"></a>
   <a href="https://github.com/albertsdk/hsync-desktop/releases/latest"><img src="https://img.shields.io/github/v/release/albertsdk/hsync-desktop?sort=semver&amp;label=release" alt="Latest release"></a>
-  <a href="https://github.com/albertsdk/hsync-desktop/releases/latest"><img src="https://img.shields.io/badge/packages-deb_|_rpm_|_snap_|_AppImage_|_.exe_|_.dmg-informational" alt="Package formats: deb, rpm, snap, AppImage, Windows installer, disk image"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/albertsdk/hsync-desktop?label=license" alt="License: BSD-3-Clause"></a>
   <a href="https://www.qt.io/"><img src="https://img.shields.io/badge/stack-Qt_6-41CD52?logo=qt&amp;logoColor=white" alt="Technology stack: Qt 6"></a>
-</p>
-
-<p align="center">
-  <img src="docs/assets/hsync-desktop-gui.png" alt="HSYNC Desktop main window: file transfer panel with per-file progress, status bar and live log" width="760">
 </p>
 
 > [!TIP]
 > **Try HSYNC with a test folder first.** Synchronization can propagate deletions.
 > Keep an independent, verified backup of anything important.
 
-## Why HSYNC Desktop
+## What makes HSYNC Desktop different
 
-- **Guided setup.** Choose a local folder and connect in a few steps: peer-to-peer
-  on the same network, an HSYNC Server, or an existing connection.
-- **Review before applying.** The sync preview shows what will be uploaded,
-  downloaded, deleted, or renamed before any change is made.
-- **See what is happening.** Per-file progress, a live log, connection state, and
-  desktop notifications keep long transfers understandable.
-- **Keep it running.** System tray integration, multiple shares, conflict
-  handling, a trash browser, 11 languages, and light/dark themes.
-- **Share once, temporarily.** Create a disposable LAN share with a one-off
-  invite, a generated password and a locked session UI; ending it removes the
-  session locally. See [Share a folder temporarily](docs/temporary-sharing.md).
+| | Feature | What it means for you |
+| --- | --- | --- |
+| 🧭 | **Guided setup** | Pick a folder and connect in a few steps: peer-to-peer on the same network, an HSYNC Server, or an existing connection. |
+| 🔍 | **Review before applying** | The sync preview shows what will be uploaded, downloaded, deleted, or renamed before any change is made. |
+| 📊 | **See what is happening** | Per-file progress, a live log, connection state, and desktop notifications keep long transfers understandable. |
+| 🛡️ | **Deletions under control** | A cycle that would delete too many files skips those deletions and warns you, and files removed by a sync can be restored from the trash browser. |
+| ⚖️ | **No silent overwrites** | When two devices edit the same file, the other version is kept next to it as a conflict copy. |
+| 🔗 | **Share once, temporarily** | A disposable LAN share with a one-off invite, a generated password, and a locked session UI. See [Share a folder temporarily](docs/temporary-sharing.md). |
+| 🌍 | **At home on your desktop** | System tray, multiple shares, 11 languages, and light and dark themes. |
 
 ## Install
 
@@ -81,12 +67,9 @@ but it does not host the server itself. Start with
 
 - Sync a folder between computers in both directions, in real time.
 - Run one-way uploads, one-way downloads, and read-only mirrors.
-- Choose how conflicts are resolved: keep local, keep remote, or keep both.
 - Exclude files with `.hsyncignore` rules and a built-in editor.
 - Limit bandwidth when a transfer should not saturate the link.
-- Restore files this device deleted from the trash browser.
 - Manage several shares, each with its own connection.
-- Use simulation mode to preview changes without applying them.
 
 Settings and connection details are covered in
 [Configuration](docs/configuration.md); day-to-day use is in
@@ -132,7 +115,7 @@ See [Secrets and credentials](docs/secrets.md) for the details.
 | [HSYNC Rendezvous](https://github.com/albertsdk/hsync-rendezvous) | Optional cross-network peer discovery and relay |
 | [HSYNC Common](https://github.com/albertsdk/hsync-common) | Shared library and protocol |
 | [HSYNC WD My Cloud OS5](https://github.com/albertsdk/hsync-wd-os5) | NAS package and web UI |
-| [HSYNC Android](https://github.com/albertsdk/hsync-android) | Android app *(in development)* |
+| HSYNC Android | Android app *(in development; repository not yet public)* |
 
 ## Contributing and security
 
@@ -145,38 +128,27 @@ To report a vulnerability, use GitHub's private advisory page:
 **[Report a vulnerability](https://github.com/albertsdk/hsync-desktop/security/advisories/new)**.
 See [SECURITY.md](SECURITY.md) for supported versions and hardening advice.
 
-## 🙋‍♂️ A note from the maintainer
+## A note from the maintainer
 
-This project was born out of the need for a system capable of replicating the
-contents of a folder from a PC or Android device to a NAS, primarily for backup
-purposes. Several solutions were already available, but I couldn't find one that
-met all my requirements. This led to the somewhat questionable decision to
-develop one from scratch, while also providing an opportunity to gain a deeper
-understanding of programming languages, algorithms, frameworks, and related
-technologies.
+HSYNC started from a personal need: replicating a folder from a PC or an Android
+device to a NAS, mainly for backup. None of the tools I tried met all my
+requirements, so I built one, and used it to learn the languages, algorithms,
+and frameworks involved along the way. What began as a hobby has grown into a
+complete ecosystem under continuous development.
 
-Originally conceived as a hobby project, HSYNC has been under continuous
-development ever since. I believe it has now evolved to the point where its
-capabilities are comparable to those of commercial solutions, while also offering
-some distinctive features. As a result, it may also be suitable for deployment in
-certain production environments.
+HSYNC is developed in spare time. Please keep that in mind when you open an
+issue or a pull request: we are all doing our best to build something useful
+together.
 
-HSYNC is a passion project that I primarily develop and maintain in my spare
-time. Please keep this in mind when interacting with the project: we're all doing
-our best to build something great together, but this is not a paid, full-time job
-for any of us.
-
-## Disclaimer
-
-> [!WARNING]
-> **HSYNC manipulates files and directories** — it creates, overwrites, moves, and deletes data.
-> Misconfiguration, software defects, or other unforeseen conditions may lead to **data loss or
-> corruption**. **Use at your own risk and always keep verified, independent backups.**
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. Although the author has implemented reasonable safety measures, IN NO EVENT SHALL THE AUTHOR OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY — including, without limitation, any direct, indirect, incidental, special, exemplary, or consequential damages, loss of data, or business interruption — WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-This disclaimer supplements, and does not replace, the warranty disclaimer and limitation of liability provisions of the [BSD 3-Clause License](LICENSE), which govern this software.
-
-## License
+## License & disclaimer
 
 Distributed under the [BSD 3-Clause License](LICENSE).
+
+> [!WARNING]
+> HSYNC can create, overwrite, move, and delete files. Misconfiguration, software
+> defects, or unexpected conditions may result in data loss or corruption. Test
+> with non-critical data first and always maintain verified, independent backups.
+
+This disclaimer supplements, and does not replace, the warranty disclaimer and
+limitation of liability of the [BSD 3-Clause License](LICENSE): the software is
+provided "as is", without warranty of any kind.
