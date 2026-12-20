@@ -54,10 +54,7 @@ class ApplyResult:
 
 
 def _server_host_port(url: str) -> tuple[str, int] | None:
-    host_port = url_host_port(url, https_default=_HTTPS_PORT, http_default=SERVER_DEFAULT_PORT)
-    if host_port is None:
-        return None
-    return host_port.host, host_port.port
+    return url_host_port(url, https_default=_HTTPS_PORT, http_default=SERVER_DEFAULT_PORT)
 
 
 def _rendezvous_server_host_port(rendezvous_server: str) -> tuple[str, int] | None:

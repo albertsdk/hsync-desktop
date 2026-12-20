@@ -26,7 +26,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Literal
 from urllib.parse import urlparse
 
 from hsync_common.exit_codes import ExitCode
@@ -80,6 +80,17 @@ from hsync_desktop.subprocess_utils import create_no_window, no_console_kwargs
 # failure report can show the client's own diagnostic instead of a bare exit
 # code. The tail is discarded as soon as the engine reports readiness.
 _STARTUP_TAIL_LINES = 40
+
+# ``sync_complete`` counters, typed as ``UiEventDict`` keys.
+_SYNC_COUNTER_KEYS: tuple[
+    Literal["downloaded", "uploaded", "deleted", "renamed", "skipped", "failed", "conflicts"],
+    ...,
+] = ("downloaded", "uploaded", "deleted", "renamed", "skipped", "failed", "conflicts")
+# Present only on an upload-only p2p cycle.
+_SEND_COUNTER_KEYS: tuple[Literal["send_accepted", "send_ignored"], ...] = (
+    "send_accepted",
+    "send_ignored",
+)
 
 # How many client ERROR/CRITICAL messages are retained for the *whole* run. The
 # startup tail is gone at readiness, so it cannot explain a fatal exit that
@@ -1389,22 +1400,13 @@ class HsyncEngine(QObject):
             self.directory_status.emit(path, state, str(event.get("comparison_id") or ""))
 
     def _on_sync_complete_event(self, event: UiEventDict) -> None:
-        counters = {
-            key: max(int(event.get(key, 0) or 0), 0)
-            for key in (
-                "downloaded",
-                "uploaded",
-                "deleted",
-                "renamed",
-                "skipped",
-                "failed",
-                "conflicts",
-            )
+        counters: dict[str, int] = {
+            key: max(int(event.get(key, 0) or 0), 0) for key in _SYNC_COUNTER_KEYS
         }
         # An upload-only p2p cycle also reports how many devices will receive the
         # files and how many ignore them; absent otherwise, so the window never
         # sees a fake zero.
-        for key in ("send_accepted", "send_ignored"):
+        for key in _SEND_COUNTER_KEYS:
             if key in event:
                 counters[key] = max(int(event.get(key, 0) or 0), 0)
         self.sync_completed.emit(counters)

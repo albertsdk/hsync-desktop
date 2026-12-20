@@ -22,7 +22,7 @@ import ssl
 from dataclasses import dataclass
 from pathlib import Path
 
-from hsync_common.endpoint import HostPort, url_host_port
+from hsync_common.endpoint import url_host_port
 from hsync_common.protocol.pairing import parse_fingerprint
 from hsync_common.protocol.tls_trust import (
     TrustAction,
@@ -130,8 +130,7 @@ def resolve_bucket_trust(
 
 
 def _host_port(base_url: str) -> tuple[str, int]:
-    host_port = url_host_port(base_url, http_default=443) or HostPort("", 443)
-    return host_port.host, host_port.port
+    return url_host_port(base_url, http_default=443) or ("", 443)
 
 
 def _verified_context(ca_cert: str) -> ssl.SSLContext:
