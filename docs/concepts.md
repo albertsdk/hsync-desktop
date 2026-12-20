@@ -62,7 +62,7 @@ man-in-the-middle and asks again. See
 
 When two devices really change the same file at the same time, one version wins
 and the other is kept next to it as `_conflicted_copy_`, so nothing is lost. See
-[conflict resolution](https://github.com/albertsdk/hsync-client/blob/main/docs/conflict-resolution.md).
+[conflict resolution](https://github.com/albertsdk/hsync-client/blob/main/docs/internal/conflict-resolution.md).
 
 ## Sync state
 

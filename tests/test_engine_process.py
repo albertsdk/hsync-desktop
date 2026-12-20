@@ -591,7 +591,7 @@ class TestApplySettingsEnv:
             }
         )
         assert not env.contains("HSYNC_SERVER_CERT_FINGERPRINT")
-        assert not env.contains("HSYNC_SERVER_FINGERPRINT")
+        assert not env.contains("HSYNC_SERVER_FINGERPRINTS")
 
     def test_rendezvous_pin_is_not_exported_as_env(self):
         # The pin lives in the shared known-hosts store, not in a GUI-only env

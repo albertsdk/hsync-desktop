@@ -198,7 +198,7 @@ selected.
 When two devices really change the same file at once, the merge keeps one version
 and preserves the other next to it as a conflict copy (`_conflicted_copy_`), so
 nothing is lost; the log names the file. The rules behind it are the client's
-[conflict resolution](https://github.com/albertsdk/hsync-client/blob/main/docs/conflict-resolution.md).
+[conflict resolution](https://github.com/albertsdk/hsync-client/blob/main/docs/internal/conflict-resolution.md).
 
 ## Keyboard shortcuts
 
