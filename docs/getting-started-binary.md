@@ -1,12 +1,12 @@
-# Getting Started — Method 2: Standalone binary
+# Getting Started — Standalone binary
 
-The self-contained bundle is the same artifact the installer script uses: a
-single executable that embeds the `hsync` client engine. Download it manually
-when you prefer not to run a `curl | bash` installer.
+The same self-contained bundle the installer script uses, with the `hsync`
+engine embedded. Download it manually when you prefer not to run a `curl | bash`
+installer.
 
 ## Prerequisites
 
-- <img src="assets/os/linux.svg" alt="Linux" width="16" height="16"> Linux **x86_64**/**aarch64**, <img src="assets/os/apple.svg" alt="macOS" width="16" height="16"> macOS (Intel or Apple silicon), or <img src="assets/os/windows.svg" alt="Windows" width="16" height="16"> Windows
+- <img src="assets/os/linux.svg" alt="Linux" width="16" height="16"> Linux **x86_64**/**aarch64**, <img src="assets/os/apple.svg" alt="macOS" width="16" height="16"> macOS 14 or later (Intel or Apple silicon), or <img src="assets/os/windows.svg" alt="Windows" width="16" height="16"> Windows
   **x86_64** on Windows 10 (version 1809 or later) or Windows 11
 
 ## Install
@@ -36,7 +36,7 @@ Verify it against the release `SHA256SUMS` if you wish, then extract and run it.
 
 ```bash
 tar -xzf hsync-desktop-linux-amd64.tar.gz
-cd hsync-desktop-linux-amd64
+cd hsync-desktop-*-linux-amd64   # the folder name carries the version
 ./hsync-desktop
 ```
 
@@ -53,8 +53,7 @@ install hsync-desktop "$HOME/.local/bin/hsync-desktop"
 
 ### Windows
 
-Extract the `.zip` and run `hsync-desktop.exe`. The bundle is self-contained, so
-no Python or separate client install is required. It is unsigned, so SmartScreen
+Extract the `.zip` and run `hsync-desktop.exe`. It is unsigned, so SmartScreen
 warns on the first run (choose **More info → Run anyway**).
 
 ## Verify
@@ -74,7 +73,7 @@ Delete what you extracted (the archive holds a folder with `hsync-desktop`, or
 `hsync-desktop.exe` on Windows), plus the `~/.local/bin/hsync-desktop` link if you
 created one.
 
-A login item created by **Start at login** is not part of those files: disable the
+A login item created by **Launch at login** is not part of those files: disable the
 toggle in Settings first, or follow the removal step for
 [macOS](getting-started-macos.md) / the
 [Windows installer](getting-started-windows.md).

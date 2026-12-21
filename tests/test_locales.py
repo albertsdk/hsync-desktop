@@ -216,6 +216,50 @@ class TestTerminologyConsistency:
             ):
                 assert label in module.translations[key], f"{module.__name__}:{key}"
 
+    def test_settings_paths_name_real_tabs(self):
+        """A "Settings → X" path names one of the dialog's tabs, in every locale.
+
+        The settings once had a "Direct mode" tab; strings that still pointed
+        there sent users to a tab that no longer exists.
+        """
+        for module in self.ALL:
+            t = module.translations
+            tabs = {
+                t[key]
+                for key in (
+                    "settings.sync",
+                    "settings.connection",
+                    "settings.general",
+                    "settings.advanced",
+                )
+            }
+            prefix = f"{t['settings.title']} → "
+            for key, value in t.items():
+                start = value.find(prefix)
+                while start != -1:
+                    rest = value[start + len(prefix) :]
+                    assert any(rest.startswith(tab) for tab in tabs), (
+                        f"{module.__name__}:{key}: {value}"
+                    )
+                    start = value.find(prefix, start + 1)
+
+    def test_remedies_quote_the_visible_option_labels(self):
+        """Tips and remedies name an option exactly as its label reads."""
+        quotes = {
+            "notif.remedy_relay_unavailable": ("settings.p2p_upnp",),
+            "tip.ctx_ignore_extra": ("settings.ignore_patterns",),
+            "tip.p2p_trust": (
+                "trust_option.auto",
+                "settings.p2p_trust_ask",
+                "settings.p2p_trust_strict",
+            ),
+        }
+        for module in self.ALL:
+            t = module.translations
+            for key, labels in quotes.items():
+                for label in labels:
+                    assert t[label] in t[key], f"{module.__name__}:{key} must quote {label}"
+
     def test_role_terms_avoid_master_jargon(self):
         """Role labels and tips use primary/secondary, never 'master'."""
         for module in self.ALL:

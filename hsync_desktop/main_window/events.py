@@ -73,6 +73,10 @@ _STALE_SUPERSEDED_STATES = frozenset({"offline", "idle"})
 # on when a peer is gone.
 LINK_LOSS_CONFIRM_MS = 15_000
 
+# ``security_rejected`` op the client uses when it refuses a device rather than a
+# path (``hsync_client.p2p.handler``, ``[INSECURE MASTER]``).
+_SECURITY_OP_CONNECT = "connect"
+
 
 # Upper bound on the roster rows a single tooltip lists. A large group must not
 # produce an unwieldy tooltip; the summary's counts stay exact. "This device"
@@ -1373,9 +1377,20 @@ class EventsMixin:
 
     @Slot(str, str, str)
     def _on_security_rejected(self, op: str, path: str, message: str) -> None:
-        """Surface an unsafe remote path refused by the client's inbound guards."""
-        msg = tr("notif.security_rejected_msg").replace("{path}", path or "?")
-        self._notify_warning(tr("notif.security_rejected_title"), msg)
+        """Surface a refusal by the client's security guards.
+
+        Most refusals are an unsafe remote path. With ``op == "connect"`` the
+        client refused a device instead (a primary without HTTPS and a
+        certificate fingerprint, ``[INSECURE MASTER]``) and ``path`` carries
+        that device's ID.
+        """
+        if op == _SECURITY_OP_CONNECT:
+            title = tr("notif.insecure_device_title")
+            msg = tr("notif.insecure_device_msg").replace("{device}", path or "?")
+        else:
+            title = tr("notif.security_rejected_title")
+            msg = tr("notif.security_rejected_msg").replace("{path}", path or "?")
+        self._notify_warning(title, msg)
         detail = f" ({op}: {message})" if message else f" ({op})"
         self._append_desktop_log("WARNING", f"{msg}{detail}")
 

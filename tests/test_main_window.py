@@ -561,6 +561,28 @@ class TestSecurityRejectedLog:
         assert "../../etc/passwd" in text
         assert "unsafe remote path rejected" in text
 
+    def test_a_refused_device_is_not_called_a_path(self, window, monkeypatch):
+        """``[INSECURE MASTER]`` arrives as op ``connect`` with the device ID as path."""
+        shown: list[tuple[str, str]] = []
+        monkeypatch.setattr(
+            window, "_notify_warning", lambda title, msg, *a, **k: shown.append((title, msg))
+        )
+        window._on_security_rejected("connect", "cid-1234", "refused")
+        assert shown == [
+            (
+                tr("notif.insecure_device_title"),
+                tr("notif.insecure_device_msg").replace("{device}", "cid-1234"),
+            )
+        ]
+
+    def test_an_unsafe_path_keeps_the_path_wording(self, window, monkeypatch):
+        shown: list[tuple[str, str]] = []
+        monkeypatch.setattr(
+            window, "_notify_warning", lambda title, msg, *a, **k: shown.append((title, msg))
+        )
+        window._on_security_rejected("download", "../x", "unsafe")
+        assert shown[0][0] == tr("notif.security_rejected_title")
+
 
 class TestStatusLifecycle:
     """The bottom-left status follows the engine lifecycle instead of sticking."""

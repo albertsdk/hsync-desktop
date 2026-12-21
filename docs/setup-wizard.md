@@ -1,15 +1,15 @@
 # Set up HSYNC Desktop with the wizard
 
 The **Setup wizard** configures HSYNC Desktop for one of four persistent use
-cases in four steps, and offers a separate **Temporary sharing** action card for
-a one-off session (see [Share a folder temporarily](temporary-sharing.md)). It is the easiest way to get running; [Configuration](configuration.md)
-links the guide of every tab and documents how a change is applied. If you are
-following the guided path instead, see [Your first sync](first-sync.md).
+cases in four steps. A separate **Temporary sharing** card starts a one-off
+session instead (see [Share a folder temporarily](temporary-sharing.md)). For
+the guided path see [Your first sync](first-sync.md); [Configuration](configuration.md)
+links the guide of every Settings tab.
 
 ## When it opens
 
-On the very first launch (no folder configured yet) the wizard opens once after
-the main window appears. You can always reopen it later:
+On the first launch (no folder configured yet) the wizard opens once. You can
+reopen it later:
 
 - **Help → Setup wizard**
 - **Tray icon → Setup wizard…**
@@ -19,7 +19,7 @@ the main window appears. You can always reopen it later:
 
 ### 1. Purpose — what do you want to do?
 
-<img src="assets/screens/10-wizard-purpose.png" alt="Purpose step with the four choices and the Help me choose button" width="640">
+<img src="assets/screens/10-wizard-purpose.png" alt="Purpose step with the four choices and the Not sure? Help me choose button" width="640">
 
 | Choice | Use it when |
 | ------ | ----------- |
@@ -28,46 +28,40 @@ the main window appears. You can always reopen it later:
 | Sync devices from anywhere | The devices are on different networks (needs a search server address). |
 | Share a folder with my team | Several people edit the same folder on a server. |
 
-The step opens with **nothing selected**: choose one of the modes to continue.
-
-Not sure? Use **Help me choose**: answer a few short questions (are you sharing
-with a team? do you want only a copy or edits from both sides? are your devices on
-the same network?) and the wizard selects the right option for you. Questions that
-do not apply stay visible but are disabled, with a short explanation. The two
-families are compared in
+Nothing is selected at first: choose one to continue. **Not sure? Help me
+choose** asks a few short questions and selects the right option; questions that
+do not apply stay visible but disabled. The two families are compared in
 [Choose how your devices connect](choose-connection.md).
 
 ### 2. Folder — what do you want to protect or share?
 
 <img src="assets/screens/11-wizard-folder.png" alt="Folder step with suggested locations and free space" width="640">
 
-Pick the folder. The suggested locations use your own system folders (Documents,
-Pictures, Music, Videos), the free space is shown, and a folder that does not
-exist, a file, or a system root is refused.
+Pick the folder. The suggestions use your own system folders (Documents,
+Pictures, Music, Videos) and show the free space. A folder that does not exist,
+a file, or a system root is refused.
 
 ### 3. Connection — how does this device reach the others?
 
-<img src="assets/screens/12-wizard-connection.png" alt="Connection step with address, API key and Test connection" width="640">
+<img src="assets/screens/12-wizard-connection.png" alt="Connection step with address, API key and Test Connection" width="640">
 
 The fields depend on the purpose:
 
-- *Back up* / *Share* — server address, API key, share name. **Test connection** sits next to these fields and becomes
-  available once the address and key are entered; its result appears right below
-  the button (grey while checking, green on success, red on error).
+- *Back up* / *Share* — server address, API key, share name. *Share* also has a
+  **Sync direction** choice, and a missing share can be created with **Create the
+  share on the server**. **Test Connection** becomes available once the address
+  and key are entered; its result appears below the button.
 - *Same network* — a group name and a generated shared password.
-- *From anywhere* — the group and password plus a search server address;
-  **Test connection** becomes available once the address is entered and shows its
-  fingerprint below the button. If the search server is protected, the
-  shared password is also what lets your device in — there is no separate
-  token; see
+- *From anywhere* — the group and password plus a search server address.
+  **Test Connection** becomes available once the address is entered and shows the
+  server's fingerprint. See
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
 
 For the two device-to-device setups, **Receive only (from other devices)** turns
 this device into a receiver; it is the same **Sync direction** as in Settings.
 
-An optional block chooses whether sync runs in real time, starts with the app, and
-launches HSYNC at system login; **Skip** keeps the defaults (its tooltip spells
-that out).
+An optional block sets real-time sync, start with the app and launch at login;
+**Skip** keeps the defaults.
 
 ### 4. Review — check and finish
 
@@ -80,9 +74,8 @@ to change any step, then **Finish setup**.
 
 For Direct mode setups the success screen shows the share name, group name and
 shared password under *Use these details on another device to connect it to this
-one*. Copy them to your other devices — the invite uses the same field names as
-the Connection step; use the same values there. The invite can be selected
-directly or copied with one click.
+one*. Enter the same values in the Connection step of your other devices; the
+invite can be copied with one click.
 
 <img src="assets/screens/20-wizard-invite.png" alt="The wizard success screen with the invite details and the copy action" width="640">
 
@@ -97,18 +90,12 @@ servers & devices**.
 
 Reopen the wizard any time (it pre-fills your current configuration) or use
 **Settings** for every advanced option. If you close the wizard before finishing,
-it reopens at the step you had reached. **Do this later** is offered only while no
-folder is configured yet, i.e. when the setup is still pending.
-
+it reopens at the step you had reached. **Do this later** is offered only on the
+first step, while no folder is configured.
 
 ## Temporary sharing card
 
-Above the four permanent mode cards, the **Temporary sharing** action card opens
-the guided one-off share wizard
-instead of saving a mode: it closes the wizard, writes no draft and starts no
-persistent configuration. It is an action, not a choice, so it never appears
-selected and the wizard opens with no mode preselected — pick a mode to enable
-**Continue**. If the installed client does not advertise the
-temporary options and events contract, the action card stays visible but disabled
-and explains the missing capability. The four persistent modes sit under the
-“Permanent sync” section below it.
+Above the four permanent modes (under **Permanent sync**), the **Temporary
+sharing** card opens the one-off share wizard instead of saving a mode. It never
+appears selected; pick a mode to enable **Continue**. If the installed client
+does not support temporary sharing, the card is disabled and explains why.

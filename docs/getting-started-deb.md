@@ -1,8 +1,7 @@
-# Getting Started — Method 3: Debian/Ubuntu package
+# Getting Started — Debian/Ubuntu package
 
 The `.deb` installs HSYNC Desktop system-wide (`/usr/bin/hsync-desktop` plus an
-application-menu entry and the app icon). It is **self-contained**: the matching
-`hsync` engine is bundled, so no separate `hsync-client` package is required.
+application-menu entry and the app icon), with the `hsync` engine bundled.
 
 ## Prerequisites
 
@@ -54,9 +53,6 @@ Install the newer `.deb` over the existing one; settings and secrets are kept.
 ```bash
 sudo apt remove hsync-desktop
 ```
-
-Removal deletes the application files only: the `hsync` engine belongs to this
-package, so there is no separate client package to clean up.
 
 ## Next
 

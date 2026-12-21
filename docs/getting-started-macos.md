@@ -1,12 +1,8 @@
 # Getting Started — macOS (.app / .dmg)
 
-The `.dmg` contains a standard **hsync-desktop.app** bundle: open it and drag the app to
-**Applications**. The app embeds the `hsync` client engine, so there is nothing
-else to install.
-
-> Provided for **Apple silicon (arm64)** and **Intel (amd64)** separately — pick
-> the `.dmg` matching your Mac. The app is signed ad hoc but not notarized, so macOS asks for
-> confirmation on the first launch (see below).
+The `.dmg` contains a standard **hsync-desktop.app** bundle with the `hsync`
+engine embedded: open it and drag the app to **Applications**. There are
+separate `.dmg` files for **Apple silicon (arm64)** and **Intel (amd64)**.
 
 ## Prerequisites
 
@@ -64,7 +60,7 @@ tray icon. On first launch open **Settings** and configure a connection; see
 Download the newer `.dmg` and replace the app in **Applications**. To remove it,
 drag **hsync-desktop.app** to the Trash.
 
-A login item created by **Start at login** lives outside the app bundle, so
+A login item created by **Launch at login** lives outside the app bundle, so
 remove it too — disable the toggle in Settings first, or delete the entry:
 
 ```bash
@@ -80,6 +76,5 @@ Settings and secrets are stored outside the bundle as well (Qt `QSettings` under
 
 ## Next
 
-- Prefer no confirmation prompt? The app is signed ad hoc but not notarized, so
-  macOS still asks once — the [standalone binary](getting-started-binary.md) has
-  the same caveat, while [running from source](getting-started-source.md) avoids it.
+- [Running from source](getting-started-source.md) avoids the confirmation prompt;
+  the [standalone binary](getting-started-binary.md) has the same one.

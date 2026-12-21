@@ -1,15 +1,15 @@
-# Getting Started — Method 1: Installer script
+# Getting Started — Installer script
 
 The `install.sh` installer is the simplest way to get HSYNC Desktop running on
 Linux or macOS: it downloads the self-contained bundle for your platform and
 installs it under your home, exposing a `hsync-desktop` command. The bundle
 already embeds the `hsync` client engine.
 
-The installer never uses `sudo` and never touches system directories.
+The installer never uses `sudo`.
 
 ## Prerequisites
 
-- <img src="assets/os/linux.svg" alt="Linux" width="16" height="16"> <img src="assets/os/apple.svg" alt="macOS" width="16" height="16"> Linux or macOS, x86_64 or arm64
+- <img src="assets/os/linux.svg" alt="Linux" width="16" height="16"> <img src="assets/os/apple.svg" alt="macOS" width="16" height="16"> Linux or macOS 14 or later, x86_64 or arm64
 - `curl` and `tar`
 - `~/.local/bin` on your `PATH` (the installer links the command there)
 
@@ -60,7 +60,7 @@ new version (settings and secrets are kept separately by Qt `QSettings`):
 ```
 
 To uninstall, remove the app directory, the command link and the Linux login
-entry that **Start at login** creates (disable the toggle in Settings first):
+entry that **Launch at login** creates (disable the toggle in Settings first):
 
 ```bash
 rm -rf "$HOME/.local/share/hsync-desktop" "$HOME/.local/bin/hsync-desktop"

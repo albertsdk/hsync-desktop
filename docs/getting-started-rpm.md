@@ -1,8 +1,7 @@
 # Getting Started — RPM package (RHEL/Rocky/Alma/Fedora)
 
 The `.rpm` installs HSYNC Desktop system-wide (`/usr/bin/hsync-desktop` plus an
-application-menu entry and the app icon). It is **self-contained**: the matching
-`hsync` engine is bundled, so no separate `hsync-client` package is required.
+application-menu entry and the app icon), with the `hsync` engine bundled.
 
 > The RPM is built per architecture on a RHEL-family baseline: **x86_64** on
 > Rocky Linux 9 (glibc 2.34), so it runs on RHEL/Rocky/Alma 9+, recent Fedora,

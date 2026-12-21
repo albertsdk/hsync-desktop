@@ -1,8 +1,8 @@
 # Ignore files you do not want to sync
 
 Some files should stay on this computer: build output, caches, a `.DS_Store`, a
-local log. You exclude them with a pattern file, and HSYNC treats an excluded file
-as if it were not there — it is never uploaded, downloaded or deleted.
+local log. You exclude them with a pattern file, and HSYNC treats an excluded
+file as if it were not there — it is never uploaded, downloaded or deleted.
 
 Patterns come from two places, applied together:
 
@@ -11,8 +11,7 @@ Patterns come from two places, applied together:
   the shared folder). The file is synced with the folder, so **every device**
   applies its rules;
 - the **Ignore on this device only** field in the same group, for patterns only
-  this computer should skip. They stay in the app settings and never reach the
-  other devices.
+  this computer should skip. They never reach the other devices.
 
 ## The patterns
 
@@ -31,13 +30,13 @@ Rules of thumb:
 
 - a pattern without `/` matches a **name** anywhere in the tree;
 - a leading `/` anchors it to the root of the shared folder;
-- a trailing `/` matches **folders** only, so `cache/` never matches a file called
-  `cache`;
+- a trailing `/` matches **folders** only, so `cache/` never matches a file
+  called `cache`;
 - `#` starts a comment and a blank line is ignored;
-- once a file is excluded, `!` can bring it back — the last matching pattern wins.
+- the last matching pattern wins, so `!` can bring back an excluded file.
 
-In the editor every line is numbered (the gutter is display-only, so the number
-cannot be edited), which is exactly what a report entry such as "line 4" points at.
+In the editor every line is numbered, which is what a report entry such as
+"line 4" points at.
 
 A minimal file looks like this:
 
@@ -54,31 +53,25 @@ A minimal file looks like this:
   computer and on the others.
 - It does not hide files from the file list. To hide dot-files there, use the
   list's own **Show hidden** toggle (see [The file list](file-list.md)).
-- It does not stop a file from being **restored** where the other devices already
-  have it — an exclusion is not a deletion.
 
 ## Check what the rules exclude
 
-A pattern that matches too much (or nothing) looks exactly like one that works:
-the file is either stale on this computer or missing on the others, and the rule
-itself says nothing. Two places answer the question.
+A pattern that matches too much (or nothing) looks exactly like one that works,
+so two places tell you what is excluded:
 
 - **Before you save**, **Check what these rules exclude…** in the rules editor
   reports what the text you are editing would leave out — unsaved lines
-  included, so you can try a pattern before committing to it.
+  included.
 - **At any time**, **What is excluded…** in the file list's header menu reports
-  the same thing for the rules in force, including entries in folders you have
-  not opened.
+  the same for the rules in force, including folders you have not opened.
 
-Both the editor and the report's **Edit ignore rules…** button are disabled while
-a sync runs (*Settings → Sync → Shared ignore rules…* shows the banner that explains
-it): the plan already computed describes the rules as they were, so changing
-them mid-run would leave the window disagreeing with the disk. The report itself
-stays readable.
+The editor and the report's **Edit ignore rules…** button are disabled while a
+sync runs (a banner in **Settings → Sync → Shared ignore rules…** explains it);
+the report stays readable.
 
-If the folder's `.hsyncignore` cannot be read (permissions, or a file that is not
-UTF-8), the editor opens read-only with **Save** disabled: it will not overwrite
-rules it was unable to show you.
+If the folder's `.hsyncignore` cannot be read (permissions, or a file that is
+not UTF-8), the editor opens read-only with **Save** disabled, so it never
+overwrites rules it could not show you.
 
 The report groups every skipped entry under the rule that skipped it, naming the
 file and line for a `.hsyncignore` rule, and separates your rules from the
@@ -93,32 +86,26 @@ Built-in rule: *.tmp · 3 entries                  6.1MB
 Sync engine file: .hsyncignore · 1 entry          119B
 ```
 
-The **Size** column on each rule row is the total bytes that rule excludes; a
-folder's content is not measured, so a rule that only excludes folders shows `—`.
-Groups open **collapsed**: click a rule to unfold its entries, or type in the
-filter, which unfolds the rules that have a match. The Size column is narrow by
-default; drag its edge to size it, and that width is remembered next time.
+The **Size** column is the total bytes a rule excludes; folder contents are not
+measured, so a rule that only excludes folders shows `—`. Groups open
+**collapsed**: click a rule to unfold its entries, or type in the filter, which
+unfolds the rules that match.
 
-Two things it is careful about: it never walks *into* an excluded folder (the
-whole subtree is excluded with it, so the folder is one row), and excluded folders
-are reported without measuring their contents.
-
-To see the excluded entries in place, with the rule on hover, turn on
-**Show excluded items** in the file list's header menu (see
+To see the excluded entries in place, with the rule on hover, turn on **Show
+excluded items** in the file list's header menu (see
 [The file list](file-list.md#excluded-items)).
 
-The same two directions are one right-click away in the list itself: **Exclude
-from sync…** on a row writes that anchored rule for you, and **Include in sync
-again…** on an excluded row writes its `!` re-include (disabled while a sync
-runs). See [The file list](file-list.md#excluding-a-row-and-taking-it-back) for
-what the menu refuses and why.
+In the list itself, **Exclude from sync…** on a row writes an anchored rule for
+you, and **Include in sync again…** on an excluded row writes its `!`
+re-include (disabled while a sync runs). See
+[The file list](file-list.md#excluding-a-row-and-taking-it-back).
 
 ## When to re-check it
 
 A pattern takes effect at the next sync start. If a file you expected to stay
-local was transferred, the pattern did not match: run
-**Sync → Compare** after the change to see what the engine still plans to do, and
-remember that a folder is matched by its name, not by its contents.
+local was transferred, the pattern did not match: run **Sync → Compare** after
+the change to see what the engine still plans to do, and remember that a folder
+is matched by its name, not by its contents.
 
 ## Related
 

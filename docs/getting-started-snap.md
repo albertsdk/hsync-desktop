@@ -1,14 +1,9 @@
 # Getting Started — Snap package
 
-The Snap installs HSYNC Desktop on any distribution with `snapd`. It is
-**self-contained**: the matching `hsync` engine is bundled, so no separate
-`hsync-client` install is required.
-
-The Snap uses **classic confinement** because a file-sync application needs the
-same filesystem access as the `.deb`/`.rpm`: it reads and writes the sync folder
-you choose anywhere on disk, keeps settings and secrets under your home
-directory, manages a login autostart entry, and runs its bundled engine, which
-binds local TCP ports. Strict interfaces cannot express that.
+The Snap installs HSYNC Desktop on any distribution with `snapd`, with the
+`hsync` engine bundled. It uses **classic confinement** because a file-sync
+application needs the same filesystem access as the `.deb`/`.rpm`: it reads and
+writes the sync folder you choose anywhere on disk.
 
 > [!NOTE]
 > The Snap Store listing is still in the one-time classic-confinement review.
@@ -23,9 +18,6 @@ binds local TCP ports. Strict interfaces cannot express that.
   supports the `core24` base
 - **amd64** or **arm64**
 - `sudo` (installing or removing the snap)
-
-The Snap ships its own runtime and glibc (`core24`), so the host's glibc version
-does not matter.
 
 ## Install from the release asset
 
@@ -59,10 +51,6 @@ If only `edge` is listed, opt into it explicitly:
 ```bash
 sudo snap install hsync-desktop --classic --channel=edge
 ```
-
-A store-installed snap updates automatically. A snap installed from a local
-`.snap` file does not; replace it with a newer release asset when one is
-published.
 
 ## Verify
 

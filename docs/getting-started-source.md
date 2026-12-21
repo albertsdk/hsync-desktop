@@ -1,9 +1,8 @@
-# Getting Started — Method 4: From source
+# Getting Started — From source
 
-Run HSYNC Desktop directly from a clone — for development, or a host where you
-control the toolchain. This is the most involved method; for a managed host
-prefer the [installer script](getting-started-script.md) or the
-[Debian package](getting-started-deb.md).
+Run HSYNC Desktop from a clone — for development, or a host where you control
+the toolchain. This is the most involved method; otherwise prefer the
+[installer script](getting-started-script.md) or the [Debian package](getting-started-deb.md).
 
 ## Prerequisites
 
@@ -29,16 +28,17 @@ cd hsync-desktop
 ./run.sh
 ```
 
-`run.sh` creates the in-project virtualenv on first use, installs the main
-dependencies, and launches the GUI (`./run.sh --help`). It stops with a clear
-message if `../hsync-common` is missing.
+`run.sh` creates the virtualenv on first use, installs the dependencies and
+launches the GUI (`./run.sh --help`).
 
 ### Native commands
 
-The same steps, spelled out (the virtualenv is created by `run.sh`):
+The same steps, spelled out (Poetry required):
 
 ```bash
-.venv/bin/hsync-desktop
+poetry config virtualenvs.in-project true
+poetry install --only main
+.venv/bin/hsync-desktop          # Windows: .venv\Scripts\hsync-desktop.exe
 ```
 
 ### Build the engine first (self-contained bundle)
@@ -52,8 +52,7 @@ Every compiled target embeds the `hsync` client, so build the engine first (see
 ```
 
 The build reads the client from `../hsync-client/dist/<os>-<arch>/hsync[.exe]`
-and **fails** when it is missing. Only a source run (`./run.sh`, no bundle) can
-fall back to `hsync` on `PATH`.
+and **fails** when it is missing.
 
 ### Build options
 

@@ -1,45 +1,37 @@
 # HSYNC Desktop — Documentation
 
 HSYNC Desktop is a cross-platform graphical front-end for the HSYNC file
-synchronization client. It does not implement sync itself: it drives the bundled
-`hsync` client binary, builds its command line from a friendly settings dialog,
-and shows live progress, transfers and logs in a native window with a
-system-tray icon.
+synchronization client: a settings dialog, live progress, transfers and logs in
+a native window with a system-tray icon.
 
 ## Start here
 
-This guide is organised as a linear journey; pick the step that matches where you
-are.
+Pick the step that matches where you are.
 
 ### 1. Install
 
 Pick a method in the [Getting Started](getting-started.md) chooser: it compares
-the nine ways to install HSYNC Desktop (installer script, standalone binary,
-`.deb`, `.rpm`, AppImage, Snap, macOS `.dmg`, Windows installer, from source) and
-links the matching guide.
+the nine ways to install HSYNC Desktop and links the matching guide.
 
 ### 2. Take the tour
 
-New to the app? [A tour of the window](tour.md) shows the menu bar, the toolbar,
-the path bar, the file list and the status bar, so you know what each part is.
+[A tour of the window](tour.md) shows what each part of the app is.
 
 ### 3. Do your first sync
 
-Follow [Your first sync](first-sync.md): the guided path from opening the wizard to
-the first completed sync. For the four common cases step by step, including the
-fields and the "use these details" invite, see [Set up with the wizard](setup-wizard.md).
-Still choosing between a server and Direct mode? Read
+Follow [Your first sync](first-sync.md), from the wizard to the first completed
+sync. [Set up with the wizard](setup-wizard.md) covers the four common cases
+step by step. Still choosing between a server and Direct mode? Read
 [Choose how your devices connect](choose-connection.md) first.
 
 ### 4. Use it every day
 
 [Start, watch and stop a sync](sync-basics.md) covers the everyday controls;
-[The file list](file-list.md) explains the table and its right-click menu;
-[Share a folder temporarily](temporary-sharing.md) covers one-off shares with a
-nearby device; [Managing multiple shares](shares.md) covers saving and switching
-between several named configurations; [Warnings and notifications](warnings.md) explains the
-prompts, badges and notifications. When something does not work at all, go to
-[Troubleshooting](troubleshooting.md).
+[The file list](file-list.md) the table and its right-click menu;
+[Share a folder temporarily](temporary-sharing.md) one-off shares with a nearby
+device; [Managing multiple shares](shares.md) several named configurations;
+[Warnings and notifications](warnings.md) the prompts and badges. When something
+does not work, go to [Troubleshooting](troubleshooting.md).
 
 ### 5. Reference
 

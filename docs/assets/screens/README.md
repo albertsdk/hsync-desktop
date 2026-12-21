@@ -75,7 +75,7 @@ Re-capture them the same way and keep the file names.
 | `13-wizard-review.png` | Wizard **Review** step. |
 | `14-preview-summary.png` | The plan-confirmation dialog (deletions listed first). |
 | `15-trusted-keys.png` | **Manage trusted servers & devices**. |
-| `16-trust-prompt.png` | A trust prompt: *Pairing required*. |
+| `16-trust-prompt.png` | A trust prompt: *Confirm new device*. |
 | `17-credentials.png` | The password prompt after a p2p authentication failure. |
 | `18-notifications.png` | A persistent warning banner in the main window. |
 | `19-file-context-menu.png` | The right-click menu on a file row. |

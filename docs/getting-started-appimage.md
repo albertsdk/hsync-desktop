@@ -1,8 +1,8 @@
 # Getting Started — AppImage (portable Linux, x86_64)
 
 The AppImage is a **single self-contained executable** for Linux x86_64. It
-bundles the GUI, the Qt runtime and the `hsync` client engine, so there is
-nothing to install, no root and no package manager involved.
+bundles the GUI, the Qt runtime and the `hsync` client engine: no root and no
+package manager involved.
 
 > Only **x86_64** is provided. On Linux arm64 use the
 > [Debian package](getting-started-deb.md)/[RPM package](getting-started-rpm.md)
@@ -14,7 +14,6 @@ nothing to install, no root and no package manager involved.
 - <img src="assets/os/linux.svg" alt="Linux" width="16" height="16"> A 64-bit Linux desktop (`x86_64`)
 - FUSE 2, which most distributions ship. Without it, run the AppImage with
   `--appimage-extract-and-run` (see [Run](#run))
-- The usual X11/Wayland desktop libraries (present on any graphical session)
 
 ## Install
 

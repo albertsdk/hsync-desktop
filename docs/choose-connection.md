@@ -1,10 +1,9 @@
 # Choose how your devices connect
 
-HSYNC Desktop reaches your files in one of two ways, called **modes**. Pick the
-one that matches where your devices are and who should hold the authoritative
-copy. Both live in **Settings → Connection**, where the choice sits at the top of
-the tab and only the selected mode's settings are shown. The two modes are compatible with each other only in the sense that a device
-can be switched later; a given setup uses one or the other.
+HSYNC Desktop reaches your files in one of two **modes**. Pick the one that
+matches where your devices are and who should hold the authoritative copy. The
+choice sits at the top of **Settings → Connection**, which shows only the
+selected mode's settings.
 
 | | **Server mode** | **Direct mode** |
 | --- | --- | --- |
@@ -19,41 +18,32 @@ can be switched later; a given setup uses one or the other.
 ## Which one should I pick?
 
 - **One copy to protect, or several people editing the same folder** → **Server
-  Mode**. The server is always reachable and holds the share.
+  mode**. The server is always reachable and holds the share.
 - **Your own devices, mostly on the same Wi-Fi** → **Direct mode**. One device
   becomes the primary and serves the others; no server needed.
-- **Your own devices on different networks** → **Direct mode plus a discovery
+- **Your own devices on different networks** → **Direct mode plus a search
   server**. The search server only helps the devices find each other; it never
-  carries or stores your files. If the server is protected, it also checks the
-  group's shared password (no separate token) — see
+  carries or stores your files. If it is protected, it also checks the group's
+  shared password — see
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
-  On a network that filters UDP, pick **TLS/TCP only** in the discovery section:
-  the rendezvous also speaks `rdv/1` over TLS/TCP, with the same certificate.
-- **Not sure yet** → in the [Setup wizard](setup-wizard.md), press **Help me
-  choose**: it asks a few short questions and preselects the matching mode for
-  you.
+  On a network that filters UDP, set **Connection to the search server** to
+  **Compatible only (TCP)** (**Settings → Connection → Direct mode → Finding
+  devices**; turn on **Show advanced options** in **Settings → General** first).
+- **Not sure yet** → in the [Setup wizard](setup-wizard.md), press **Not sure? Help me
+  choose**: it asks a few short questions and preselects the matching mode.
 
-## The words you will meet
-
-- **Server mode** talks to a central **HSYNC server** using an account key.
-- **Direct mode** connects your devices directly. In a group, one device is the
-  **primary** (it serves the files) and the others are **secondary**.
-- A **search server** (an *HSYNC Rendezvous*) is the optional helper that lets
-  devices on different networks find each other.
-
-See [Key concepts](concepts.md) for these terms in more detail.
+The words used here (primary, secondary, search server) are explained in
+[Key concepts](concepts.md).
 
 ## Where the mode is chosen
 
-The mode is the first thing the [Setup wizard](setup-wizard.md) asks. To change it
-later, use the wizard again or the **Direct mode** / **Server mode** tabs in
-**Settings** — every field is documented in
-[The Connection settings](settings-connection.md).
+The [Setup wizard](setup-wizard.md) asks first. To change it later, use the
+wizard again or the mode choice at the top of **Settings → Connection** — every
+field is documented in [The Connection settings](settings-connection.md).
 
 ## Where to go next
 
 - [Your first sync](first-sync.md) — the guided path, end to end.
 - [Set up with the wizard](setup-wizard.md) — the four common cases, step by step.
-- [The Connection settings](settings-connection.md) — every setting of both modes.
 - [Trust, fingerprints and identity checks](choose-trust.md) — how devices prove
   who they are.
