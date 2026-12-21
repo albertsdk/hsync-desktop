@@ -672,6 +672,8 @@ translations: dict[str, str] = {
     "settings.show_log": "Pokaż panel dziennika",
     "apikey.title": "Wymagany klucz API",
     "apikey.error_message": "Uwierzytelnianie nie powiodło się. Klucz API jest nieprawidłowy lub go brakuje.",
+    "credential_store.unavailable_title": "Magazyn poświadczeń niedostępny",
+    "credential_store.unavailable_msg": "Sekret nie został zapisany: HSYNC Desktop przechowuje klucze API i wspólne hasła wyłącznie w systemowym magazynie poświadczeń (Secret Service, Pęk kluczy lub Menedżer poświadczeń), a żaden nie jest dostępny.\n\nUruchom lub zainstaluj usługę magazynu poświadczeń, a następnie zapisz ponownie.",
     "apikey.prompt": "Wprowadź prawidłowy klucz API, aby kontynuować.",
     "apikey.label": "Klucz API",
     "apikey.save": "Zapisz i ponów",

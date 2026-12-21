@@ -666,6 +666,8 @@ translations: dict[str, str] = {
     "settings.show_log": "Afficher le panneau de log",
     "apikey.title": "Clé API requise",
     "apikey.error_message": "Échec de l'authentification. La clé API est invalide ou manquante.",
+    "credential_store.unavailable_title": "Magasin d'identifiants indisponible",
+    "credential_store.unavailable_msg": "Le secret n'a pas été enregistré : HSYNC Desktop conserve les clés API et les mots de passe partagés uniquement dans le magasin d'identifiants du système (Secret Service, Trousseau ou Gestionnaire d'identification), et aucun n'est disponible.\n\nDémarrez ou installez un service de magasin d'identifiants, puis enregistrez à nouveau.",
     "apikey.prompt": "Veuillez entrer une clé API valide pour continuer.",
     "apikey.label": "Clé API",
     "apikey.save": "Enregistrer et réessayer",

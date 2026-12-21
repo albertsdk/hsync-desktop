@@ -13,11 +13,12 @@ never on a command line, and they never appear in logs or process listings.
 - Stored in your **operating system's credential store** — Secret Service on
   Linux, Keychain on macOS, Credential Manager on Windows. The settings file
   keeps only a reference to the entry, so a copied profile or machine backup
-  carries no usable key. On a host without a credential store the value falls
-  back to **encrypted on disk** with a key derived from that machine.
-- An existing encrypted value moves into the credential store automatically on
-  the first start after the update, and stays where it was if the store turns
-  out to be unusable.
+  carries no usable key.
+- The credential store is **required**. On a host without one (for example a
+  minimal Linux desktop with no Secret Service running) saving a secret fails
+  with a *Credential store unavailable* message, and nothing is written. Start
+  or install a credential store service (such as GNOME Keyring or KWallet),
+  then save again. Other settings save normally.
 - A saved value that cannot be read back — a damaged entry, a store that is
   unavailable on this machine, or a hand-edited settings file — opens as an
   empty field, so you can simply enter the secret again instead of being unable

@@ -16,6 +16,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QLineEdit
 
 import hsync_desktop.settings.dialog as dialog_mod
+from hsync_desktop.crypto import store_secret
 from hsync_desktop.i18n import tr
 from hsync_desktop.locales import de, en, es, fr, it, ja, nl, pl, pt, ru, zh
 from hsync_desktop.settings import SettingsDialog
@@ -42,13 +43,13 @@ def dialog(qtbot, monkeypatch, tmp_path):
 def seeded_dialog(qtbot, monkeypatch, tmp_path):
     """A SettingsDialog pre-seeded with a shared password + discovery server.
 
-    The stored p2p secret is plaintext (``decrypt_value`` reads it), and the
+    The stored p2p secret sits in the (isolated) credential store, and the
     dialog snapshots its derived key on load, so the password-change warning and
     the apply-time reminder can be exercised.
     """
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     settings.setValue("p2p/enabled", True)
-    settings.setValue("p2p/key", "shared-password-1234")
+    store_secret("p2p/key", "shared-password-1234", settings=settings)
     settings.setValue("p2p/key_mode", "passphrase")
     settings.setValue("p2p/rendezvous_server_endpoints", "rdv.example.net")
     settings.setValue("sync/bucket", "photos")
@@ -336,6 +337,33 @@ class TestP2PKeyDialogRendezvousReminder:
         dlg._on_save()
 
         assert shown == []
+
+
+class TestCredentialPromptWithoutAStore:
+    def test_save_warns_and_keeps_the_prompt_open(self, qtbot, monkeypatch, tmp_path):
+        import hsync_desktop.credential_store_ui as cs_ui
+        import hsync_desktop.crypto as crypto
+        import hsync_desktop.settings.credential_dialogs as cred_mod
+        from hsync_desktop.settings.credential_dialogs import ApiKeyDialog
+
+        settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+        monkeypatch.setattr(cred_mod, "QSettings", lambda *a, **k: settings)
+        crypto._keyring.fail_on_write = True
+        warned: list[str] = []
+        monkeypatch.setattr(
+            cs_ui.QMessageBox, "warning", staticmethod(lambda *a: warned.append(a[2]))
+        )
+        dlg = ApiKeyDialog()
+        qtbot.addWidget(dlg)
+        accepted: list[bool] = []
+        dlg.accepted.connect(lambda: accepted.append(True))
+        dlg._secret_edit.setText("api-secret")
+
+        dlg._on_save()
+
+        assert warned == [tr("credential_store.unavailable_msg")]
+        assert accepted == []
+        assert settings.value("connection/api_key", "") == ""
 
 
 class TestDiscoveryServerTerminology:

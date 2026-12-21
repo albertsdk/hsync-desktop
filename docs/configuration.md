@@ -50,8 +50,8 @@ On a fresh install (no saved settings yet) the app starts in **Direct mode**.
 
 The API key (Server mode) and the shared password (Direct mode) are the two
 secrets. They are entered through dedicated dialogs, kept in your operating
-system's credential store (with a machine-keyed encrypted fallback on a host
-without one), and handed to the engine over a private channel — never on the
+system's credential store (required: without one a secret cannot be saved),
+and handed to the engine over a private channel — never on the
 command line. See [Secrets](secrets.md).
 
 ## Updates

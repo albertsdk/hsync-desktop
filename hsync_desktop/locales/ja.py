@@ -644,6 +644,8 @@ translations: dict[str, str] = {
     "settings.show_log": "ログパネルを表示",
     "apikey.title": "API キーが必要です",
     "apikey.error_message": "認証に失敗しました。API キーが無効か、指定されていません。",
+    "credential_store.unavailable_title": "資格情報ストアを利用できません",
+    "credential_store.unavailable_msg": "シークレットは保存されませんでした。HSYNC Desktop は API キーと共有パスワードをシステムの資格情報ストア（Secret Service、キーチェーン、資格情報マネージャー）にのみ保存しますが、利用できるものがありません。\n\n資格情報ストアのサービスを起動またはインストールしてから、もう一度保存してください。",
     "apikey.prompt": "続行するには有効な API キーを入力してください。",
     "apikey.label": "API キー",
     "apikey.save": "保存して再試行",

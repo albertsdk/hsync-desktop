@@ -667,6 +667,8 @@ translations: dict[str, str] = {
     "settings.show_log": "Show log panel",
     "apikey.title": "API Key Required",
     "apikey.error_message": "Authentication failed. The API key is invalid or missing.",
+    "credential_store.unavailable_title": "Credential store unavailable",
+    "credential_store.unavailable_msg": "The secret was not saved: HSYNC Desktop keeps API keys and shared passwords only in the system credential store (Secret Service, Keychain or Credential Manager), and none is available.\n\nStart or install a credential store service, then save again.",
     "apikey.prompt": "Please enter a valid API key to continue.",
     "apikey.label": "API Key",
     "apikey.save": "Save & Retry",

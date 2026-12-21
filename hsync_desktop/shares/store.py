@@ -20,10 +20,12 @@ import os
 import uuid
 
 from hsync_common.time_utils import quarantine_timestamp
+from loguru import logger as log
 from PySide6.QtCore import QSettings
 
 from hsync_desktop.config import DEFAULT_BUCKET, SETTINGS_APP, SETTINGS_ORG
 from hsync_desktop.crypto import (
+    CredentialStoreUnavailable,
     credential_ref,
     drop_credential,
     put_credential,
@@ -197,19 +199,24 @@ class ShareStore:
         one; with a single shared account two shares holding different keys
         would overwrite each other. Every share owns ``shares/<id>/<key>``
         entries and its record references them, so the value travels with the
-        share. A legacy value (an ``enc::`` token or a plain string) moves the
-        same way; an empty value stays empty, and when the store is unusable
-        the record keeps the flat value (the live configuration remains the
-        source of truth).
+        share. An empty or unresolvable value stays as it is, and so does the
+        record when the store refuses the copy: it keeps referencing the live
+        entry, which still holds the secret.
         """
         for key in _SECRET_KEYS:
             stored = str(values.get(key, ""))
             account = _share_account(share_id, key)
-            if not stored or stored == credential_ref(account):
+            if stored == credential_ref(account):
                 continue
             plain = resolve_secret(stored)
-            if plain and put_credential(account, plain):
-                values[key] = credential_ref(account)
+            if not plain:
+                continue
+            try:
+                put_credential(account, plain)
+            except CredentialStoreUnavailable as exc:
+                log.warning(f"Share {share_id}: cannot scope {key} to its own entry: {exc}")
+                continue
+            values[key] = credential_ref(account)
 
     def snapshot_active(self) -> Share | None:
         """Write the current flat keys into the active share's record.

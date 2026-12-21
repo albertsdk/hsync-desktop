@@ -183,8 +183,9 @@ client's bucket/group grammars.
 
 ## Draft persistence
 
-`wizard/model.py` saves the draft under `wizard/*` (secrets Fernet-encrypted via
-`crypto.py`), debounced from the dialog. Resume restores the last step; a version
+`wizard/model.py` saves the draft under `wizard/*` (secrets in the OS credential
+store via `crypto.py`; a refused draft secret is left out and logged, and the
+final apply reports the unusable store), debounced from the dialog. Resume restores the last step; a version
 bump discards a stale draft. On finish the draft is cleared and
 `wizard/completed`/`wizard/version` set.
 

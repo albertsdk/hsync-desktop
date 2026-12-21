@@ -113,7 +113,8 @@ from hsync_desktop.config import (
     SETTINGS_APP,
     SETTINGS_ORG,
 )
-from hsync_desktop.crypto import load_secret, store_secret
+from hsync_desktop.credential_store_ui import warn_credential_store_unavailable
+from hsync_desktop.crypto import CredentialStoreUnavailable, load_secret, store_secret
 from hsync_desktop.deletion_risk import forget_acknowledgement
 from hsync_desktop.docs_links import SETTINGS_TAB_GUIDES, open_docs_link
 from hsync_desktop.engine import (
@@ -1832,6 +1833,10 @@ class SettingsDialog(QDialog):
         """Write one area's keys and flush them to disk.
 
         One writer per area is what lets a single field commit on its own: a
+
+        A writer stores its secret last, so a secret the credential store
+        refuses costs only itself: the user is told, and the field keeps its
+        unsaved value so the next commit retries it.
         secret is a credential-store write, so a bucket edit must not rewrite
         the API key, and a preference must never depend on the server.
         """
@@ -1844,7 +1849,10 @@ class SettingsDialog(QDialog):
             "output": self._persist_output,
             "appearance": self._persist_appearance,
         }
-        writers[area](s)
+        try:
+            writers[area](s)
+        except CredentialStoreUnavailable as exc:
+            warn_credential_store_unavailable(self, exc)
         s.sync()
         secure_config_file()
 
@@ -1891,9 +1899,9 @@ class SettingsDialog(QDialog):
         self._folder_loaded = self._shared_path_applied.strip()
         s.setValue("sync/bucket", self._share_name_applied)
         s.setValue("connection/server_url", self._server_url_applied)
-        self._store_api_key(s)
         s.setValue("connection/insecure", self.insecure.isChecked())
         s.setValue("connection/ca_cert", self.ca_cert.text())
+        self._store_api_key(s)
         s.setValue("connection/server_trust", self.server_trust.currentData())
         s.setValue("connection/http_timeout", self.http_timeout.value())
 
@@ -1954,7 +1962,6 @@ class SettingsDialog(QDialog):
         )
         s.setValue("p2p/upnp_enabled", self.p2p_upnp.isChecked())
         s.setValue("p2p/no_mdns", self.no_mdns.isChecked())
-        self._store_p2p_key(s)
         s.setValue("p2p/port", self.p2p_port.value())
         s.setValue("p2p/rendezvous_timeout", self.rendezvous_timeout.value())
         s.setValue("p2p/ntp_hosts", format_csv(self.ntp_hosts.text()))
@@ -1964,6 +1971,7 @@ class SettingsDialog(QDialog):
         s.setValue("p2p/serve_blocks", self.serve_blocks.isChecked())
         s.setValue("p2p/fetch_from_peers", self.fetch_from_peers.isChecked())
         s.setValue("p2p/publish_inventory", self.publish_inventory.isChecked())
+        self._store_p2p_key(s)
         s.setValue("p2p/peer_read_cap", self.peer_read_cap.value())
         s.setValue("p2p/peer_sources_max", self.peer_sources_max.value())
 

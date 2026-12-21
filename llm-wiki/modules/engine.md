@@ -151,7 +151,7 @@ per platform by `hsync_desktop/engine/process.py::_IS_WINDOWS`.
   default; without this the QProcess child would see a closed `--api-key-fd` /
   `--p2p-key-fd`.
 - `--api-key-fd` / `--p2p-key-fd`: values from `load_secret` on
-  `connection/api_key` and `p2p/key` (OS credential store, Fernet fallback).
+  `connection/api_key` and `p2p/key` (OS credential store).
 - `p2p_secret_option` (`hsync_desktop/engine/process.py::p2p_secret_option`) turns the mode
   resolved by `p2p_secret_mode` (`hsync_desktop/engine/process.py::p2p_secret_mode`) into
   `--p2p-key-fd` or `--p2p-passphrase-fd`. A secret below

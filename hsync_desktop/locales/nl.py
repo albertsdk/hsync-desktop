@@ -661,6 +661,8 @@ translations: dict[str, str] = {
     "settings.show_log": "Logboekpaneel tonen",
     "apikey.title": "API-sleutel vereist",
     "apikey.error_message": "Verificatie mislukt. De API-sleutel is ongeldig of ontbreekt.",
+    "credential_store.unavailable_title": "Referentieopslag niet beschikbaar",
+    "credential_store.unavailable_msg": "Het geheim is niet opgeslagen: HSYNC Desktop bewaart API-sleutels en gedeelde wachtwoorden alleen in de referentieopslag van het systeem (Secret Service, Sleutelhanger of Referentiebeheer), en er is er geen beschikbaar.\n\nStart of installeer een referentieopslagdienst en sla opnieuw op.",
     "apikey.prompt": "Voer een geldige API-sleutel in om door te gaan.",
     "apikey.label": "API-sleutel",
     "apikey.save": "Opslaan en opnieuw proberen",

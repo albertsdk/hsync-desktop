@@ -47,8 +47,8 @@ events it reads are the **contract** owned by the `hsync` client
 - **Secrets via pipe FDs**: API/p2p keys are written to inherited pipes
   (`--api-key-fd` / `--p2p-key-fd`), never argv; at rest they live in the OS
   credential store (`hsync_desktop/crypto.py::load_secret` /
-  `::store_secret`), referenced from `QSettings`, with a machine-keyed Fernet
-  fallback (`_ENC_PREFIX`).
+  `::store_secret`), referenced from `QSettings`; a host without a working
+  store cannot save a secret (`::CredentialStoreUnavailable`).
 - **i18n lock-step**: every user string exists in all locales
   (`hsync_desktop/locales/{en,it,de,es,fr,pt,zh,ru,nl,pl,ja}.py`); look up via `i18n.tr`,
   and pass the number of a counted message as `tr(key, count)` (plural forms

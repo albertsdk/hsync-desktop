@@ -35,7 +35,8 @@ from hsync_desktop.config import (
     SETTINGS_APP,
     SETTINGS_ORG,
 )
-from hsync_desktop.crypto import load_secret
+from hsync_desktop.credential_store_ui import warn_credential_store_unavailable
+from hsync_desktop.crypto import CredentialStoreUnavailable, load_secret
 from hsync_desktop.i18n import register_language_callback, tr, unregister_language_callback
 from hsync_desktop.icons import icon, themed_icon
 from hsync_desktop.wizard import messages
@@ -405,7 +406,11 @@ class SetupWizard(QDialog):
             self._set_step(STEP_CONNECTION)
             self._validate_step(STEP_CONNECTION)
             return
-        result = apply_draft(self._settings, self._draft)
+        try:
+            result = apply_draft(self._settings, self._draft)
+        except CredentialStoreUnavailable as exc:
+            warn_credential_store_unavailable(self, exc)
+            return
         if result.pin_error:
             message = (
                 tr("wizard.error.pin_no_binary")
@@ -419,6 +424,7 @@ class SetupWizard(QDialog):
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             )
             if answer == QMessageBox.StandardButton.Yes:
+                # The first apply already stored the secrets.
                 apply_draft(self._settings, self._draft, pin=False)
             else:
                 return

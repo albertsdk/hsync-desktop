@@ -663,6 +663,8 @@ translations: dict[str, str] = {
     "settings.show_log": "Log-Panel anzeigen",
     "apikey.title": "API-Schlüssel erforderlich",
     "apikey.error_message": "Authentifizierung fehlgeschlagen. Der API-Schlüssel ist ungültig oder fehlt.",
+    "credential_store.unavailable_title": "Anmeldeinformationsspeicher nicht verfügbar",
+    "credential_store.unavailable_msg": "Das Geheimnis wurde nicht gespeichert: HSYNC Desktop bewahrt API-Schlüssel und gemeinsame Passwörter nur im Anmeldeinformationsspeicher des Systems auf (Secret Service, Schlüsselbund oder Anmeldeinformationsverwaltung), und keiner ist verfügbar.\n\nStarten oder installieren Sie einen Anmeldeinformationsdienst und speichern Sie erneut.",
     "apikey.prompt": "Bitte geben Sie einen gültigen API-Schlüssel ein, um fortzufahren.",
     "apikey.label": "API-Schlüssel",
     "apikey.save": "Speichern & Wiederholen",

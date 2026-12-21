@@ -667,6 +667,8 @@ translations: dict[str, str] = {
     "settings.show_log": "Mostrar painel de log",
     "apikey.title": "Chave de API necessária",
     "apikey.error_message": "Falha na autenticação. A chave de API é inválida ou está ausente.",
+    "credential_store.unavailable_title": "Armazenamento de credenciais indisponível",
+    "credential_store.unavailable_msg": "O segredo não foi salvo: o HSYNC Desktop guarda chaves de API e senhas compartilhadas apenas no armazenamento de credenciais do sistema (Secret Service, Chaves ou Gerenciador de Credenciais), e nenhum está disponível.\n\nInicie ou instale um serviço de armazenamento de credenciais e salve novamente.",
     "apikey.prompt": "Informe uma chave de API válida para continuar.",
     "apikey.label": "Chave de API",
     "apikey.save": "Salvar e tentar novamente",

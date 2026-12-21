@@ -14,6 +14,7 @@ from dataclasses import dataclass, fields
 from enum import StrEnum
 from typing import cast
 
+from loguru import logger as log
 from PySide6.QtCore import QSettings
 
 from hsync_desktop.app_settings import is_p2p_enabled
@@ -25,7 +26,7 @@ from hsync_desktop.config import (
     SETTINGS_APP,
     SETTINGS_ORG,
 )
-from hsync_desktop.crypto import load_secret, store_secret
+from hsync_desktop.crypto import CredentialStoreUnavailable, load_secret, store_secret
 
 __all__ = [
     "DRAFT_VERSION",
@@ -159,7 +160,7 @@ def resolve_mode(answers: ChoiceAnswers) -> WizardMode | None:
 
 @dataclass
 class WizardDraft:
-    """All editable wizard state (secrets in clear here, encrypted at rest)."""
+    """All editable wizard state (secrets in clear here, in the OS credential store at rest)."""
 
     mode: WizardMode | None = None
     local_path: str = ""
@@ -231,7 +232,17 @@ def should_auto_open(settings: QSettings | None = None) -> bool:
 
 
 def _save_secret(s: QSettings, key: str, value: str) -> None:
-    store_secret(key, value, settings=s)
+    """Keep a draft secret in the credential store, or leave it out of the draft.
+
+    A draft is saved on every edit, so a refused write is logged rather than
+    shown: the draft resumes without that secret, and the final apply
+    (``wizard/apply.py::apply_draft``) reports the unusable store to the user.
+    """
+    try:
+        store_secret(key, value, settings=s)
+    except CredentialStoreUnavailable as exc:
+        log.warning(f"Wizard draft saved without {key}: {exc}")
+        store_secret(key, "", settings=s)
 
 
 def _load_secret(s: QSettings, key: str) -> str:

@@ -644,6 +644,8 @@ translations: dict[str, str] = {
     "settings.show_log": "显示日志面板",
     "apikey.title": "需要 API 密钥",
     "apikey.error_message": "身份验证失败。API 密钥无效或缺失。",
+    "credential_store.unavailable_title": "凭据存储不可用",
+    "credential_store.unavailable_msg": "密钥未保存：HSYNC Desktop 仅将 API 密钥和共享密码保存在系统凭据存储（Secret Service、钥匙串或凭据管理器）中，但当前没有可用的凭据存储。\n\n请启动或安装凭据存储服务，然后重新保存。",
     "apikey.prompt": "请输入有效的 API 密钥以继续。",
     "apikey.label": "API 密钥",
     "apikey.save": "保存并重试",
