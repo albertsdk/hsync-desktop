@@ -131,9 +131,9 @@ SHARE_KEYS: dict[str, tuple[object, type]] = {
 #: clobber a global setting (``appearance/*``, ``ui/*``…).
 SHARE_PREFIXES = ("path/", "sync/", "p2p/", "connection/", "advanced/")
 
-# ``connection/api_key`` and ``p2p/key`` hold Fernet-encrypted strings
-# (`hsync_desktop/settings/crypto.py`): the store copies them verbatim and never
-# decrypts or logs them.
+# ``connection/api_key`` and ``p2p/key`` hold ``keyring::`` references
+# (``hsync_desktop/crypto.py``): the store copies them verbatim and never
+# resolves or logs the secret behind them.
 
 
 def direct_mode(values: Mapping[str, object]) -> bool:

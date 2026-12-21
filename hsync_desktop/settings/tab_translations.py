@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 from PySide6.QtWidgets import QLabel
 
 from hsync_desktop.i18n import auto_entry_label, tr
+from hsync_desktop.settings.form_helpers import refresh_count_units
+from hsync_desktop.settings.tab_builders import SECTION_TITLE_KEYS
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
@@ -62,12 +64,15 @@ def _set_label_text(dlg: SettingsDialog, name: str, key: str) -> None:
 def apply_translations(dlg: SettingsDialog) -> None:
     """Apply i18n translations to UI elements."""
     dlg.setWindowTitle(tr("settings.title"))
+    refresh_count_units(dlg)
 
     # Tab titles
     dlg._tabs.setTabText(_SYNC_TAB_INDEX, escape_mnemonics(tr("settings.sync")))
     dlg._tabs.setTabText(_CONNECTION_TAB_INDEX, escape_mnemonics(tr("settings.connection")))
     dlg._tabs.setTabText(_GENERAL_TAB_INDEX, escape_mnemonics(tr("settings.general")))
     dlg._tabs.setTabText(_ADVANCED_TAB_INDEX, escape_mnemonics(tr("settings.advanced")))
+    for section, key in SECTION_TITLE_KEYS.items():
+        dlg._tabs.set_section_text(section, tr(key))
 
     # Plain labels defined in the .ui file.
     for name, key in _LABEL_TEXTS.items():

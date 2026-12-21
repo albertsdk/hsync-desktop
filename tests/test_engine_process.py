@@ -14,6 +14,7 @@ from hsync_common.logger import format_log_line
 from hsync_common.protocol.events import UiEventName, build_event
 from PySide6.QtCore import QProcess, QProcessEnvironment
 
+from hsync_desktop.crypto import store_secret
 from hsync_desktop.engine import (
     EngineLaunchProfile,
     HsyncEngine,
@@ -688,7 +689,6 @@ class _TpSettings:
         return self._values.get(key, default)
 
     def setValue(self, key, value):
-        """Record a write: ``load_secret`` migrates a legacy value in place."""
         self._values[key] = value
 
 
@@ -704,13 +704,8 @@ class TestSubprocessTransport:
 
     @pytest.fixture
     def spawn(self, monkeypatch):
-        settings = _TpSettings(
-            {
-                "p2p/enabled": True,
-                "p2p/key": "correct horse battery staple",
-                "p2p/key_mode": "passphrase",
-            }
-        )
+        settings = _TpSettings({"p2p/enabled": True, "p2p/key_mode": "passphrase"})
+        store_secret("p2p/key", "correct horse battery staple", settings=settings)
         created: dict[str, _TpProcess] = {}
 
         def _factory(_parent=None):

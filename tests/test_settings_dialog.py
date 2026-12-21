@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
+from hsync_desktop.crypto import store_secret
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings.dialog import SettingsDialog
 
@@ -538,7 +539,7 @@ class TestP2PSecretModeRepair:
 
     def test_a_short_legacy_raw_secret_is_saved_as_a_passphrase(self, qtbot, monkeypatch, tmp_path):
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        store.setValue("p2p/key", "shortkey15chars")
+        store_secret("p2p/key", "shortkey15chars", settings=store)
         store.setValue("p2p/key_mode", "raw")
         store.sync()
         dlg.load()
@@ -551,7 +552,7 @@ class TestP2PSecretModeRepair:
         from hsync_common.protocol.rdv_tokens import MIN_GROUP_KEY_CHARS
 
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        store.setValue("p2p/key", "k" * MIN_GROUP_KEY_CHARS)
+        store_secret("p2p/key", "k" * MIN_GROUP_KEY_CHARS, settings=store)
         store.setValue("p2p/key_mode", "raw")
         store.sync()
         dlg.load()
@@ -560,9 +561,54 @@ class TestP2PSecretModeRepair:
 
         assert store.value("p2p/key_mode", "", str) == "raw"
 
+    def test_an_unavailable_store_warns_and_keeps_the_previous_secret(
+        self, qtbot, monkeypatch, tmp_path
+    ):
+        import hsync_desktop.credential_store_ui as cs_ui
+        import hsync_desktop.crypto as crypto
+
+        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
+        store_secret("p2p/key", "k" * 64, settings=store)
+        store.setValue("p2p/key_mode", "raw")
+        store.sync()
+        dlg.load()
+        warned: list[str] = []
+        monkeypatch.setattr(
+            cs_ui.QMessageBox, "warning", staticmethod(lambda *a: warned.append(a[2]))
+        )
+        crypto._keyring.fail_on_write = True
+
+        dlg.p2p_port.setValue(40123)  # saved on its own: no secret change yet
+        dlg.p2p_key.setText("a-brand-new-shared-password")
+        dlg._commit_p2p_key()
+
+        assert warned == [tr("credential_store.unavailable_msg")]
+        assert store.value("p2p/key") == "keyring::p2p/key"
+        assert crypto.load_secret("p2p/key", settings=store) == "k" * 64
+        assert store.value("p2p/key_mode", "", str) == "raw"
+        assert store.value("p2p/port", 0, int) == 40123
+
+    def test_a_refused_secret_does_not_block_the_rest_of_its_area(
+        self, qtbot, monkeypatch, tmp_path
+    ):
+        """The secret is written last, so the area's other keys still save."""
+        import hsync_desktop.credential_store_ui as cs_ui
+        import hsync_desktop.crypto as crypto
+
+        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
+        dlg.load()
+        monkeypatch.setattr(cs_ui.QMessageBox, "warning", staticmethod(lambda *a: None))
+        crypto._keyring.fail_on_write = True
+        dlg.p2p_key.setText("a-brand-new-shared-password")
+
+        dlg.p2p_port.setValue(40124)
+
+        assert store.value("p2p/port", 0, int) == 40124
+        assert store.value("p2p/key", "") == ""
+
     def test_an_edited_field_is_a_passphrase(self, qtbot, monkeypatch, tmp_path):
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        store.setValue("p2p/key", "k" * 64)
+        store_secret("p2p/key", "k" * 64, settings=store)
         store.setValue("p2p/key_mode", "raw")
         store.sync()
         dlg.load()

@@ -39,7 +39,7 @@ the trust store use it without import cycles. Share profiles keep their own
 
 | Symbol | Location | Role |
 | ------ | -------- | ---- |
-| `SettingsDialog` | `hsync_desktop/settings/dialog.py::SettingsDialog` | settings tabs (sync, connection, general, advanced); loads QSettings, and stores each field through one area writer (`_persist_connection`/`_persist_sync`/`_persist_advanced`/`_persist_p2p`/`_persist_output`/`_persist_appearance`) as soon as it is edited |
+| `SettingsDialog` | `hsync_desktop/settings/dialog.py::SettingsDialog` | settings pages (sync, connection, general, advanced) chosen from a sidebar (see *Sidebar navigation*); loads QSettings, and stores each field through one area writer (`_persist_connection`/`_persist_sync`/`_persist_advanced`/`_persist_p2p`/`_persist_output`/`_persist_appearance`) as soon as it is edited |
 | per-field commits | `hsync_desktop/settings/instant_apply.py::SettingsApplier`, `hsync_desktop/settings/instant_apply.py::FieldSpec`, `hsync_desktop/settings/dialog.py::SettingsDialog._build_apply_table` | the one table of triggers: which widget commits when (`IMMEDIATE`/`EDITING`/`TYPING`), what it writes and how a rejected value is reported; no OK/Apply pair exists |
 | text formatting | `hsync_desktop/settings/text_format.py::format_text`, `hsync_desktop/settings/text_format.py::format_csv`, `hsync_desktop/settings/text_format.py::format_csv_typing` | canonical form applied by `SettingsApplier` before validation and storage: outer whitespace is trimmed and comma-separated lists (NTP hosts, ignore patterns) have each entry trimmed with blank entries dropped; the widget is rewritten to match the saved value except for the live list variant, which keeps one trailing comma while the user is still adding an entry |
 | inline validation | `hsync_desktop/widgets/validation.py::InlineError`, `hsync_desktop/widgets/validation.py::set_field_error` | the error label and the field border a rejected value gets, shared with the setup wizard (re-exported by `hsync_desktop/wizard/widgets.py`) |
@@ -191,16 +191,18 @@ row — caption in the label column, control (switch, combo box, spin box, line
 edit) in the field column — added through one helper that gives each caption its
 `setBuddy` target (mnemonic/focus) and lets it **word-wrap**: a long translation
 or a large system font makes the row taller, never wider (see *Content column*).
-Single-action rows (`_spanning_row`) span both columns for the same reason: in
-the field column a wide caption column squeezes a `QPushButton` below its own
-hint, and a button clips its label instead of eliding it. Captions carry
+Action rows (`form_helpers.py::_ActionRow`, single buttons included) span both
+columns for the same reason: in the field column a wide caption column squeezes
+a `QPushButton` below its own hint, and a button clips its label instead of
+eliding it; the row trailing-aligns the button at its own size. Captions carry
 no trailing colon: the two columns separate them (the detail panel and the
 status bar keep one because there it introduces a value). Label alignment, field
 growth and row wrapping are left to the Qt style hints, so the dialog follows the
 host OS (right-aligned captions on macOS, left on Windows/Linux) instead of
-hard-coding one desktop's convention. Switches are plain form fields: they share
-the one control column with the other controls instead of being pushed to the
-window edge, which kept short captions hundreds of pixels away from their switch.
+hard-coding one desktop's convention. Switches are form fields drawn at the
+trailing edge of the field column (`ToggleSwitch.set_trailing`), the row-end
+place Windows 11, GNOME and macOS settings give them; the capped content column
+(*Content column*) bounds how far that is from the caption.
 
 **Content column** (`hsync_desktop/settings/tab_layout.py::_CenteredColumn`): every tab hosts
 its groups in one column capped at `_CONTENT_MAX_WIDTH` and centred in the page
@@ -208,9 +210,8 @@ its groups in one column capped at `_CONTENT_MAX_WIDTH` and centred in the page
 so controls keep a readable width and the caption-to-control distance stays
 bounded at any window size. The cap is **hard** — the same measure in every tab,
 locale and font size — and the *rows* adapt to it instead: captions wrap
-(`forms.py::add_row`), single actions span both columns
-(`tab_layout.py::_spanning_row`) and a pair of action buttons that cannot fit
-side by side stacks (`form_helpers.py::_ActionRow`). A cap that yields to the
+(`forms.py::add_row`), action buttons trailing-align in a spanning row and a
+pair that cannot fit side by side stacks (`form_helpers.py::_ActionRow`). A cap that yields to the
 content's size hint instead makes one tab widen towards the window edge while
 the others stay centred — the page with the widest label wins, and which page
 that is depends on the locale and the system font. The one thing the measure
@@ -232,6 +233,14 @@ area sizes it to the viewport — so only the scroll-area host opts into the
 scroll area pick up a content height change. A plain page item that re-applied
 its size hint collapsed to the label's hint as soon as its page was laid out at
 the full width, which broke the alignment with the groups below.
+The wrapper's height is the content's **height for its real width**
+(`_CenteredColumn._child_height`), not its size hint: the hint is measured at the
+hint's own width, so wrapped captions and stacked action rows make the realized
+column taller than the hint says, and a page sized to the hint squeezed the rows
+at the bottom (the trust-key pair at a large font, and at 100% under the native
+Windows 11 style). The width an action button needs also counts the margins of
+every enclosing widget (`tab_builders.py::_horizontal_insets`), which includes
+the native group-box frame.
 
 **Standard vs advanced**: the General tab's `show_advanced` toggle
 (`settings.show_advanced`, persisted as `ui/show_advanced`, default **off**)
@@ -264,7 +273,7 @@ and toggle; there is no container widget any more), and the per-category choices
 persist as `appearance/notifications/<category>`. Because a switch is custom-painted, the
 disabled state must be drawn:
 `hsync_desktop/widgets/toggle_switch.py::ToggleSwitch.paintEvent` fades track and thumb
-(`_DISABLED_OPACITY`) and `themes.py` gives `QLabel#mutedHint:disabled` the
+(`_DISABLED_OPACITY`) and draws a focus ring for keyboard users, and `themes.py` gives `QLabel#mutedHint:disabled` the
 disabled tone, so a gated block looks greyed instead of merely inert. Labels
 come from `settings.notifications_<category>`; the `peers` category reads
 **Devices and role changes** ("Dispositivi e cambi di ruolo") because the UI
@@ -272,6 +281,28 @@ never says "peer". The `warnings` category (`settings.notifications_warnings`)
 governs the engine's non-fatal `warning` stream — a degraded file watcher, an
 unreachable rendezvous — while `connection` keeps the connection-loss and
 p2p-role warnings it already had, so the two are tunable independently.
+
+**Sidebar navigation** (`hsync_desktop/settings/tab_builders.py::install_sidebar`,
+`hsync_desktop/widgets/sidebar_pages.py::SidebarPages`): the `.ui` still declares
+a `QTabWidget`, whose pages are moved at load time into `SidebarPages`, a list
+beside a `QStackedWidget` with the subset of the `QTabWidget` API the dialog
+uses, so `dlg._tabs` and the `tab_indices.py` indices are unchanged. The list
+groups the pages under two non-selectable headings
+(`hsync_desktop/settings/tab_builders.py::SECTION_TITLE_KEYS`): **Share** (Sync,
+Connection, Advanced — every key under `shares/keys.py::SHARE_PREFIXES`) and
+**Application** (General), so the list order differs from the page indices.
+Single action buttons sit in trailing-aligned
+`hsync_desktop/settings/form_helpers.py::_ActionRow`s that hide with their button,
+and every switch is trailing-aligned
+(`hsync_desktop/settings/tab_builders.py::align_toggles_trailing` →
+`hsync_desktop/widgets/toggle_switch.py::ToggleSwitch.set_trailing`: it fills the
+field column, draws at its end and only the drawn switch is hit). The section
+look (heading above a rounded card) is the Fusion `QGroupBox` rule in
+`hsync_desktop/themes.py::_GENERIC_WIDGET_QSS`; Windows/macOS draw their native
+group box. The bold section title is a font-only `QGroupBox` rule in
+`hsync_desktop/themes.py::_APP_QSS`, shared by every style: a rule that sets only
+the font keeps the native style drawing the box, any box property would switch
+it to the stylesheet style.
 
 **Dialog sizing & scrolling** (`hsync_desktop/settings/tab_layout.py::_scrollable_page`,
 `hsync_desktop/settings/tab_builders.py::finalize_size`): every tab page hosts its content in a
@@ -303,15 +334,21 @@ tab when its content fits on screen, so a fitting page shows no vertical
 scrollbar; a tab switch re-checks, while a maximized or user-resized window is
 never shrunk. `SettingsDialog.showEvent` schedules the first fit so the wrapped
 content is measured at its final width. The width it adds to the content hint is
-the measured chrome (`_chrome_width`: frame, bars and tab strip as
+the measured chrome (`_chrome_width`: frame, bars and sidebar as
 `dialog.width() - viewport.width()`); `_CONTENT_WIDTH_MARGIN` is only the
-pre-show estimate, since the platform's metrics decide the real value.
+pre-show estimate, since the platform's metrics decide the real value (plus the
+sidebar's own width, `_sidebar_width`).
 
 **Theme**: `appearance/theme` stores `system`/`light`/`dark`.
 `get_theme_setting` (`hsync_desktop/settings/cli_args.py::get_theme_setting`) returns the raw
 preference and `get_saved_theme` (`hsync_desktop/settings/cli_args.py::get_saved_theme`)
-resolves `system` through `hsync_desktop/themes.py::detect_system_theme`. Qt's
-`styleHints().colorScheme()` is the primary source; on Linux the app forces
+resolves `system` through `hsync_desktop/themes.py::detect_system_theme`.
+`hsync_desktop/themes.py::apply_theme` takes the raw preference and returns the
+effective theme: on Windows/macOS it first requests the scheme from the native
+style (`setColorScheme`, or `unsetColorScheme` for `system`) and installs only
+the app's own rules (`_APP_QSS`); elsewhere it installs the app palette and the
+full Fusion stylesheet (`hsync_desktop/platform_ui.py::uses_native_style`). Qt's
+`styleHints().colorScheme()` is the primary source; the frozen Linux build forces
 `QT_QPA_PLATFORMTHEME=generic`, so Qt usually reports `Unknown` and detection
 falls back to the host settings (`GTK_THEME`, GNOME `gsettings`,
 KDE `kdeglobals`, GTK `settings.ini`) and finally the host palette. The General
@@ -786,32 +823,30 @@ being silently re-applied; an invalid non-empty value also falls back to
 
 ## crypto.py — secrets at rest
 
-The API key (`connection/api_key`) and the p2p key (`p2p/key`) go through one
-policy that picks the backend per value:
+The API key (`connection/api_key`) and the p2p key (`p2p/key`) live only in the
+OS credential store:
 
-- **OS credential store first** — `store_secret`
-  (`hsync_desktop/crypto.py::store_secret`) writes the secret through `keyring`
-  (Secret Service / Keychain / Credential Manager) and keeps only
-  `_KEYRING_REF_PREFIX` (`hsync_desktop/crypto.py::_KEYRING_REF_PREFIX`)
-  + the settings key in `QSettings`; `load_secret`
-  (`hsync_desktop/crypto.py::load_secret`) and `resolve_secret`
-  (`hsync_desktop/crypto.py::resolve_secret`) read it back. The write is
-  verified with a read-back before a legacy value is replaced, so a store that
-  drops entries never costs the secret.
-- **Fernet fallback** — when no backend works (headless host, locked store,
-  build without the backend) the value stays in `QSettings` as an
-  `_ENC_PREFIX` (`hsync_desktop/crypto.py::_ENC_PREFIX`) token from
-  `encrypt_value` (`hsync_desktop/crypto.py::encrypt_value`) /
-  `decrypt_value` (`hsync_desktop/crypto.py::decrypt_value`), keyed by
-  `_derive_key` (`hsync_desktop/crypto.py::_derive_key`) from
-  `_get_machine_id` (`hsync_desktop/crypto.py::_get_machine_id`) + `_APP_SALT`
-  (`hsync_desktop/crypto.py::_APP_SALT`). That is obfuscation, not protection:
-  the same machine identifiers decrypt it, which is why the store is preferred.
-- **Migration** — `load_secret` resolves a legacy value (token or plain text),
-  writes it to the store and rewrites the settings entry as the reference. A
-  damaged token, a non-ASCII value and a dangling reference all yield the
-  caller's default (`decrypt_value` never raises), so a broken settings file
-  leaves the field empty instead of failing to load.
+- **Write** — `store_secret` (`hsync_desktop/crypto.py::store_secret`) writes
+  the secret through `keyring` (Secret Service / Keychain / Credential Manager)
+  with `put_credential` (`hsync_desktop/crypto.py::put_credential`), which reads
+  the entry back, and keeps only `_KEYRING_REF_PREFIX`
+  (`hsync_desktop/crypto.py::_KEYRING_REF_PREFIX`) + the settings key in
+  `QSettings`. An empty value withdraws the entry and the reference.
+- **No store, no secret** — when no backend works (headless host, locked
+  store, build without the backend, a write that does not read back) the write
+  raises `CredentialStoreUnavailable`
+  (`hsync_desktop/crypto.py::CredentialStoreUnavailable`), the settings keep
+  their previous value, and every saving surface shows
+  `warn_credential_store_unavailable`
+  (`hsync_desktop/credential_store_ui.py::warn_credential_store_unavailable`):
+  the settings dialog (`hsync_desktop/settings/dialog.py::SettingsDialog._persist`,
+  whose area writers store their secret last so the area's other keys still
+  save), the credential prompts and the wizard's finish step.
+- **Read** — `load_secret` (`hsync_desktop/crypto.py::load_secret`) and
+  `resolve_secret` (`hsync_desktop/crypto.py::resolve_secret`) resolve only a
+  `keyring::` reference. Any other value, a dangling reference and an
+  unreadable store yield the caller's default, so the field is offered for
+  re-entry instead of failing to load.
 
 Plaintext secrets only ever leave via the engine's pipe FDs.
 

@@ -325,6 +325,28 @@ class TestWarnings:
             dialog._lbl_warning.text()
         )
 
+    def test_an_irreversible_deletion_is_a_red_banner(self, qtbot):
+        dialog = PreviewSummaryDialog(_stats(to_delete=3), trash_retention_days=0)
+        qtbot.addWidget(dialog)
+
+        assert dialog._lbl_warning.objectName() == "planWarning"
+        assert dialog._lbl_warning.property("severity") == "error"
+        # Coloured by the theme rule, not by an inline stylesheet.
+        assert dialog._lbl_warning.styleSheet() == ""
+
+    def test_a_recoverable_deletion_is_a_warning_banner(self, qtbot):
+        dialog = PreviewSummaryDialog(_stats(to_delete=3), trash_retention_days=30)
+        qtbot.addWidget(dialog)
+
+        assert dialog._lbl_warning.property("severity") == "warning"
+
+    def test_a_paused_plan_is_a_warning_banner(self, qtbot):
+        stats = _stats(to_delete=3, guard_deletes=3, guard_local=10)
+        dialog = PreviewSummaryDialog(stats, trash_retention_days=0)
+        qtbot.addWidget(dialog)
+
+        assert dialog._lbl_warning.property("severity") == "warning"
+
     def test_without_deletions_there_is_no_warning(self, qtbot):
         dialog = PreviewSummaryDialog(_stats(to_upload=2))
         qtbot.addWidget(dialog)

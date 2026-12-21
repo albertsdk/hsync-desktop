@@ -145,8 +145,8 @@ and neither ever holds a real credential value.
 
 Not a model — `QSettings` keyed by `config.py` `DEFAULT_*` constants. Secrets are
 held by the OS credential store and referenced from `QSettings`
-(`crypto.py::load_secret` / `::store_secret`, `keyring::` marker), with the
-`_ENC_PREFIX` Fernet fallback for a host without a store. See
+(`crypto.py::load_secret` / `::store_secret`, `keyring::` marker); a host
+without a working store cannot save a secret. See
 [settings.md](modules/settings.md) for keys, storage and the
 config→CLI-args mapping.
 

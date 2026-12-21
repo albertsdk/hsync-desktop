@@ -138,9 +138,11 @@ def _harden_linux_gsettings() -> None:
     ``generic`` theme plugin keeps Qt on its own defaults (the app applies
     its own light/dark QSS anyway). The host's configured fonts are applied
     explicitly instead (``hsync_desktop/fonts.py::apply_system_fonts``).
-    Respects an explicit user value.
+    Only the frozen build bundles GLib: run from a Python environment, Qt keeps
+    the host integration (GTK file dialogs, the desktop colour scheme). Respects
+    an explicit user value.
     """
-    if sys.platform.startswith("linux"):
+    if sys.platform.startswith("linux") and getattr(sys, "frozen", False):
         os.environ.setdefault("QT_QPA_PLATFORMTHEME", "generic")
 
 
@@ -210,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     from hsync_desktop.notifications import NotificationManager
     from hsync_desktop.settings import (
         get_saved_font_scale,
-        get_saved_theme,
+        get_theme_setting,
         secure_config_file,
     )
     from hsync_desktop.single_instance import SingleInstance
@@ -247,8 +249,7 @@ def main(argv: list[str] | None = None) -> int:
     init_language()
 
     # Apply saved theme
-    theme = get_saved_theme()
-    apply_theme(app, theme)
+    apply_theme(app, get_theme_setting())
 
     # Create core components
     engine = HsyncEngine()

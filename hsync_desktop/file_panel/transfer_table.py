@@ -12,7 +12,7 @@ import subprocess
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
 from pathlib import Path
-from time import localtime, strftime, time
+from time import time
 
 from hsync_common.format import format_bytes, format_duration
 from PySide6.QtCore import (
@@ -62,9 +62,9 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
-from hsync_desktop.date_format import format_mtime
+from hsync_desktop.date_format import format_mtime, format_time
 from hsync_desktop.engine import AsyncCall, TrashAddResult, find_hsync_binary, trash_add
-from hsync_desktop.file_panel.delegates import ProgressBarDelegate
+from hsync_desktop.file_panel.delegates import ProgressBarDelegate, progress_text
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
 from hsync_desktop.file_panel.exclusions import rule_label
 from hsync_desktop.file_panel.filter import has_dot_segment
@@ -222,6 +222,15 @@ _DELETED_MARKER_MS = 1500
 
 # Data columns whose width is fitted to the content once (Name is sized to the
 # leftover width, Progress keeps its explicit default width).
+# Rows that describe what the sync skips: greyed on every cell, not only Status.
+_MUTED_ROW_STATUSES = frozenset(
+    {
+        TransferStatus.EXCLUDED,
+        TransferStatus.TO_DOWNLOAD_BLOCKED,
+        TransferStatus.TO_UPLOAD_BLOCKED,
+    }
+)
+
 _FITTED_COLUMNS = (COL_SIZE, COL_TYPE, COL_MODIFIED, COL_STATUS, COL_ETA, COL_SPEED)
 # The row icon is the file type; the operation glyph gets its own slot after
 # it, so the type icons stay aligned whether or not the row has an operation.
@@ -419,8 +428,12 @@ class FileTransferModel(QAbstractTableModel):
                 if col == COL_PROGRESS
                 else None
             )
+        if role == Qt.ItemDataRole.AccessibleTextRole and col == COL_PROGRESS:
+            # The bar is painted, not displayed: give a screen reader the number.
+            progress = self._row_progress(transfer, folder_data, is_folder)
+            return progress_text(progress) if progress >= 0 else ""
         if role == Qt.ItemDataRole.ForegroundRole:
-            return self._foreground(transfer, folder_data, is_folder)
+            return self._foreground(transfer, folder_data, is_folder, col)
         if role == Qt.ItemDataRole.FontRole:
             return None
         if role == Qt.ItemDataRole.ToolTipRole:
@@ -438,11 +451,7 @@ class FileTransferModel(QAbstractTableModel):
         flags = super().flags(index)
         if index.isValid():
             transfer = self._rows[index.row()][1]
-            if transfer is not None and transfer.status in (
-                TransferStatus.EXCLUDED,
-                TransferStatus.TO_DOWNLOAD_BLOCKED,
-                TransferStatus.TO_UPLOAD_BLOCKED,
-            ):
+            if transfer is not None and transfer.status in _MUTED_ROW_STATUSES:
                 flags &= ~Qt.ItemFlag.ItemIsSelectable
         return flags
 
@@ -459,7 +468,7 @@ class FileTransferModel(QAbstractTableModel):
         """Apply the recorded sort with a per-column key.
 
         The key is the column's **value**, never its display text: a formatted
-        string sorts lexicographically ("9.5MB" > "10.0MB") and the progress
+        string sorts lexicographically ("9.5 MB" > "10.0 MB") and the progress
         column has no display text at all (the bar is drawn from ``UserRole``),
         so a text sort there is a no-op. Text columns keep the display string;
         rows without a value sort first ascending.
@@ -585,7 +594,8 @@ class FileTransferModel(QAbstractTableModel):
         """
         base = "folder" if (is_folder or transfer is None) else _classify_file(transfer.filepath)[0]
         glyph = self._direction_text(transfer, is_folder, folder_data)
-        colour = self._foreground(transfer, folder_data, is_folder)
+        # The operation glyph is a status cue: it keeps the status colour.
+        colour = self._status_colour(transfer, folder_data, is_folder)
         font = self._direction_font or QApplication.font()
         key = (base, glyph, colour.name(), font.key())
         cached = self._row_icon_cache.get(key)
@@ -619,11 +629,31 @@ class FileTransferModel(QAbstractTableModel):
         return None
 
     def _foreground(
+        self,
+        transfer: FileTransfer | None,
+        folder_data: dict | None,
+        is_folder: bool,
+        col: int,
+    ) -> QColor:
+        """The status colour on the Status column; the theme's text elsewhere.
+
+        A whole row in the status colour made the list a wall of colour; the
+        Status cell carries it, next to its own wording. Information rows the
+        user cannot act on (excluded, direction-blocked) stay muted end to end.
+        """
+        if col == COL_STATUS:
+            return self._status_colour(transfer, folder_data, is_folder)
+        _, status = self._row_status(transfer, folder_data, is_folder)
+        if status in _MUTED_ROW_STATUSES:
+            return self._status_palette.get(status, QColor(128, 128, 128))
+        return self._default_text_color
+
+    def _status_colour(
         self, transfer: FileTransfer | None, folder_data: dict | None, is_folder: bool
     ) -> QColor:
+        _, status = self._row_status(transfer, folder_data, is_folder)
         # "Local" is the resting state, not a status: only grey it while a
         # connection can compare the file.
-        _, status = self._row_status(transfer, folder_data, is_folder)
         if status is TransferStatus.LOCAL and not self._connected:
             return self._default_text_color
         if self._synced_is_stale(status):
@@ -769,7 +799,7 @@ class FileTransferModel(QAbstractTableModel):
         """Explain that the "synced" label is the last known, unverified state."""
         if self._verified_at is None:
             return tr("tip.synced_stale_unverified")
-        stamp = strftime("%H:%M", localtime(self._verified_at))
+        stamp = format_time(self._verified_at)
         return tr("tip.synced_stale_verified").format(time=stamp)
 
 
@@ -1052,6 +1082,9 @@ class FileTransferTable(QTableView):
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.setAlternatingRowColors(True)
+        # Rows are told apart by the alternating colour; cell borders on every
+        # column only add noise (file managers draw none).
+        self.setShowGrid(False)
         # Per-pixel horizontal scrolling, not Qt's per-item default: a per-item
         # range is a handful of coarse steps that does not follow a section
         # resize, so a widened last column (Speed, shown last by default) lands

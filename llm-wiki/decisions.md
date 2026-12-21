@@ -48,10 +48,11 @@ disable unsupported controls) is realized in
 - **Secrets in the OS credential store**: the API/p2p keys live in the platform
   store (Secret Service / Keychain / Credential Manager) through `keyring`;
   `QSettings` keeps only a `keyring::<key>` reference, so a copied profile or
-  machine backup carries no usable secret. A legacy value is migrated only after
-  the store has read the new entry back, and the machine-keyed Fernet encryption
-  stays as the fallback for a host without a store
-  (`hsync_desktop/crypto.py::store_secret`).
+  machine backup carries no usable secret. The store is mandatory: a host
+  without one cannot save a secret, and the user is told so
+  (`hsync_desktop/crypto.py::CredentialStoreUnavailable`), because any key the
+  desktop could derive on its own would be readable by whoever can read the
+  machine's identifiers (`hsync_desktop/crypto.py::store_secret`).
 - **Secrets never on argv**: API/p2p keys are held by the OS credential store at
   rest (`crypto.py`) and reach the client without touching the command line — through
   inherited pipe FDs on POSIX (`--api-key-fd`/`--p2p-key-fd`) and through the
@@ -88,8 +89,8 @@ disable unsupported controls) is realized in
   (`hsync_desktop/fonts.py::apply_system_fonts`; GNOME `gsettings`, KDE `kdeglobals`,
   `QFontDatabase` fallback). No font is bundled: a package is built once and
   host fonts vary, and proprietary system fonts cannot be redistributed. The
-  Linux `QT_QPA_PLATFORMTHEME=generic` harden stays (the GTK3 theme aborts
-  against the bundled GLib); the host `gsettings` probe drops `LD_LIBRARY_PATH`
+  Linux `QT_QPA_PLATFORMTHEME=generic` harden stays in the frozen build (the
+  GTK3 theme aborts against the bundled GLib; only that build bundles it); the host `gsettings` probe drops `LD_LIBRARY_PATH`
   and the other bundled-library overrides (`hsync_desktop/host_env.py::host_env`)
   so it loads the host GLib. The global
   **Font size** preference (`appearance/font_scale`,

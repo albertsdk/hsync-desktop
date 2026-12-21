@@ -1,6 +1,6 @@
 # The Connection settings
 
-The **Connection** tab is where you say **how this device reaches the others**:
+The **Connection** page is where you say **how this device reaches the others**:
 device to device with no server (**Direct mode**) or through a central **HSYNC
 server** (**Server mode**). A setup uses one of them; switching later keeps every
 value of the other, so nothing has to be typed again.
@@ -14,7 +14,7 @@ change the connection are disabled while a run is in progress — except **Time
 servers**, which can be edited at any time and apply at the next start. Every
 field also has a tooltip.
 
-This page follows the tab in the order the groups appear: **Connection mode**,
+This page follows the page in the order the groups appear: **Connection mode**,
 then the Direct mode groups — **Group**, **Clock**, **Finding devices**, **Role &
 security** and **Sharing with devices** — or the Server mode groups — **Server** and
 **Certificates**. Role & security, Sharing with devices and Certificates appear
@@ -28,7 +28,7 @@ rule, described below.
 
 ## Connection mode
 
-<img src="assets/screens/06a-connection-mode.png" alt="Settings, Connection tab: the two connection modes" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/06a-connection-mode.png" alt="Settings, Connection page: the two connection modes" width="616" style="background: #f0f0f0;">
 
 Two exclusive options, each with a sentence under it:
 
@@ -40,11 +40,11 @@ Two exclusive options, each with a sentence under it:
 On a fresh install the app starts in **Direct mode**. Picking the other option
 shows its own groups in place of these, and nothing is lost.
 
-<img src="assets/screens/06-settings-p2p.png" alt="Settings, Connection tab in Direct mode" width="640">
+<img src="assets/screens/06-settings-p2p.png" alt="Settings, Connection page in Direct mode" width="640">
 
 ### Direct mode · Group
 
-<img src="assets/screens/06b-connection-group.png" alt="Settings, Connection tab: the Group section of Direct mode" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/06b-connection-group.png" alt="Settings, Connection page: the Group section of Direct mode" width="616" style="background: #f0f0f0;">
 
 A *group* is a partition of the devices in Direct mode: your devices sync only
 with devices that use the **same group name**, and the shared password is what
@@ -73,7 +73,7 @@ one.
 
 ### Direct mode · Finding devices
 
-<img src="assets/screens/06c-connection-finding-devices.png" alt="Settings, Connection tab: the Finding devices section" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/06c-connection-finding-devices.png" alt="Settings, Connection page: the Finding devices section" width="616" style="background: #f0f0f0;">
 
 This is where devices on **different networks** are told how to find each other.
 Nothing here carries or stores your files.
@@ -147,7 +147,7 @@ When **Show advanced options** is on, these rows appear here too:
 
 This group appears only when **Show advanced options** is on in **General**.
 
-<img src="assets/screens/06d-connection-role-security.png" alt="Settings, Connection tab: the Role & security section" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/06d-connection-role-security.png" alt="Settings, Connection page: the Role & security section" width="616" style="background: #f0f0f0;">
 
 In a group, one device is the **primary** (it serves the files) and the others are
 **secondary**. See [Key concepts](concepts.md#primary-and-secondary-role-direct-mode).
@@ -169,7 +169,7 @@ In a group, one device is the **primary** (it serves the files) and the others a
 
 This group appears only when **Show advanced options** is on in **General**.
 
-<img src="assets/screens/06e-connection-direct-advanced.png" alt="Settings, Connection tab: the Sharing with devices section" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/06e-connection-direct-advanced.png" alt="Settings, Connection page: the Sharing with devices section" width="616" style="background: #f0f0f0;">
 
 These options let the other devices help move the files instead of always going
 through the primary.
@@ -183,11 +183,11 @@ through the primary.
 - **Max simultaneous reads from other devices** — 1 to 32.
 - **Max devices per file** — 1 to 8.
 
-<img src="assets/screens/07-settings-server.png" alt="Settings, Connection tab in Server mode" width="640">
+<img src="assets/screens/07-settings-server.png" alt="Settings, Connection page in Server mode" width="640">
 
 ### Server mode · Server
 
-<img src="assets/screens/07a-connection-server.png" alt="Settings, Connection tab: the Server section" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/07a-connection-server.png" alt="Settings, Connection page: the Server section" width="616" style="background: #f0f0f0;">
 
 - **Server address** — hostname, IP or `host:port` of the HSYNC server, e.g.
   `my-nas` or `my-nas:9753`: `https://` and port 9753 are implied. Leave it empty
@@ -228,7 +228,7 @@ a rejected key or an unreachable host cannot block the rest of the settings.
 
 This group appears only when **Show advanced options** is on in **General**.
 
-<img src="assets/screens/07b-connection-certificates.png" alt="Settings, Connection tab: the Certificates section" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/07b-connection-certificates.png" alt="Settings, Connection page: the Certificates section" width="616" style="background: #f0f0f0;">
 
 A fresh server answers with a **self-signed certificate** unless you installed a
 real one. Two options cover that:
@@ -261,4 +261,4 @@ real one. Two options cover that:
   deletions.
 - [Choose how your devices connect](choose-connection.md) — if you are still
   choosing between the two modes.
-- [Configuration](configuration.md) — the four tabs and where settings are kept.
+- [Configuration](configuration.md) — the four pages and where settings are kept.

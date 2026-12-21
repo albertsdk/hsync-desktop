@@ -668,3 +668,21 @@ class TestQtTranslator:
             assert box.button(QDialogButtonBox.StandardButton.Cancel).text() == "Abbrechen"
         finally:
             i18n._install_qt_translator("en")
+
+
+class TestCountAffixes:
+    """A spin box unit follows the plural rules of the language."""
+
+    def test_english_unit(self, monkeypatch):
+        monkeypatch.setattr(i18n, "_current_lang", "en")
+        assert i18n.count_affixes("settings.trash_retention_days", 1) == ("", " day")
+        assert i18n.count_affixes("settings.trash_retention_days", 2) == ("", " days")
+
+    def test_russian_has_three_forms(self, monkeypatch):
+        monkeypatch.setattr(i18n, "_current_lang", "ru")
+        suffixes = [i18n.count_affixes("settings.trash_retention_days", n)[1] for n in (1, 3, 5)]
+        assert suffixes == [" день", " дня", " дней"]
+
+    def test_missing_key_leaves_the_number_alone(self, monkeypatch):
+        monkeypatch.setattr(i18n, "_current_lang", "en")
+        assert i18n.count_affixes("no.such.key", 4) == ("", "")

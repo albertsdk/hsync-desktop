@@ -134,6 +134,14 @@ def apply_draft(
     """Persist the draft; pin the confirmed certificates unless *pin* is False."""
     s = settings or QSettings(SETTINGS_ORG, SETTINGS_APP)
     profile = profile_for(draft.mode) if draft.mode else None
+    server_mode = profile is not None and not profile.p2p_enabled
+
+    # The secret first: a credential store that refuses it raises before any
+    # other setting is written, so a failed finish leaves no half-applied setup.
+    if server_mode:
+        store_secret("connection/api_key", draft.api_key, settings=s)
+    else:
+        store_secret("p2p/key", draft.p2p_key, settings=s)
 
     s.setValue("path/local", draft.local_path.strip())
     s.setValue("sync/bucket", draft.bucket.strip())
@@ -142,20 +150,17 @@ def apply_draft(
     s.setValue("sync/continuous", draft.continuous)
     s.setValue("sync/auto_sync", draft.auto_sync)
 
-    server_mode = profile is not None and not profile.p2p_enabled
     if server_mode:
         s.setValue("p2p/enabled", False)
         # Clear a stale discovery servers so it cannot leak HSYNC_RENDEZVOUS_SERVER_ENDPOINTS into a server run.
         s.setValue("p2p/rendezvous_server_endpoints", "")
         s.setValue("p2p/rendezvous_transport", "")
         s.setValue("connection/server_url", normalize_server_endpoint(draft.server_url) or "")
-        store_secret("connection/api_key", draft.api_key, settings=s)
         if draft.accept_server_cert:
             s.setValue("connection/server_trust", "ask")
     else:
         s.setValue("p2p/enabled", True)
         s.setValue("p2p/group", draft.p2p_group.strip())
-        store_secret("p2p/key", draft.p2p_key, settings=s)
         s.setValue("p2p/key_mode", "passphrase")
         s.setValue("p2p/rendezvous_server_trust", "ask")
         rendezvous_server = (

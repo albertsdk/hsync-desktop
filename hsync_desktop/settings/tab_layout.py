@@ -71,6 +71,8 @@ _TAB_DESCRIPTION_MAX_WIDTH = _CONTENT_MAX_WIDTH - 40
 # translation still wraps inside the same column instead of widening the page.
 _LABEL_COLUMN_FRACTION = 0.45
 _LABEL_COLUMN_MIN_WIDTH = int(_CONTENT_MAX_WIDTH * _LABEL_COLUMN_FRACTION)
+# Caption inset of a row that depends on the switch above it.
+_NESTED_ROW_INDENT = 16
 
 
 class _CenteredColumn(QWidget):
@@ -132,12 +134,26 @@ class _CenteredColumn(QWidget):
         super().resizeEvent(event)
         self._apply_child_geometry()
 
+    def _child_height(self) -> int:
+        """The height the child needs at the width it is (or will be) given.
+
+        A column of wrapped captions and stacking action rows is taller at its
+        real width than its size hint says (the hint is measured at the hint's
+        own width), so the box layout inside would squeeze every row to fit.
+        """
+        hint = self._child.sizeHint()
+        height = hint.height()
+        if self._child.hasHeightForWidth():
+            width = min(self.width(), self._max_child_width()) or hint.width()
+            height = max(height, self._child.heightForWidth(width))
+        return height
+
     def sizeHint(self) -> QSize:
         hint = self._child.sizeHint()
         # A child's preferred height can be smaller than what it requires (a
         # label with a reserved minimum height): never advertise less than the
         # child's minimum, or the wrapper clips it.
-        height = max(hint.height(), self._child.minimumSizeHint().height())
+        height = max(self._child_height(), self._child.minimumSizeHint().height())
         return QSize(min(hint.width(), self._max_child_width()), height)
 
     def minimumSizeHint(self) -> QSize:
@@ -146,7 +162,7 @@ class _CenteredColumn(QWidget):
         # fit — clipping wrapped labels and action buttons. Demand the height
         # the content actually needs so the page scrolls instead of squashing;
         # the width stays 0 so the column can still shrink horizontally.
-        return QSize(0, self._child.sizeHint().height())
+        return QSize(0, self._child_height())
 
     def event(self, event) -> bool:
         # A child layout change (a revealed row, a re-wrapped label) raises this
@@ -256,8 +272,8 @@ def _scrollable_page(tab: QWidget) -> tuple[QVBoxLayout, QVBoxLayout]:
     outer = _page_outer(tab)
     content = QWidget()
     inner = QVBoxLayout(content)
-    inner.setContentsMargins(4, 16, 4, 12)
-    inner.setSpacing(8)
+    inner.setContentsMargins(12, 16, 12, 12)
+    inner.setSpacing(16)
     outer.addWidget(
         _scroll_area(
             _CenteredColumn(content, _CONTENT_MAX_WIDTH, reapply_size_on_layout_request=True)
@@ -305,6 +321,8 @@ def reorganize_general_tab(dlg: SettingsDialog) -> None:
     add_row(f2, dlg._lbl_notifications, dlg.notifications_enabled)
     f2.addRow(dlg._lbl_notifications_categories)
     for toggle, label in dlg.notification_toggles.values():
+        # Indented under "Notify me about": the master switch above gates them.
+        label.setContentsMargins(_NESTED_ROW_INDENT, 0, 0, 0)
         add_row(f2, label, toggle)
     vbox.addWidget(dlg._grp_general_notifications)
 
@@ -375,7 +393,7 @@ def reorganize_sync_tab(dlg: SettingsDialog) -> None:
     f3 = QFormLayout(dlg._grp_scope)
     add_row(f3, lbl_filter, dlg.filter_path)
     add_row(f3, dlg._lbl_ignore_patterns, dlg.ignore_patterns)
-    _spanning_row(f3, dlg.btn_edit_hsyncignore)
+    f3.addRow(_action_row(dlg.btn_edit_hsyncignore))
     vbox.addWidget(dlg._grp_scope)
 
     # Group 4: the local trash a deletion keeps its bytes in.
@@ -509,7 +527,7 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     # The derived group key only matters for a discovery server, so the action
     # lives with the other discovery-server controls; it is hidden until one is
     # configured (see ``SettingsDialog._refresh_group_key_button``).
-    _spanning_row(g2, dlg.btn_show_group_key)
+    g2.addRow(_action_row(dlg.btn_show_group_key))
     # Advanced, in place: protocol/timing knobs and the transport choice.
     add_advanced_row(dlg, g2, lbl_rendezvous, dlg.rendezvous_timeout)
     add_advanced_row(dlg, g2, dlg._lbl_p2p_rendezvous_transport, dlg.p2p_rendezvous_transport)
@@ -630,8 +648,8 @@ def reorganize_advanced_tab(dlg: SettingsDialog) -> None:
     dlg._grp_advanced_maintenance = _group_box("settings.group.maintenance")
     f6 = QFormLayout(dlg._grp_advanced_maintenance)
     _spanning_row(f6, dlg._lbl_deletion_risk_reset)
-    _spanning_row(f6, dlg.btn_deletion_risk_reset)
-    _spanning_row(f6, dlg.btn_reset_state)
+    f6.addRow(_action_row(dlg.btn_deletion_risk_reset))
+    f6.addRow(_action_row(dlg.btn_reset_state))
     vbox.addWidget(dlg._grp_advanced_maintenance)
 
     vbox.addStretch()

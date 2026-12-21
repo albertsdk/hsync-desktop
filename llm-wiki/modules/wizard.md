@@ -8,7 +8,7 @@ the full reference and the only place for advanced options.
 
 | Entry | Code |
 | ----- | ---- |
-| Menu bar "Setup wizard" | `hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar` (after Settings) |
+| Menu bar "Setup wizard" | `hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar` (Help menu) |
 | Tray menu "Setup wizard…" | `hsync_desktop/system_tray.py::SystemTray` (`wizard_requested`) |
 | Unconfigured-folder placeholder | `hsync_desktop/main_window/shares.py::SharesMixin._on_share_name_clicked` (empty `_local_path`) |
 | First run (once) | `hsync_desktop/main_window/start.py::StartMixin.maybe_show_setup_wizard`, called by `hsync_desktop/main.py::main` after the first-launch welcome overlay (`SplashScreen.finished`) or directly when the overlay is skipped. `hsync_desktop/splash_screen.py::SplashScreen.closeEvent` hides the overlay **before** emitting `finished`: the slot opens this modal wizard with `exec()` and blocks there, and the `WindowStaysOnTopHint` overlay would otherwise cover it |
@@ -125,7 +125,13 @@ and the returned mode so the two can never disagree.
   window cannot squeeze a card until its description is clipped top and bottom.
   `ActionCard.sizeHint`/`minimumSizeHint` also include the inner layout, because
   its `QPushButton` base ignores it; the temporary-sharing action card is the
-  first element on the page and needs that height.
+  first element on the page and needs that height. Both card kinds share one
+  look: the icon top-aligned beside the text and the accent border on hover
+  (`QPushButton#actionCard` / `QFrame#radioCard` in
+  `hsync_desktop/themes.py::_APP_QSS`); only the action card's chevron says it
+  opens a flow instead of selecting a mode. **Help me choose** is a
+  left-aligned button sized to its text, not a full-width bar that read as a
+  fifth card.
 - **Page host**: the page stack lives in a frame-less, widget-resizable
   `QScrollArea` (`SetupWizard._stack_scroll`) instead of the dialog layout. A
   page therefore never shrinks below its `minimumSizeHint` — the window scrolls
@@ -183,8 +189,9 @@ client's bucket/group grammars.
 
 ## Draft persistence
 
-`wizard/model.py` saves the draft under `wizard/*` (secrets Fernet-encrypted via
-`crypto.py`), debounced from the dialog. Resume restores the last step; a version
+`wizard/model.py` saves the draft under `wizard/*` (secrets in the OS credential
+store via `crypto.py`; a refused draft secret is left out and logged, and the
+final apply reports the unusable store), debounced from the dialog. Resume restores the last step; a version
 bump discards a stale draft. On finish the draft is cleared and
 `wizard/completed`/`wizard/version` set.
 

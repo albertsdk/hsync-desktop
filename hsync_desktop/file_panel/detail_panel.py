@@ -18,6 +18,7 @@ from hsync_desktop.file_panel.models import FileTransfer, status_text_key
 from hsync_desktop.file_panel.utils import folder_count_text
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import icon as get_icon
+from hsync_desktop.widgets.accessibility import label_icon_button
 
 
 class FileDetailPanel:
@@ -65,7 +66,7 @@ class FileDetailPanel:
     def _apply_translations(self) -> None:
         """Apply i18n translations to detail panel labels."""
         self._lbl_title.setText(tr("detail.title"))
-        self._btn_close.setToolTip(tr("action.close"))
+        label_icon_button(self._btn_close, tr("action.close"))
         self._lbl_filepath_label.setText(tr("detail.filepath"))
         self._lbl_filename_label.setText(tr("detail.filename"))
         self._lbl_size_label.setText(tr("detail.size"))

@@ -1,21 +1,21 @@
 # The Advanced settings
 
-The **Advanced** tab collects the engine-level tuning: performance, changed parts
+The **Advanced** page collects the engine-level tuning: performance, changed parts
 only, deletion protection, bandwidth, logging and the maintenance actions. It is
 hidden until **Show advanced options** is on in **General** — the same switch
-reveals the advanced rows and groups of the other tabs, in place, and it never
+reveals the advanced rows and groups of the other pages, in place, and it never
 closes the window: the fields it reveals are right there to set.
 
 Open it with **Settings → Advanced**. Changes apply at the next sync start, not
-while a run is in progress. This page follows the tab in the order the groups
+while a run is in progress. This page follows the page in the order the groups
 appear: **Performance**, **Changed parts only**, **Deletion protection**,
 **Network**, **Logging** and **Maintenance**.
 
-<img src="assets/screens/09-settings-advanced.png" alt="Settings, Advanced tab" width="640">
+<img src="assets/screens/09-settings-advanced.png" alt="Settings, Advanced page" width="640">
 
 ## Performance
 
-<img src="assets/screens/09a-advanced-performance.png" alt="Settings, Advanced tab: Performance" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/09a-advanced-performance.png" alt="Settings, Advanced page: Performance" width="616" style="background: #f0f0f0;">
 
 - **Auto-tune performance** — let the engine tune transfer concurrency, timeouts
   and retries to the environment. It is the right choice unless you are
@@ -27,7 +27,7 @@ appear: **Performance**, **Changed parts only**, **Deletion protection**,
 
 ## Changed parts only
 
-<img src="assets/screens/09b-advanced-changed-parts.png" alt="Settings, Advanced tab: Changed parts only" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/09b-advanced-changed-parts.png" alt="Settings, Advanced page: Changed parts only" width="616" style="background: #f0f0f0;">
 
 - **Send only the parts that changed** — transfer only the changed blocks of
   large files (rsync-style) instead of the whole file. It is on by default and
@@ -43,14 +43,14 @@ comparison cost more than the transfer it saves.
 
 ## Deletion protection
 
-<img src="assets/screens/09c-advanced-deletion-protection.png" alt="Settings, Advanced tab: Deletion protection" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/09c-advanced-deletion-protection.png" alt="Settings, Advanced page: Deletion protection" width="616" style="background: #f0f0f0;">
 
 When a cycle would delete more local files than the thresholds below, those
 deletions are skipped and the main window shows a warning, so a stray delete on
 one device cannot wipe the folder. The sync keeps running, and a later cycle
 retries the deletions.
 
-- **Deletion protection** — the switch that enables the guard.
+- **Hold back mass deletions** — the switch that enables the guard.
 - **Stop after this many deletions** — the number of deletions in one cycle that
   trips it; `0` disables this rule.
 - **Max deletions percent** — the share of local files whose deletion trips it;
@@ -63,12 +63,12 @@ window's ⚠ problems badge carries it (see
 [Deletion protection stopped the sync](troubleshooting.md#deletion-protection-stopped-the-sync-after-a-folder-emptied)).
 The guard and its two rules
 are greyed out when they can have no effect: while **Simulation Mode** is on (Sync
-tab, no plan is applied) and while **Deletions** is *Never delete files on this
+page, no plan is applied) and while **Deletions** is *Never delete files on this
 device* (nothing is deleted here). Their saved values are kept.
 
 ## Network
 
-<img src="assets/screens/09d-advanced-network.png" alt="Settings, Advanced tab: Network" width="632"  style="background: #f0f0f0;">
+<img src="assets/screens/09d-advanced-network.png" alt="Settings, Advanced page: Network" width="616"  style="background: #f0f0f0;">
 
 - **Upload limit** and **Download limit** — bandwidth caps, enforced from the
   first byte and shared by every transfer of that direction. `0` (**Unlimited**)
@@ -79,7 +79,7 @@ device* (nothing is deleted here). Their saved values are kept.
 
 ## Logging
 
-<img src="assets/screens/09e-advanced-logging.png" alt="Settings, Advanced tab: Logging" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/09e-advanced-logging.png" alt="Settings, Advanced page: Logging" width="616" style="background: #f0f0f0;">
 
 - **Detailed log output** — verbose (debug-level) logging. If the log panel is
   hidden and no log file is set, enabling it offers to show the panel, so the
@@ -94,7 +94,7 @@ The action labels the log panel can show are listed in
 
 ## Maintenance
 
-<img src="assets/screens/09f-advanced-maintenance.png" alt="Settings, Advanced tab: Maintenance" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/09f-advanced-maintenance.png" alt="Settings, Advanced page: Maintenance" width="616" style="background: #f0f0f0;">
 
 Rare "undo/forget" operations. Neither is a tuning knob, so they live together
 here.
@@ -115,4 +115,4 @@ here.
 - [Warnings and notifications](warnings.md) — what the deletion warnings look
   like.
 - [Troubleshooting](troubleshooting.md) — when a limit or a guard trips.
-- [Configuration](configuration.md) — the four tabs and where settings are kept.
+- [Configuration](configuration.md) — the four pages and where settings are kept.

@@ -10,12 +10,18 @@ Show/Hide, Start/Stop, Preview changes, the notification pause, Settings and Qui
 
 from __future__ import annotations
 
-from PySide6.QtCore import QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from hsync_desktop.i18n import register_language_callback, tr
-from hsync_desktop.themes import COLOR_CONNECTED, COLOR_DISCONNECTED, COLOR_WAITING
+from hsync_desktop.icons import ICONS_DIR
+from hsync_desktop.platform_ui import uses_native_menu_bar
+from hsync_desktop.themes import COLOR_DISCONNECTED, COLOR_WAITING
+
+_APP_ICON_FILE = "hsync-desktop.svg"
+_MARK_ICON_FILE = "hsync-mark.svg"
 
 # Connection status → i18n key, shared by the tooltip builder.
 _STATUS_KEYS = {
@@ -29,22 +35,114 @@ _STATUS_KEYS = {
 }
 
 
-def _make_icon(color: QColor, letter: str = "H") -> QIcon:
-    """Create a simple colored icon with a letter for the tray."""
-    size = 64
-    pix = QPixmap(size, size)
-    pix.fill(QColor(0, 0, 0, 0))
-    painter = QPainter(pix)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setBrush(color)
-    painter.setPen(QColor(0, 0, 0, 0))
-    painter.drawRoundedRect(4, 4, size - 8, size - 8, 12, 12)
-    painter.setPen(QColor("#FFFFFF"))
-    font = QFont("Arial", 32, QFont.Weight.Bold)
-    painter.setFont(font)
-    painter.drawText(pix.rect(), 0x0084, letter)  # AlignCenter
+# Tray icon look per link state: the app icon as-is while the link is up, grey
+# while idle/stopped, a badge while waiting or failing.
+_ICON_STATE_BY_STATUS = {
+    "connected": "connected",
+    "transferring": "connected",
+    "connecting": "waiting",
+    "waiting": "waiting",
+    "stopping": "waiting",
+    "error": "error",
+}
+_ICON_STATES = ("connected", "waiting", "error", "idle")
+_TRAY_SIZES = (16, 22, 24, 32, 48, 64)
+_BADGE_COLORS = {"waiting": COLOR_WAITING, "error": COLOR_DISCONNECTED}
+# Opacity of the idle macOS template glyph: the menu bar's own convention for an
+# inactive status item.
+_IDLE_MASK_OPACITY = 0.45
+
+
+def _icon_state(status: str) -> str:
+    return _ICON_STATE_BY_STATUS.get(status, "idle")
+
+
+def _render_svg(name: str, size: int) -> QImage:
+    image = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    QSvgRenderer(str(ICONS_DIR / name)).render(painter)
     painter.end()
-    return QIcon(pix)
+    return image
+
+
+def _badge_rect(size: int) -> QRectF:
+    diameter = size * 0.5
+    return QRectF(size - diameter, size - diameter, diameter, diameter)
+
+
+def _colour_pixmap(state: str, size: int) -> QPixmap:
+    """The app icon, greyed when idle, with a coloured corner badge."""
+    image = _render_svg(_APP_ICON_FILE, size)
+    if state == "idle":
+        image = image.convertToFormat(QImage.Format.Format_Grayscale8).convertToFormat(
+            QImage.Format.Format_ARGB32_Premultiplied
+        )
+        _restore_alpha(image, _render_svg(_APP_ICON_FILE, size))
+    pixmap = QPixmap.fromImage(image)
+    color = _BADGE_COLORS.get(state)
+    if color is not None:
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = _badge_rect(size)
+        painter.setBrush(color)
+        painter.setPen(QPen(QColor("#FFFFFF"), max(1.0, size / 16)))
+        painter.drawEllipse(rect.adjusted(1, 1, -1, -1))
+        painter.end()
+    return pixmap
+
+
+def _restore_alpha(image: QImage, source: QImage) -> None:
+    """Copy *source*'s alpha onto *image* (a greyscale conversion drops it)."""
+    painter = QPainter(image)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+    painter.drawImage(0, 0, source)
+    painter.end()
+
+
+def _mask_pixmap(state: str, size: int) -> QPixmap:
+    """The black logomark for a macOS template image, the state in its shape.
+
+    A template image is drawn by the menu bar in its own colour, so the state
+    cannot be a colour: idle is dimmed, waiting a ring badge, error a solid one.
+    """
+    image = _render_svg(_MARK_ICON_FILE, size)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    rect = _badge_rect(size)
+    if state in _BADGE_COLORS:
+        # Clear a margin around the badge so it reads against the glyph.
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+        painter.setBrush(QColor("#000000"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawEllipse(rect)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        inner = rect.adjusted(size / 16, size / 16, -size / 16, -size / 16)
+        if state == "error":
+            painter.setBrush(QColor("#000000"))
+            painter.drawEllipse(inner)
+        else:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            pen_width = max(1.0, size / 16)
+            painter.setPen(QPen(QColor("#000000"), pen_width))
+            half = pen_width / 2
+            painter.drawEllipse(inner.adjusted(half, half, -half, -half))
+    elif state == "idle":
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+        painter.fillRect(image.rect(), QColor(0, 0, 0, round(255 * _IDLE_MASK_OPACITY)))
+    painter.end()
+    return QPixmap.fromImage(image)
+
+
+def _make_icon(state: str, *, mask: bool) -> QIcon:
+    """The tray icon for *state* at every size a tray asks for."""
+    render = _mask_pixmap if mask else _colour_pixmap
+    result = QIcon()
+    for size in _TRAY_SIZES:
+        result.addPixmap(render(state, size))
+    if mask:
+        result.setIsMask(True)
+    return result
 
 
 class SystemTray(QSystemTrayIcon):
@@ -72,13 +170,9 @@ class SystemTray(QSystemTrayIcon):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._icons = {
-            "connected": _make_icon(COLOR_CONNECTED),
-            "disconnected": _make_icon(COLOR_DISCONNECTED),
-            "waiting": _make_icon(COLOR_WAITING),
-        }
-        self.setIcon(self._icons["disconnected"])
-        self.setToolTip("HSYNC Desktop - Disconnected")
+        mask = uses_native_menu_bar()
+        self._icons = {state: _make_icon(state, mask=mask) for state in _ICON_STATES}
+        self.setIcon(self._icons["idle"])
 
         # Track whether the main window is currently visible
         self._window_visible = False
@@ -189,6 +283,7 @@ class SystemTray(QSystemTrayIcon):
         # same question the status bar does while the window is closed.
         self._last_sync = ""
         self._act_status.setText(self._status_text())
+        self._update_tooltip()
 
         # Register for language change notifications
         register_language_callback(self._apply_translations)
@@ -198,12 +293,7 @@ class SystemTray(QSystemTrayIcon):
     def update_status(self, status: str) -> None:
         """Update the tray icon, the state line and the tooltip."""
         self._current_status = status
-        icon_key = (
-            "connected"
-            if status in ("connected", "transferring")
-            else ("waiting" if status in ("connecting", "waiting", "stopping") else "disconnected")
-        )
-        self.setIcon(self._icons[icon_key])
+        self.setIcon(self._icons[_icon_state(status)])
         self._act_status.setText(self._status_text())
         self._update_tooltip()
 

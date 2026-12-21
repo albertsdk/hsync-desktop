@@ -8,17 +8,17 @@ using the app — it is here to answer "what is that icon?".
 
 ## The menu bar
 
-<img src="assets/screens/03-menu-bar.png" alt="The menu bar: File, Sync, Settings, Help" width="720">
+<img src="assets/screens/03-menu-bar.png" alt="The menu bar: File, Sync, Help" width="720">
 
 - **File** — **New share…** creates another share, then the actions on the file
-  or folder you selected (open, copy, rename, …) and **Quit** at the bottom.
+  or folder you selected (open, copy, rename, …), **Settings…** and **Quit** at
+  the bottom. **Settings…** (`Ctrl+,`) opens the configuration dialog; see
+  [Configuration](configuration.md). The [sync direction](choose-sync-direction.md)
+  is set there, on the **Sync** page.
 - **Sync** — start, stop and compare, **Send now** / **Receive now** for one
   selection, the **Temporary sharing** submenu (start/join/end) and the trash of
   the files this device deleted. A running temporary session adds a banner below
   the toolbar with **Invite**, **Open folder** and **End**.
-- **Settings** — the configuration dialog; see
-  [Configuration](configuration.md). The [sync
-  direction](choose-sync-direction.md) is set here, on the **Sync** tab.
 - **Help** — this documentation, the [Setup wizard](setup-wizard.md) to re-run
   the guided setup, the project on GitHub, update checks and **About**: one
   window with the application information, the credits and the license, plus the
@@ -28,12 +28,14 @@ On macOS the same items live in the application menu, as usual on a Mac.
 
 ## The toolbar
 
-The three buttons on the left are the everyday controls:
+The two buttons on the left are the everyday controls. **Start** and **Stop**
+share one place: the bar shows **Start** while the sync is stopped and **Stop**
+while it runs.
 
 | Button | What it does |
 | ------ | ------------ |
-| ▶ **Start** | Begins syncing. A confirmation shows the plan before anything happens. To see that plan without starting a sync, use **Sync → Compare**. |
-| ■ **Stop** | Stops the running sync; while it winds down the status shows `Stopping…` and the buttons stay disabled until it has exited. |
+| ▶ **Start** | Begins syncing. A confirmation shows the plan before anything happens. To see that plan without starting a sync, use **Sync → Compare**. It is the highlighted button, in your system's accent colour. |
+| ■ **Stop** | Takes the place of **Start** while a sync runs. It stops the running sync; while it winds down the status shows `Stopping…` and the button stays disabled until the sync has exited. Keyboard focus follows the swap: if **Start** had it, **Stop** gets it, and **Start** gets it back after the stop. |
 | 🔄 **Compare** | Shows what a sync would do: it compares your folder with the other devices and updates the list, whether or not a sync is running. While a comparison runs it is disabled; before a connection exists it explains that the comparison starts on its own. |
 
 **Compare** is the one way to ask *what would be synced?* With the sync
@@ -119,7 +121,11 @@ from there too (or by clicking the sent/received values).
 <img src="assets/screens/04-tray-menu.png" alt="The tray icon menu: the connection state, Show, Open synced folder, Start, Stop, Compare, Notifications, Settings, Setup wizard, About and Quit" width="200">
 
 Closing the window **does not stop a running sync**: the app keeps working from
-the system-tray icon. The menu names the current state and offers the everyday
+the system-tray icon. The icon itself shows the state: the app icon while the
+devices are linked, a yellow dot while connecting or waiting, a red dot on an
+error, and grey while no sync runs (on macOS the menu-bar icon is monochrome, as
+the system asks: dimmed when idle, a ring while waiting, a solid dot on an error).
+The menu names the current state and offers the everyday
 shortcuts: **Show** to bring the window back, **Open synced folder** to reach the
 files without restoring it, the run controls, **Notifications** to pause them for
 a while, **Settings** and the **Setup wizard**, **About**, and **Quit** (which

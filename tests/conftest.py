@@ -237,7 +237,6 @@ def _isolated_credential_store(monkeypatch) -> Generator[None]:
     import hsync_desktop.crypto as crypto
 
     monkeypatch.setattr(crypto, "_keyring", _FakeKeyring())
-    monkeypatch.setattr(crypto, "_keyring_warned", False)
     yield
 
 

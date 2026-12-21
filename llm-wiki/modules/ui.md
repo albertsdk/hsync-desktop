@@ -30,7 +30,7 @@ window's attributes.
 | ------ | -------- | ---- |
 | `MainWindow` | `hsync_desktop/main_window/window.py::MainWindow` | top-level window; owns engine + tray; single open `SettingsDialog` (`_settings_dialog`, re-raised on re-open) |
 | `_load_ui` | `hsync_desktop/main_window/ui.py::UiBuildMixin._load_ui` | build/compose the central UI |
-| `_create_menu_bar` | `hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar` | menus + actions (start/stop/compare/scoped runs/trash/file ops/help) |
+| `_create_menu_bar` | `hsync_desktop/main_window/ui.py::UiBuildMixin._create_menu_bar` | menus + actions (start/stop/compare/scoped runs/trash/file ops/help). The bar is in the window except on macOS (`hsync_desktop/platform_ui.py::uses_native_menu_bar`), where Settings/About/Quit carry `PreferencesRole`/`AboutRole`/`QuitRole` for the application menu (Settings joins the File menu there: the system bar shows menus only) and `hsync_desktop/main_window/ui.py::_pin_menu_roles` gives every other entry `NoRole`, so a translated "Setup…" never moves by its text |
 | `_connect_signals` | `hsync_desktop/main_window/window.py::MainWindow._connect_signals` | bind every engine `Signal` to a slot |
 | `_apply_translations` | `hsync_desktop/main_window/ui.py::UiBuildMixin._apply_translations` | re-translate on language change |
 | `_update_peers_label_title` | `hsync_desktop/main_window/ui.py::UiBuildMixin._update_peers_label_title` | status-bar presence title: **Devices** in Direct mode, **Connected users** in Server mode |
@@ -217,9 +217,12 @@ unaffected, so nothing is actually hidden.
 
 ### Menu bar layout
 
-The bar reads **File · Sync · Settings · Help** (File is created first in
-`UiBuildMixin._create_menu_bar` so the order is conventional). **Quit** closes
-File, never a run menu; **Send now / Receive now** (selection-scoped one-shot
+The bar reads **File · Sync · Help** (File is created first in
+`UiBuildMixin._create_menu_bar` so the order is conventional); every entry opens a
+menu, none is a bare command. **Settings…** (`menu.file.settings`) and **Quit**
+close File, each in its own group: that is where Windows and Linux applications
+keep them, and on macOS their menu roles move both to the application menu.
+**Quit** is never in a run menu; **Send now / Receive now** (selection-scoped one-shot
 runs) live in Sync with Start/Compare/Stop, not in File; **Setup wizard** is a
 Help entry (onboarding is re-runnable, like a Welcome page) instead of a
 top-level command.
@@ -473,8 +476,10 @@ WebSocket (admins excluded), so its title is "Connected users"
 **Keyboard shortcuts** live only on the menu-bar actions (a context menu cannot
 be reached from the keyboard, so it never displays them): `Return`/`Ctrl+O` open,
 `F2` rename, `Delete` trash, `Alt+Return` properties, `Ctrl+Shift+C` copy path,
-`Ctrl+Alt+C` copy to, `F5` compare, `Ctrl+Shift+S` start, `Ctrl+Shift+P` preview
-changes, `QKeySequence.StandardKey.Preferences` settings and `.Quit` quit (Cmd
+`Ctrl+Alt+C` copy to, `F5`/`Ctrl+Shift+P` compare, `F9`/`Ctrl+Shift+S` start,
+`Shift+F9`/`Ctrl+.` stop (the run pair sits on function keys beside Compare's `F5`,
+as in other sync tools; each also has a chord for keyboards whose function keys
+are media keys first, and `Ctrl+.` is the macOS stop, `Cmd+.`), `QKeySequence.StandardKey.Preferences` settings and `.Quit` quit (Cmd
 instead of Ctrl on macOS), `F1` documentation; the log menu shows
 `StandardKey.SelectAll` / `.Copy` and lets the view handle them.
 
@@ -647,8 +652,11 @@ and the destructive part in the open:
   (`hsync_desktop/settings/cli_args.py::get_sync_direction` + the
   `settings.sync_direction.*` labels), the Simulation notice, and
   `skipped_deletions` when the policy dropped planned deletions.
-* **Warning line** (`lblWarning`, hidden when empty, red with a ``glyph`` for a
-  non-colour cue): `warning_guard` (`warning_guard_remote` for `guard_side ==
+* **Warning banner** (`planWarning`, hidden when empty, a ``glyph`` for a
+  non-colour cue; painted by the `QLabel#planWarning` rule of
+  `hsync_desktop/themes.py::_APP_QSS` through the `severity` property: `error`
+  (red) only when a deletion on this device cannot be undone — no trash window —
+  and `warning` (amber) for recoverable, remote or paused deletions): `warning_guard` (`warning_guard_remote` for `guard_side ==
   "remote"`) when the client reported a plan the mass-deletion guard will pause,
   otherwise the deletion wording: `warning_delete_recoverable` (with the window)
   for the removals on this device, `warning_delete` when there is no trash, and
@@ -674,11 +682,29 @@ and the destructive part in the open:
   action) the pair becomes *Close* (default) + *Sync now*: the run exists to show
   the plan, so applying it is the explicit second click.
 
-The three action-bar buttons carry the same label as their menu entry
+The action-bar buttons carry the same label as their menu entry
 (`menu.sync.start` / `menu.sync.stop` / `menu.sync.preview`) next to the icon, and
-`_apply_translations` re-labels them on a language change. Stop is also reachable
-with `Ctrl+F2` (the desktop-tools "stop the running job" chord; Esc is deliberately
-left unbound on the main window).
+`_apply_translations` re-labels them on a language change. **Start and Stop share
+one slot** (`hsync_desktop/main_window/ui.py::UiBuildMixin._apply_button_styles`):
+Stop is shown while the engine runs or a stop is in flight (disabled then), Start
+otherwise, and both get the wider of the two widths so Compare never shifts on a
+swap. They also take Compare's height: the native Windows 11 style draws a
+`primary` (stylesheet) button taller than a native one, so the toolbar row was
+uneven. Every enable of the pair goes through
+`hsync_desktop/main_window/ui.py::UiBuildMixin._set_run_controls`, which keeps
+keyboard focus in the slot: when disabling the focused button makes Qt move focus
+on, the widget it landed on is parked (`_run_slot_parked_focus`, followed across
+Qt's further hops by `UiBuildMixin._follow_parked_focus`) and
+`UiBuildMixin._restore_run_slot_focus` hands focus to the slot button that can take
+it (Stop after a start, Start once a stop has finished). A move the user makes
+meanwhile drops the parking, so focus is never taken back from them. While a
+temporary share is active `_apply_temporary_lock` owns their visibility instead. Start is the only **primary** button: while it can be pressed
+it carries the `primary` dynamic property (set through
+`hsync_desktop/widgets/style.py::set_style_property`, which re-polishes only on a
+change) that the `QPushButton[primary="true"]` rule in
+`hsync_desktop/themes.py::_APP_QSS` paints in the accent colour; Stop and Compare
+keep the platform's button look. Esc is deliberately left unbound on the main window: a stray key press must not
+stop a running sync.
 
 ### Compare — intent, preparing state, automatic runs
 
@@ -1016,7 +1042,7 @@ The devices tab shows
 | `FileTransferTable` | `hsync_desktop/file_panel/transfer_table.py::FileTransferTable` | `QTableView` showing per-file rows (status/progress/size) |
 | `FileTransferModel` | `hsync_desktop/file_panel/transfer_table.py::FileTransferModel` | `QAbstractTableModel` holding the visible rows and rendering each cell on demand |
 | `FileDetailPanel` | `hsync_desktop/file_panel/detail_panel.py::FileDetailPanel` | metadata pane for the selected row (path, name, size, modified, status, device coverage, last synced, and for a folder an **Contents** count). For a **folder** (`show_transfer(transfer, folder=…)`) it shows the folder aggregate from `hsync_desktop/file_panel/transfer_table.py::FileTransferTable.folder_summary` — on-disk `size_bytes` sum, newest child mtime, max device coverage, most recent child sync, the aggregated folder status and the item count via `hsync_desktop/file_panel/utils.py::folder_count_text` (the Elements row is hidden for a file) — instead of the directory row's `LOCAL` placeholder, so a synced folder is not reported as "Local" and the size needs no extra filesystem walk (the flat transfer map already holds every scanned file) |
-| `ProgressBarDelegate` | `hsync_desktop/file_panel/delegates.py::ProgressBarDelegate` | progress-bar cell rendering |
+| `ProgressBarDelegate` | `hsync_desktop/file_panel/delegates.py::ProgressBarDelegate` | progress cell: the row background first (selection included), then a thin rounded accent bar with the percentage in a fixed-width box beside it (`hsync_desktop/file_panel/delegates.py::bar_geometry`, as wide as "100%", so every row's bar and number line up); in a selected row the bar takes the highlighted-text colour. The number also reaches screen readers through `AccessibleTextRole` (`hsync_desktop/file_panel/delegates.py::progress_text`), since the cell has no display text |
 | `LoadingOverlay` | `hsync_desktop/file_panel/overlay.py::LoadingOverlay` | busy overlay shared by the folder scan and the drag & drop import (the import mode is cancellable) |
 | `_confirm_dialog` | `hsync_desktop/file_panel/dialogs.py::_confirm_dialog` | reusable confirm prompt |
 | `scan_exclusions` | `hsync_desktop/file_panel/exclusions.py::scan_exclusions` | walk that reports what the ignore rules skip, grouped by rule (skips excluded subtrees) |
@@ -1025,6 +1051,18 @@ The devices tab shows
 | `ImportWorker` | `hsync_desktop/file_panel/workers.py::ImportWorker` | off-thread copy/move of the dropped sources, reporting per-item and per-file progress |
 | `count_tree` / `copy_tree` | `hsync_desktop/file_panel/import_ops.py::count_tree` / `hsync_desktop/file_panel/import_ops.py::copy_tree` | bounded metadata count and per-file copy behind the import progress |
 | `_classify_file` / `format_mtime` | `hsync_desktop/file_panel/utils.py::_classify_file` / `hsync_desktop/date_format.py::format_mtime` | type/icon + mtime formatting; `format_mtime` lives outside `file_panel/` because the trust store (`trusted_keys.py`, imported by the settings dialog) uses it too, and importing any `file_panel` submodule loads the whole panel |
+
+**Dates follow the region.** `hsync_desktop/date_format.py` is the one place a
+moment becomes text: `format_datetime` (date + time: the details card, the
+last-sync tooltip through `hsync_desktop/sync_stamp.py::format_absolute`, the
+wizard's verified-at line), `format_time` (the "last checked at" tooltip of a stale
+row) and `format_mtime` (today / yesterday + time, otherwise the full date).
+`hsync_desktop/date_format.py::_formats` takes the `QLocale` short date and time
+formats — the system locale when the app language is the system's language, so
+the user's regional order and 12/24-hour choice apply, otherwise the app
+language's own locale — widening a two-digit year to four. The formats are cached
+per language. There is no `strftime` in the UI: it would ignore both the region
+and the app language.
 
 The detail pane is a splitter child (`ui/file_panel.ui` `detailPanel`) with a 220 px
 floor and a 420 px ceiling, so the user can both shrink and widen it.
@@ -1044,7 +1082,7 @@ is model-side (`FileTransferModel.sort`): it stays off until the user sorts, and
 refresh re-applies the recorded sort, preserving the user's order across rebuilds.
 The sort key is the column's **value, not its display text**
 (`hsync_desktop/file_panel/transfer_table.py::FileTransferModel._sort_key`): a formatted string
-would sort lexicographically ("9.5MB" > "10.0MB", the localized date string is not
+would sort lexicographically ("9.5 MB" > "10.0 MB", the localized date string is not
 chronological) and the progress column has no display text at all (the bar is
 drawn from `UserRole`), so a text sort there was a no-op. Progress, Size, Modified,
 ETA and Speed use numeric/epoch keys (a folder's Size key is its on-disk byte sum,
@@ -1232,9 +1270,18 @@ text has none), the accessible name stays the plain text so a screen reader is
 not read a glyph changing eight times a second, and `start()` is idempotent
 because the busy label is re-rendered on every state change.
 
+**Only the Status cell is coloured.** `FileTransferModel._foreground`
+(`hsync_desktop/file_panel/transfer_table.py::FileTransferModel._foreground`) returns the
+state colour (`FileTransferModel._status_colour`, also used for the operation glyph of
+the row icon) for the Status column only; the other cells use the theme's text
+colour, so a long list does not read as a wall of colour. Rows that will not be
+transferred (`_MUTED_ROW_STATUSES`: excluded, blocked) are greyed on every cell,
+since the whole row is inactive. The table draws no grid (`setShowGrid(False)`):
+the alternating row colours already separate the rows.
+
 A **"Synced" row is a claim about the remote copy**, so it is asserted only while a
 link exists: `hsync_desktop/file_panel/transfer_table.py::FileTransferModel._row_status` swaps
-the label for `detail.synced_stale` (and `_foreground` uses the same muted grey as
+the label for `detail.synced_stale` (and `_status_colour` uses the same muted grey as
 *Local*) whenever `FileTransferTable.set_connected(False)` has cleared the link.
 The timestamp of the last full comparison (`FileTransferTable.mark_verified`,
 stamped from `_on_preview_ended` and `_on_sync_completed`) feeds the tooltip, so
@@ -2374,14 +2421,15 @@ into extra sections.
 
 | Concern | Code | Notes |
 | ------- | ---- | ----- |
-| Theme | `themes.py` | `detect_system_theme` (`hsync_desktop/themes.py::detect_system_theme`), palettes `_build_light_palette`/`_build_dark_palette` (`hsync_desktop/themes.py::_build_light_palette`/`hsync_desktop/themes.py::_build_dark_palette`), `apply_theme` (`hsync_desktop/themes.py::apply_theme`). KDE/GTK INI reads (`kdeglobals`, `settings.ini`) go through `kde.py` (`hsync_desktop/kde.py::read_ini`, `hsync_desktop/kde.py::config_home`) |
+| Theme | `themes.py` | platform split (`hsync_desktop/platform_ui.py::uses_native_style`: Windows/macOS keep their native style and get only `hsync_desktop/themes.py::_APP_QSS`, the object-name rules; Linux gets the palette plus `hsync_desktop/themes.py::_GENERIC_WIDGET_QSS`, since any rule on a Qt widget class switches that class to the stylesheet engine), `detect_system_theme` (`hsync_desktop/themes.py::detect_system_theme`), palettes `_build_light_palette`/`_build_dark_palette` (`hsync_desktop/themes.py::_build_light_palette`/`hsync_desktop/themes.py::_build_dark_palette`), `apply_theme` (`hsync_desktop/themes.py::apply_theme`). KDE/GTK INI reads (`kdeglobals`, `settings.ini`) go through `kde.py` (`hsync_desktop/kde.py::read_ini`, `hsync_desktop/kde.py::config_home`) |
 | Confirmations | `widgets/dialogs.py` | `confirm` (`hsync_desktop/widgets/dialogs.py::confirm`) / `build_confirm_box` (`hsync_desktop/widgets/dialogs.py::build_confirm_box`) — one localized Yes/No box (safe `No` default, optional app icons) used by every hand-built confirmation in the main window and the Settings dialog; `build_destructive_confirm_box` (`hsync_desktop/widgets/dialogs.py::build_destructive_confirm_box`) repeats the verb on the accept button (+ `edit-delete`), keeps the localized Cancel as the default answer and takes the opt-out checkbox |
 | Name prompt | `widgets/name_dialog.py` | `ask_name` (`hsync_desktop/widgets/name_dialog.py::ask_name`) — the one single-field prompt (rename/new/duplicate share, file rename): `NAME_DIALOG_MIN_WIDTH` floor so a long title is never clipped, verb label from locale keys, `style_ok_cancel_button_box` icons, optional `(start, length)` pre-selection |
 | Form rows | `widgets/forms.py` | `add_row` (`hsync_desktop/widgets/forms.py::add_row`) — the labelled `QFormLayout` row shared by the Settings dialog and the setup wizard: caption in the label column, control in the field column, `setBuddy` for focus/mnemonics, alignment left to the platform style hints |
 | Fonts | `fonts.py` | `resolve_system_fonts` (`hsync_desktop/fonts.py::resolve_system_fonts`), `apply_system_fonts` (`hsync_desktop/fonts.py::apply_system_fonts`), `ui_font` (`hsync_desktop/fonts.py::ui_font`), `monospace_font` (`hsync_desktop/fonts.py::monospace_font`), `table_font` (`hsync_desktop/fonts.py::table_font`), `small_monospace_font` (`hsync_desktop/fonts.py::small_monospace_font`), `log_monospace_font` (`hsync_desktop/fonts.py::log_monospace_font`) — desktop UI/monospace fonts + text scaling |
 | Icons | `icons.py` | themed SVG load `_load_themed_svg` (`hsync_desktop/icons.py::_load_themed_svg`) through the paint-time engine `_ThemedSvgEngine` (`hsync_desktop/icons.py::_ThemedSvgEngine`) and the theme colour `theme_icon_color` (`hsync_desktop/icons.py::theme_icon_color`), `icon` (`hsync_desktop/icons.py::icon`)/`themed_icon` (`hsync_desktop/icons.py::themed_icon`), cache `clear_icon_cache` (`hsync_desktop/icons.py::clear_icon_cache`) |
-| Tray | `hsync_desktop/system_tray.py::SystemTray` | tray icon/menu, including the **Notifications** pause submenu (`pause_notifications_requested`, `show_notifications_paused`); `_make_icon` (`hsync_desktop/system_tray.py::_make_icon`) |
+| Tray | `hsync_desktop/system_tray.py::SystemTray` | tray icon/menu, including the **Notifications** pause submenu (`pause_notifications_requested`, `show_notifications_paused`); `_make_icon` (`hsync_desktop/system_tray.py::_make_icon`): the app icon (`hsync-desktop.svg`) as-is when linked, greyed when idle, with an amber/red corner badge while waiting/failing (`hsync_desktop/system_tray.py::_icon_state`); on macOS (`hsync_desktop/platform_ui.py::uses_native_menu_bar`) a black `hsync-mark.svg` template mask whose state is a shape (dimmed, ring, dot), since the menu bar recolours it |
 | Notifications | `hsync_desktop/notifications.py::NotificationManager` + `hsync_desktop/notification_batch.py::SyncNotificationBatch` | OS notifications gated by the notifications pref, the tray being visible and the tray pause; suppressed while the main window is in the foreground (`is_foreground` callback wired in `main.py`); sync activity leaves as one notification per burst (*Sync activity is coalesced*) |
+| Accessible names | `widgets/accessibility.py` | `label_icon_button` (`hsync_desktop/widgets/accessibility.py::label_icon_button`) sets an icon-only button's tooltip and accessible name from one string (navigation arrows, file search, detail close, log clear, share selector); `label_line_edit` (`hsync_desktop/widgets/accessibility.py::label_line_edit`) names a placeholder-only field and the buttons Qt puts inside it (clear button: `action.clear_text`; a decorative leading icon: the field's name). Qt builds a new, unnamed clear button each time `setClearButtonEnabled(True)` runs, so `FilePanel._sync_clear_button` re-labels the file search after toggling it. The problems badge, whose text is a glyph and a count, is named `problems.title`. `tests/test_accessibility.py` walks the main window and the Settings dialog and fails on any button, field, combo or spin box without a name (Qt-internal corner and overflow buttons aside) |
 | Single instance | `hsync_desktop/single_instance.py::SingleInstance` | reject a 2nd launch |
 | UI loading | `hsync_desktop/ui/loader.py::UiLoader`, `load_ui_widget` (`hsync_desktop/ui/loader.py::load_ui_widget`) | load `.ui` resources |
 | Interface language | `i18n.py` | `tr` (`hsync_desktop/i18n.py::tr`), `init_language` (`hsync_desktop/i18n.py::init_language`), `set_language` (`hsync_desktop/i18n.py::set_language`), `_detect_system_language` (`hsync_desktop/i18n.py::_detect_system_language`), `_install_qt_translator` (`hsync_desktop/i18n.py::_install_qt_translator`) — see *Interface language* below |
@@ -2424,7 +2472,11 @@ per plural category, as `<key>#<category>`, and read with `tr(key, count)`
 `hsync_desktop/i18n.py::PLURAL_CATEGORIES` lists each language's categories:
 `one`/`other` for the Germanic and Romance locales (French and Portuguese put 0 in
 `one`), `other` only for Chinese and Japanese, `one`/`few`/`many` for Russian and
-Polish. English splits every counted message, so a caller that forgets the count
+Polish. A spin box that shows a counted unit ("30 days") reads the text around
+`{count}` with `hsync_desktop/i18n.py::count_affixes` and sets it as prefix and
+suffix on every value change (`hsync_desktop/settings/form_helpers.py::set_count_unit`,
+re-translated by `hsync_desktop/settings/form_helpers.py::refresh_count_units`);
+the Settings trash window uses `settings.trash_retention_days`. English splits every counted message, so a caller that forgets the count
 shows the bare key in the reference language; another locale keeps a message
 whole when its wording does not change with the count (Japanese always, a Russian
 `Label: {count}` form). `tr(key, count)` on a message without forms only fills
@@ -2467,7 +2519,7 @@ the labels it was built with; the app's own dialogs are created on demand.
 ### Host fonts
 
 The GUI follows the desktop's configured fonts instead of Qt's generic default.
-`main.py` forces `QT_QPA_PLATFORMTHEME=generic` on Linux (the GTK3 theme plugin
+`main.py` forces `QT_QPA_PLATFORMTHEME=generic` in the frozen Linux build (the GTK3 theme plugin
 crashes against the bundled GLib/schemas), so `fonts.py` reads the settings
 directly: GNOME/Ubuntu via `gsettings` (`font-name`, `monospace-font-name`,
 `text-scaling-factor`) and KDE via `~/.config/kdeglobals` (`[General] font`,
@@ -2576,10 +2628,9 @@ theme is switched included) follows a live theme switch on the repaint the
 stylesheet change triggers, and the SVG renders sharp at any size and device
 pixel ratio. `themed_icon(name, color)` fixes the colour and ignores the theme.
 A pixmap copied into a `QLabel` is static and still needs
-`UiBuildMixin._refresh_icons_for_theme`. The Start/Stop/Compare buttons
-(`UiBuildMixin._apply_button_styles`) draw a white glyph on their coloured face
-when enabled and the theme's own `icon(name)` when disabled, since a disabled
-button has the theme's face. The application icon
+`UiBuildMixin._refresh_icons_for_theme`. The action-bar buttons
+(`UiBuildMixin._apply_button_styles`) use the theme's own `icon(name)`, except
+the primary Start, which draws a white glyph on its accent face. The application icon
 `hsync-desktop` is bundled in `resources/icons/` and applied in
 `hsync_desktop/main.py::_configure_app` together with `setDesktopFileName("hsync-desktop")`, so
 the running window's WM_CLASS/app_id matches `hsync-desktop.desktop` and the

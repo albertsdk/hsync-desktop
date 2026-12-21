@@ -84,10 +84,13 @@ class _FakeKeyring:
     and a test that needs the platform store opts back in explicitly.
     """
 
-    def __init__(self, *, fail_on_write: bool = False, drop_writes: bool = False) -> None:
+    def __init__(
+        self, *, fail_on_write: bool = False, drop_writes: bool = False, fail_on_read: bool = False
+    ) -> None:
         self.entries: dict[tuple[str, str], str] = {}
         self.fail_on_write = fail_on_write
         self.drop_writes = drop_writes
+        self.fail_on_read = fail_on_read
 
     def set_password(self, service: str, user: str, password: str) -> None:
         if self.fail_on_write:
@@ -96,6 +99,8 @@ class _FakeKeyring:
             self.entries[(service, user)] = password
 
     def get_password(self, service: str, user: str) -> str | None:
+        if self.fail_on_read:
+            raise RuntimeError("the store is locked")
         return self.entries.get((service, user))
 
     def delete_password(self, service: str, user: str) -> None:
