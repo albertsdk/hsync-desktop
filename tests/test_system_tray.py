@@ -213,3 +213,55 @@ class TestMenuEntries:
         qtbot.wait(300)
 
         assert tray.notifications_paused is False
+
+
+class TestTrayIcon:
+    """The app icon carries the link state; macOS gets a template glyph."""
+
+    @pytest.mark.parametrize(
+        ("status", "state"),
+        [
+            ("connected", "connected"),
+            ("transferring", "connected"),
+            ("connecting", "waiting"),
+            ("waiting", "waiting"),
+            ("stopping", "waiting"),
+            ("error", "error"),
+            ("disconnected", "idle"),
+            ("something-new", "idle"),
+        ],
+    )
+    def test_status_maps_to_an_icon_state(self, status, state):
+        from hsync_desktop.system_tray import _icon_state
+
+        assert _icon_state(status) == state
+
+    def test_colour_icons_are_not_masks(self, qapp, monkeypatch):
+        import hsync_desktop.system_tray as tray_mod
+
+        icon = tray_mod._make_icon("connected", mask=False)
+        assert not icon.isNull()
+        assert not icon.isMask()
+
+    def test_macos_icons_are_template_masks(self, qapp):
+        import hsync_desktop.system_tray as tray_mod
+
+        for state in tray_mod._ICON_STATES:
+            icon = tray_mod._make_icon(state, mask=True)
+            assert icon.isMask(), state
+
+    def test_idle_icon_is_grey_and_error_icon_carries_the_error_colour(self, qapp):
+        import hsync_desktop.system_tray as tray_mod
+
+        size = 64
+        idle = tray_mod._colour_pixmap("idle", size).toImage()
+        centre = idle.pixelColor(size // 8, size // 2)
+        assert centre.alpha() > 0
+        assert centre.red() == centre.green() == centre.blue()
+
+        error = tray_mod._colour_pixmap("error", size).toImage()
+        badge = error.pixelColor(size * 3 // 4, size * 3 // 4)
+        assert badge.name().upper() == tray_mod.COLOR_DISCONNECTED.name().upper()
+
+    def test_initial_tooltip_is_translated(self, tray):
+        assert tr("status.disconnected") in tray.toolTip()

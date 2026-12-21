@@ -29,9 +29,9 @@ from PySide6.QtWidgets import (
 
 from hsync_desktop.docs_links import COMPARE_PREVIEW
 from hsync_desktop.i18n import tr
-from hsync_desktop.themes import COLOR_DISCONNECTED
 from hsync_desktop.ui.loader import load_ui_widget
 from hsync_desktop.widgets.links import insert_help_link_above
+from hsync_desktop.widgets.style import set_style_property
 
 # A plan can hold one row per scanned file: the confirmation lists every
 # destructive action (bounded) and only the largest transfers, so it never
@@ -273,7 +273,7 @@ class PreviewSummaryDialog(QDialog):
 
         self._lbl_summary: QLabel = self.findChild(QLabel, "lblSummary")  # type: ignore[assignment]
         self._lbl_context: QLabel = self.findChild(QLabel, "lblContext")  # type: ignore[assignment]
-        self._lbl_warning: QLabel = self.findChild(QLabel, "lblWarning")  # type: ignore[assignment]
+        self._lbl_warning: QLabel = self.findChild(QLabel, "planWarning")  # type: ignore[assignment]
         self._tree: QTreeWidget = self.findChild(QTreeWidget, "treeDetails")  # type: ignore[assignment]
         self._lbl_footnote: QLabel = self.findChild(QLabel, "lblFootnote")  # type: ignore[assignment]
         self._button_box: QDialogButtonBox = self.findChild(QDialogButtonBox, "buttonBox")  # type: ignore[assignment]
@@ -321,7 +321,12 @@ class PreviewSummaryDialog(QDialog):
         self._lbl_context.setVisible(bool(parts))
 
     def _populate_warning(self) -> None:
-        """Destructive plan: say so, and say when the guard will pause it."""
+        """Destructive plan: say so, and say when the guard will pause it.
+
+        The banner is red only when a deletion on this device cannot be undone
+        (no trash window); paused or recoverable deletions are a warning.
+        """
+        severity = "warning"
         if self._stats.guard_deletes:
             key = (
                 "preview_summary.warning_guard_remote"
@@ -344,6 +349,7 @@ class PreviewSummaryDialog(QDialog):
                         )
                     )
                 else:
+                    severity = "error"
                     parts.append(tr("preview_summary.warning_delete", local_deletes))
             if self._stats.to_delete_remote:
                 parts.append(
@@ -355,7 +361,7 @@ class PreviewSummaryDialog(QDialog):
             self._lbl_warning.setVisible(False)
             return
         self._lbl_warning.setText(f"⚠  {text}")
-        self._lbl_warning.setStyleSheet(f"color: {COLOR_DISCONNECTED.name()};")
+        set_style_property(self._lbl_warning, "severity", severity)
         self._lbl_warning.setVisible(True)
 
     def _populate_tree(self) -> None:

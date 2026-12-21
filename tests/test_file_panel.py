@@ -167,28 +167,28 @@ class TestFormatSize:
 
     def test_bytes(self):
         """Test bytes formatting."""
-        assert _format_size(0) == "0B"
-        assert _format_size(100) == "100B"
-        assert _format_size(512) == "512B"
+        assert _format_size(0) == "0 B"
+        assert _format_size(100) == "100 B"
+        assert _format_size(512) == "512 B"
 
     def test_kilobytes(self):
         """Test kilobytes formatting."""
-        assert _format_size(1024) == "1.0KB"
-        assert _format_size(1536) == "1.5KB"
-        assert _format_size(10240) == "10.0KB"
+        assert _format_size(1024) == "1.0 KB"
+        assert _format_size(1536) == "1.5 KB"
+        assert _format_size(10240) == "10.0 KB"
 
     def test_megabytes(self):
         """Test megabytes formatting."""
-        assert _format_size(1048576) == "1.0MB"
-        assert _format_size(1572864) == "1.5MB"
+        assert _format_size(1048576) == "1.0 MB"
+        assert _format_size(1572864) == "1.5 MB"
 
     def test_gigabytes(self):
         """Test gigabytes formatting."""
-        assert _format_size(1073741824) == "1.0GB"
+        assert _format_size(1073741824) == "1.0 GB"
 
     def test_terabytes(self):
         """Test terabytes formatting."""
-        assert _format_size(1099511627776) == "1.0TB"
+        assert _format_size(1099511627776) == "1.0 TB"
 
 
 class TestFormatEta:
@@ -609,15 +609,29 @@ class TestLocalRowColour:
         assert colour == table.palette().color(QPalette.ColorRole.Text)
 
     def test_connected_uses_the_local_grey(self, qtbot):
+        from hsync_desktop.file_panel import transfer_table as tt
+
         table = self._table_with_local(qtbot)
 
         table.set_connected(True)
 
-        colour = _cell(table, 0, 0, Qt.ItemDataRole.ForegroundRole)
+        colour = _cell(table, 0, tt.COL_STATUS, Qt.ItemDataRole.ForegroundRole)
         assert colour in (
             STATUS_COLORS[TransferStatus.LOCAL],
             STATUS_COLORS_DARK[TransferStatus.LOCAL],
         )
+
+    def test_only_the_status_cell_carries_the_status_colour(self, qtbot):
+        from PySide6.QtGui import QPalette
+
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = self._table_with_local(qtbot)
+        table.set_connected(True)
+
+        text = table.palette().color(QPalette.ColorRole.Text)
+        for col in (tt.COL_NAME, tt.COL_SIZE, tt.COL_MODIFIED):
+            assert _cell(table, 0, col, Qt.ItemDataRole.ForegroundRole) == text
 
     def test_disconnecting_restores_the_default_colour(self, qtbot):
         from PySide6.QtGui import QPalette
@@ -2341,8 +2355,7 @@ class TestUnverifiedSyncedStatus:
         )
 
     def test_the_tooltip_reports_the_last_verification_time(self, qtbot):
-        from time import localtime, strftime
-
+        from hsync_desktop.date_format import format_time
         from hsync_desktop.file_panel import transfer_table as tt
         from hsync_desktop.i18n import tr
 
@@ -2351,7 +2364,7 @@ class TestUnverifiedSyncedStatus:
         table.set_connected(False)
         table.refresh_view()
 
-        stamp = strftime("%H:%M", localtime(table._last_verified_at))
+        stamp = format_time(table._last_verified_at)
         assert _cell(table, 0, tt.COL_STATUS, Qt.ItemDataRole.ToolTipRole) == tr(
             "tip.synced_stale_verified"
         ).format(time=stamp)
@@ -2712,6 +2725,20 @@ class TestExcludedRows:
         tooltip = _cell(table, row, COL_STATUS, Qt.ItemDataRole.ToolTipRole)
         # The reason names the rule, not just "excluded".
         assert "*.log" in tooltip
+
+    def test_an_excluded_row_is_muted_on_every_cell(self, qtbot, tmp_path, monkeypatch):
+        from hsync_desktop.file_panel import COL_NAME
+
+        self._settings(tmp_path, monkeypatch)
+        table = self._table(qtbot, ["keep.txt"])
+        table.set_excluded_entries(self._excluded("debug.log"))
+        table.set_show_excluded(True)
+
+        row = table._row_index["debug.log"]
+        assert _cell(table, row, COL_NAME, Qt.ItemDataRole.ForegroundRole) in (
+            STATUS_COLORS[TransferStatus.EXCLUDED],
+            STATUS_COLORS_DARK[TransferStatus.EXCLUDED],
+        )
 
     def test_an_excluded_row_is_never_selectable(self, qtbot, tmp_path, monkeypatch):
         self._settings(tmp_path, monkeypatch)
@@ -3682,6 +3709,22 @@ class TestLiveTransferProgress:
         # The wire payload is fully handed over, but the peer has not confirmed
         # it: an in-flight upload never reads as finished.
         assert _cell(table, 0, tt.COL_PROGRESS, Qt.ItemDataRole.UserRole) == 99
+
+    def test_the_progress_cell_tells_a_screen_reader_its_percentage(self, qtbot):
+        """The bar is painted, so the number must reach assistive technology."""
+        from PySide6.QtCore import Qt
+
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = self._table(qtbot)
+        table.update_transfer_progress("incoming.bin", 256_000, 1_024_000, "download")
+        table.update_transfer_progress("other.bin", 0, 0, "download")
+        table.refresh_view()
+
+        rows = {_cell_text(table, r, tt.COL_NAME): r for r in range(table.model().rowCount())}
+        role = Qt.ItemDataRole.AccessibleTextRole
+        assert _cell(table, rows["incoming.bin"], tt.COL_PROGRESS, role) == "25%"
+        assert _cell(table, rows["other.bin"], tt.COL_PROGRESS, role) == ""
 
     def test_a_download_still_reaches_100(self, qtbot):
         from PySide6.QtCore import Qt
@@ -5935,3 +5978,12 @@ class TestReloadResetsTheBreadcrumb:
         assert "docs" not in panel._breadcrumb_label.text()
         assert not panel._btn_up.isEnabled()
         assert not panel._btn_back.isEnabled()
+
+
+def test_the_file_table_draws_no_grid(qtbot):
+    from hsync_desktop.file_panel import transfer_table as tt
+
+    table = tt.FileTransferTable()
+    qtbot.addWidget(table)
+    assert not table.showGrid()
+    assert table.alternatingRowColors()

@@ -26,7 +26,8 @@ splash appears only on the first launch.
 
 ## Start a sync
 
-1. Press **Start** — the ▶ button, **Menu bar → Sync → Start**, or `Ctrl+Shift+S`.
+1. Press **Start** — the ▶ button, **Menu bar → Sync → Start**, or `F9`.
+   While the sync runs, the **Stop** button takes its place.
 2. A confirmation opens showing the plan: how many changes it holds and how much
    data it moves, the scope and the sync type when they are not the default, and
    the plan grouped by action — **deletions first**, then renames, then the
@@ -35,9 +36,10 @@ splash appears only on the first launch.
    time at the bandwidth limit you set (no limit, no estimate — the number is
    never invented), and with how long they
    stay restorable in the trash (`HSYNC_TRASH_RETENTION_DAYS`, 30 days by
-   default; with the trash off the warning says they cannot be undone). If the
-   plan would trip the mass-deletion guard, the dialog says those deletions will
-   be paused. **Cancel** is the default button: only **Synchronize** applies the
+   default). The deletions are stated in a banner: amber while they can be
+   restored or will be paused, red when the trash is off and they cannot be
+   undone. If the plan would trip the mass-deletion guard, the dialog says those
+   deletions will be paused. **Cancel** is the default button: only **Synchronize** applies the
    plan.
 3. The sync runs until you stop it. **Stop** asks for confirmation while a run is
    in progress: the transfers in flight are abandoned (a partial upload resumes on
@@ -210,15 +212,17 @@ nothing is lost; the log names the file. The rules behind it are the client's
 | `Alt+Enter` | Properties |
 | `Ctrl+Shift+C` | Copy path |
 | `Ctrl+Alt+C` | Copy to a folder |
-| `Ctrl+Shift+S` | Start |
-| `Ctrl+F2` | Stop |
+| `F9`, `Ctrl+Shift+S` | Start |
+| `Shift+F9`, `Ctrl+.` | Stop |
 | `F5`, `Ctrl+Shift+P` | Compare: show what a sync would do, without applying it |
 | `Ctrl+F` | Search this folder and its subfolders by name or path (`Esc` clears and closes it) |
 | `Ctrl+,` | Settings |
 | `F1` | Documentation |
 | `Ctrl+Q` | Quit |
 
-On macOS `Cmd` replaces `Ctrl` (`Cmd+,` for Settings, `Cmd+Q` to quit). The log
+On macOS `Cmd` replaces `Ctrl` (`Cmd+,` for Settings, `Cmd+.` to stop, `Cmd+Q`
+to quit); where the function keys control brightness and volume, use the `Cmd`
+chords or hold `Fn`. The log
 panel uses the standard `Ctrl+C` / `Ctrl+A` for copying and selecting its text.
 
 ## Where to go next

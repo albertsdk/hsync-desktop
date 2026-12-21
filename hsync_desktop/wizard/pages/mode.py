@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -230,7 +230,9 @@ class ModePage(WizardPage):
             layout.addWidget(card)
         self._help = QPushButton()
         self._help.clicked.connect(self._on_help)
-        layout.addWidget(self._help)
+        # A secondary action sized to its text: stretched across the page it
+        # read as a fifth card.
+        layout.addWidget(self._help, 0, Qt.AlignmentFlag.AlignLeft)
         self._modes_link = help_link("help.connection_modes", CONNECTION_MODES)
         layout.addWidget(self._modes_link)
         layout.addStretch(1)

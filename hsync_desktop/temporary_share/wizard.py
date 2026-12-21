@@ -237,7 +237,7 @@ class _TemporaryWizard(QDialog):
         scroll.setWidget(self._stack)
         root.addWidget(scroll, 1)
         self._error = QLabel("", self)
-        self._error.setStyleSheet("color: #b91c1c;")
+        self._error.setObjectName("inlineError")
         self._error.setWordWrap(True)
         self._error.hide()
         root.addWidget(self._error)

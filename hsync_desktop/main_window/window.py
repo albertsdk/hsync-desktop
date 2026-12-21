@@ -58,7 +58,6 @@ from hsync_desktop.system_tray import SystemTray
 from hsync_desktop.themes import (
     THEME_SYSTEM,
     apply_theme,
-    detect_system_theme,
 )
 from hsync_desktop.wizard import SetupWizard
 
@@ -482,8 +481,7 @@ class MainWindow(
             return
         app = QApplication.instance()
         if app:
-            theme = detect_system_theme()
-            apply_theme(app, theme)  # type: ignore[arg-type]
+            theme = apply_theme(app, THEME_SYSTEM)  # type: ignore[arg-type]
             self._refresh_icons_for_theme()
             if theme != self._log_theme:
                 self._log_theme = theme

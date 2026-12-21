@@ -9,6 +9,7 @@ and ``finalize_size`` clamps the resizable dialog to the screen.
 
 from __future__ import annotations
 
+import pytest
 from PySide6.QtCore import QSettings, QSize, Qt
 from PySide6.QtWidgets import QBoxLayout, QPushButton, QScrollArea, QWidget
 
@@ -238,6 +239,36 @@ class TestActionRow:
         monkeypatch.setattr(type(row), "width", lambda self: pair_need + 200)
         row._apply_direction()
         assert row.layout().direction() == QBoxLayout.Direction.LeftToRight
+
+    def test_a_row_that_stacks_in_place_gets_the_stacked_height(self, qtbot):
+        """Stacking during the form's own layout pass must reach the form.
+
+        The direction flips inside ``resizeEvent``, while the parent layout is
+        placing its children: a synchronous geometry update was lost there, so
+        the row kept its one-button height and squeezed both buttons (seen with
+        the wider windows11 buttons, where the trust pair stacks).
+        """
+        from PySide6.QtWidgets import QFormLayout, QLineEdit, QWidget
+
+        from hsync_desktop.settings.form_helpers import _action_row
+
+        first, second = QPushButton("Manage trusted servers"), QPushButton("Test Connection")
+        pair_need = first.sizeHint().width() + second.sizeHint().width()
+        host = QWidget()
+        qtbot.addWidget(host)
+        form = QFormLayout(host)
+        form.addRow("Field", QLineEdit())
+        row = _action_row(first, second)
+        form.addRow(row)
+        host.setFixedWidth(pair_need - 60)
+        host.show()
+        qtbot.waitExposed(host)
+        qtbot.wait(20)
+
+        assert row.layout().direction() == QBoxLayout.Direction.TopToBottom
+        assert row.height() >= row.sizeHint().height()
+        assert first.height() >= first.sizeHint().height()
+        assert second.height() >= second.sizeHint().height()
 
     def test_the_stacked_row_still_advertises_the_pair_width(self, qtbot, monkeypatch):
         """A stacked row keeps reporting the width that would unfold it.
@@ -484,3 +515,33 @@ class TestPageNeverSqueezesRows:
         assert pair.height() >= pair.sizeHint().height()
         link = dialog._lbl_help_connection
         assert link.height() >= link.heightForWidth(link.width())
+
+    @pytest.mark.parametrize("scale", [1.5, 2.0])
+    def test_a_larger_font_keeps_every_row_s_natural_height(
+        self, qtbot, monkeypatch, tmp_path, scale
+    ):
+        """The page is as tall as its wrapped content needs at its real width.
+
+        A larger font wraps captions the size hint measured on one line, so the
+        page's height-for-width exceeds its size hint. The scroll column used the
+        hint and squeezed the action rows below (a native Windows font did the
+        same at 100%).
+        """
+        from PySide6.QtGui import QFont
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        base = app.font()
+        font = QFont(base)
+        font.setPointSizeF(base.pointSizeF() * scale)
+        app.setFont(font)
+        try:
+            dialog = self._dialog(qtbot, monkeypatch, tmp_path)
+            self._short_p2p_page(qtbot, dialog)
+            dialog.p2p_rendezvous.setText("rdv.example.net")
+            qtbot.wait(10)
+
+            pair = dialog.btn_manage_trusted_keys.parent()
+            assert pair.height() >= pair.sizeHint().height()
+        finally:
+            app.setFont(base)

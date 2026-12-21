@@ -89,8 +89,8 @@ disable unsupported controls) is realized in
   (`hsync_desktop/fonts.py::apply_system_fonts`; GNOME `gsettings`, KDE `kdeglobals`,
   `QFontDatabase` fallback). No font is bundled: a package is built once and
   host fonts vary, and proprietary system fonts cannot be redistributed. The
-  Linux `QT_QPA_PLATFORMTHEME=generic` harden stays (the GTK3 theme aborts
-  against the bundled GLib); the host `gsettings` probe drops `LD_LIBRARY_PATH`
+  Linux `QT_QPA_PLATFORMTHEME=generic` harden stays in the frozen build (the
+  GTK3 theme aborts against the bundled GLib; only that build bundles it); the host `gsettings` probe drops `LD_LIBRARY_PATH`
   and the other bundled-library overrides (`hsync_desktop/host_env.py::host_env`)
   so it loads the host GLib. The global
   **Font size** preference (`appearance/font_scale`,

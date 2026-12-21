@@ -662,6 +662,9 @@ class TestMainWindowLock:
         assert "keep_folder" not in cleanup.call_args.kwargs
         assert window._temporary_session is None
         assert window._btn_start.isEnabled() or not window._local_path
+        # The run controls come back as one slot: Start, with Stop hidden.
+        assert not window._btn_start.isHidden()
+        assert window._btn_stop.isHidden()
 
 
 class TestCreatorPinning:
@@ -1806,7 +1809,7 @@ class TestJoinSpaceCheck:
             problem = wizard.validate_page(1)
             assert problem is not None
             wizard._show_page(2)
-            assert tr("temporary.summary.space_needed").replace("{required}", "9.8KB") in (
+            assert tr("temporary.summary.space_needed").replace("{required}", "9.8 KB") in (
                 wizard._join_review.text()
             )
         finally:

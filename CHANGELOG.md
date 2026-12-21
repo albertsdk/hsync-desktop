@@ -7,8 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings** lists its pages in a sidebar, grouped under **Share** (Sync,
+  Connection, Advanced) and **Application** (General); sections are cards under
+  their heading, switches sit at the end of their row and action buttons keep
+  their own size.
+- On Windows and macOS the app keeps the system's native look (buttons, menus,
+  colours, light/dark), styling only its own badges and banners.
+- On macOS the menus live in the system menu bar, with Settings, About and Quit
+  in the application menu.
+- The tray icon is the app icon: grey while idle, with a yellow dot while
+  connecting and a red dot on an error (a monochrome template icon on macOS).
+- The trash **Restore window** shows its unit with the value (`1 day`,
+  `30 days`), in the plural form of every language.
+- Switches show a focus ring when reached with the keyboard.
+
 ### Fixed
 
+- The Settings banner shown while a sync runs and the temporary-share error text
+  follow the dark theme instead of keeping light-theme colours.
 - A folder's progress, speed and time left in the file list, and the bytes left
   in the status bar, no longer jump back and forth between files during a sync.
 - **Help → Check for Updates…** no longer spends the daily slot of the startup

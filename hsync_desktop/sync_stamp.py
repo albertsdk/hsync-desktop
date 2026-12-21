@@ -19,9 +19,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from time import time
 
-from PySide6.QtCore import QDateTime, QLocale, QSettings
+from PySide6.QtCore import QSettings
 
 from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.date_format import format_datetime
 from hsync_desktop.i18n import tr
 
 _SECONDS_PER_MINUTE = 60
@@ -108,10 +109,7 @@ def format_relative(epoch: float, now: float | None = None) -> str:
 
 def format_absolute(epoch: float) -> str:
     """Locale date and time of *epoch* (the form the tooltips use)."""
-    if epoch <= 0:
-        return ""
-    moment = QDateTime.fromSecsSinceEpoch(int(epoch))
-    return QLocale().toString(moment, QLocale.FormatType.ShortFormat)
+    return format_datetime(epoch)
 
 
 def last_attempt_warning(stamp: SyncStamp) -> str:

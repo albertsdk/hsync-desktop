@@ -317,8 +317,19 @@ class TestAppMetadata:
 
         monkeypatch.delenv("QT_QPA_PLATFORMTHEME", raising=False)
         monkeypatch.setattr(main_module.sys, "platform", "linux")
+        monkeypatch.setattr(main_module.sys, "frozen", True, raising=False)
         main_module._harden_linux_gsettings()
         assert os.environ["QT_QPA_PLATFORMTHEME"] == "generic"
+
+    def test_harden_gsettings_skips_unfrozen_runs(self, monkeypatch):
+        """Without the bundled GLib, Qt keeps the host platform theme."""
+        import hsync_desktop.main as main_module
+
+        monkeypatch.delenv("QT_QPA_PLATFORMTHEME", raising=False)
+        monkeypatch.setattr(main_module.sys, "platform", "linux")
+        monkeypatch.delattr(main_module.sys, "frozen", raising=False)
+        main_module._harden_linux_gsettings()
+        assert "QT_QPA_PLATFORMTHEME" not in os.environ
 
     def test_harden_gsettings_respects_explicit_value(self, monkeypatch):
         """An explicit QT_QPA_PLATFORMTHEME is never overridden."""

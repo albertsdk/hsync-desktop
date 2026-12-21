@@ -1260,12 +1260,14 @@ class TemporaryShareMixin:
                     "_act_start",
                     "_act_stop",
                     "_act_preview_changes",
-                    "_btn_start",
-                    "_btn_stop",
                     "_btn_preview_changes",
                 ),
                 visible=True,
             )
+            # Start and Stop share one slot: the run state picks which shows.
+            apply_button_styles = getattr(self, "_apply_button_styles", None)
+            if callable(apply_button_styles):
+                apply_button_styles()
             return
         can_restart = state == "client_exited"
         can_end = state not in ("starting", "ending")

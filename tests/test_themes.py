@@ -5,6 +5,7 @@
 
 import re
 
+import pytest
 from PySide6.QtGui import QColor
 
 import hsync_desktop.themes as themes
@@ -335,3 +336,84 @@ class TestObjectNameSelectors:
         # A renamed widget silently orphaned the #logViewer rule once.
         assert f"QPlainTextEdit#{name} {{" in themes._light_qss()
         assert f"QPlainTextEdit#{name} {{" in themes._dark_qss()
+
+
+class _FakeHints:
+    def __init__(self) -> None:
+        self.calls: list[object] = []
+
+    def setColorScheme(self, scheme) -> None:
+        self.calls.append(scheme)
+
+    def unsetColorScheme(self) -> None:
+        self.calls.append("unset")
+
+
+class _FakeApp:
+    """Records what apply_theme asks of the application (no global Qt state)."""
+
+    def __init__(self) -> None:
+        self.hints = _FakeHints()
+        self.palette_set: object | None = None
+        self.sheet = ""
+
+    def styleHints(self) -> _FakeHints:
+        return self.hints
+
+    def setPalette(self, palette) -> None:
+        self.palette_set = palette
+
+    def setStyleSheet(self, sheet: str) -> None:
+        self.sheet = sheet
+
+
+class TestPlatformStyle:
+    """Windows/macOS keep the native style; Fusion gets the full app styling."""
+
+    def test_native_qss_leaves_qt_widget_classes_alone(self):
+        qss = themes._light_qss(native=True) + themes._dark_qss(native=True)
+        for selector in ("QPushButton {", "QMenu {", "QMenuBar {", "QStatusBar {"):
+            assert selector not in qss, selector
+        # The one class rule is the section-title weight: a font-only rule
+        # leaves the native style to draw the box.
+        blocks = re.findall(r"^QGroupBox \{\{?\n(.*?)\}", qss, re.MULTILINE | re.DOTALL)
+        assert blocks and all(b.split() == ["font-weight:", "bold;"] for b in blocks), blocks
+        assert "QToolButton#problemsBadge {" in qss
+        assert _tooltip_max_width(qss) == 400
+
+    def test_fusion_qss_keeps_the_generic_rules(self):
+        qss = themes._light_qss()
+        assert "QPushButton {" in qss and "QGroupBox {" in qss
+        assert "QToolButton#problemsBadge {" in qss
+
+    @pytest.mark.parametrize("platform", ["win32", "darwin"])
+    def test_native_theme_requests_the_scheme_and_keeps_the_palette(self, qapp, platform):
+        app = _FakeApp()
+        effective = themes.apply_theme(app, themes.THEME_DARK, platform=platform)
+        assert effective == themes.THEME_DARK
+        assert app.hints.calls == [themes.Qt.ColorScheme.Dark]
+        assert app.palette_set is None
+        assert "QPushButton {" not in app.sheet
+        assert "QToolButton#problemsBadge {" in app.sheet
+
+    def test_native_system_theme_withdraws_an_explicit_request(self, qapp, monkeypatch):
+        app = _FakeApp()
+        monkeypatch.setattr(themes, "detect_system_theme", lambda: themes.THEME_LIGHT)
+        effective = themes.apply_theme(app, themes.THEME_SYSTEM, platform="darwin")
+        assert effective == themes.THEME_LIGHT
+        assert app.hints.calls == ["unset"]
+
+    def test_linux_installs_the_app_palette_and_stylesheet(self, qapp):
+        app = _FakeApp()
+        effective = themes.apply_theme(app, themes.THEME_DARK, platform="linux")
+        assert effective == themes.THEME_DARK
+        assert app.hints.calls == []
+        window = app.palette_set.color(themes.QPalette.ColorRole.Window)
+        assert window.name().upper() == "#1E1E1E"
+        assert "QPushButton {" in app.sheet
+
+    def test_system_setting_resolves_through_detection(self, qapp, monkeypatch):
+        monkeypatch.setattr(themes, "detect_system_theme", lambda: themes.THEME_DARK)
+        app = _FakeApp()
+        assert themes.apply_theme(app, themes.THEME_SYSTEM, platform="linux") == "dark"
+        assert "#1E1E1E" in app.sheet
