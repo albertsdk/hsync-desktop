@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QStyle,
+    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -52,6 +53,7 @@ from hsync_desktop.settings.form_helpers import (
     _replace_checkbox_with_toggle,
     _spin_box,
     _toggle_field,
+    set_count_unit,
 )
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
@@ -63,6 +65,7 @@ from hsync_desktop.settings.tab_layout import _CONTENT_MAX_WIDTH, _CenteredColum
 from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.secret_reveal import add_reveal_toggle
+from hsync_desktop.widgets.sidebar_pages import SidebarPages
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 
 if TYPE_CHECKING:
@@ -74,21 +77,13 @@ def build_connection_banner(dlg: SettingsDialog) -> None:
 
     # Create info banner for when connection is active (hidden by default)
     dlg._connection_banner = QFrame(dlg)
+    # Coloured by the theme (``themes.py::_APP_QSS``), so it follows dark mode.
     dlg._connection_banner.setObjectName("connectionBanner")
-    dlg._connection_banner.setStyleSheet(
-        "QFrame#connectionBanner { "
-        "background-color: #fff3cd; "
-        "border: 1px solid #ffc107; "
-        "border-radius: 4px; "
-        "padding: 8px; "
-        "}"
-    )
     banner_layout = QHBoxLayout(dlg._connection_banner)
     banner_layout.setContentsMargins(8, 4, 8, 4)
     dlg._banner_icon = QLabel("⚠️")
     dlg._banner_text = QLabel()
     dlg._banner_text.setWordWrap(True)
-    dlg._banner_text.setStyleSheet("color: #856404;")
     banner_layout.addWidget(dlg._banner_icon)
     banner_layout.addWidget(dlg._banner_text, 1)
     dlg._connection_banner.hide()
@@ -148,6 +143,7 @@ def build_sync_tab(dlg: SettingsDialog) -> None:
     # client reads `--trash-retention 0` as "keep until the size budget evicts".
     dlg.trash_enabled, dlg._lbl_trash_enabled = _toggle_field(dlg, "trashEnabled")
     dlg.trash_retention = _spin_box(dlg, "trashRetention", 1, TRASH_RETENTION_DAYS_MAX)
+    set_count_unit(dlg.trash_retention, "settings.trash_retention_days")
     dlg._lbl_trash_retention = QLabel(dlg)
     # A window (and a store budget) with the trash off would promise something
     # nothing backs: both spins follow the switch.
@@ -430,6 +426,50 @@ def build_general_tab(dlg: SettingsDialog) -> None:
     dlg._reorganize_general_tab()
 
 
+# Sidebar sections: the active share's own pages, then the app-wide ones. The
+# share pages are what a share switch reloads (``shares/keys.py::SHARE_PREFIXES``:
+# Advanced is per share too), so grouping them tells the user what follows the
+# share and what does not.
+_SECTION_SHARE = "share"
+_SECTION_APP = "app"
+_PAGE_SECTIONS = {
+    _SYNC_TAB_INDEX: _SECTION_SHARE,
+    _CONNECTION_TAB_INDEX: _SECTION_SHARE,
+    _ADVANCED_TAB_INDEX: _SECTION_SHARE,
+    _GENERAL_TAB_INDEX: _SECTION_APP,
+}
+SECTION_TITLE_KEYS = {
+    _SECTION_SHARE: "settings.section.share",
+    _SECTION_APP: "settings.section.app",
+}
+
+
+def install_sidebar(dlg: SettingsDialog) -> SidebarPages:
+    """Move the ``.ui`` tab pages into a sidebar navigation, same page indices."""
+    tabs: QTabWidget = dlg.findChild(QTabWidget, "tabWidget")  # type: ignore[assignment]
+    pages = [tabs.widget(index) for index in range(tabs.count())]
+    sidebar = SidebarPages(dlg)
+    for key in SECTION_TITLE_KEYS:
+        sidebar.add_section(key)
+    for index, page in enumerate(pages):
+        if page is None:
+            raise RuntimeError(f"settings_dialog.ui has no page {index}")
+        sidebar.add_page(page, section=_PAGE_SECTIONS[index])
+    main_layout = dlg.findChild(QVBoxLayout, "mainLayout")
+    if main_layout is not None:
+        main_layout.replaceWidget(tabs, sidebar)
+        main_layout.setStretchFactor(sidebar, 1)
+    tabs.setParent(None)
+    tabs.deleteLater()
+    return sidebar
+
+
+def align_toggles_trailing(dlg: SettingsDialog) -> None:
+    """Put every switch at the end of its row, where settings pages keep them."""
+    for toggle in dlg.findChildren(ToggleSwitch):
+        toggle.set_trailing(True)
+
+
 def set_tab_icons(dlg: SettingsDialog) -> None:
     """Set the tab icons programmatically (theme icons are not portable)."""
 
@@ -504,18 +544,28 @@ def _content_width(dlg: SettingsDialog) -> int:
         ),
         default=0,
     )
-    return widest + _CONTENT_WIDTH_MARGIN if widest else 0
+    return widest + _CONTENT_WIDTH_MARGIN + _sidebar_width(dlg) if widest else 0
+
+
+def _sidebar_width(dlg: SettingsDialog) -> int:
+    """Width of the page navigation beside the content column."""
+    tabs = dlg._tabs
+    return tabs.sidebar().width() if isinstance(tabs, SidebarPages) else 0
 
 
 def _horizontal_insets(widget: QWidget) -> int:
     """Horizontal margins between *widget* and the column that holds it.
 
     Sums the layout margins on the way up, plus the frame of every framed
-    container (a group box border is spacing the layout margins do not report).
+    container (a group box border is spacing the layout margins do not report)
+    and each widget's own contents margins: ``QGroupBox`` sets those from the
+    style's frame, which the native windows11 style makes wider than Fusion.
     """
     insets = 0
     parent = widget.parentWidget()
     while parent is not None and not isinstance(parent, _CenteredColumn):
+        own = parent.contentsMargins()
+        insets += own.left() + own.right()
         layout = parent.layout()
         if layout is not None:
             margins = layout.contentsMargins()

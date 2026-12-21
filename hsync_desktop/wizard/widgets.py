@@ -102,10 +102,10 @@ class PrimaryButton(QPushButton):
         if layout is None:
             return base
         hint = layout.sizeHint()
-        # Account for the QSS padding (6px vertical, 16px per side).
+        # Account for the QSS padding (themes.py: 4px vertical, 14px per side).
         return QSize(
-            max(base.width(), hint.width() + 32),
-            max(base.height(), hint.height() + 12),
+            max(base.width(), hint.width() + 28),
+            max(base.height(), hint.height() + 8),
         )
 
 
@@ -154,7 +154,8 @@ class ActionCard(QPushButton):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(12)
-        layout.addWidget(self._card_icon)
+        # Top-aligned like the RadioCard icon, so the two card kinds line up.
+        layout.addWidget(self._card_icon, 0, Qt.AlignmentFlag.AlignTop)
         text = QVBoxLayout()
         text.setSpacing(2)
         text.addWidget(self._card_title)

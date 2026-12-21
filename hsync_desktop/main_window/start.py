@@ -55,6 +55,7 @@ from hsync_desktop.settings import (
     get_enabled_notification_categories,
     get_saved_font_scale,
     get_saved_theme,
+    get_theme_setting,
     is_simulation_mode,
 )
 from hsync_desktop.sync_stamp import load_stamp
@@ -128,8 +129,7 @@ class StartMixin:
         self._file_panel.release_threads()
         # No run means no plan in flight: the preparing state ends with it.
         self._preparing_plan = False
-        self._btn_start.setEnabled(bool(self._local_path))
-        self._btn_stop.setEnabled(False)
+        self._set_run_controls(start=bool(self._local_path), stop=False)
         if self._tray:
             self._tray.set_running(False)
         # Keep result/error toasts visible; only run-scoped toasts are cleared.
@@ -786,8 +786,7 @@ class StartMixin:
         # compete with the stopping one.
         self._exit_preparing_plan_ui()
         self._set_status_label("stopping")
-        self._btn_start.setEnabled(False)
-        self._btn_stop.setEnabled(False)
+        self._set_run_controls(start=False, stop=False)
         if self._tray:
             self._tray.set_stopping()
         self._apply_button_styles()
@@ -987,10 +986,9 @@ class StartMixin:
         converge: theme/icons/notifications/log visibility plus the local path
         reload and the path display.
         """
-        theme = get_saved_theme()
         app = QApplication.instance()
         if app:
-            apply_theme(app, theme)  # type: ignore[arg-type]
+            theme = apply_theme(app, get_theme_setting())  # type: ignore[arg-type]
             apply_system_fonts(app, get_saved_font_scale())
             # The stylesheet resolved every widget's font at polish time, so the
             # new application font must be re-inherited explicitly; the widgets
@@ -1000,6 +998,8 @@ class StartMixin:
             self._refresh_icons_for_theme()
             self._log_view.setFont(log_monospace_font())
             self._file_panel.refresh_fonts()
+        else:
+            theme = get_saved_theme()
         if theme != self._log_theme:
             # The log colors are baked into the text formats: recolor on change.
             self._log_theme = theme

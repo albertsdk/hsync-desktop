@@ -4,8 +4,9 @@
 """
 Theme management for HSYNC Desktop.
 
-Provides light and dark themes using QPalette and QSS stylesheets
-for a modern, consistent look across platforms.
+Light and dark themes. Windows and macOS keep their native Qt style and get
+only the app's own widget rules; Linux gets the app palette plus the full Fusion
+stylesheet (see ``hsync_desktop/platform_ui.py``).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication
 
 from hsync_desktop.kde import config_home, read_ini
+from hsync_desktop.platform_ui import uses_native_style
 
 # Theme identifiers
 THEME_LIGHT = "light"
@@ -221,13 +223,11 @@ def _build_dark_palette() -> QPalette:
 
 # ─── Global QSS ─────────────────────────────────────────────────────────────
 
-_COMMON_QSS = """
-/* The splash is the only plain QWidget top-level window; it opts into
-   WA_StyledBackground so this frame is painted at all. */
-QWidget#SplashScreen {{
-    background-color: {window_bg};
-    border: 1px solid {window_border};
-}}
+# Rules for Qt's own widget classes. They are applied only under Fusion (Linux):
+# any stylesheet rule on a widget class makes Qt draw that class through the
+# stylesheet engine, so on Windows/macOS these would replace the native
+# ``windows11``/``macos`` rendering with a generic look.
+_GENERIC_WIDGET_QSS = """
 QToolTip {{
     background-color: #FFFFC8;
     color: #1E1E1E;
@@ -239,11 +239,13 @@ QToolTip {{
        a plain tip would stay on one line and this cap would just clip it. */
     max-width: 400px;
 }}
+/* min-height is the content box: 22 + 2 × 4 padding + 2 × 1 border = 32 px,
+   the height of a Windows 11 or GNOME button. */
 QPushButton {{
-    padding: 6px 16px;
+    padding: 4px 14px;
     border: 1px solid {button_border};
     border-radius: 6px;
-    min-height: 28px;
+    min-height: 22px;
 }}
 QPushButton:disabled {{
     color: {disabled_text};
@@ -256,6 +258,86 @@ QPushButton:pressed {{
 }}
 QToolButton:disabled {{
     color: {disabled_text};
+}}
+/* A settings section reads as a card under its heading (the boxed lists of
+   Windows 11, GNOME and macOS settings), not a title cut into a frame. */
+QGroupBox {{
+    background-color: {card_bg};
+    border: 1px solid {group_border};
+    border-radius: 8px;
+    margin-top: 1.5em;
+    padding: 6px 4px 4px 4px;
+}}
+QGroupBox::title {{
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 2px;
+    padding: 0 0 4px 0;
+}}
+QStatusBar {{
+    border-top: 1px solid {border};
+}}
+QMenuBar {{
+    padding: 2px 0px;
+}}
+QMenuBar::item {{
+    padding: 6px 10px;
+    border: none;
+    border-radius: 4px;
+}}
+QMenuBar::item:selected {{
+    background-color: {menu_hover};
+}}
+QMenuBar::item:pressed {{
+    background-color: {accent};
+    color: #FFFFFF;
+}}
+QMenuBar::item:disabled {{
+    color: {disabled_text};
+}}
+QMenu {{
+    padding: 4px 0px;
+}}
+QMenu::item {{
+    padding: 6px 24px;
+    border: none;
+    border-radius: 4px;
+    margin: 2px 4px;
+}}
+QMenu::item:selected {{
+    background-color: {menu_hover};
+}}
+QMenu::item:disabled {{
+    color: {disabled_text};
+}}
+QLineEdit:disabled {{
+    color: {disabled_text};
+}}
+QSpinBox:disabled {{
+    color: {disabled_text};
+}}
+QComboBox:disabled {{
+    color: {disabled_text};
+}}
+QCheckBox:disabled {{
+    color: {disabled_text};
+}}
+QRadioButton:disabled {{
+    color: {disabled_text};
+}}
+QLabel:disabled {{
+    color: {disabled_text};
+}}
+"""
+
+# Rules scoped to the app's own object names (badges, cards, banners) plus the
+# validation state: applied on every platform.
+_APP_QSS = """
+/* The splash is the only plain QWidget top-level window; it opts into
+   WA_StyledBackground so this frame is painted at all. */
+QWidget#SplashScreen {{
+    background-color: {window_bg};
+    border: 1px solid {window_border};
 }}
 QToolButton#sharesButton::menu-indicator {{
     image: none;
@@ -271,18 +353,16 @@ QPushButton#primaryButton {{
 QPushButton#primaryButton:hover {{
     background-color: {accent_hover};
 }}
-QGroupBox {{
-    font-weight: bold;
-    background-color: transparent;
-    border: 1px solid {group_border};
+/* The main window's one primary action (Start), set while it is enabled. */
+QPushButton[primary="true"] {{
+    background-color: {accent};
+    color: #FFFFFF;
+    border: none;
     border-radius: 6px;
-    margin-top: 12px;
-    padding-top: 16px;
+    padding: 5px 15px;
 }}
-QGroupBox::title {{
-    subcontrol-origin: margin;
-    left: 12px;
-    padding: 0 6px;
+QPushButton[primary="true"]:hover {{
+    background-color: {accent_hover};
 }}
 QPushButton#actionCard {{
     text-align: left;
@@ -292,7 +372,7 @@ QPushButton#actionCard {{
     padding: 0;
 }}
 QPushButton#actionCard:hover {{
-    border-color: {accent_hover};
+    border-color: {accent};
 }}
 QPushButton#actionCard:focus {{
     border: 2px solid {accent};
@@ -355,60 +435,6 @@ QToolButton#problemsBadge[severity="error"] {{
     color: {problems_error_fg};
     border: 1px solid {problems_error_border};
 }}
-QStatusBar {{
-    border-top: 1px solid {border};
-}}
-QMenuBar {{
-    padding: 2px 0px;
-}}
-QMenuBar::item {{
-    padding: 6px 10px;
-    border: none;
-    border-radius: 4px;
-}}
-QMenuBar::item:selected {{
-    background-color: {menu_hover};
-}}
-QMenuBar::item:pressed {{
-    background-color: {accent};
-    color: #FFFFFF;
-}}
-QMenuBar::item:disabled {{
-    color: {disabled_text};
-}}
-QMenu {{
-    padding: 4px 0px;
-}}
-QMenu::item {{
-    padding: 6px 24px;
-    border: none;
-    border-radius: 4px;
-    margin: 2px 4px;
-}}
-QMenu::item:selected {{
-    background-color: {menu_hover};
-}}
-QMenu::item:disabled {{
-    color: {disabled_text};
-}}
-QLineEdit:disabled {{
-    color: {disabled_text};
-}}
-QSpinBox:disabled {{
-    color: {disabled_text};
-}}
-QComboBox:disabled {{
-    color: {disabled_text};
-}}
-QCheckBox:disabled {{
-    color: {disabled_text};
-}}
-QRadioButton:disabled {{
-    color: {disabled_text};
-}}
-QLabel:disabled {{
-    color: {disabled_text};
-}}
 QLabel#inlineError {{
     color: {error_text};
 }}
@@ -428,6 +454,61 @@ QLabel#inlineWarning {{
     border-radius: 4px;
     padding: 4px 8px;
 }}
+/* The plan confirmation states what it will delete in a banner, not in
+   coloured text: amber when the deletions are recoverable or will be paused,
+   red when they cannot be undone. */
+QLabel#planWarning {{
+    background-color: {problems_warning_bg};
+    color: {problems_warning_fg};
+    border: 1px solid {problems_warning_border};
+    border-radius: 6px;
+    padding: 8px 10px;
+}}
+QLabel#planWarning[severity="error"] {{
+    background-color: {problems_error_bg};
+    color: {problems_error_fg};
+    border: 1px solid {problems_error_border};
+}}
+/* Section titles are bold on every platform. A font-only rule leaves the
+   native style to draw the box (windows11, macOS); the card look stays in the
+   Fusion-only rules. Qt does not propagate a stylesheet font to children, so
+   the fields inside keep the regular weight. */
+QGroupBox {{
+    font-weight: bold;
+}}
+QListWidget#settingsSidebar {{
+    background-color: transparent;
+    border: none;
+    border-right: 1px solid {border};
+    padding: 8px 8px;
+    outline: 0;
+}}
+QListWidget#settingsSidebar::item {{
+    padding: 6px 8px;
+    border-radius: 6px;
+    margin: 1px 0;
+}}
+QListWidget#settingsSidebar::item:selected {{
+    background-color: {sidebar_selected};
+    color: palette(window-text);
+}}
+QListWidget#settingsSidebar::item:hover:!selected:enabled {{
+    background-color: {menu_hover};
+}}
+/* Section headings are the disabled (non-selectable) entries. */
+QListWidget#settingsSidebar::item:disabled {{
+    color: {muted_text};
+    padding-top: 12px;
+}}
+QFrame#connectionBanner {{
+    background-color: {problems_warning_bg};
+    border: 1px solid {problems_warning_border};
+    border-radius: 4px;
+    padding: 8px;
+}}
+QFrame#connectionBanner QLabel {{
+    color: {problems_warning_fg};
+}}
 QLabel#syncStateLabel[stale="warning"] {{
     color: {problems_warning_fg};
 }}
@@ -439,9 +520,31 @@ QLineEdit[error="true"], QComboBox[error="true"], QSpinBox[error="true"] {{
 }}
 """
 
+# The full Fusion stylesheet template.
+_COMMON_QSS = _GENERIC_WIDGET_QSS + _APP_QSS
 
-def _light_qss() -> str:
-    return _COMMON_QSS.format(
+
+# Native styles keep their own tooltip, but the width cap still applies so a
+# long rich-text tip wraps the same way on every platform.
+_NATIVE_TOOLTIP_QSS = """
+QToolTip {{
+    max-width: 400px;
+}}
+"""
+
+
+def _accent_tint(alpha: float) -> str:
+    """The system accent as a translucent QSS colour (selection fills)."""
+    accent = _get_system_accent()
+    return f"rgba({accent.red()}, {accent.green()}, {accent.blue()}, {alpha})"
+
+
+def _qss_template(native: bool) -> str:
+    return _NATIVE_TOOLTIP_QSS + _APP_QSS if native else _COMMON_QSS
+
+
+def _light_qss(native: bool = False) -> str:
+    return _qss_template(native).format(
         border="#D0D0D0",
         group_border="#D0D0D0",
         button_border="#D0D0D0",
@@ -455,6 +558,8 @@ def _light_qss() -> str:
         muted_text="#6A6A6A",
         success_text="#2EA043",
         card_selected="#EAF5EE",
+        card_bg="#FFFFFF",
+        sidebar_selected=_accent_tint(0.16),
         # Window frame of the frameless splash/About overlay: a step stronger
         # than the in-app frames (#D0D0D0) so it reads against any desktop.
         window_bg="#F5F5F5",
@@ -475,8 +580,8 @@ def _light_qss() -> str:
     )
 
 
-def _dark_qss() -> str:
-    return _COMMON_QSS.format(
+def _dark_qss(native: bool = False) -> str:
+    return _qss_template(native).format(
         border="#404040",
         # Lighter than the shared border: #404040 sat at ~1.6:1 against the
         # #1E1E1E window and the Settings section frames disappeared.
@@ -494,6 +599,8 @@ def _dark_qss() -> str:
         muted_text="#9A9A9A",
         success_text="#3FB950",
         card_selected="#1F2A23",
+        card_bg="#222222",
+        sidebar_selected=_accent_tint(0.30),
         window_bg="#1E1E1E",
         window_border="#555555",
         simulation_bg="#3A3000",
@@ -511,11 +618,37 @@ def _dark_qss() -> str:
 # ─── Public API ──────────────────────────────────────────────────────────────
 
 
-def apply_theme(app: QApplication, theme: str = THEME_LIGHT) -> None:
-    """Apply the specified theme to the application."""
-    if theme == THEME_DARK:
-        app.setPalette(_build_dark_palette())
-        app.setStyleSheet(_dark_qss())
+_REQUESTED_SCHEME = {
+    THEME_LIGHT: Qt.ColorScheme.Light,
+    THEME_DARK: Qt.ColorScheme.Dark,
+}
+
+
+def apply_theme(app: QApplication, theme: str = THEME_LIGHT, *, platform: str | None = None) -> str:
+    """Apply the theme *setting* (light, dark or system) and return the effective one.
+
+    On Windows/macOS the native style draws the chosen scheme itself
+    (``QStyleHints.setColorScheme``) and only the app's own widgets are styled;
+    elsewhere the app palette and the full Fusion stylesheet are installed.
+    """
+    if theme not in (THEME_LIGHT, THEME_DARK, THEME_SYSTEM):
+        theme = THEME_LIGHT
+    native = uses_native_style(platform)
+    if native:
+        # Before resolving "system": an earlier explicit request would otherwise
+        # still be what styleHints().colorScheme() reports.
+        hints = app.styleHints()
+        if theme == THEME_SYSTEM:
+            hints.unsetColorScheme()
+        else:
+            hints.setColorScheme(_REQUESTED_SCHEME[theme])
+    effective = detect_system_theme() if theme == THEME_SYSTEM else theme
+    if effective == THEME_DARK:
+        if not native:
+            app.setPalette(_build_dark_palette())
+        app.setStyleSheet(_dark_qss(native))
     else:
-        app.setPalette(_build_light_palette())
-        app.setStyleSheet(_light_qss())
+        if not native:
+            app.setPalette(_build_light_palette())
+        app.setStyleSheet(_light_qss(native))
+    return effective

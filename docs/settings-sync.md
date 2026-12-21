@@ -1,6 +1,6 @@
 # The Sync settings
 
-The **Sync** tab holds the shared folder and how it is synchronized. It is the
+The **Sync** page holds the shared folder and how it is synchronized. It is the
 same in Direct mode and in Server mode, so you fill it once.
 
 Open it with **Settings → Sync** (from the menu bar or the tray menu). Every
@@ -9,16 +9,16 @@ values it started with, because settings are read when a sync starts. While a sy
 would change the connection are disabled. Every field also has a tooltip — if
 you see none, turn **Show tooltips** on in **General**.
 
-This page follows the tab in the order the groups appear: **Share & Path**,
+This page follows the page in the order the groups appear: **Share & Path**,
 **Sync Mode**, **What to sync** and **Trash**. Two more groups — **Timing &
 Intervals** and **Transfers** — appear only when **Show advanced options** is on
 in **General**.
 
-<img src="assets/screens/05-settings-sync.png" alt="Settings, Sync tab" width="640">
+<img src="assets/screens/05-settings-sync.png" alt="Settings, Sync page" width="640">
 
 ## Share & Path
 
-<img src="assets/screens/05a-sync-share-path.png" alt="Settings, Sync tab: Share & Path" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05a-sync-share-path.png" alt="Settings, Sync page: Share & Path" width="616" style="background: #f0f0f0;">
 
 - **Share name** — the name of the folder as the other devices and the server
   see it. Devices that sync the same folder must use the **same share name**
@@ -31,7 +31,7 @@ in **General**.
 
 ## Sync Mode
 
-<img src="assets/screens/05b-sync-mode.png" alt="Settings, Sync tab: Sync Mode" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05b-sync-mode.png" alt="Settings, Sync page: Sync Mode" width="616" style="background: #f0f0f0;">
 
 - **Sync direction** — `Keep aligned (Send & Receive)`, `Send only (to other
   devices)` or `Receive only (from other devices)`. Pick `Keep aligned` when both
@@ -60,13 +60,13 @@ When **Show advanced options** is on, two more rows appear here:
   or deleted, and the window shows a **Simulation — no changes** badge. Useful to
   see what a change would do before trusting it. While it is on, the options that
   only matter when a plan is applied — **Apply changes that delete nothing**, the
-  **Trash** section below and the mass-deletion guard on the Advanced tab — are
+  **Trash** section below and the mass-deletion guard on the Advanced page — are
   greyed out with a note saying why; their saved values are kept and apply again
   as soon as Simulation Mode is off.
 
 ## What to sync
 
-<img src="assets/screens/05e-sync-what-to-sync.png" alt="Settings, Sync tab: What to sync" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05e-sync-what-to-sync.png" alt="Settings, Sync page: What to sync" width="616" style="background: #f0f0f0;">
 
 This group decides *which files* the folder syncs.
 
@@ -82,23 +82,23 @@ This group decides *which files* the folder syncs.
 
 ## Trash
 
-<img src="assets/screens/05f-sync-trash.png" alt="Settings, Sync tab: Trash" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05f-sync-trash.png" alt="Settings, Sync page: Trash" width="616" style="background: #f0f0f0;">
 
 Whether a deletion this device applies keeps its bytes, so **Sync → Trash…** can
 put them back. With **Deletions** set to *Never delete files on this device*,
 nothing is ever deleted here, so this whole section — and the mass-deletion guard
-on the Advanced tab — is greyed out with a note saying why; the saved values are
+on the Advanced page — is greyed out with a note saying why; the saved values are
 kept for when deletions are allowed again.
 
 - **Keep deleted files in the local trash** — on by default. With it off, an
   applied deletion unlinks the file and the plan warns that it cannot be undone;
   until you save it, the client's own `HSYNC_TRASH_ENABLED` decides.
-- **Restore window (days)** — how long such a deletion stays restorable (default
+- **Restore window** — how many days such a deletion stays restorable (default
   30 days, one day to ten years; the spin is disabled while the switch is off).
   The value is passed to the engine as `--trash-retention` once you save it;
   turning the trash off is `--no-trash`, so the dialog never emits a `0` the
   client would read as "keep until the size limit evicts".
-- **Trash size limit (GB)** — how much disk the trash may use in total. `Auto`
+- **Trash size limit** — how much disk the trash may use in total. `Auto`
   (the default) hands the cap back to the client, which keeps a share of the
   filesystem hosting the trash with a floor. The value is passed to the engine as
   `--trash-max-size NGB` once you save it; until then `HSYNC_TRASH_MAX_SIZE`/the
@@ -108,7 +108,7 @@ kept for when deletions are allowed again.
 
 This group appears only when **Show advanced options** is on in **General**.
 
-<img src="assets/screens/05c-sync-timing.png" alt="Settings, Sync tab: Timing & Intervals" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05c-sync-timing.png" alt="Settings, Sync page: Timing & Intervals" width="616" style="background: #f0f0f0;">
 
 The defaults suit a normal desktop; change these only when a specific problem
 tells you to.
@@ -131,7 +131,7 @@ tells you to.
 
 This group appears only when **Show advanced options** is on in **General**.
 
-<img src="assets/screens/05d-sync-advanced.png" alt="Settings, Sync tab: Transfers" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05d-sync-advanced.png" alt="Settings, Sync page: Transfers" width="616" style="background: #f0f0f0;">
 
 - **Min free disk space** — refuse transfers that would leave less free space
   than this. `Disabled` turns the check off.
@@ -145,4 +145,4 @@ This group appears only when **Show advanced options** is on in **General**.
 - [The Connection settings](settings-connection.md) — how this device reaches
   the others.
 - [Key concepts](concepts.md) — share, primary, search server, conflict copy.
-- [Configuration](configuration.md) — the four tabs and where settings are kept.
+- [Configuration](configuration.md) — the four pages and where settings are kept.

@@ -15,16 +15,20 @@ from __future__ import annotations
 from PySide6.QtCore import (
     Property,
     QEasingCurve,
+    QPoint,
+    QPointF,
     QPropertyAnimation,
-    QRect,
+    QRectF,
     QSize,
     Qt,
 )
-from PySide6.QtGui import QBrush, QColor, QPainter, QPalette
+from PySide6.QtGui import QBrush, QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
 
 # How far a disabled switch fades into its background (0..1).
 _DISABLED_OPACITY = 0.4
+# Room kept around the track for the keyboard focus ring.
+_FOCUS_WIDTH = 2.0
 
 
 class ToggleSwitch(QAbstractButton):
@@ -32,9 +36,9 @@ class ToggleSwitch(QAbstractButton):
     A toggle switch widget with smooth animation.
 
     Uses system palette colors for theme compatibility:
-    - Track off: Mid color from palette
+    - Track off: PlaceholderText grey from palette
     - Track on: Highlight (accent) color from palette
-    - Thumb: Base color from palette
+    - Thumb: white, with a soft shadow
 
     Signals:
         toggled(bool): Emitted when the switch state changes.
@@ -47,6 +51,8 @@ class ToggleSwitch(QAbstractButton):
         super().__init__(parent)
         self.setCheckable(True)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._trailing = False
 
         # Animation
         self._thumb_position = 0.0
@@ -60,10 +66,10 @@ class ToggleSwitch(QAbstractButton):
     # ── Size ────────────────────────────────────────────────────────────────
 
     def sizeHint(self) -> QSize:
-        return QSize(44, 24)
+        return QSize(46, 26)
 
     def minimumSizeHint(self) -> QSize:
-        return QSize(36, 20)
+        return QSize(38, 22)
 
     # ── Properties ──────────────────────────────────────────────────────────
 
@@ -77,16 +83,41 @@ class ToggleSwitch(QAbstractButton):
     thumb_position = Property(float, get_thumb_position, set_thumb_position)
 
     def _get_palette_colors(self) -> tuple[QColor, QColor, QColor]:
-        """Get colors from the current palette for theme compatibility."""
+        """Track off, track on and thumb colours from the palette (theme-aware)."""
         palette = self.palette()
-        # Track off: use Mid color (gray)
-        track_off = palette.color(QPalette.ColorRole.Mid)
-        # Track on: use Highlight color (accent/selection color)
-        track_on = palette.color(QPalette.ColorRole.Highlight)
-        # Thumb: use Base color (white in light theme, dark in dark theme)
-        # But we want the thumb to always be visible, so use Light color
-        thumb = palette.color(QPalette.ColorRole.Light)
-        return track_off, track_on, thumb
+        # The off track takes the placeholder grey: ``Mid`` sits below 2:1
+        # against the window in both themes, and WCAG asks 3:1 of a control's
+        # boundary.
+        return (
+            palette.color(QPalette.ColorRole.PlaceholderText),
+            palette.color(QPalette.ColorRole.Highlight),
+            QColor("#FFFFFF"),
+        )
+
+    # ── Trailing alignment ──────────────────────────────────────────────────
+
+    def set_trailing(self, trailing: bool) -> None:
+        """Draw the switch at the trailing edge of the space the layout gives it.
+
+        A settings row puts its control at the row's end (Windows 11, GNOME,
+        macOS). The widget then expands to fill its form column, but only the
+        drawn switch reacts to the pointer (``hitButton``).
+        """
+        self._trailing = trailing
+        horizontal = QSizePolicy.Policy.Expanding if trailing else QSizePolicy.Policy.Fixed
+        self.setSizePolicy(horizontal, QSizePolicy.Policy.Fixed)
+        self.update()
+
+    def _switch_rect(self) -> QRectF:
+        hint = self.sizeHint()
+        width = min(self.width(), hint.width())
+        height = min(self.height(), hint.height())
+        at_right = self._trailing != self.isRightToLeft()
+        x = self.width() - width if at_right else 0
+        return QRectF(x, (self.height() - height) / 2, width, height)
+
+    def hitButton(self, pos: QPoint) -> bool:
+        return self._switch_rect().contains(QPointF(pos))
 
     # ── Slots ───────────────────────────────────────────────────────────────
 
@@ -107,71 +138,43 @@ class ToggleSwitch(QAbstractButton):
         if not self.isEnabled():
             painter.setOpacity(_DISABLED_OPACITY)
 
-        # Get colors from palette
-        track_color_off, track_color_on, thumb_color = self._get_palette_colors()
+        off, on, thumb_color = self._get_palette_colors()
+        rect = self._switch_rect()
+        track = rect.adjusted(_FOCUS_WIDTH, _FOCUS_WIDTH, -_FOCUS_WIDTH, -_FOCUS_WIDTH)
+        radius = track.height() / 2
 
-        # Dimensions
-        w = self.width()
-        h = self.height()
-        track_height = h * 0.8
-        track_radius = track_height / 4
-        thumb_diameter = h * 0.8
-        margin = (h - track_height) / 2
-
-        # Track rectangle
-        track_rect = QRect(
-            0,
-            int(margin),
-            w,
-            int(track_height),
-        )
-
-        # Interpolate track color based on thumb position
+        # The thumb position drives the colour, so the animation blends both.
         t = self._thumb_position
         track_color = QColor(
-            int(track_color_off.red() + t * (track_color_on.red() - track_color_off.red())),
-            int(track_color_off.green() + t * (track_color_on.green() - track_color_off.green())),
-            int(track_color_off.blue() + t * (track_color_on.blue() - track_color_off.blue())),
+            round(off.red() + t * (on.red() - off.red())),
+            round(off.green() + t * (on.green() - off.green())),
+            round(off.blue() + t * (on.blue() - off.blue())),
         )
-
-        # Draw track
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(track_color))
-        painter.drawRoundedRect(track_rect, track_radius, track_radius)
+        painter.drawRoundedRect(track, radius, radius)
 
-        # Calculate thumb position
-        thumb_margin = (h - thumb_diameter) / 2
-        thumb_travel = w - thumb_diameter - 2 * thumb_margin
-        thumb_x = thumb_margin + self._thumb_position * thumb_travel
-
-        # Thumb dimensions: slightly wider rectangle with rounded corners
-        thumb_width = thumb_diameter * 0.9
-        thumb_height = thumb_diameter * 0.7
-        thumb_radius = thumb_height / 3
-        thumb_y_centered = (h - thumb_height) / 2
-
-        # Draw thumb shadow
-        shadow_color = QColor(0, 0, 0, 40)
-        painter.setBrush(QBrush(shadow_color))
-        painter.drawRoundedRect(
-            int(thumb_x + 1),
-            int(thumb_y_centered + 1),
-            int(thumb_width),
-            int(thumb_height),
-            thumb_radius,
-            thumb_radius,
-        )
-
-        # Draw thumb
+        inset = max(2.0, track.height() * 0.12)
+        diameter = track.height() - 2 * inset
+        travel = track.width() - diameter - 2 * inset
+        if self.isRightToLeft():
+            t = 1.0 - t
+        thumb = QRectF(track.left() + inset + t * travel, track.top() + inset, diameter, diameter)
+        painter.setBrush(QBrush(QColor(0, 0, 0, 50)))
+        painter.drawEllipse(thumb.translated(0, 0.75))
         painter.setBrush(QBrush(thumb_color))
-        painter.drawRoundedRect(
-            int(thumb_x),
-            int(thumb_y_centered),
-            int(thumb_width),
-            int(thumb_height),
-            thumb_radius,
-            thumb_radius,
-        )
+        painter.drawEllipse(thumb)
+
+        # Without a focus ring a keyboard user cannot tell which switch Space
+        # would flip.
+        if self.hasFocus():
+            pen = QPen(self.palette().color(QPalette.ColorRole.Highlight), _FOCUS_WIDTH)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            ring = rect.adjusted(
+                _FOCUS_WIDTH / 2, _FOCUS_WIDTH / 2, -_FOCUS_WIDTH / 2, -_FOCUS_WIDTH / 2
+            )
+            painter.drawRoundedRect(ring, ring.height() / 2, ring.height() / 2)
 
         painter.end()
 

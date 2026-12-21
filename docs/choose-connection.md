@@ -3,7 +3,7 @@
 HSYNC Desktop reaches your files in one of two ways, called **modes**. Pick the
 one that matches where your devices are and who should hold the authoritative
 copy. Both live in **Settings → Connection**, where the choice sits at the top of
-the tab and only the selected mode's settings are shown. The two modes are compatible with each other only in the sense that a device
+the page and only the selected mode's settings are shown. The two modes are compatible with each other only in the sense that a device
 can be switched later; a given setup uses one or the other.
 
 | | **Server mode** | **Direct mode** |
@@ -46,8 +46,8 @@ See [Key concepts](concepts.md) for these terms in more detail.
 ## Where the mode is chosen
 
 The mode is the first thing the [Setup wizard](setup-wizard.md) asks. To change it
-later, use the wizard again or the **Direct mode** / **Server mode** tabs in
-**Settings** — every field is documented in
+later, use the wizard again or the **Direct mode** / **Server mode** choice in
+**Settings → Connection** — every field is documented in
 [The Connection settings](settings-connection.md).
 
 ## Where to go next

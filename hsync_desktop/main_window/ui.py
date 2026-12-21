@@ -18,12 +18,14 @@ from PySide6.QtGui import (
     QTextCursor,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMenu,
+    QMenuBar,
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
@@ -52,6 +54,7 @@ from hsync_desktop.fonts import log_monospace_font
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import TEMPORARY_SHARE_ICON
 from hsync_desktop.log_style import styled_runs
+from hsync_desktop.platform_ui import uses_native_menu_bar
 from hsync_desktop.problems import FAILURE, WARNING, Problem
 from hsync_desktop.settings import (
     SETTINGS_APP,
@@ -67,7 +70,9 @@ from hsync_desktop.themes import (
 )
 from hsync_desktop.ui.loader import load_ui_widget
 from hsync_desktop.warnings import remedy_text, warning_text
+from hsync_desktop.widgets.accessibility import label_icon_button, label_line_edit
 from hsync_desktop.widgets.links import help_link, set_help_link_url
+from hsync_desktop.widgets.style import set_style_property
 
 
 def _standard_shortcuts(standard: QKeySequence.StandardKey, fallback: str) -> list[QKeySequence]:
@@ -81,27 +86,19 @@ def _standard_shortcuts(standard: QKeySequence.StandardKey, fallback: str) -> li
     return bindings or [QKeySequence(fallback)]
 
 
-# ── Button styles ────────────────────────────────────────────────────────────
-_BTN_PAD = "padding: 4px 10px; border-radius: 3px;"
-_BTN_START_ACTIVE = (
-    f"QPushButton {{ background-color: #2EA043; color: #FFFFFF;"
-    f" border: none; {_BTN_PAD} }}"
-    "QPushButton:hover { background-color: #278a39; }"
-    "QPushButton:pressed { background-color: #1f7a30; }"
-)
-_BTN_STOP_ACTIVE = (
-    f"QPushButton {{ background-color: #CF222E; color: #FFFFFF;"
-    f" border: none; {_BTN_PAD} }}"
-    "QPushButton:hover { background-color: #b71d28; }"
-    "QPushButton:pressed { background-color: #a01822; }"
-)
-_BTN_PREVIEW_ACTIVE = (
-    f"QPushButton {{ background-color: #0969DA; color: #FFFFFF;"
-    f" border: none; {_BTN_PAD} }}"
-    "QPushButton:hover { background-color: #0860CA; }"
-    "QPushButton:pressed { background-color: #0757BA; }"
-)
-_BTN_IDLE = f"QPushButton {{ {_BTN_PAD} }}"
+def _pin_menu_roles(menubar: QMenuBar) -> None:
+    """Give every menu action without an explicit role ``NoRole``.
+
+    Qt's default ``TextHeuristicRole`` moves an entry whose (translated) text
+    starts with "Setup", "Options", "Quit"… into the macOS application menu, so
+    "Setup wizard" would take the Settings slot there; only the actions given a
+    role on purpose may move.
+    """
+    for menu in menubar.findChildren(QMenu):
+        for action in menu.actions():
+            if action.menuRole() == QAction.MenuRole.TextHeuristicRole:
+                action.setMenuRole(QAction.MenuRole.NoRole)
+
 
 # ── Info toast severities ────────────────────────────────────────────────────
 # `kind` → severity, used as the dynamic QSS property on #infoBanner.
@@ -252,6 +249,12 @@ class UiBuildMixin:
         self._btn_start: QPushButton = self.findChild(QPushButton, "btnStart")  # type: ignore[assignment]
         self._btn_stop: QPushButton = self.findChild(QPushButton, "btnStop")  # type: ignore[assignment]
         self._btn_preview_changes: QPushButton = self.findChild(QPushButton, "btnPreviewChanges")  # type: ignore[assignment]
+        # Where Qt parked keyboard focus when it left the Start/Stop slot
+        # (``_set_run_controls``), until the slot can take it back.
+        self._run_slot_parked_focus: QWidget | None = None
+        app = QApplication.instance()
+        assert isinstance(app, QApplication)
+        app.focusChanged.connect(self._follow_parked_focus)
         # Set icons for action buttons (icon-only, no text)
         from PySide6.QtCore import QSize
 
@@ -315,7 +318,7 @@ class UiBuildMixin:
         self._shares_button.setAutoRaise(True)
         self._shares_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self._shares_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._shares_button.setToolTip(tr("shares.menu.title"))
+        label_icon_button(self._shares_button, tr("shares.menu.title"))
         self._shares_button.hide()
         self._path_icon_label.installEventFilter(self)
         self._path_icon_label.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -499,9 +502,9 @@ class UiBuildMixin:
 
     def _retranslate_log_controls(self) -> None:
         """Re-translate the log toolbar: search hint, levels menu, tooltips."""
-        self._log_search.setPlaceholderText(tr("log.search_placeholder"))
+        label_line_edit(self._log_search, tr("log.search_placeholder"))
         self._log_search.setToolTip(tr("tip.log_search"))
-        self._log_clear_button.setToolTip(tr("log.clear"))
+        label_icon_button(self._log_clear_button, tr("log.clear"))
         self._log_levels_button.setToolTip(tr("tip.log_levels"))
         self._log_close_button.setToolTip(tr("tip.log_close"))
         self._log_close_button.setAccessibleName(tr("log.close"))
@@ -570,6 +573,8 @@ class UiBuildMixin:
         self._problems_menu = QMenu(self._problems_badge)
         self._problems_badge.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._problems_badge.setMenu(self._problems_menu)
+        # The badge text is a glyph and a number: the spoken name says what it counts.
+        self._problems_badge.setAccessibleName(tr("problems.title"))
         self._problems.changed.connect(self._refresh_problems_badge)
         # p2p connectivity warnings (master/rendezvous/relay) also drive the
         # endpoint badge's reason, without re-plumbing those events.
@@ -781,6 +786,8 @@ class UiBuildMixin:
     def _apply_translations(self) -> None:
         """Apply i18n translations to UI elements."""
         self._retranslate_log_controls()
+        label_icon_button(self._shares_button, tr("shares.menu.title"))
+        self._problems_badge.setAccessibleName(tr("problems.title"))
         self._btn_start.setToolTip(tr("tip.start"))
         self._btn_stop.setToolTip(tr("btn.stop"))
         self._update_preview_changes_tooltip()
@@ -840,7 +847,7 @@ class UiBuildMixin:
             self._act_file_receive.setText(tr("action.receive_now"))
             self._act_file_trash.setText(tr("menu.file.trash"))
             self._act_file_properties.setText(tr("menu.file.properties"))
-            self._act_settings.setText(tr("menu.settings"))
+            self._act_settings.setText(tr("menu.file.settings"))
             self._act_setup_wizard.setText(tr("menu.setup_wizard"))
             self._menu_help.setTitle(tr("menu.help"))
             self._act_help_docs.setText(tr("menu.help.docs"))
@@ -1052,10 +1059,9 @@ class UiBuildMixin:
     # ── Menu bar ──────────────────────────────────────────────────────────
 
     def _create_menu_bar(self) -> None:
-        """Create the classic menu bar: File, Sync, Settings, Help."""
+        """Create the classic menu bar: File, Sync, Help."""
         menubar = self.menuBar()
-        # Use Qt menu bar (not native) so Alt mnemonics work on GNOME/Ubuntu
-        menubar.setNativeMenuBar(False)
+        menubar.setNativeMenuBar(uses_native_menu_bar())
 
         # ── File menu ─────────────────────────────────────────────────
         # Created first so the bar follows the conventional order; its actions
@@ -1074,18 +1080,19 @@ class UiBuildMixin:
         self._menu_sync.setToolTipsVisible(True)
 
         self._act_start = QAction(tr("menu.sync.start"), self)
-        self._act_start.setShortcut("Ctrl+Shift+S")
+        # F9 runs and F5 compares, the pair sync tools (FreeFileSync) use; the
+        # chord serves keyboards whose function keys are media keys first.
+        self._act_start.setShortcuts([QKeySequence("F9"), QKeySequence("Ctrl+Shift+S")])
         self._act_start.setToolTip(tr("tip.start"))
         self._act_start.triggered.connect(self._on_start)
         self._menu_sync.addAction(self._act_start)
 
         self._act_stop = QAction(tr("menu.sync.stop"), self)
         self._act_stop.setEnabled(False)
-        # Ctrl+F2 is the chord desktop tools give "stop the running job"
-        # (JetBrains IDE stop; Visual Studio uses a function-key pair). Esc, the
-        # usual "cancel", is deliberately not used: on the main window it would
-        # stop a running sync on a stray key press.
-        self._act_stop.setShortcut(QKeySequence("Ctrl+F2"))
+        # Shift+F9 pairs with Start's F9; Ctrl+. is the macOS "stop the running
+        # operation" (Cmd+.). Esc, the usual "cancel", is deliberately not used:
+        # on the main window it would stop a running sync on a stray key press.
+        self._act_stop.setShortcuts([QKeySequence("Shift+F9"), QKeySequence("Ctrl+.")])
         self._act_stop.triggered.connect(self._on_stop)
         self._menu_sync.addAction(self._act_stop)
 
@@ -1201,10 +1208,24 @@ class UiBuildMixin:
 
         self._menu_file.addSeparator()
 
+        # Settings sits above Quit, where Windows and Linux applications keep
+        # it (a bare action on the bar opens no menu and reads as one). On
+        # macOS the role moves it to the application menu instead.
+        self._act_settings = QAction(tr("menu.file.settings"), self)
+        self._act_settings.setShortcuts(
+            _standard_shortcuts(QKeySequence.StandardKey.Preferences, "Ctrl+,")
+        )
+        self._act_settings.triggered.connect(self._open_settings)
+        self._act_settings.setMenuRole(QAction.MenuRole.PreferencesRole)
+        self._menu_file.addAction(self._act_settings)
+
+        self._menu_file.addSeparator()
+
         # Leaving the app is a File-menu command everywhere else, never a sync
         # control: a stray click on the run menu must not close the window.
         self._act_quit = QAction(tr("menu.sync.quit"), self)
         self._act_quit.setShortcuts(_standard_shortcuts(QKeySequence.StandardKey.Quit, "Ctrl+Q"))
+        self._act_quit.setMenuRole(QAction.MenuRole.QuitRole)
         self._act_quit.triggered.connect(self._quit)
         self._menu_file.addAction(self._act_quit)
 
@@ -1214,14 +1235,6 @@ class UiBuildMixin:
         # on the selection: recompute the whole menu when it opens, as the shares
         # and details menus already do.
         self._menu_file.aboutToShow.connect(self._refresh_file_actions)
-
-        # ── Settings (direct menu item) ───────────────────────────────
-        self._act_settings = QAction(tr("menu.settings"), self)
-        self._act_settings.setShortcuts(
-            _standard_shortcuts(QKeySequence.StandardKey.Preferences, "Ctrl+,")
-        )
-        self._act_settings.triggered.connect(self._open_settings)
-        menubar.addAction(self._act_settings)
 
         self._act_setup_wizard = QAction(tr("menu.setup_wizard"), self)
         self._act_setup_wizard.triggered.connect(self._open_setup_wizard)
@@ -1256,7 +1269,9 @@ class UiBuildMixin:
 
         self._act_help_about = QAction(tr("menu.help.about"), self)
         self._act_help_about.triggered.connect(self._show_about)
+        self._act_help_about.setMenuRole(QAction.MenuRole.AboutRole)
         self._menu_help.addAction(self._act_help_about)
+        _pin_menu_roles(menubar)
 
     def _set_file_menu_enabled(self, enabled: bool) -> None:
         """Enable the selection-driven actions (File menu plus Send/Receive)."""
@@ -1297,7 +1312,6 @@ class UiBuildMixin:
 
         can_start = not is_running and has_path and not is_stopping
         self._act_start.setEnabled(can_start)
-        self._btn_start.setEnabled(can_start)
         if self._tray:
             self._tray.set_start_enabled(can_start)
             # The folder shortcut follows the folder itself: a configured path
@@ -1311,7 +1325,7 @@ class UiBuildMixin:
         # still running (a scoped op finalized early, a continuous run) nothing
         # else re-enabled it — leaving a live run with neither Start nor Stop
         # clickable until the app was restarted.
-        self._btn_stop.setEnabled(is_running and not is_stopping)
+        self._set_run_controls(start=can_start, stop=is_running and not is_stopping)
         can_preview = self._can_preview_changes()
         self._act_preview_changes.setEnabled(can_preview)
         self._btn_preview_changes.setEnabled(can_preview)
@@ -2197,21 +2211,87 @@ class UiBuildMixin:
         if across_runs or self._info_banner_kind not in _SURVIVES_FINISH:
             self._hide_info_banner()
 
+    def _set_run_controls(self, *, start: bool, stop: bool) -> None:
+        """Enable Start and Stop, keeping keyboard focus in their shared slot.
+
+        Disabling the focused button makes Qt move focus to the next widget in
+        the tab chain, before the swap shows the other button: remember where it
+        went, so ``_apply_button_styles`` can hand it to whichever button holds
+        the slot once one is usable (a stop disables Stop until the run exits).
+        """
+        slot_focused = self._btn_start.hasFocus() or self._btn_stop.hasFocus()
+        self._btn_start.setEnabled(start)
+        self._btn_stop.setEnabled(stop)
+        if slot_focused and not (self._btn_start.hasFocus() or self._btn_stop.hasFocus()):
+            self._run_slot_parked_focus = QApplication.focusWidget()
+
+    @Slot(QWidget, QWidget)
+    def _follow_parked_focus(self, old: QWidget | None, new: QWidget | None) -> None:
+        """Track parked focus that Qt moves on, and forget it once the user moves it.
+
+        While a stop runs Qt can move the parked focus again (Compare is disabled
+        too): that hop leaves a widget that can no longer hold focus. A move away
+        from a widget that still can is the user's, and the slot must not take
+        focus back from them.
+        """
+        parked = self._run_slot_parked_focus
+        if parked is None or old is not parked:
+            return
+        moved_by_qt = not (old.isEnabled() and old.isVisible())
+        self._run_slot_parked_focus = new if moved_by_qt else None
+
+    def _restore_run_slot_focus(self) -> None:
+        """Return parked focus to the slot button that can take it."""
+        parked = self._run_slot_parked_focus
+        if parked is None:
+            return
+        for button in (self._btn_start, self._btn_stop):
+            if button.isVisible() and button.isEnabled():
+                self._run_slot_parked_focus = None
+                button.setFocus(Qt.FocusReason.OtherFocusReason)
+                return
+
     def _apply_button_styles(self) -> None:
-        """Apply colored styles to the Start/Stop/Check-for-changes buttons."""
+        """Show one run control (Start or Stop) and style the action bar.
+
+        Start and Stop share one slot, like a play/pause control: Stop takes it
+        while a run is live or stopping (disabled during the stop), Start
+        otherwise. Start is the one primary (accent) action; Stop and Compare
+        keep the platform's own button look.
+        """
         from hsync_desktop.icons import icon, themed_icon
 
-        for button, active_style, icon_name in (
-            (self._btn_start, _BTN_START_ACTIVE, "media-playback-start"),
-            (self._btn_stop, _BTN_STOP_ACTIVE, "media-playback-stop"),
-            (self._btn_preview_changes, _BTN_PREVIEW_ACTIVE, "view-refresh"),
-        ):
-            enabled = button.isEnabled()
-            button.setStyleSheet(active_style if enabled else _BTN_IDLE)
-            # White on the coloured face; a disabled button has the theme's own
-            # face, so its glyph must follow the theme (a fixed dark grey
-            # vanishes on the dark one).
-            button.setIcon(themed_icon(icon_name, "#FFFFFF") if enabled else icon(icon_name))
+        # A temporary share hides the ordinary run controls itself
+        # (``TemporaryShareMixin._apply_temporary_lock``).
+        temporary = getattr(self, "_temporary_session", None) is not None
+        running = (
+            self._btn_stop.isEnabled()
+            or bool(getattr(self, "_stop_requested", False))
+            or self._engine.is_running
+        )
+        if not temporary:
+            self._btn_stop.setVisible(running)
+            self._btn_start.setVisible(not running)
+        primary = self._btn_start.isEnabled()
+        set_style_property(self._btn_start, "primary", primary)
+        # One width for the shared slot, so Compare does not jump on a swap, and
+        # Compare's height for both: the primary rule sizes Start from its own
+        # box, while on a native style (windows11, macOS) Compare keeps the
+        # platform metrics, and a taller Start broke the bar's baseline.
+        slot = max(self._btn_start.sizeHint().width(), self._btn_stop.sizeHint().width())
+        height = self._btn_preview_changes.sizeHint().height()
+        for button in (self._btn_start, self._btn_stop):
+            button.setMinimumWidth(slot)
+            button.setFixedHeight(height)
+        # White on the accent face; a neutral button's glyph follows the theme.
+        self._btn_start.setIcon(
+            themed_icon("media-playback-start", "#FFFFFF")
+            if primary
+            else icon("media-playback-start")
+        )
+        self._btn_stop.setIcon(icon("media-playback-stop"))
+        self._btn_preview_changes.setIcon(icon("view-refresh"))
+        self._restore_run_slot_focus()
 
     # ── Actions ──────────────────────────────────────────────────────────
 

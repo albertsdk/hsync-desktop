@@ -58,6 +58,7 @@ from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon as get_icon
 from hsync_desktop.settings.ignore_rules import RuleEdit, extra_ignore_patterns, update_rules
 from hsync_desktop.ui.loader import load_ui_widget
+from hsync_desktop.widgets.accessibility import label_icon_button, label_line_edit
 
 # Explorer's breadcrumb separates segments with ">", while GNOME Files and
 # macOS textual paths use "/". The separator never leads the breadcrumb: the
@@ -173,21 +174,18 @@ class FilePanel(QWidget):
         self._btn_back = QToolButton()
         self._btn_back.setIcon(get_icon("go-previous"))
         self._btn_back.setIconSize(QSize(_NAV_ICON_PX, _NAV_ICON_PX))
-        self._btn_back.setToolTip(tr("nav.back"))
         self._btn_back.setEnabled(False)
         self._btn_back.setAutoRaise(True)
 
         self._btn_forward = QToolButton()
         self._btn_forward.setIcon(get_icon("go-next"))
         self._btn_forward.setIconSize(QSize(_NAV_ICON_PX, _NAV_ICON_PX))
-        self._btn_forward.setToolTip(tr("nav.forward"))
         self._btn_forward.setEnabled(False)
         self._btn_forward.setAutoRaise(True)
 
         self._btn_up = QToolButton()
         self._btn_up.setIcon(get_icon("go-up"))
         self._btn_up.setIconSize(QSize(_NAV_ICON_PX, _NAV_ICON_PX))
-        self._btn_up.setToolTip(tr("nav.up"))
         self._btn_up.setEnabled(False)
         self._btn_up.setAutoRaise(True)
 
@@ -242,7 +240,6 @@ class FilePanel(QWidget):
         # hides rows behind a filter the user cannot see.
         self._search = QLineEdit(nav_bar)
         self._search.setObjectName("fileFilterField")
-        self._search.setPlaceholderText(tr("file.filter_placeholder"))
         self._search.setClearButtonEnabled(True)
         self._search.setMinimumWidth(_SEARCH_FIELD_MIN_PX)
         self._search.setMaximumWidth(_SEARCH_FIELD_MAX_PX)
@@ -256,9 +253,10 @@ class FilePanel(QWidget):
         self._btn_search.setIcon(get_icon("system-search"))
         self._btn_search.setIconSize(QSize(_NAV_FILTER_ICON_PX, _NAV_FILTER_ICON_PX))
         self._btn_search.setAutoRaise(True)
-        self._btn_search.setToolTip(self._search_tooltip())
         nav_layout.addWidget(self._search)
         nav_layout.addWidget(self._btn_search)
+
+        self._label_nav_controls()
 
         self._released_threads: list[QThread] = []
         table_layout.addWidget(nav_bar)
@@ -1492,6 +1490,8 @@ class FilePanel(QWidget):
         want = bool(self._search.text())
         if want != self._search.isClearButtonEnabled():
             self._search.setClearButtonEnabled(want)
+            # Qt builds a new, unnamed clear button each time it is enabled.
+            label_line_edit(self._search, tr("file.filter_placeholder"))
 
     @Slot(str)
     def _on_search_text(self, _text: str) -> None:
@@ -1533,13 +1533,20 @@ class FilePanel(QWidget):
             self._empty_state_label.setGeometry(self._table.geometry())
             self._empty_state_label.raise_()
 
+    def _label_nav_controls(self) -> None:
+        """Name the icon-only navigation controls for tooltips and screen readers."""
+        label_icon_button(self._btn_back, tr("nav.back"))
+        label_icon_button(self._btn_forward, tr("nav.forward"))
+        label_icon_button(self._btn_up, tr("nav.up"))
+        label_icon_button(self._btn_search, self._search_tooltip())
+        label_line_edit(self._search, tr("file.filter_placeholder"))
+
     def retranslate_view_filter(self) -> None:
-        """Re-apply the pending/search wording after a language change."""
+        """Re-apply the navigation, pending and search wording after a language change."""
         self._btn_pending.setToolTip(tr("tip.pending_toggle"))
         if self._btn_pending.isChecked():
             self._breadcrumb_label.setText(tr("file.pending_breadcrumb"))
-        self._btn_search.setToolTip(self._search_tooltip())
-        self._search.setPlaceholderText(tr("file.filter_placeholder"))
+        self._label_nav_controls()
         self._sync_filter_state()
 
     def retranslate_columns(self) -> None:

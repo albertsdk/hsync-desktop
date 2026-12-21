@@ -79,9 +79,9 @@ The columns are:
 | **Name** | The file or folder, with the icon above. Always shown, always first. Names appear exactly as they are on disk: spaces, punctuation, underscores and accented characters are never normalised for display. |
 | **Size** | The size on disk. For a folder, the sum of the files it contains; its item count is shown in the tooltip and in the properties pane. |
 | **Type** | The kind of file (hidden until you enable it). |
-| **Modified** | The last modification date. |
-| **Progress** | A bar with the percentage while a transfer runs. A file you are sending reaches 100% only once the other device has received it. |
-| **Status** | The planned action ("To upload" / "To download" / …) or the result ("Syncing", "Synced"). A file whose remote copy kept changing while it was being fetched reads as a wait ("Waiting: remote copy changed"): the transfer is retried by itself, so it is not an error, and the row keeps that status until the retry runs. While no device is connected a synced file reads "Synced (last known)": it was in sync at the last check, which its tooltip dates. |
+| **Modified** | The last modification date, in your region's date and time format: a change made today or yesterday reads "today" or "yesterday" with the time. |
+| **Progress** | A thin bar with the percentage beside it while a transfer runs. A file you are sending reaches 100% only once the other device has received it. |
+| **Status** | The planned action ("To upload" / "To download" / …) or the result ("Syncing", "Synced"), coloured by state; the other cells keep the normal text colour. A file whose remote copy kept changing while it was being fetched reads as a wait ("Waiting: remote copy changed"): the transfer is retried by itself, so it is not an error, and the row keeps that status until the retry runs. While no device is connected a synced file reads "Synced (last known)": it was in sync at the last check, which its tooltip dates. |
 | **Time left** | The estimated time left for a running transfer, once the rate is known (hidden until you enable it; blank until the first samples arrive). |
 | **Speed** | The live transfer rate (hidden until you enable it). |
 

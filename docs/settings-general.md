@@ -1,17 +1,17 @@
 # The General settings
 
-The **General** tab holds the preferences that are about the application, not
+The **General** page holds the preferences that are about the application, not
 about a share: the language, the theme, the notifications and how the window
 starts. They apply to this installation, not to the other devices.
 
-Open it with **Settings → General**. This page follows the tab in the order the
+Open it with **Settings → General**. This page follows the page in the order the
 groups appear: **Appearance**, **Notifications** and **Window & Startup**.
 
-<img src="assets/screens/08-settings-general.png" alt="Settings, General tab" width="640">
+<img src="assets/screens/08-settings-general.png" alt="Settings, General page" width="640">
 
 ## Appearance
 
-<img src="assets/screens/08a-general-appearance.png" alt="Settings, General tab: Appearance" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/08a-general-appearance.png" alt="Settings, General page: Appearance" width="616" style="background: #f0f0f0;">
 
 - **Language** — the interface language. `System default` (the default) follows
   the system locale and names the language it resolves to, so a fresh install
@@ -31,7 +31,7 @@ launch.
 
 ## Notifications
 
-<img src="assets/screens/08b-general-notifications.png" alt="Settings, General tab: Notifications" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/08b-general-notifications.png" alt="Settings, General page: Notifications" width="616" style="background: #f0f0f0;">
 
 - **Enable system notifications** — show desktop notifications for sync events.
   Errors and warnings always appear in the application window; this switch only
@@ -51,7 +51,7 @@ What each event looks like in the window is described in
 
 ## Window & Startup
 
-<img src="assets/screens/08c-general-window-startup.png" alt="Settings, General tab: Window & Startup" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/08c-general-window-startup.png" alt="Settings, General page: Window & Startup" width="616" style="background: #f0f0f0;">
 
 - **Show tooltips** — show or hide the tooltips on the settings options. Turning
   them off does not change any value; it only hides the explanations.
@@ -77,8 +77,8 @@ What each event looks like in the window is described in
   time you open the window, never as a popup over a background start. Nothing is
   downloaded or installed: the update stays with the process your installation
   already uses.
-- **Show advanced options** — reveal the **Advanced** tab and the advanced rows
-  and groups of the other tabs (shown in place, inside their section). Turning it
+- **Show advanced options** — reveal the **Advanced** page and the advanced rows
+  and groups of the other pages (shown in place, inside their section). Turning it
   on stores the choice and leaves the window open, so the newly visible options
   are right there to set. It is off by default, so the standard view stays short;
   the choice is a preference, so it survives a restart.
@@ -88,4 +88,4 @@ What each event looks like in the window is described in
 - [The Sync settings](settings-sync.md) — the folder and how it is synchronized.
 - [The Advanced settings](settings-advanced.md) — performance, bandwidth and
   logging.
-- [Configuration](configuration.md) — the four tabs and where settings are kept.
+- [Configuration](configuration.md) — the four pages and where settings are kept.

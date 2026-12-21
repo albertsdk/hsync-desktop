@@ -43,7 +43,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QTabWidget,
     QWidget,
 )
 
@@ -169,6 +168,7 @@ from hsync_desktop.settings.instant_apply import (
 )
 from hsync_desktop.settings.reset_state_dialog import ResetStateDialog
 from hsync_desktop.settings.tab_builders import (
+    align_toggles_trailing,
     build_advanced_tab,
     build_connection_banner,
     build_connection_tab,
@@ -176,6 +176,7 @@ from hsync_desktop.settings.tab_builders import (
     build_sync_tab,
     finalize_size,
     fit_current_tab,
+    install_sidebar,
     set_tab_icons,
     setup_language_combo,
 )
@@ -400,7 +401,7 @@ class SettingsDialog(QDialog):
         """Load UI from .ui file and setup widget references."""
         load_ui_widget("settings_dialog", self)
 
-        self._tabs: QTabWidget = self.findChild(QTabWidget, "tabWidget")  # type: ignore[assignment]
+        self._tabs = install_sidebar(self)
 
         # Advanced-visibility registries, filled by the reorganizers: whole
         # groups that appear only with the advanced options on, and individual
@@ -414,6 +415,7 @@ class SettingsDialog(QDialog):
         build_advanced_tab(self)
         build_general_tab(self)
         set_tab_icons(self)
+        align_toggles_trailing(self)
         setup_language_combo(self)
 
         self._apply_translations()
@@ -1360,11 +1362,7 @@ class SettingsDialog(QDialog):
         if not hasattr(self, "btn_show_group_key"):
             return
         visible = self.mode_direct.isChecked() and bool(str(self.p2p_rendezvous.text()).strip())
-        rendezvous_group = getattr(self, "_grp_p2p_rendezvous", None)
-        if isinstance(rendezvous_group, QGroupBox):
-            layout = rendezvous_group.layout()
-            if isinstance(layout, QFormLayout):
-                layout.setRowVisible(self.btn_show_group_key, visible)
+        # Its action row follows the button (``form_helpers._ActionRow``).
         self.btn_show_group_key.setVisible(visible)
         usable = (
             visible
@@ -1833,12 +1831,12 @@ class SettingsDialog(QDialog):
         """Write one area's keys and flush them to disk.
 
         One writer per area is what lets a single field commit on its own: a
+        secret is a credential-store write, so a bucket edit must not rewrite
+        the API key, and a preference must never depend on the server.
 
         A writer stores its secret last, so a secret the credential store
         refuses costs only itself: the user is told, and the field keeps its
         unsaved value so the next commit retries it.
-        secret is a credential-store write, so a bucket edit must not rewrite
-        the API key, and a preference must never depend on the server.
         """
         s = QSettings(SETTINGS_ORG, SETTINGS_APP)
         writers: dict[str, Callable[[QSettings], None]] = {
@@ -1901,9 +1899,9 @@ class SettingsDialog(QDialog):
         s.setValue("connection/server_url", self._server_url_applied)
         s.setValue("connection/insecure", self.insecure.isChecked())
         s.setValue("connection/ca_cert", self.ca_cert.text())
-        self._store_api_key(s)
         s.setValue("connection/server_trust", self.server_trust.currentData())
         s.setValue("connection/http_timeout", self.http_timeout.value())
+        self._store_api_key(s)
 
     def _persist_sync(self, s: QSettings) -> None:
         """Write the Sync tab (the share name belongs to the connection)."""
@@ -1971,9 +1969,9 @@ class SettingsDialog(QDialog):
         s.setValue("p2p/serve_blocks", self.serve_blocks.isChecked())
         s.setValue("p2p/fetch_from_peers", self.fetch_from_peers.isChecked())
         s.setValue("p2p/publish_inventory", self.publish_inventory.isChecked())
-        self._store_p2p_key(s)
         s.setValue("p2p/peer_read_cap", self.peer_read_cap.value())
         s.setValue("p2p/peer_sources_max", self.peer_sources_max.value())
+        self._store_p2p_key(s)
 
     def _persist_output(self, s: QSettings) -> None:
         """Write the logging fields."""

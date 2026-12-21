@@ -410,6 +410,17 @@ def tr(key: str, count: int | None = None) -> str:
     return text if count is None else text.replace("{count}", str(count))
 
 
+def count_affixes(key: str, count: int) -> tuple[str, str]:
+    """The text before and after ``{count}`` in *key*'s plural form for *count*.
+
+    For a control that shows the number itself (a spin box's prefix/suffix):
+    the unit follows the plural rules of the language, and its position too.
+    """
+    text = _lookup(_current_lang, key, count) or _lookup(P2PG_EN, key, count) or "{count}"
+    prefix, _, suffix = text.partition("{count}")
+    return prefix, suffix
+
+
 # ─── Load translations from locale modules ──────────────────────────────────
 
 from hsync_desktop.locales import DE, EN, ES, FR, IT, JA, NL, PL, PT, RU, ZH

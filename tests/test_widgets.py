@@ -286,3 +286,43 @@ class TestCopyWithFeedback:
         assert clipboard.text() == "two"
         qtbot.wait(50)
         assert button.text() == "Copy"
+
+
+class TestToggleSwitchTrailing:
+    """A trailing switch fills its column but only the drawn switch reacts."""
+
+    def test_trailing_switch_expands_and_hits_only_at_the_end(self, qtbot):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QSizePolicy
+
+        from hsync_desktop.widgets.toggle_switch import ToggleSwitch
+
+        toggle = ToggleSwitch()
+        qtbot.addWidget(toggle)
+        toggle.set_trailing(True)
+        assert toggle.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+        toggle.resize(300, toggle.sizeHint().height())
+        middle = toggle.height() // 2
+        assert toggle.hitButton(QPoint(295, middle))
+        assert not toggle.hitButton(QPoint(10, middle))
+
+    def test_default_switch_hits_from_the_start(self, qtbot):
+        from PySide6.QtCore import QPoint
+
+        from hsync_desktop.widgets.toggle_switch import ToggleSwitch
+
+        toggle = ToggleSwitch()
+        qtbot.addWidget(toggle)
+        toggle.resize(300, toggle.sizeHint().height())
+        middle = toggle.height() // 2
+        assert toggle.hitButton(QPoint(10, middle))
+        assert not toggle.hitButton(QPoint(295, middle))
+
+    def test_switch_takes_keyboard_focus(self, qtbot):
+        from PySide6.QtCore import Qt
+
+        from hsync_desktop.widgets.toggle_switch import ToggleSwitch
+
+        toggle = ToggleSwitch()
+        qtbot.addWidget(toggle)
+        assert toggle.focusPolicy() == Qt.FocusPolicy.StrongFocus

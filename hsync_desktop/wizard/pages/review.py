@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QDateTime, QLocale, Qt, Signal
+from PySide6.QtCore import QDateTime, Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hsync_desktop.date_format import format_datetime
 from hsync_desktop.i18n import tr
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.wizard.model import WizardDraft, WizardMode, profile_for
@@ -56,7 +57,7 @@ def _format_verified_at(iso: str) -> str:
     moment = QDateTime.fromString(iso, Qt.DateFormat.ISODate)
     if not moment.isValid():
         return iso
-    return QLocale().toString(moment.toLocalTime(), QLocale.FormatType.ShortFormat)
+    return format_datetime(moment.toSecsSinceEpoch())
 
 
 def _checks_text(draft: WizardDraft) -> str:

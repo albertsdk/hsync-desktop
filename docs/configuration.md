@@ -1,11 +1,11 @@
 # Configuration
 
 Every HSYNC Desktop setting lives in the **Settings** dialog and is persisted
-with Qt `QSettings`. This page is the map of that dialog: which tabs exist, how a
+with Qt `QSettings`. This page is the map of that dialog: which pages exist, how a
 change is applied, and where the values are kept. **The fields themselves are
-documented once, in the guide of their tab:**
+documented once, in the guide of their page:**
 
-| Tab | The guide |
+| Page | The guide |
 | --- | --------- |
 | **Sync** | [The Sync settings](settings-sync.md) — share and folder, direction, deletions, timings, limits |
 | **Connection** | [The Connection settings](settings-connection.md) — Direct mode and Server mode, identity checks, certificates |
@@ -20,13 +20,17 @@ Deciding rather than filling? The dedicated guides explain the choice:
 
 ## How the dialog works
 
-Open **Settings** from the menu bar or the tray menu. The dialog has four tabs.
-**Direct mode** and **Server mode** are not tabs of their own: they are the two
+Open **File → Settings…** (`Ctrl+,`) or **Settings** in the tray menu (on macOS
+it sits in the application menu of the system menu bar, `⌘,`). The pages are listed
+in a sidebar under two headings: **Share** holds **Sync**, **Connection** and
+**Advanced**, which belong to the share being edited and change with it;
+**Application** holds **General**, which applies to the whole app.
+**Direct mode** and **Server mode** are not pages of their own: they are the two
 halves of **Connection**, where one is selected and the other stays one line
-away at the top of the tab.
+away at the top of the page.
 
-- **Show advanced options** (in **General**) hides the **Advanced** tab and the
-  advanced rows and groups of the other tabs until it is on, so the standard view
+- **Show advanced options** (in **General**) hides the **Advanced** page and the
+  advanced rows and groups of the other pages until it is on, so the standard view
   stays uncluttered. The advanced options are shown *in place*, inside the
   section they belong to.
 - **There is no Apply or Cancel.** Every change is stored as soon as its value is

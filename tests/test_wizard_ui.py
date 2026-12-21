@@ -1052,6 +1052,17 @@ class TestTemporaryActionCardPlacement:
         disabled_color = title.palette().color(title.foregroundRole())
         assert enabled_color != disabled_color
 
+    def test_help_me_choose_is_sized_to_its_text(self, wizard, qtbot):
+        """A secondary action, not a fifth card stretched across the page."""
+        wizard.resize(640, 810)
+        wizard.show()
+        qtbot.wait(20)
+
+        page = wizard.mode_page
+        card = next(iter(page._cards.values()))
+        assert page._help.width() < card.width() / 2
+        assert page._help.x() == card.x()
+
     def test_purpose_page_has_no_redundant_explanation(self, qtbot):
         from hsync_desktop.wizard.pages.mode import ModePage
 
