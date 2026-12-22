@@ -1420,3 +1420,72 @@ class TestEmptySessionSweep:
 
         assert sweep_empty_session_folders(home=home) == 0
         assert receive.is_dir()
+
+    def test_the_startup_sweep_runs_and_its_thread_ends(self, tmp_path, monkeypatch, qtbot):
+        # Regression: the worker was referenced only by a local, so it was
+        # collected before running; its thread never quit and destroying it at
+        # exit aborted the app ("QThread: Destroyed while thread is still running").
+        from PySide6.QtCore import QObject
+
+        from hsync_desktop.engine import async_probe
+        from hsync_desktop.temporary_share import session
+
+        assert not async_probe._PENDING
+        home, root = self._sessions_root(tmp_path)
+        folder = root / "HSYNC 2026-12-15 10-00"
+        folder.mkdir()
+        # ``Path.home()`` reads HOME on POSIX and USERPROFILE on Windows.
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
+        monkeypatch.setattr(session, "default_downloads_dir", lambda: None)
+        owner = QObject()
+
+        session.start_folder_sweep(owner)
+
+        qtbot.waitUntil(lambda: not folder.exists() and not async_probe._PENDING, timeout=5000)
+
+
+class TestWindowsAcl:
+    """The ACL step on Windows: no console window, readable errors, exact account."""
+
+    @staticmethod
+    def _run(monkeypatch, *, returncode=0, stderr=b""):
+        import subprocess
+
+        from hsync_desktop.temporary_share import session
+
+        calls: list[tuple[list[str], dict]] = []
+
+        def fake_run(args, **kwargs):
+            calls.append((args, kwargs))
+            return subprocess.CompletedProcess(args, returncode, b"", stderr)
+
+        monkeypatch.setattr(session.os, "name", "nt")
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        monkeypatch.setattr(
+            "hsync_desktop.subprocess_utils.no_console_kwargs",
+            lambda: {"creationflags": 0x08000000},
+        )
+        monkeypatch.setenv("USERDOMAIN", "THINKCENTRE")
+        monkeypatch.setattr("getpass.getuser", lambda: "albert")
+        return session, calls
+
+    def test_icacls_runs_without_a_console_for_the_qualified_account(self, monkeypatch, tmp_path):
+        session, calls = self._run(monkeypatch)
+
+        session._restrict_windows_acl(tmp_path)
+
+        args, kwargs = calls[0]
+        assert args[0] == "icacls"
+        assert "THINKCENTRE\\albert:(OI)(CI)F" in args
+        assert kwargs["creationflags"] == 0x08000000
+        assert "text" not in kwargs
+
+    def test_a_localized_failure_is_an_oserror(self, monkeypatch, tmp_path):
+        # cp850 bytes (Italian "è", "ì"): undecodable as ANSI with strict errors.
+        session, _calls = self._run(
+            monkeypatch, returncode=1332, stderr=b"Non \x8a stato \x8d\x81\x90"
+        )
+
+        with pytest.raises(OSError, match="could not restrict the temporary-share ACL"):
+            session._restrict_windows_acl(tmp_path)

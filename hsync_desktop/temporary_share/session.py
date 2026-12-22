@@ -20,6 +20,7 @@ Consumers: ``hsync_desktop.main_window.temporary_share``.
 
 from __future__ import annotations
 
+import codecs
 import json
 import os
 import re
@@ -35,8 +36,9 @@ from hsync_common.constants import HSYNCFOLDER_FILENAME, HSYNCKEEP_FILENAME
 from hsync_common.fs import atomic_write_text, read_json_record
 from hsync_common.models.folder import is_folder_id
 from hsync_common.protocol.pairing import SYNC_DIRECTIONS
-from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
+from PySide6.QtCore import QObject
 
+from hsync_desktop.engine.async_probe import AsyncCall
 from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
 from hsync_desktop.temporary_share.model import (
     MAX_ENDPOINT_CHARS,
@@ -278,24 +280,49 @@ def _restrict_windows_acl(path: Path) -> None:
     import subprocess
     from getpass import getuser
 
+    from hsync_desktop.subprocess_utils import no_console_kwargs
+
+    # Domain-qualified: a bare name can resolve to a same-named account of
+    # another authority, and with inheritance removed the user would then be
+    # locked out of their own session folder.
+    domain = os.environ.get("USERDOMAIN", "")
+    account = f"{domain}\\{getuser()}" if domain else getuser()
     result = subprocess.run(
         [
             "icacls",
             str(path),
             "/inheritance:r",
             "/grant:r",
-            f"{getuser()}:(OI)(CI)F",
+            f"{account}:(OI)(CI)F",
             "/T",
             "/C",
             "/Q",
         ],
         capture_output=True,
-        text=True,
         timeout=30,
         check=False,
+        # The packaged app has no console: without this every session start
+        # flashed a console window.
+        **no_console_kwargs(),
     )
     if result.returncode != 0:
-        raise OSError(f"could not restrict the temporary-share ACL: {result.stderr.strip()}")
+        detail = _console_text(result.stderr or result.stdout)
+        raise OSError(f"could not restrict the temporary-share ACL: {detail}")
+
+
+def _console_text(raw: bytes) -> str:
+    """Decode a Windows console tool's output (the OEM code page, not ANSI).
+
+    ``text=True`` decoded with the ANSI page and strict errors: a localized
+    message ("è", "ì") came out garbled or raised UnicodeDecodeError instead
+    of the OSError the callers handle.
+    """
+    try:
+        codecs.lookup("oem")
+        encoding = "oem"
+    except LookupError:  # not Windows
+        encoding = "utf-8"
+    return raw.decode(encoding, errors="replace").strip()
 
 
 def _remove_tree(path: Path) -> None:
@@ -1129,42 +1156,18 @@ def discover_orphans(
     return orphans
 
 
-class _FolderSweepWorker(QObject):
-    """Run :func:`sweep_empty_session_folders` on a background thread."""
-
-    finished = Signal()
-
-    def __init__(self, home: Path, downloads: Path | None = None) -> None:
-        super().__init__()
-        self._home = home
-        self._downloads = downloads
-
-    @Slot()
-    def run(self) -> None:
-        try:
-            sweep_empty_session_folders(home=self._home, downloads=self._downloads)
-        except OSError:
-            # Housekeeping is best effort: a failed sweep never surfaces.
-            pass
-        finally:
-            self.finished.emit()
-
-
 def start_folder_sweep(parent: QObject) -> None:
-    """Sweep abandoned empty session folders on a short-lived worker thread.
+    """Sweep abandoned empty session folders off the UI thread.
 
     Removing empty directories is cheap, but the sessions root can live on a
-    slow or network volume, so the walk stays off the UI thread; the worker
-    owns its thread until the sweep ends.
+    slow or network volume, so the walk stays off the UI thread. ``AsyncCall``
+    keeps the worker referenced until the sweep returns; a worker held only by
+    a local is collected before it runs, leaving its thread alive to abort the
+    app at exit.
     """
-    thread = QThread(parent)
-    worker = _FolderSweepWorker(Path.home().resolve(), default_downloads_dir())
-    worker.moveToThread(thread)
-    thread.started.connect(worker.run)
-    worker.finished.connect(thread.quit, Qt.ConnectionType.QueuedConnection)
-    thread.finished.connect(worker.deleteLater)
-    thread.finished.connect(thread.deleteLater)
-    thread.start()
+    home = Path.home().resolve()
+    downloads = default_downloads_dir()
+    AsyncCall(parent).start(lambda: sweep_empty_session_folders(home=home, downloads=downloads))
 
 
 def _read_marker(marker_path: Path) -> dict | None:

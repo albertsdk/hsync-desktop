@@ -11,7 +11,7 @@ never deleted by the app.
 | --- | --- | --- |
 | Plan / session | `hsync_desktop/temporary_share/model.py::TemporarySharePlan`, `::TemporaryShareSession` | intent (role, direction, generated key, reach) and runtime ownership flags; `engine_direction` maps a joiner to the complementary direction |
 | Session lifecycle | `hsync_desktop/temporary_share/session.py::create_session_in_place`, `::create_receive_session`, `::create_file_session`, `::cleanup_session`, `::cleanup_orphan`, `::discover_orphans`, `::adopt_recovered_session` | create state + marker, cleanup, v3 recovery |
-| Housekeeping | `hsync_desktop/temporary_share/session.py::sweep_empty_session_folders`, `::start_folder_sweep` | startup removal of leftover empty folders, on a short-lived `QThread` |
+| Housekeeping | `hsync_desktop/temporary_share/session.py::sweep_empty_session_folders`, `::start_folder_sweep` | startup removal of leftover empty folders, off the UI thread through `hsync_desktop/engine/async_probe.py::AsyncCall` |
 | Invite | `hsync_desktop/temporary_share/invite.py::encode_invite`, `::decode_invite` | canonical `hsync-share:v1:` codec |
 | Capability probe | `hsync_desktop/temporary_share/capabilities.py::probe_temporary_capabilities` | affirmative, cached per binary |
 | Launch | `hsync_desktop/temporary_share/args.py::build_temporary_share_args`, `::build_launch_profile` | argv and isolated `EngineLaunchProfile` |
@@ -45,6 +45,7 @@ never deleted by the app.
 - **Start gate**: `TemporaryShareMixin._temporary_start_problem`/`_temporary_preflight_problem` are authoritative (insufficient space for a downloading joiner, overlap with a persistent share root → `temporary.preflight.path_conflict`); wizard inline warnings are only the earlier notice. The last wizard page runs `preflight_start` then `confirm_start`; a refusal keeps the review open. A stop-running-sync prompt appears only while a sync runs; recovery calls `_confirm_stop_running_sync` directly.
 
 ### Engine launch
+- **App-owned roots on Windows** (`hsync_desktop/temporary_share/session.py::_restrict_windows_acl`): `icacls` drops inheritance and grants the domain-qualified current user (`USERDOMAIN\user`; a bare name can resolve to another authority's account and lock the user out); it runs with `no_console_kwargs` (the windowed build otherwise flashes a console) and its output is decoded from the OEM code page (`_console_text`), so a failure stays an `OSError`. `Path.home()` is `USERPROFILE` there: tests that move the home set both `HOME` and `USERPROFILE`.
 - **Isolated profile**: no `QSettings`, inherited `HSYNC_*` removed, session key sent as the p2p passphrase over the pipe-fd transport (env on Windows) — see [engine.md](engine.md).
 - **Joiner is pinned, not trusted on first use**: `trust peer add` in the isolated state, then `--p2p-trust strict`.
 - **The invite is published only after `temporary_host_ready`**, which carries the live CID and serving fingerprint.
