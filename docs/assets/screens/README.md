@@ -23,15 +23,15 @@ account ids, keys or passwords).
 | ---- | ------------- |
 | `01-main-window.png` | The main window during a sync (log panel hidden, its default): toolbar, path bar, file list, status bar. |
 | `02-status-bar.png` | Close-up of the status bar during a transfer: `Transferring…`, the download/send counts with the amount left and the estimate, **Details ▾**. |
-| `03-menu-bar.png` | The menu bar: **Sync**, **File**, **Settings**, **Setup wizard**, **Help**. |
+| `03-menu-bar.png` | The menu bar: **File**, **Sync**, **Help**. |
 | `04-tray-menu.png` | The tray icon menu (Show, Open synced folder, Start, Stop, Compare, Notifications, Settings, Setup wizard, About, Quit). |
-| `05-settings-sync.png` | **Settings → Sync**, the whole tab. |
-| `06-settings-p2p.png` | **Settings → Connection → Direct mode**, the whole tab. |
-| `07-settings-server.png` | **Settings → Connection → Server mode**, the whole tab. |
-| `08-settings-general.png` | **Settings → General**, the whole tab. |
-| `09-settings-advanced.png` | **Settings → Advanced**, the whole tab (the tab appears once *Show advanced options* is on). |
+| `05-settings-sync.png` | **Settings → Sync**, the whole window: the sidebar and the page. |
+| `06-settings-p2p.png` | **Settings → Connection → Direct mode**, the whole window. |
+| `07-settings-server.png` | **Settings → Connection → Server mode**, the whole window. |
+| `08-settings-general.png` | **Settings → General**, the whole window. |
+| `09-settings-advanced.png` | **Settings → Advanced**, the whole window (the page appears once *Show advanced options* is on). |
 
-### Settings groups (the four tab guides)
+### Settings groups (the four page guides)
 
 One capture per `QGroupBox`, used by `docs/settings-{sync,connection,general,advanced}.md`
 so the reader sees the group the paragraph talks about instead of hunting it in a
@@ -73,7 +73,7 @@ Re-capture them the same way and keep the file names.
 | `11-wizard-folder.png` | Wizard **Folder** step. |
 | `12-wizard-connection.png` | Wizard **Connection** step (group, password, when-to-run). |
 | `13-wizard-review.png` | Wizard **Review** step. |
-| `14-preview-summary.png` | The plan-confirmation dialog (deletions listed first). |
+| `14-preview-summary.png` | The plan-confirmation dialog: the deletion banner, deletions listed first. |
 | `15-trusted-keys.png` | **Manage trusted servers & devices**. |
 | `16-trust-prompt.png` | A trust prompt: *Confirm new device*. |
 | `17-credentials.png` | The password prompt after a p2p authentication failure. |

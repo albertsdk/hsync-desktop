@@ -1037,7 +1037,7 @@ class TestTheTrashRetentionRow:
         dialog.trash_retention.setValue(dialog.trash_retention.minimum())
 
         assert dialog.trash_retention.value() == 1
-        assert dialog.trash_retention.text() == "1"
+        assert dialog.trash_retention.text() == tr("settings.trash_retention_days", 1)
 
 
 class TestTheTrashSizeRow:
@@ -1080,3 +1080,48 @@ class TestTheTrashSizeRow:
 
         assert not dlg.trash_retention.isEnabled()
         assert not dlg.trash_max_size.isEnabled()
+
+
+class TestSidebarNavigation:
+    """The pages are listed in a sidebar: the share's pages, then the app's."""
+
+    def test_share_pages_come_before_the_application_page(self, dialog):
+        dialog.show_advanced.setChecked(True)
+        entries = dialog._tabs.sidebar()
+        texts = [entries.item(row).text() for row in range(entries.count())]
+        assert texts == [
+            tr("settings.section.share"),
+            escape_mnemonics(tr("settings.sync")),
+            escape_mnemonics(tr("settings.connection")),
+            escape_mnemonics(tr("settings.advanced")),
+            tr("settings.section.app"),
+            escape_mnemonics(tr("settings.general")),
+        ]
+
+    def test_page_indices_are_unchanged(self, dialog):
+        from hsync_desktop.settings.tab_indices import _GENERAL_TAB_INDEX
+
+        dialog.set_current_tab(_GENERAL_TAB_INDEX)
+        assert dialog._tabs.currentIndex() == _GENERAL_TAB_INDEX
+        assert dialog._tabs.currentWidget().isAncestorOf(dialog.theme_combo)
+
+    def test_every_switch_sits_at_the_end_of_its_row(self, dialog):
+        from PySide6.QtWidgets import QSizePolicy
+
+        from hsync_desktop.widgets.toggle_switch import ToggleSwitch
+
+        toggles = dialog.findChildren(ToggleSwitch)
+        assert toggles
+        for toggle in toggles:
+            assert toggle.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+
+
+class TestActionRowVisibility:
+    """A single-button action row disappears with its button."""
+
+    def test_group_key_row_follows_its_button(self, dialog):
+        row = dialog.btn_show_group_key.parentWidget()
+        dialog.btn_show_group_key.setVisible(False)
+        assert row.isHidden()
+        dialog.btn_show_group_key.setVisible(True)
+        assert not row.isHidden()

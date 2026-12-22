@@ -128,7 +128,7 @@ class TestAutoOpen:
 
 
 class TestDraft:
-    def test_round_trip_encrypts_secrets(self, store):
+    def test_round_trip_keeps_secrets_in_the_credential_store(self, store):
         draft = WizardDraft(
             mode=WizardMode.BACKUP,
             local_path="/data",
@@ -147,6 +147,20 @@ class TestDraft:
         assert loaded.api_key == "secret-api"
         assert loaded.p2p_key == "secret-p2p"
         assert loaded.start_at_login is True
+
+    def test_a_refused_secret_is_left_out_of_the_draft(self, store, monkeypatch):
+        import hsync_desktop.crypto as crypto
+        from tests._helpers import _FakeKeyring
+
+        monkeypatch.setattr(crypto, "_keyring", _FakeKeyring(fail_on_write=True))
+        draft = WizardDraft(mode=WizardMode.BACKUP, local_path="/data", api_key="secret-api")
+
+        save_draft(store, draft, step=2)
+
+        assert store.value("wizard/draft/api_key") == ""
+        loaded, _ = load_draft(store)
+        assert loaded.api_key == ""
+        assert loaded.local_path == "/data"
 
     def test_absent_draft(self, store):
         assert load_draft(store) is None

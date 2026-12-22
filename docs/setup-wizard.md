@@ -4,7 +4,7 @@ The **Setup wizard** configures HSYNC Desktop for one of four persistent use
 cases in four steps. A separate **Temporary sharing** card starts a one-off
 session instead (see [Share a folder temporarily](temporary-sharing.md)). For
 the guided path see [Your first sync](first-sync.md); [Configuration](configuration.md)
-links the guide of every Settings tab.
+links the guide of every Settings page.
 
 ## When it opens
 

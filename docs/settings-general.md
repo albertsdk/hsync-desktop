@@ -1,17 +1,17 @@
 # The General settings
 
-The **General** tab holds the preferences that are about the application, not
+The **General** page holds the preferences that are about the application, not
 about a share: the language, the theme, the notifications and how the window
 starts. They apply to this installation, not to the other devices.
 
 Open it with **Settings → General**. The groups appear in this order:
 **Appearance**, **Notifications** and **Window & Startup**.
 
-<img src="assets/screens/08-settings-general.png" alt="Settings, General tab" width="640">
+<img src="assets/screens/08-settings-general.png" alt="Settings, General page" width="640">
 
 ## Appearance
 
-<img src="assets/screens/08a-general-appearance.png" alt="Settings, General tab: Appearance" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/08a-general-appearance.png" alt="Settings, General page: Appearance" width="616" style="background: #f0f0f0;">
 
 - **Language** — the interface language. `System default` (the default) follows
   the system locale and names the language it resolves to (for example
@@ -26,7 +26,7 @@ picked up on the next launch.
 
 ## Notifications
 
-<img src="assets/screens/08b-general-notifications.png" alt="Settings, General tab: Notifications" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/08b-general-notifications.png" alt="Settings, General page: Notifications" width="616" style="background: #f0f0f0;">
 
 - **Enable system notifications** — show desktop notifications for sync events.
   Errors and warnings always appear in the application window.
@@ -40,7 +40,7 @@ and [Warnings and notifications](warnings.md).
 
 ## Window & Startup
 
-<img src="assets/screens/08c-general-window-startup.png" alt="Settings, General tab: Window & Startup" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/08c-general-window-startup.png" alt="Settings, General page: Window & Startup" width="616" style="background: #f0f0f0;">
 
 - **Show tooltips** — show or hide the tooltips on the settings options.
 - **Show log panel** — show the log panel in the main window, where you look
@@ -54,14 +54,15 @@ and [Warnings and notifications](warnings.md).
   **Auto-sync on startup** in [the Sync settings](settings-sync.md).
 - **Check for updates at startup** — off by default. When on, the app asks the
   release page once a day whether a newer version exists. **Help → Check for
-  Updates…** works whatever the setting. Nothing is downloaded or installed; see
-  [Configuration → Updates](configuration.md#updates).
-- **Show advanced options** — reveal the **Advanced** tab and the advanced rows
-  and groups of the other tabs, in place. Off by default.
+  Updates…** works whatever the setting. When the app starts minimized to the
+  tray, the check runs the first time you open the window. Nothing is downloaded
+  or installed; see [Configuration → Updates](configuration.md#updates).
+- **Show advanced options** — reveal the **Advanced** page and the advanced rows
+  and groups of the other pages, in place. Off by default; it survives a restart.
 
 ## Where to go next
 
 - [The Sync settings](settings-sync.md) — the folder and how it is synchronized.
 - [The Advanced settings](settings-advanced.md) — performance, bandwidth and
   logging.
-- [Configuration](configuration.md) — the four tabs and where settings are kept.
+- [Configuration](configuration.md) — the four pages and where settings are kept.

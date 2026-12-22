@@ -15,8 +15,11 @@ they never appear in logs or process listings.
 - Stored in your **operating system's credential store** — Secret Service on
   Linux, Keychain on macOS, Credential Manager on Windows. The settings file
   keeps only a reference, so a copied profile or backup carries no usable key.
-  On a host without a credential store the value is **encrypted on disk** with
-  a key derived from that machine.
+- The credential store is **required**. Without one (for example a minimal Linux
+  desktop with no Secret Service running) saving a secret fails with a
+  *Credential store unavailable* message and nothing is written. Start a
+  credential store service (such as GNOME Keyring or KWallet), then save again.
+  Other settings save normally.
 - A saved value that cannot be read back (a damaged entry, an unavailable store
   or a hand-edited settings file) opens as an empty field: enter the secret
   again.

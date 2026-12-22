@@ -1,19 +1,19 @@
 # The Advanced settings
 
-The **Advanced** tab collects the engine-level tuning: performance, changed parts
+The **Advanced** page collects the engine-level tuning: performance, changed parts
 only, deletion protection, bandwidth, logging and the maintenance actions. It is
 hidden until **Show advanced options** is on in **General**; the same switch
-reveals the advanced rows and groups of the other tabs.
+reveals the advanced rows and groups of the other pages.
 
 Open it with **Settings → Advanced**. Changes apply at the next sync start. The
 groups appear in this order: **Performance**, **Changed parts only**, **Deletion protection**,
 **Network**, **Logging** and **Maintenance**.
 
-<img src="assets/screens/09-settings-advanced.png" alt="Settings, Advanced tab" width="640">
+<img src="assets/screens/09-settings-advanced.png" alt="Settings, Advanced page" width="640">
 
 ## Performance
 
-<img src="assets/screens/09a-advanced-performance.png" alt="Settings, Advanced tab: Performance" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/09a-advanced-performance.png" alt="Settings, Advanced page: Performance" width="616" style="background: #f0f0f0;">
 
 - **Auto-tune performance** — tune transfer concurrency, timeouts and retries to
   the environment. Keep it on unless you are diagnosing a specific problem.
@@ -23,7 +23,7 @@ groups appear in this order: **Performance**, **Changed parts only**, **Deletion
 
 ## Changed parts only
 
-<img src="assets/screens/09b-advanced-changed-parts.png" alt="Settings, Advanced tab: Changed parts only" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/09b-advanced-changed-parts.png" alt="Settings, Advanced page: Changed parts only" width="616" style="background: #f0f0f0;">
 
 - **Send only the parts that changed** — transfer only the changed blocks of
   large files (rsync-style) instead of the whole file. On by default; it saves
@@ -36,13 +36,13 @@ groups appear in this order: **Performance**, **Changed parts only**, **Deletion
 
 ## Deletion protection
 
-<img src="assets/screens/09c-advanced-deletion-protection.png" alt="Settings, Advanced tab: Deletion protection" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/09c-advanced-deletion-protection.png" alt="Settings, Advanced page: Deletion protection" width="616" style="background: #f0f0f0;">
 
 When a cycle would delete more local files than the thresholds below, those
 deletions are skipped and the main window shows a warning, so a stray delete on
 one device cannot wipe the folder. A later cycle retries the deletions.
 
-- **Deletion protection** — the switch that enables the guard.
+- **Hold back mass deletions** — the switch that enables the guard.
 - **Stop after this many deletions** — the number of deletions in one cycle that
   trips it; `0` disables this rule.
 - **Max deletions percent** — the share of local files whose deletion trips it;
@@ -56,7 +56,7 @@ The guard is greyed out while **Simulation Mode** is on or **Deletions** is
 
 ## Network
 
-<img src="assets/screens/09d-advanced-network.png" alt="Settings, Advanced tab: Network" width="632"  style="background: #f0f0f0;">
+<img src="assets/screens/09d-advanced-network.png" alt="Settings, Advanced page: Network" width="616"  style="background: #f0f0f0;">
 
 - **Upload limit** and **Download limit** — bandwidth caps shared by every
   transfer of that direction. `0` (**Unlimited**) uses all the bandwidth
@@ -66,7 +66,7 @@ The guard is greyed out while **Simulation Mode** is on or **Deletions** is
 
 ## Logging
 
-<img src="assets/screens/09e-advanced-logging.png" alt="Settings, Advanced tab: Logging" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/09e-advanced-logging.png" alt="Settings, Advanced page: Logging" width="616" style="background: #f0f0f0;">
 
 - **Detailed log output** — verbose (debug-level) logging. If the log panel is
   hidden and no log file is set, enabling it offers to show the panel.
@@ -78,7 +78,7 @@ The action labels the log panel can show are listed in
 
 ## Maintenance
 
-<img src="assets/screens/09f-advanced-maintenance.png" alt="Settings, Advanced tab: Maintenance" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/09f-advanced-maintenance.png" alt="Settings, Advanced page: Maintenance" width="616" style="background: #f0f0f0;">
 
 Rare "undo/forget" operations.
 
@@ -97,4 +97,4 @@ Rare "undo/forget" operations.
 - [Warnings and notifications](warnings.md) — what the deletion warnings look
   like.
 - [Troubleshooting](troubleshooting.md) — when a limit or a guard trips.
-- [Configuration](configuration.md) — the four tabs and where settings are kept.
+- [Configuration](configuration.md) — the four pages and where settings are kept.

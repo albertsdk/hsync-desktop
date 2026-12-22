@@ -25,16 +25,18 @@ available it shows the window instead). Enable **Launch at login** in
 
 ## Start a sync
 
-1. Press **Start** — the ▶ button, **Menu bar → Sync → Start**, or `Ctrl+Shift+S`.
+1. Press **Start** — the ▶ button, **Menu bar → Sync → Start**, or `F9`. While
+   the sync runs, the **Stop** button takes its place.
 2. A confirmation shows the plan: how many changes and how much data, the scope
    and sync direction when they are not the default, then the plan by action —
    **deletions first**, then renames, then the largest downloads and uploads.
    Deletions come with an estimated transfer time at your bandwidth limit (no
    limit, no estimate) and how long they stay restorable in the trash (30 days
-   by default; with the trash off, the warning says they cannot be undone). If
-   the plan would trip the mass-deletion guard, the dialog says those deletions
-   will be paused. **Cancel** is the default button: only **Synchronize**
-   applies the plan.
+   by default). A banner says so: amber while they can be restored or will be
+   paused, red when the trash is off and they cannot be undone. If the plan
+   would trip the mass-deletion guard, the dialog says those deletions will be
+   paused. **Cancel** is the default button: only **Synchronize** applies the
+   plan.
 3. The sync runs until you stop it. **Stop** asks for confirmation while a run
    is in progress: transfers in flight are abandoned (a partial upload resumes
    on the next run, a partial download is fetched again). **No** leaves the run
@@ -182,15 +184,17 @@ nothing is lost; the log names the file. See the client's
 | `Alt+Enter` | Properties |
 | `Ctrl+Shift+C` | Copy path |
 | `Ctrl+Alt+C` | Copy to a folder |
-| `Ctrl+Shift+S` | Start |
-| `Ctrl+F2` | Stop |
+| `F9`, `Ctrl+Shift+S` | Start |
+| `Shift+F9`, `Ctrl+.` | Stop |
 | `F5`, `Ctrl+Shift+P` | Compare: show what a sync would do, without applying it |
 | `Ctrl+F` | Search this folder and its subfolders by name or path (`Esc` clears and closes it) |
 | `Ctrl+,` | Settings |
 | `F1` | Documentation |
 | `Ctrl+Q` | Quit |
 
-On macOS `Cmd` replaces `Ctrl` (`Cmd+,` for Settings, `Cmd+Q` to quit).
+On macOS `Cmd` replaces `Ctrl` (`Cmd+,` for Settings, `Cmd+.` to stop, `Cmd+Q`
+to quit). Where the function keys control brightness and volume, use the `Cmd`
+chords or hold `Fn`.
 
 ## Where to go next
 

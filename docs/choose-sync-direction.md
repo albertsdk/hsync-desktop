@@ -3,7 +3,7 @@
 The **Sync direction** decides which way changes travel between this computer and
 the others. It is the first setting to get right.
 
-<img src="assets/screens/05-settings-sync.png" alt="Settings, Sync tab, with the Sync direction selector and the Deletions choice" width="640">
+<img src="assets/screens/05-settings-sync.png" alt="Settings, Sync page, with the Sync direction selector and the Deletions choice" width="640">
 
 Open it from **Settings → Sync → Sync direction**.
 

@@ -1,11 +1,11 @@
 # Configuration
 
 Every HSYNC Desktop setting lives in the **Settings** dialog. This page is the
-map of that dialog: which tabs exist, how a change is applied, and where the
-values are kept. **The fields themselves are
-documented once, in the guide of their tab:**
+map of that dialog: which pages exist, how a change is applied, and where the
+values are kept. **The fields themselves are documented once, in the guide of
+their page:**
 
-| Tab | The guide |
+| Page | The guide |
 | --- | --------- |
 | **Sync** | [The Sync settings](settings-sync.md) — share and folder, direction, deletions, timings, limits |
 | **Connection** | [The Connection settings](settings-connection.md) — Direct mode and Server mode, identity checks, certificates |
@@ -20,12 +20,15 @@ Deciding rather than filling? The dedicated guides explain the choice:
 
 ## How the dialog works
 
-Open **Settings** from the menu bar or the tray menu. The dialog has four tabs.
-**Direct mode** and **Server mode** are the two halves of **Connection**, one
-selected at the top of the tab.
+Open **File → Settings…** (`Ctrl+,`) or **Settings** in the tray menu (on macOS,
+the application menu, `⌘,`). A sidebar lists the pages under two headings:
+**Share** holds **Sync**, **Connection** and **Advanced** and changes with the
+share being edited; **Application** holds **General**, which applies to the whole
+app. **Direct mode** and **Server mode** are the two halves of **Connection**,
+one selected at the top of the page.
 
-- **Show advanced options** (in **General**) reveals the **Advanced** tab and the
-  advanced rows and groups of the other tabs, in place.
+- **Show advanced options** (in **General**) reveals the **Advanced** page and the
+  advanced rows and groups of the other pages, in place.
 - **There is no Apply or Cancel.** Every change is stored as soon as its value is
   complete and valid. Close the dialog with the window's close button (or Esc)
   when you are done.
@@ -44,8 +47,8 @@ On a fresh install the app starts in **Direct mode**.
 
 The API key (Server mode) and the shared password (Direct mode) are the two
 secrets. They are entered through dedicated dialogs, kept in your operating
-system's credential store and never put on the command line. See
-[Secrets](secrets.md).
+system's credential store (required: without one a secret cannot be saved) and
+never put on the command line. See [Secrets](secrets.md).
 
 ## Updates
 

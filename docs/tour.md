@@ -8,17 +8,16 @@ using the app — it is here to answer "what is that icon?".
 
 ## The menu bar
 
-<img src="assets/screens/03-menu-bar.png" alt="The menu bar: File, Sync, Settings, Help" width="720">
+<img src="assets/screens/03-menu-bar.png" alt="The menu bar: File, Sync, Help" width="720">
 
 - **File** — **New share…**, then the actions on the selected file or folder
-  (open, copy, rename, …) and **Quit**.
+  (open, copy, rename, …), **Settings…** (`Ctrl+,`) and **Quit**. **Settings…**
+  opens the configuration dialog; see [Configuration](configuration.md). The
+  [sync direction](choose-sync-direction.md) is set there, on the **Sync** page.
 - **Sync** — start, stop and compare, **Send now** / **Receive now** for one
   selection, the **Temporary sharing** submenu and the trash of files this
   device deleted. A running temporary session adds a banner below the toolbar
   with **Invite**, **Open folder** and **End**.
-- **Settings** — the configuration dialog; see
-  [Configuration](configuration.md). The [sync
-  direction](choose-sync-direction.md) is set on the **Sync** tab.
 - **Help** — this documentation, the [Setup wizard](setup-wizard.md), the
   project on GitHub, update checks and **About** (application information,
   credits, license, and the app and engine versions).
@@ -27,10 +26,13 @@ On macOS the same items live in the application menu.
 
 ## The toolbar
 
+**Start** and **Stop** share one place: the bar shows **Start** while the sync is
+stopped and **Stop** while it runs. Keyboard focus follows the swap.
+
 | Button | What it does |
 | ------ | ------------ |
 | ▶ **Start** | Begins syncing. A confirmation shows the plan before anything happens. |
-| ■ **Stop** | Stops the running sync; while it winds down the status shows `Stopping…` and the buttons stay disabled. |
+| ■ **Stop** | Takes the place of **Start** while a sync runs and stops it; while it winds down the status shows `Stopping…` and the button stays disabled. |
 | 🔄 **Compare** | Shows what a sync would do and updates the list, whether or not a sync is running. It is disabled while a comparison runs. |
 
 With the sync stopped, **Compare** runs a preview and offers **Sync now**; with
@@ -106,11 +108,14 @@ group, the participating devices and the session totals (`↑ Sent` /
 <img src="assets/screens/04-tray-menu.png" alt="The tray icon menu: the connection state, Show, Open synced folder, Start, Stop, Compare, Notifications, Settings, Setup wizard, About and Quit" width="200">
 
 Closing the window **does not stop a running sync**: the app keeps working from
-the system-tray icon. The menu shows the current state and offers **Show**,
-**Open synced folder…**, the run controls, **Notifications** (to pause them for
-a while), **Settings**, **Setup wizard…**, **About**, and **Quit** (which asks
-for confirmation while a sync runs). On a desktop without a system tray,
-closing the window really closes the app (and still asks before stopping a run).
+the system-tray icon. The icon shows the state: the app icon while the devices
+are linked, a yellow dot while connecting or waiting, a red dot on an error, and
+grey while no sync runs (on macOS the menu-bar icon is monochrome). The menu
+shows the current state and offers **Show**, **Open synced folder…**, the run
+controls, **Notifications** (to pause them for a while), **Settings**, **Setup
+wizard…**, **About**, and **Quit** (which asks for confirmation while a sync
+runs). On a desktop without a system tray, closing the window really closes the
+app (and still asks before stopping a run).
 
 ## Where to go next
 

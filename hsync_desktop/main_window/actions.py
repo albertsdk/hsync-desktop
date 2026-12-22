@@ -257,8 +257,7 @@ class ActionsMixin:
 
     def _reflect_engine_started(self) -> None:
         """Reflect a started engine in the buttons and tray."""
-        self._btn_start.setEnabled(False)
-        self._btn_stop.setEnabled(True)
+        self._set_run_controls(start=False, stop=True)
         if self._tray:
             self._tray.set_running(True)
         self._apply_button_styles()

@@ -36,7 +36,7 @@ placeholder (`hsync_desktop/main_window/shares.py::SharesMixin._on_share_name_cl
 - The rendezvous transport is stored in the draft and persisted to `p2p/rendezvous_transport`, so Settings, wizard and `--rendezvous-transport` agree.
 
 ### Draft persistence
-The draft is saved under `wizard/*` (secrets Fernet-encrypted via `hsync_desktop/crypto.py`), debounced; resume restores the last step; a version bump discards a stale draft; on finish the draft is cleared and `wizard/completed`/`wizard/version` set.
+The draft is saved under `wizard/*` (secrets in the OS credential store via `hsync_desktop/crypto.py`; a refused draft secret is left out and logged, and the final apply reports the unusable store), debounced; resume restores the last step; a version bump discards a stale draft; on finish the draft is cleared and `wizard/completed`/`wizard/version` set.
 
 ### Validation and probes
 - **Resumed drafts re-validate at Finish**: a draft can reach Review without passing earlier steps, so `SetupWizard._finish` re-checks `validate_folder` (one folder per share → `folder_in_use`, via the window's `folder_in_use` predicate) and `validate_share_owner` (one Direct-mode share per bucket → `share_in_use`).
@@ -50,7 +50,7 @@ The draft is saved under `wizard/*` (secrets Fernet-encrypted via `hsync_desktop
 ### Layout gotchas
 - **Pages live in a frame-less `QScrollArea`** (`SetupWizard._stack_scroll`) so a page never shrinks below its `minimumSizeHint`; the stack scroll is the *only* scrollbar (`ReviewPage` has none of its own).
 - **Wrapped labels report one line as their minimum height**: cards pin it to `heightForWidth` (`hsync_desktop/wizard/widgets.py::_sync_wrapped_label_height`) so short windows cannot clip descriptions; `ActionCard` sizing includes its inner layout because its `QPushButton` base ignores it.
-- Selection state of mode cards is a dynamic `selected` property drawn by `themes.py`, not the radio dot alone.
+- Selection state of mode cards is a dynamic `selected` property drawn by `themes.py`, not the radio dot alone. Both card kinds share one look (`QPushButton#actionCard` / `QFrame#radioCard` in `hsync_desktop/themes.py::_APP_QSS`); only the action card's chevron says it opens a flow. **Help me choose** is a left-aligned button, not a full-width bar.
 - Connection field labels share one fixed column width (`ConnectionPage._align_labels`) so share name, mode fields and automation rows align.
 
 ## Cross-repo contracts

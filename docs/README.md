@@ -45,11 +45,11 @@ does not work, go to [Troubleshooting](troubleshooting.md).
 | [choose-sync-direction.md](choose-sync-direction.md) | Send-only, receive-only, or both. |
 | [choose-deletion-policy.md](choose-deletion-policy.md) | Apply deletions (mirror) vs never deleting files here. |
 | [choose-trust.md](choose-trust.md) | Trust, fingerprints and identity checks. |
-| [configuration.md](configuration.md) | The Settings dialog: the four tabs, how a change is applied, where the values are stored. |
-| [settings-sync.md](settings-sync.md) | The **Sync** tab, group by group. |
-| [settings-connection.md](settings-connection.md) | The **Connection** tab: Direct mode, Server mode, certificates. |
-| [settings-general.md](settings-general.md) | The **General** tab: appearance, notifications, startup. |
-| [settings-advanced.md](settings-advanced.md) | The **Advanced** tab: performance, changed parts, deletion guard, bandwidth, logs, maintenance. |
+| [configuration.md](configuration.md) | The Settings dialog: the four pages, how a change is applied, where the values are stored. |
+| [settings-sync.md](settings-sync.md) | The **Sync** page, group by group. |
+| [settings-connection.md](settings-connection.md) | The **Connection** page: Direct mode, Server mode, certificates. |
+| [settings-general.md](settings-general.md) | The **General** page: appearance, notifications, startup. |
+| [settings-advanced.md](settings-advanced.md) | The **Advanced** page: performance, changed parts, deletion guard, bandwidth, logs, maintenance. |
 | [ignore-rules.md](ignore-rules.md) | Keeping files out of the sync: the `.hsyncignore` patterns, and checking what they exclude. |
 | [sync-basics.md](sync-basics.md) | Starting, watching and stopping a sync; shortcuts. |
 | [file-list.md](file-list.md) | The file table: columns, actions, hidden and excluded entries. |

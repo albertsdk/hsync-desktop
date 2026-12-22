@@ -1,58 +1,70 @@
-"""Locale-aware date formatting shared by the file panel and the trust store."""
+"""Locale-aware date formatting shared by every surface that shows a moment.
+
+The text is in the app's language and the layout follows the user's region
+(date order, separators, 12/24-hour clock) whenever the region's language is
+the app's: an Italian desktop shows ``21/12/2026 14:30``, a US one
+``12/21/2026 2:30 PM``. With an app language other than the system's, that
+language's default conventions apply instead of a region it was not chosen for.
+"""
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from PySide6.QtCore import QLocale
+from PySide6.QtCore import QDateTime, QLocale
 
 from hsync_desktop.i18n import get_language, tr
 
-# Locale and month-name caches. format_mtime runs once per Modified cell on
-# every rebuild; constructing a QLocale and resolving the month name per cell
-# dominated that column. Both caches are keyed by language so a live language
-# change is still reflected.
-_LOCALE_CACHE: dict[str, QLocale] = {}
-_MONTH_NAME_CACHE: dict[tuple[str, int], str] = {}
+# format_mtime runs once per Modified cell on every rebuild: resolve the locale
+# and its format strings once per language, not per cell.
+_FORMAT_CACHE: dict[str, tuple[QLocale, str, str]] = {}
 
 
-def _locale_for(language: str) -> QLocale:
-    locale = _LOCALE_CACHE.get(language)
-    if locale is None:
-        locale = _LOCALE_CACHE[language] = QLocale(language)
-    return locale
+def display_locale() -> QLocale:
+    """The locale dates are written in (see the module docstring)."""
+    return _formats()[0]
 
 
-def _short_month_name(language: str, month: int) -> str:
-    key = (language, month)
-    name = _MONTH_NAME_CACHE.get(key)
-    if name is None:
-        name = _locale_for(language).monthName(month, QLocale.FormatType.ShortFormat).lower()
-        _MONTH_NAME_CACHE[key] = name
-    return name
+def _formats() -> tuple[QLocale, str, str]:
+    """``(locale, date format, time format)`` for the current app language."""
+    language = get_language()
+    cached = _FORMAT_CACHE.get(language)
+    if cached is None:
+        system = QLocale.system()
+        locale = system if QLocale(language).language() == system.language() else QLocale(language)
+        date = locale.dateFormat(QLocale.FormatType.ShortFormat)
+        # A two-digit year is ambiguous in a file list that spans decades.
+        if "yyyy" not in date:
+            date = date.replace("yy", "yyyy")
+        time = locale.timeFormat(QLocale.FormatType.ShortFormat)
+        cached = _FORMAT_CACHE[language] = (locale, date, time)
+    return cached
+
+
+def format_datetime(epoch: float) -> str:
+    """Absolute local date and time of *epoch* ("" when unknown)."""
+    if epoch <= 0:
+        return ""
+    locale, date, time = _formats()
+    return locale.toString(QDateTime.fromSecsSinceEpoch(int(epoch)), f"{date} {time}")
+
+
+def format_time(epoch: float) -> str:
+    """Local time of day of *epoch* in the region's clock format."""
+    locale, _, time = _formats()
+    return locale.toString(QDateTime.fromSecsSinceEpoch(int(epoch)).time(), time)
 
 
 def format_mtime(epoch: float) -> str:
-    """Format modification time as locale-aware human-readable string.
+    """Modification-style moment: "today 14:30", "yesterday 9:15" or a full date.
 
-    * Today → "oggi 14:30" (or translated equivalent)
-    * Yesterday → "ieri 09:15"
-    * Other dates → "8 feb 2026 11:00" using locale month abbreviations
-    * Time part is always HH:MM in 24-hour format.
+    ``—`` stands for an unknown time.
     """
     if epoch <= 0:
         return "—"
-    dt = datetime.fromtimestamp(epoch)
-    now = datetime.now()
-    time_str = dt.strftime("%H:%M")
-
-    days_ago = (now.date() - dt.date()).days
+    days_ago = (datetime.now().date() - datetime.fromtimestamp(epoch).date()).days
     if days_ago == 0:
-        return f"{tr('date.today')} {time_str}"
+        return f"{tr('date.today')} {format_time(epoch)}"
     if days_ago == 1:
-        return f"{tr('date.yesterday')} {time_str}"
-
-    # Locale-aware abbreviated month name, resolved through the per-language
-    # caches above instead of building a QLocale for every row.
-    month = _short_month_name(get_language(), dt.month)
-    return f"{dt.day} {month} {dt.year} {time_str}"
+        return f"{tr('date.yesterday')} {format_time(epoch)}"
+    return format_datetime(epoch)

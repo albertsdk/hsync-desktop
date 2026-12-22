@@ -67,10 +67,10 @@ The columns are:
 | **Name** | The file or folder, with the icon above. Always shown, always first. Names appear exactly as they are on disk. |
 | **Size** | The size on disk. For a folder, the sum of its files; the item count is in the tooltip and the properties pane. |
 | **Type** | The kind of file (hidden until you enable it). |
-| **Modified** | The last modification date. |
-| **Progress** | A bar with the percentage while a transfer runs. A file you are sending reaches 100% only once the other device has received it. |
-| **Status** | The planned action ("To upload" / "To download" / …) or the result ("Syncing", "Synced"). "Waiting: remote copy changed" means the remote copy kept changing while it was fetched; the transfer is retried by itself. While no device is connected a synced file reads "Synced (last known)"; its tooltip gives the date of the last check. |
-| **Time left** | The estimated time left for a running transfer (hidden until you enable it). |
+| **Modified** | The last modification date, in your region's format; today's and yesterday's changes read "today" or "yesterday" with the time. |
+| **Progress** | A thin bar with the percentage while a transfer runs. A file you are sending reaches 100% only once the other device has received it. |
+| **Status** | The planned action ("To upload" / "To download" / …) or the result ("Syncing", "Synced"), coloured by state; the other cells keep the normal text colour. "Waiting: remote copy changed" means the remote copy kept changing while it was fetched; the transfer is retried by itself. While no device is connected a synced file reads "Synced (last known)"; its tooltip gives the date of the last check. |
+| **Time left** | The estimated time left for a running transfer (hidden until you enable it; blank until the rate is known). |
 | **Speed** | The live transfer rate (hidden until you enable it). |
 
 **Type**, **Time left** and **Speed** are hidden by default; turn them on from

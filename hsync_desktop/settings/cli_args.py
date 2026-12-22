@@ -79,8 +79,8 @@ def secure_config_file() -> None:
 
     On POSIX systems the native QSettings backend writes a plain-text file under
     ``~/.config`` with umask-derived permissions (typically world-readable
-    ``0644``). Secrets are Fernet-encrypted, but the file is still restricted so
-    other local users cannot read the configuration. QSaveFile preserves the
+    ``0644``). Secrets live in the OS credential store, but the file is still
+    restricted so other local users cannot read the configuration. QSaveFile preserves the
     existing file's permissions on subsequent writes, so this only needs to run
     once the file exists (at startup and after the settings dialog saves).
     """

@@ -13,7 +13,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 | Component | Entry points | Role |
 | --- | --- | --- |
 | Window shell | `hsync_desktop/main_window/window.py::MainWindow`, `hsync_desktop/main_window/window.py::MainWindow._connect_signals`, `hsync_desktop/main_window/window.py::MainWindow.attach_notifier` | owns engine + tray; binds every engine `Signal` to a slot; single open `SettingsDialog` |
-| UI build | `hsync_desktop/main_window/ui.py::UiBuildMixin._load_ui`, `::UiBuildMixin._create_menu_bar`, `::UiBuildMixin._apply_translations`, `::UiBuildMixin._update_menu_state` | central UI, menus, retranslation, action enablement by run state |
+| UI build | `hsync_desktop/main_window/ui.py::UiBuildMixin._load_ui`, `::UiBuildMixin._create_menu_bar`, `::UiBuildMixin._apply_translations`, `::UiBuildMixin._update_menu_state`, `::UiBuildMixin._set_run_controls` | central UI, menus, retranslation, action enablement by run state; Start and Stop share one slot (`::UiBuildMixin._apply_button_styles`) |
 | Engine-signal slots | `hsync_desktop/main_window/events.py::EventsMixin` | status/link/sync-state, verdict buffering, problems, notifications |
 | Start/stop/compare | `hsync_desktop/main_window/start.py::StartMixin._begin_start`, `::StartMixin._on_preview_changes`, `::StartMixin._on_stop`, `::StartMixin._continue_start_after_disclaimer` | pre-flight gates, dry-run, stop flow |
 | Actions | `hsync_desktop/main_window/actions.py::ActionsMixin._show_preview_summary`, `::ActionsMixin._sync_selection`, `::ActionsMixin._prepare_engine_run` | plan confirmation, scoped Send/Receive, update check, file actions |
@@ -281,11 +281,14 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   and anything already reported via `error_occurred`; both delegate to
   `_report_engine_failure` so the modal-vs-banner policy lives in one place.
 - Menu conventions are locked by `tests/test_main_window.py::TestMenuConventions`: File ·
-  Sync · Settings · Help; **New share…** first in File (same slot as the dropdown);
+  Sync · Help; **Settings…** (`menu.file.settings`) and **Quit** close File; **New share…** first in File (same slot as the dropdown);
   **Trash…** closes Sync; Setup wizard and About live in Help; sync direction has **no menu
-  entry** (Settings → Sync only; the `settings.sync_direction.*` labels are the only
+  entry** (Settings → Sync page only; the `settings.sync_direction.*` labels are the only
   direction wording). Keyboard shortcuts live only on menu-bar actions (a context menu is
   unreachable by keyboard). Menus that show refusal reasons call `setToolTipsVisible(True)`.
+- **Start/Stop slot**: Stop shows while the engine runs or a stop is in flight (disabled then), Start otherwise; both take the wider width and Compare's height. Every enable goes through `UiBuildMixin._set_run_controls`, which keeps keyboard focus in the slot (`_run_slot_parked_focus`, `_follow_parked_focus`, `_restore_run_slot_focus`); `_apply_temporary_lock` owns visibility during a temporary share. Start is the only `primary` button (`hsync_desktop/widgets/style.py::set_style_property` + `QPushButton[primary="true"]` in `themes.py::_APP_QSS`). Shortcuts: `F9`/`Ctrl+Shift+S` start, `Shift+F9`/`Ctrl+.` stop, `F5`/`Ctrl+Shift+P` compare; Esc stays unbound so a stray key cannot stop a run.
+- **macOS menu**: the bar is native there (`hsync_desktop/platform_ui.py::uses_native_menu_bar`); Settings/About/Quit carry `PreferencesRole`/`AboutRole`/`QuitRole` and `hsync_desktop/main_window/ui.py::_pin_menu_roles` gives every other entry `NoRole`, so a translated text never moves an entry.
+- **Plan warning banner** (`planWarning`, `severity` property painted by `themes.py::_APP_QSS`): `error` only when a deletion on this device cannot be undone (no trash window), `warning` for recoverable, remote or paused deletions.
 
 ### Trash and row actions
 
@@ -348,7 +351,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   empty folder) and shown only with a share loaded and no row-emitting scan.
 - **Model/view**: `FileTransferModel` renders cells by role (virtualized, no per-cell
   items); sorting is model-side on the column **value, not display text** (a text sort of
-  "9.5MB"/localized dates is wrong, progress has no text). Names are shown verbatim
+  "9.5 MB"/localized dates is wrong, progress has no text). Names are shown verbatim
   (`TestNameFidelity`): NFC/POSIX normalization is a key concern only.
 - **Header layout**: one `QHeaderView` state blob persisted under
   `FileTransferTable._HEADER_STATE_SETTINGS_KEY` — **bump its `_vN` suffix whenever the column
@@ -425,6 +428,8 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 - The `ExclusionsDialog` walk is a bounded thread cancelled and joined on close; editing is
   disabled while a sync runs (`edit_blocked_tip`); the `.hsyncignore` editor opens it over
   the *unsaved* text so a pattern is testable before saving.
+- **Cells**: `hsync_desktop/file_panel/delegates.py::ProgressBarDelegate` draws a thin bar with the percentage in a fixed-width box (`::bar_geometry`) and exposes it via `AccessibleTextRole` (`::progress_text`). Only the Status cell is coloured (`FileTransferModel._foreground`, `::_status_colour`); excluded/blocked rows (`_MUTED_ROW_STATUSES`) are greyed whole; the table draws no grid.
+- **Dates follow the region**: `hsync_desktop/date_format.py` (`format_datetime`, `::format_time`, `::format_mtime`) is the only place a moment becomes text, from the `QLocale` short formats (system locale when the app language is the system's); no `strftime` in the UI.
 
 ### Header, endpoint, status bar
 
@@ -515,14 +520,14 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 
 ### Help, links, updates, about
 
-- **One contextual guide link per context**, never per field: each Settings tab
+- **One contextual guide link per context**, never per field: each Settings page
   (`settings/tab_layout.py::_tab_help_row`, targets in `docs_links.SETTINGS_TAB_GUIDES`, ordered
   like `tab_indices.py`), plus dialogs owning a procedure
   (`widgets/links.py::insert_help_link_above`, pinned by `tests/test_context_help_links.py`).
   Links are `QLabel#helpLink` anchors (`help_link`): keyboard accessible, **always underlined**
   (WCAG 1.4.1), URL in the tooltip, the same leading glyph everywhere. `_HelpLinkLabel.sizeHint`
   reports the wrapped height at the real width (a rich-text wrapped `QLabel` otherwise claims
-  its ideal narrow width, leaving dead space). F1 is dialog-scoped in Settings (current tab's
+  its ideal narrow width, leaving dead space). F1 is dialog-scoped in Settings (current page's
   guide) and window-scoped on the main window (Help → Documentation), so they never collide.
   `docs_links.open_docs_link` opens only allowed project HTTPS pages.
 - **Engine command…** (`EngineCommandDialog`): *Last run* shows `HsyncEngine.last_launch`
@@ -571,7 +576,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   must receive `hsync_desktop/widgets/text.py::escape_mnemonics` output ("Share & Path" would
   render "Share_Path"); menus keep the single `&` (it *is* the Alt shortcut)
   (`tests/test_mnemonic_escaping.py`).
-- **Fonts follow the host** (`fonts.py`): Linux forces `QT_QPA_PLATFORMTHEME=generic` (the GTK3
+- **Fonts follow the host** (`fonts.py`): the frozen Linux build forces `QT_QPA_PLATFORMTHEME=generic` (the GTK3
   plugin crashes against the bundled GLib), so fonts are read from `gsettings`/`kdeglobals`;
   the `gsettings` subprocess runs with bundled-library overrides removed (`host_env`). A configured
   but missing family is kept (fontconfig substitutes, size preserved). `appearance/font_scale`
@@ -593,6 +598,10 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 - Accessibility: severity and state are never colour-only (glyphs, text), link underline always,
   WCAG 2.2 targets (`table_row_height`, 24 px root-icon click target), keyboard-reachable
   equivalents for every context-menu action, accessible names stay plain text.
+- **Platform split** (`hsync_desktop/platform_ui.py::uses_native_style`): Windows/macOS keep the native style and get only the object-name rules `themes.py::_APP_QSS`; elsewhere the palette plus `themes.py::_GENERIC_WIDGET_QSS` (any rule on a Qt widget class switches that class to the stylesheet engine). `apply_theme` returns the effective theme.
+- **Tray icon** (`hsync_desktop/system_tray.py::_make_icon`, `::_icon_state`): the app icon when linked, greyed when idle, amber/red corner badge while waiting/failing; on macOS a monochrome template mask (`hsync-mark.svg`) whose state is a shape (dimmed, ring, dot).
+- **Accessible names**: `hsync_desktop/widgets/accessibility.py::label_icon_button` / `::label_line_edit` name icon-only buttons and placeholder-only fields (and Qt's clear buttons, `action.clear_text`; `FilePanel._sync_clear_button` re-labels after toggling). `tests/test_accessibility.py` fails on any unnamed button, field, combo or spin box in the main window and Settings.
+- **Counted units in spin boxes** ("30 days"): `hsync_desktop/settings/form_helpers.py::set_count_unit` / `::refresh_count_units` set prefix/suffix from `hsync_desktop/i18n.py::count_affixes` (`settings.trash_retention_days`).
 
 ## Cross-repo contracts
 

@@ -2269,13 +2269,14 @@ class TestSystemThemeFollow:
 
         applied: list[str] = []
         monkeypatch.setattr(window_mod, "get_theme_setting", lambda: "system")
-        monkeypatch.setattr(window_mod, "detect_system_theme", lambda: "dark")
-        monkeypatch.setattr(window_mod, "apply_theme", lambda app, theme: applied.append(theme))
+        monkeypatch.setattr(
+            window_mod, "apply_theme", lambda app, theme: applied.append(theme) or "dark"
+        )
         monkeypatch.setattr(window, "_refresh_icons_for_theme", lambda: None)
 
         window._on_system_color_scheme_changed()
 
-        assert applied == ["dark"]
+        assert applied == ["system"]
 
     def test_fixed_theme_ignores_scheme_change(self, window, monkeypatch):
         import hsync_desktop.main_window.window as window_mod
@@ -6186,13 +6187,31 @@ class TestMenuConventions:
     def _texts(menu) -> list[str]:
         return [action.text() for action in menu.actions() if not action.isSeparator()]
 
-    def test_the_bar_reads_file_sync_settings_help(self, window):
-        assert self._bar_texts(window) == [
-            tr("menu.file"),
-            tr("menu.sync"),
-            tr("menu.settings"),
-            tr("menu.help"),
-        ]
+    def test_the_bar_reads_file_sync_help(self, window):
+        """Every bar entry opens a menu: none is a bare command."""
+        assert self._bar_texts(window) == [tr("menu.file"), tr("menu.sync"), tr("menu.help")]
+        assert all(action.menu() for action in window.menuBar().actions())
+
+    def test_settings_sits_above_quit_in_the_file_menu(self, window):
+        texts = self._texts(window._menu_file)
+        assert texts[-2:] == [tr("menu.file.settings"), tr("menu.sync.quit")]
+        # Its own group: neither a file action nor the way out.
+        actions = window._menu_file.actions()
+        assert actions[-2].isSeparator()
+        assert actions[-4].isSeparator()
+
+    def test_the_settings_entry_follows_the_language(self, window):
+        import hsync_desktop.i18n as i18n
+        from hsync_desktop.locales import de
+
+        previous = i18n.get_language()
+        try:
+            i18n.set_language("de")
+            window._apply_translations()
+            assert window._act_settings.text() == de.translations["menu.file.settings"]
+        finally:
+            i18n.set_language(previous)
+            window._apply_translations()
 
     def test_quit_lives_in_the_file_menu(self, window):
         """A run menu must not be able to close the window."""
@@ -6290,14 +6309,15 @@ class TestFileMenuCopyPath:
         assert texts.index(tr("menu.file.copy_path_relative")) + 1 == texts.index(
             tr("menu.file.rename")
         )
-        # "Open containing folder" follows Open; Quit closes the menu last.
+        # "Open containing folder" follows Open; Settings and Quit close the menu.
         assert texts.index(tr("menu.file.open")) + 1 == texts.index(tr("menu.file.open_containing"))
         # The folder action that needs no selection reuses the path-bar wording,
         # so the same entry reads the same wherever it appears.
         assert texts.index(tr("menu.file.open_containing")) + 1 == texts.index(
             tr("ctx.open_folder")
         )
-        assert texts.index(tr("menu.file.properties")) + 1 == texts.index(tr("menu.sync.quit"))
+        assert texts.index(tr("menu.file.properties")) + 1 == texts.index(tr("menu.file.settings"))
+        assert texts.index(tr("menu.file.settings")) + 1 == texts.index(tr("menu.sync.quit"))
         assert texts[-1] == tr("menu.sync.quit")
 
     def test_the_shortcuts_follow_the_platform_conventions(self, window):
@@ -7250,9 +7270,24 @@ class TestPreviewActionWhileRunning:
         assert window._btn_stop.text() == tr("menu.sync.stop")
         assert window._btn_preview_changes.text() == tr("menu.sync.preview")
 
-    def test_stop_has_a_shortcut_like_start(self, window):
-        """Stop is reachable from the keyboard, with the desktop-tools chord."""
-        assert window._act_stop.shortcut().toString() == "Ctrl+F2"
+    def test_start_and_stop_are_a_function_key_pair(self, window):
+        """F9 runs (beside F5, Compare) and Shift+F9 stops; each has a chord too."""
+        assert [s.toString() for s in window._act_start.shortcuts()] == ["F9", "Ctrl+Shift+S"]
+        assert [s.toString() for s in window._act_stop.shortcuts()] == ["Shift+F9", "Ctrl+."]
+
+    def test_no_run_shortcut_is_bound_twice(self, window):
+        """A chord shared by two actions is ambiguous: Qt fires neither."""
+        from collections import Counter
+
+        from PySide6.QtGui import QAction
+
+        keys = Counter(
+            shortcut.toString()
+            for action in window.findChildren(QAction)
+            for shortcut in action.shortcuts()
+            if not shortcut.isEmpty()
+        )
+        assert [key for key, count in keys.items() if count > 1] == []
 
     def test_the_waiting_hint_stays_out_of_the_click_toast(self, window):
         """The pointer belongs to the tooltip: a toast must stay a short message."""
@@ -8159,7 +8194,9 @@ class TestSettingsAppliedRefresh:
         import hsync_desktop.main_window.start as start_mod
 
         applied: list[str] = []
-        monkeypatch.setattr(start_mod, "apply_theme", lambda app, theme: applied.append(theme))
+        monkeypatch.setattr(
+            start_mod, "apply_theme", lambda app, theme: applied.append(theme) or theme
+        )
         settings.setValue("appearance/theme", "dark")
 
         window._on_settings_applied("appearance")
@@ -8365,3 +8402,120 @@ class TestTypedGroupRoster:
 
         assert window._peers_label.text() == "2/2"
         assert tr("roster.stale_tip") not in window._peers_label.toolTip()
+
+
+class TestMenuRoles:
+    """Only the actions meant for the macOS application menu carry a role."""
+
+    def test_application_menu_roles(self, window):
+        from PySide6.QtGui import QAction
+
+        assert window._act_settings.menuRole() == QAction.MenuRole.PreferencesRole
+        assert window._act_quit.menuRole() == QAction.MenuRole.QuitRole
+        assert window._act_help_about.menuRole() == QAction.MenuRole.AboutRole
+
+    def test_other_menu_entries_never_move_by_their_text(self, window):
+        from PySide6.QtGui import QAction
+
+        assert window._act_setup_wizard.menuRole() == QAction.MenuRole.NoRole
+        for menu in window.menuBar().findChildren(QMenu):
+            for action in menu.actions():
+                assert action.menuRole() != QAction.MenuRole.TextHeuristicRole, action.text()
+
+    def test_menu_bar_stays_in_the_window_off_macos(self, window):
+        if sys.platform == "darwin":
+            pytest.skip("macOS uses the system menu bar")
+        assert not window.menuBar().isNativeMenuBar()
+
+
+class TestRunControlSlot:
+    """Start and Stop share one slot; Start is the one primary action."""
+
+    @contextmanager
+    def _running(self, window):
+        engine_cls = type(window._engine)
+        original = engine_cls.is_running
+        engine_cls.is_running = property(lambda self: True)
+        try:
+            yield
+        finally:
+            engine_cls.is_running = original
+
+    def test_stopped_shows_start_only(self, window):
+        window._local_path = "/tmp"
+        window._update_menu_state()
+        assert not window._btn_start.isHidden()
+        assert window._btn_stop.isHidden()
+        assert window._btn_start.property("primary") is True
+
+    def test_running_shows_stop_only(self, window):
+        with self._running(window):
+            window._update_menu_state()
+            assert window._btn_start.isHidden()
+            assert not window._btn_stop.isHidden()
+            assert window._btn_stop.isEnabled()
+
+    def test_stopping_keeps_stop_shown_but_disabled(self, window):
+        with self._running(window):
+            window._stop_requested = True
+            try:
+                window._update_menu_state()
+                assert not window._btn_stop.isHidden()
+                assert not window._btn_stop.isEnabled()
+                assert window._btn_start.isHidden()
+            finally:
+                window._stop_requested = False
+
+    def test_start_without_a_folder_is_not_primary(self, window):
+        window._local_path = ""
+        window._update_menu_state()
+        assert not window._btn_start.isEnabled()
+        assert window._btn_start.property("primary") is False
+
+    def _focus_start(self, window, qtbot):
+        window._local_path = "/tmp"
+        window._update_menu_state()
+        window.show()
+        qtbot.waitActive(window)
+        window._btn_start.setFocus()
+        QApplication.processEvents()
+        assert window._btn_start.hasFocus()
+
+    def test_starting_hands_keyboard_focus_to_stop(self, window, qtbot):
+        self._focus_start(window, qtbot)
+        with self._running(window):
+            window._reflect_engine_started()
+            assert window._btn_stop.hasFocus()
+
+    def test_a_finished_stop_hands_keyboard_focus_back_to_start(self, window, qtbot):
+        self._focus_start(window, qtbot)
+        with self._running(window):
+            window._reflect_engine_started()
+            window._stop_requested = True
+            window._update_menu_state()
+            assert not window._btn_stop.isEnabled()
+        window._reset_ui_stopped()
+        assert window._btn_start.hasFocus()
+
+    def test_focus_moved_away_during_a_run_is_not_taken_back(self, window, qtbot):
+        self._focus_start(window, qtbot)
+        with self._running(window):
+            window._reflect_engine_started()
+            window._stop_requested = True
+            window._update_menu_state()
+            window._log_view.setFocus()
+            QApplication.processEvents()
+        window._reset_ui_stopped()
+        assert window._log_view.hasFocus()
+
+    def test_the_slot_keeps_one_width(self, window):
+        window._update_menu_state()
+        assert window._btn_start.minimumWidth() == window._btn_stop.minimumWidth() > 0
+
+    @pytest.mark.parametrize("local_path", ["/tmp", ""])
+    def test_the_run_buttons_match_compare_s_height(self, window, local_path):
+        """Primary or not, Start lines up with Compare on every style."""
+        window._local_path = local_path
+        window._update_menu_state()
+        height = window._btn_preview_changes.sizeHint().height()
+        assert window._btn_start.height() == window._btn_stop.height() == height

@@ -1,6 +1,6 @@
 # The Sync settings
 
-The **Sync** tab holds the shared folder and how it is synchronized. It is the
+The **Sync** page holds the shared folder and how it is synchronized. It is the
 same in Direct mode and in Server mode, so you fill it once.
 
 Open it with **Settings → Sync** (from the menu bar or the tray menu). Every
@@ -13,11 +13,11 @@ The groups appear in this order: **Share & Path**,
 Intervals** and **Transfers** — appear only when **Show advanced options** is on
 in **General**.
 
-<img src="assets/screens/05-settings-sync.png" alt="Settings, Sync tab" width="640">
+<img src="assets/screens/05-settings-sync.png" alt="Settings, Sync page" width="640">
 
 ## Share & Path
 
-<img src="assets/screens/05a-sync-share-path.png" alt="Settings, Sync tab: Share & Path" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05a-sync-share-path.png" alt="Settings, Sync page: Share & Path" width="616" style="background: #f0f0f0;">
 
 - **Share name** — the name of the folder as the other devices and the server
   see it. Devices that sync the same folder must use the **same share name**
@@ -29,7 +29,7 @@ in **General**.
 
 ## Sync Mode
 
-<img src="assets/screens/05b-sync-mode.png" alt="Settings, Sync tab: Sync Mode" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05b-sync-mode.png" alt="Settings, Sync page: Sync Mode" width="616" style="background: #f0f0f0;">
 
 - **Sync direction** — `Keep aligned (Send & Receive)`, `Send only (to other
   devices)` or `Receive only (from other devices)`. Pick `Keep aligned` when both
@@ -57,11 +57,11 @@ When **Show advanced options** is on, two more rows appear here:
   or deleted, and the window shows a **Simulation — no changes** badge. While it
   is on, the options that only matter when a plan is applied — **Apply changes
   that delete nothing**, the **Trash** section and the mass-deletion guard on the
-  Advanced tab — are greyed out; their saved values apply again when it is off.
+  Advanced page — are greyed out; their saved values apply again when it is off.
 
 ## What to sync
 
-<img src="assets/screens/05e-sync-what-to-sync.png" alt="Settings, Sync tab: What to sync" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05e-sync-what-to-sync.png" alt="Settings, Sync page: What to sync" width="616" style="background: #f0f0f0;">
 
 This group decides *which files* the folder syncs.
 
@@ -76,26 +76,26 @@ This group decides *which files* the folder syncs.
 
 ## Trash
 
-<img src="assets/screens/05f-sync-trash.png" alt="Settings, Sync tab: Trash" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05f-sync-trash.png" alt="Settings, Sync page: Trash" width="616" style="background: #f0f0f0;">
 
 Whether a deletion this device applies keeps its bytes, so **Sync → Trash…** can
 put them back. With **Deletions** set to *Never delete files on this device*,
-this section and the mass-deletion guard on the Advanced tab are greyed out;
+this section and the mass-deletion guard on the Advanced page are greyed out;
 the saved values are kept.
 
 - **Keep deleted files in the local trash** — on by default. With it off, an
   applied deletion removes the file for good and the plan warns that it cannot be
   undone.
-- **Restore window (days)** — how long such a deletion stays restorable (default
+- **Restore window** — how many days such a deletion stays restorable (default
   30 days, one day to ten years).
-- **Trash size limit (GB)** — how much disk the trash may use in total. `Auto`
+- **Trash size limit** — how much disk the trash may use in total, in GB. `Auto`
   (the default) lets the client choose a share of the disk.
 
 ## Timing & Intervals
 
 This group appears only when **Show advanced options** is on in **General**.
 
-<img src="assets/screens/05c-sync-timing.png" alt="Settings, Sync tab: Timing & Intervals" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05c-sync-timing.png" alt="Settings, Sync page: Timing & Intervals" width="616" style="background: #f0f0f0;">
 
 The defaults suit a normal desktop; change these only when a specific problem
 tells you to.
@@ -115,7 +115,7 @@ tells you to.
 
 This group appears only when **Show advanced options** is on in **General**.
 
-<img src="assets/screens/05d-sync-advanced.png" alt="Settings, Sync tab: Transfers" width="632" style="background: #f0f0f0;">
+<img src="assets/screens/05d-sync-advanced.png" alt="Settings, Sync page: Transfers" width="616" style="background: #f0f0f0;">
 
 - **Min free disk space** — refuse transfers that would leave less free space
   than this. `Disabled` turns the check off.
@@ -129,4 +129,4 @@ This group appears only when **Show advanced options** is on in **General**.
 - [The Connection settings](settings-connection.md) — how this device reaches
   the others.
 - [Key concepts](concepts.md) — share, primary, search server, conflict copy.
-- [Configuration](configuration.md) — the four tabs and where settings are kept.
+- [Configuration](configuration.md) — the four pages and where settings are kept.

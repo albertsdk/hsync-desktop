@@ -9,7 +9,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from hsync_desktop.crypto import encrypt_value
+from hsync_desktop.crypto import store_secret
 from hsync_desktop.engine import ProbeOutcome
 from hsync_desktop.i18n import tr
 from hsync_desktop.probe_messages import probe_reason_text
@@ -527,7 +527,7 @@ class TestServerShareCreation:
     def _server_mode(self, window, settings) -> None:
         settings.setValue("p2p/enabled", False)
         settings.setValue("connection/server_url", "https://host")
-        settings.setValue("connection/api_key", encrypt_value("key"))
+        store_secret("connection/api_key", "key", settings=settings)
         window._share_store.sync_from_flat()
 
     def test_the_record_waits_for_the_server(self, window, settings, tmp_path, monkeypatch):

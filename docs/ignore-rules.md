@@ -78,12 +78,12 @@ file and line for a `.hsyncignore` rule, and separates your rules from the
 built-in ones and from the engine's own files:
 
 ```text
-Ignore rules, line 4: *.log · 12 entries        48.2KB
+Ignore rules, line 4: *.log · 12 entries        48.2 KB
   logs/app.log
   logs/debug.log
-Built-in rule: *.tmp · 3 entries                  6.1MB
+Built-in rule: *.tmp · 3 entries                  6.1 MB
   cache/render.tmp
-Sync engine file: .hsyncignore · 1 entry          119B
+Sync engine file: .hsyncignore · 1 entry          119 B
 ```
 
 The **Size** column is the total bytes a rule excludes; folder contents are not

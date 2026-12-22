@@ -238,7 +238,7 @@ When the key does not match, the app shows a warning that reads
 `Rendezvous <server> refused the lease frame: token_required`.
 
 There is **no token to type**: the key comes from the **Shared password** in the
-Connection tab, so the warning means that password does not match the key
+Connection page, so the warning means that password does not match the key
 configured on the search server.
 
 To fix it:

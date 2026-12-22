@@ -24,7 +24,8 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
-from hsync_desktop.crypto import load_secret, store_secret
+from hsync_desktop.credential_store_ui import warn_credential_store_unavailable
+from hsync_desktop.crypto import CredentialStoreUnavailable, load_secret, store_secret
 from hsync_desktop.docs_links import GROUP_KEY, SECRETS
 from hsync_desktop.fonts import monospace_font
 from hsync_desktop.i18n import tr
@@ -119,7 +120,11 @@ class _SecretDialog(QDialog):
         if warning is not None:
             QMessageBox.warning(self, self._tr("title"), warning)
             return
-        self._store_secret(secret)
+        try:
+            self._store_secret(secret)
+        except CredentialStoreUnavailable as exc:
+            warn_credential_store_unavailable(self, exc)
+            return
         self.accept()
 
 

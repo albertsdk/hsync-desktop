@@ -50,6 +50,6 @@ Pick **one** installation method below, from the simplest to the most involved.
 - [Your first sync](first-sync.md) — from opening the app to the first completed sync
 - [A tour of the window](tour.md) — what each part of the app is
 - [Setup wizard](setup-wizard.md) — configure a connection in four steps
-- [Configuration](configuration.md) — the settings, tab by tab
+- [Configuration](configuration.md) — the settings, page by page
 - [Start, watch and stop a sync](sync-basics.md) — running and watching a sync
 - [Log Labels](log-labels.md) — the action labels in the log panel

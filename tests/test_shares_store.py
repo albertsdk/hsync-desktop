@@ -168,10 +168,10 @@ class TestCrud:
         assert store.p2p_bucket_in_use("team") is None
 
     def test_secrets_are_scoped_per_share(self, tmp_path):
-        """A legacy value moves into the share's own credential entry."""
+        """The live secret is copied into the share's own credential entry."""
         s, store = _store_with_one_share(tmp_path)
         store.snapshot_active()
-        s.setValue("connection/api_key", "enc:secret")
+        crypto.store_secret("connection/api_key", "secret", settings=s)
         store.snapshot_active()
         first = store.active()
 
@@ -183,16 +183,27 @@ class TestCrud:
             f"keyring::shares/{copied.id}/connection/api_key"
         )
 
+    def test_a_refused_copy_keeps_referencing_the_live_entry(self, tmp_path, monkeypatch):
+        s, store = _store_with_one_share(tmp_path)
+        crypto.store_secret("connection/api_key", "secret", settings=s)
+        fake = crypto._keyring
+        fake.fail_on_write = True
+
+        store.snapshot_active()
+
+        assert store.active().values["connection/api_key"] == "keyring::connection/api_key"
+        assert "secret" not in str(store.active().values)
+
     def test_two_shares_keep_their_own_secrets(self, tmp_path):
         """Switching shares resolves each share's own key, never another's."""
         s, store = _store_with_one_share(tmp_path)
-        s.setValue("connection/api_key", "key-a")
+        crypto.store_secret("connection/api_key", "key-a", settings=s)
         store.snapshot_active()
         first = store.active()
 
         second = store.create_from_active("B", str(tmp_path / "B"))
         store.apply(second.id)
-        s.setValue("connection/api_key", "key-b")
+        crypto.store_secret("connection/api_key", "key-b", settings=s)
         store.snapshot_active()
 
         store.apply(first.id)
@@ -202,7 +213,7 @@ class TestCrud:
 
     def test_deleting_a_share_withdraws_its_credentials(self, tmp_path):
         s, store = _store_with_one_share(tmp_path)
-        s.setValue("connection/api_key", "key-a")
+        crypto.store_secret("connection/api_key", "key-a", settings=s)
         store.snapshot_active()
         first = store.active()
         second = store.create_from_active("B", str(tmp_path / "B"))

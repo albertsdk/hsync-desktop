@@ -141,3 +141,23 @@ class TestBudget:
         args = build_hsync_args(str(tmp_path))
 
         assert _flag_values(args, "--trash-max-size") == []
+
+
+class TestRetentionUnit:
+    """The restore window shows its unit in the plural form of its value."""
+
+    def test_unit_follows_the_value_and_the_language(self, dialog, monkeypatch):
+        import hsync_desktop.i18n as i18n
+
+        monkeypatch.setattr(i18n, "_current_lang", "en")
+        dialog._apply_translations()
+        dialog.trash_retention.setValue(1)
+        assert dialog.trash_retention.text() == "1 day"
+        dialog.trash_retention.setValue(30)
+        assert dialog.trash_retention.text() == "30 days"
+
+        monkeypatch.setattr(i18n, "_current_lang", "pl")
+        dialog._apply_translations()
+        assert dialog.trash_retention.text() == "30 dni"
+        dialog.trash_retention.setValue(1)
+        assert dialog.trash_retention.text() == "1 dzień"

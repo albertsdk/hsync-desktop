@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop.i18n import tr
+from hsync_desktop.i18n import count_affixes, tr
 from hsync_desktop.widgets.forms import add_row
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 
@@ -110,6 +110,22 @@ class _ActionRow(QWidget):
         for button in buttons:
             self._box.addWidget(button)
         self._box.addSpacerItem(self._trail)
+        # The row lives and dies with its buttons: a hidden button (the group
+        # key action without a search server) must not leave an empty form row.
+        for button in buttons:
+            button.installEventFilter(self)
+        # Only hide here: showing a still parentless row would open it as a
+        # window, and an explicit show/hide survives the reparenting by the form.
+        if not self._has_visible_button():
+            self.hide()
+
+    def _has_visible_button(self) -> bool:
+        return any(not button.isHidden() for button in self._buttons)
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
+            self.setVisible(self._has_visible_button())
+        return super().eventFilter(watched, event)
 
     def _row_width(self) -> int:
         """Width the visible buttons need side by side, whatever the direction."""
@@ -245,6 +261,37 @@ def _configure_spin(
         spin.setSuffix(suffix)
     if special_text:
         spin.setSpecialValueText(special_text)
+
+
+# Dynamic property naming the plural message whose unit a spin box shows.
+_COUNT_UNIT_PROPERTY = "countUnitKey"
+
+
+def set_count_unit(spin: QSpinBox, key: str) -> None:
+    """Show *spin*'s value with the unit of the plural message *key*.
+
+    The unit follows the value ("1 day", "2 days"; Russian and Polish have three
+    forms), so it is re-chosen on every change and on a language change
+    (:func:`refresh_count_units`).
+    """
+    spin.setProperty(_COUNT_UNIT_PROPERTY, key)
+    spin.valueChanged.connect(lambda _value: _apply_count_unit(spin))
+    _apply_count_unit(spin)
+
+
+def refresh_count_units(root: QWidget) -> None:
+    """Re-translate the unit of every spin box under *root* given one."""
+    for spin in root.findChildren(QSpinBox):
+        if spin.property(_COUNT_UNIT_PROPERTY):
+            _apply_count_unit(spin)
+
+
+def _apply_count_unit(spin: QSpinBox) -> None:
+    prefix, suffix = count_affixes(str(spin.property(_COUNT_UNIT_PROPERTY)), spin.value())
+    if spin.prefix() != prefix:
+        spin.setPrefix(prefix)
+    if spin.suffix() != suffix:
+        spin.setSuffix(suffix)
 
 
 def _replace_checkbox_with_combo(parent: QWidget, checkbox_name: str) -> tuple[QComboBox, QLabel]:

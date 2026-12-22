@@ -72,7 +72,7 @@ other computer.
 
 ## 6. Start and watch
 
-Press **Start** (or `Ctrl+Shift+S`). A confirmation shows the plan — how many
+Press **Start** (or `F9`). A confirmation shows the plan — how many
 changes and how much data, with any deletions listed first. **Cancel** is the
 default; press **Synchronize** to apply it.
 

@@ -1052,6 +1052,17 @@ class TestTemporaryActionCardPlacement:
         disabled_color = title.palette().color(title.foregroundRole())
         assert enabled_color != disabled_color
 
+    def test_help_me_choose_is_sized_to_its_text(self, wizard, qtbot):
+        """A secondary action, not a fifth card stretched across the page."""
+        wizard.resize(640, 810)
+        wizard.show()
+        qtbot.wait(20)
+
+        page = wizard.mode_page
+        card = next(iter(page._cards.values()))
+        assert page._help.width() < card.width() / 2
+        assert page._help.x() == card.x()
+
     def test_purpose_page_has_no_redundant_explanation(self, qtbot):
         from hsync_desktop.wizard.pages.mode import ModePage
 
@@ -1068,3 +1079,35 @@ class TestTemporaryActionCardPlacement:
         page.focus_first()
         assert not hasattr(page, "_suggested")
         assert page._current_mode() is None
+
+
+class TestCredentialStoreUnavailable:
+    """Without a credential store the wizard refuses to finish, and says why."""
+
+    def test_finish_warns_and_keeps_the_review_step(self, wizard, settings, tmp_path, monkeypatch):
+        import hsync_desktop.credential_store_ui as cs_ui
+        import hsync_desktop.crypto as crypto
+        from tests._helpers import _FakeKeyring
+
+        warned: list[str] = []
+        monkeypatch.setattr(
+            cs_ui.QMessageBox, "warning", staticmethod(lambda *a: warned.append(a[2]))
+        )
+        _select_backup(wizard)
+        wizard._on_primary()
+        wizard.folder_page.path.setText(str(tmp_path))
+        wizard._on_primary()
+        wizard.connection_page.server_url.setText("host.example.com")
+        wizard.connection_page.api_key.setText("api-secret")
+        wizard.connection_page.bucket.setText("data")
+        wizard._on_primary()
+        monkeypatch.setattr(crypto, "_keyring", _FakeKeyring(fail_on_write=True))
+
+        wizard._on_primary()  # finish
+
+        assert warned == [tr("credential_store.unavailable_msg")]
+        assert wizard.applied is False
+        assert wizard._step == STEP_REVIEW
+        assert "api-secret" not in str(settings.value("connection/api_key", ""))
+        # Nothing of the setup was applied: the secret is written first.
+        assert settings.value("path/local", "") == ""
