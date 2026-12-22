@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- HSYNC horizontal logo for dark backgrounds: "Pari" logomark beside the monoline "HSYNC"
+     wordmark (plain H). Mark and capitals share the same height. Transparent. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1544" height="512" viewBox="0 0 1544 512">
+  <title>HSYNC logo</title>
+  <g transform="translate(-68,0)" fill="#86EFAC">
+    <rect x="80" y="148" width="280" height="88" rx="44"/>
+    <rect x="152" y="276" width="280" height="88" rx="44"/>
+  </g>
+  <g transform="translate(424,0)" stroke="#F4F7F2" fill="none" stroke-width="40" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M64,168 V344 M208,168 V344 M64,256 H208"/>
+    <path d="M440,168 L296,168 L296,256 L440,256 L440,344 L296,344"/>
+    <path d="M512,168 L584,256 L656,168 M584,256 L584,344"/>
+    <path d="M728,344 L728,168 L872,344 L872,168"/>
+    <path d="M1088,168 L944,168 L944,344 L1088,344"/>
+  </g>
+</svg>

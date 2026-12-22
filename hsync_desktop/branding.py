@@ -10,6 +10,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-# Horizontal wordmark shared with the README top banner (bundled, unthemed).
-LOGO_PATH = Path(__file__).parent / "resources" / "icons" / "hsync-logo-horizontal.svg"
+_ICONS = Path(__file__).parent / "resources" / "icons"
+
+# Horizontal logo (green mark, dark wordmark) for light themes; the same file
+# as branding/hsync-logo-horizontal.svg in the monorepo.
+LOGO_PATH = _ICONS / "hsync-logo-horizontal.svg"
+# Variant for dark themes (light mark and wordmark): the dark wordmark of
+# LOGO_PATH would vanish on a dark background.
+LOGO_DARK_PATH = _ICONS / "hsync-logo-horizontal-dark.svg"
 LOGO_WIDTH = 240
+
+
+def logo_path(*, dark: bool) -> Path:
+    """The horizontal logo that stays legible on a light or dark background."""
+    return LOGO_DARK_PATH if dark else LOGO_PATH

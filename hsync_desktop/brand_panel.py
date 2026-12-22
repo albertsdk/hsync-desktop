@@ -23,9 +23,10 @@ from PySide6.QtWidgets import QLabel, QWidget
 
 from hsync_desktop import __version__
 from hsync_desktop.about_text import version_text
-from hsync_desktop.branding import LOGO_PATH, LOGO_WIDTH
+from hsync_desktop.branding import LOGO_WIDTH, logo_path
 from hsync_desktop.engine import BinaryVersionProbe
 from hsync_desktop.i18n import tr
+from hsync_desktop.icons import is_dark_theme
 
 __all__ = [
     "BrandLabels",
@@ -73,9 +74,10 @@ def bind_brand_labels(widget: QWidget) -> BrandLabels:
 
 
 def set_brand_logo(labels: BrandLabels) -> None:
-    """Show the bundled logo, when this installation ships one."""
-    if LOGO_PATH.is_file():
-        labels.logo.setPixmap(QIcon(str(LOGO_PATH)).pixmap(QSize(LOGO_WIDTH, LOGO_WIDTH)))
+    """Show the bundled logo for the current theme, when this installation ships one."""
+    logo = logo_path(dark=is_dark_theme())
+    if logo.is_file():
+        labels.logo.setPixmap(QIcon(str(logo)).pixmap(QSize(LOGO_WIDTH, LOGO_WIDTH)))
 
 
 def apply_brand_translations(labels: BrandLabels) -> None:

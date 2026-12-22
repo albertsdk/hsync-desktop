@@ -41,6 +41,11 @@ def _is_dark_theme() -> bool:
     return luminance < 128
 
 
+def is_dark_theme() -> bool:
+    """Whether the application palette is dark right now (see ``_is_dark_theme``)."""
+    return _is_dark_theme()
+
+
 THEME_ICON_COLOR_LIGHT = "#424242"
 THEME_ICON_COLOR_DARK = "#e0e0e0"
 

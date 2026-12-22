@@ -127,6 +127,22 @@ class TestSplashLayout:
         assert pixmap is not None
         assert not pixmap.isNull()
 
+    @pytest.mark.parametrize("dark", [False, True])
+    def test_logo_follows_the_theme(self, qtbot, monkeypatch, dark):
+        from hsync_desktop import brand_panel, branding
+
+        asked: list[bool] = []
+
+        def spy(*, dark: bool):
+            asked.append(dark)
+            return branding.logo_path(dark=dark)
+
+        monkeypatch.setattr(brand_panel, "is_dark_theme", lambda: dark)
+        monkeypatch.setattr(brand_panel, "logo_path", spy)
+        splash = self._make(qtbot)
+        assert asked == [dark]
+        assert not splash._brand.logo.pixmap().isNull()
+
     def test_app_name_is_bold_and_not_larger_than_the_other_labels(self, qtbot):
         splash = self._make(qtbot)
         font = splash._brand.app_name.font()

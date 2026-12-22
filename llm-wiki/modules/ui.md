@@ -550,8 +550,10 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   the tag page.
 - **Splash/About** share one brand block (`hsync_desktop/brand_panel.py`) so the two cannot
   drift on a string or the version line (engine version resolved off-thread by
-  `BinaryVersionProbe`, em dash when unknown). The splash shows **only on first launch**
-  (`main.py::_should_show_splash`) and never delays the main window; being frameless it needs
+  `BinaryVersionProbe`, em dash when unknown); the logo follows the theme
+  (`hsync_desktop/branding.py::logo_path`: the dark variant has a light wordmark). The splash
+  shows **only on first launch** (`main.py::_should_show_splash`) and never delays the main
+  window; being frameless it needs
   `WA_StyledBackground` for its themed border (`TestSplashFrame`). Credits are the runtime twin
   of `CONTRIBUTORS.md` (`tests/test_credits.py`); names are never translated.
 
