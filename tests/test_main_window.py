@@ -1562,6 +1562,30 @@ class TestSelectionSync:
         assert window._selection_sync_active is False
         assert window._pending_selection_sync is None
 
+    def test_the_plan_estimates_each_direction_with_its_own_limit(self, window, monkeypatch):
+        """``get_bandwidth_limits`` returns (upload, download): never swap them."""
+        import hsync_desktop.main_window.actions as actions_mod
+        from hsync_desktop.preview_summary_dialog import PreviewSummaryDialog
+
+        monkeypatch.setattr(actions_mod, "get_bandwidth_limits", lambda: (1_000, 2_000))
+        seen: dict[str, int | None] = {}
+
+        def _capture(dialog) -> int:
+            seen["upload"] = dialog._upload_bps
+            seen["download"] = dialog._download_bps
+            return PreviewSummaryDialog.DialogCode.Rejected
+
+        monkeypatch.setattr(PreviewSummaryDialog, "exec", _capture)
+        monkeypatch.setattr(window, "_start_selection_run", lambda *a: None)
+        window._selection_sync_active = True
+        window._selection_sync_phase = "preview"
+        window._pending_selection_sync = ("media", "upload-only")
+        window._preview_stats.to_upload = 1
+
+        window._show_preview_summary()
+
+        assert seen == {"upload": 1_000, "download": 2_000}
+
 
 class TestSelectionSyncMenu:
     """Send/Receive are enabled only with a selection and while stopped."""

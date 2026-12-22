@@ -844,7 +844,7 @@ class ActionsMixin:
             # event does not finalize while this modal dialog is open.
             self._selection_sync_phase = "confirm"
 
-        download_bps, upload_bps = get_bandwidth_limits()
+        upload_bps, download_bps = get_bandwidth_limits()
         scope = ""
         if selection and self._pending_selection_sync:
             scope = self._preview_path(self._pending_selection_sync[0])
