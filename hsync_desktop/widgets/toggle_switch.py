@@ -144,11 +144,15 @@ class ToggleSwitch(QAbstractButton):
         radius = track.height() / 2
 
         # The thumb position drives the colour, so the animation blends both.
+        # Alpha too: Windows 11's palette has translucent text roles, and an
+        # opaque PlaceholderText drew a solid black (light) or white (dark)
+        # off track.
         t = self._thumb_position
         track_color = QColor(
             round(off.red() + t * (on.red() - off.red())),
             round(off.green() + t * (on.green() - off.green())),
             round(off.blue() + t * (on.blue() - off.blue())),
+            round(off.alpha() + t * (on.alpha() - off.alpha())),
         )
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(track_color))

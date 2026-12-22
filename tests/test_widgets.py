@@ -93,6 +93,35 @@ class TestWidgetsPackage:
         assert toggle_file.stat().st_size > 0
 
 
+class TestToggleSwitchTranslucentPalette:
+    """Windows 11's palette has translucent text roles; the off track keeps that."""
+
+    def test_a_translucent_placeholder_paints_a_grey_off_track(self, qtbot):
+        from PySide6.QtGui import QColor, QImage, QPalette
+        from PySide6.QtWidgets import QWidget
+
+        from hsync_desktop.widgets.toggle_switch import ToggleSwitch
+
+        toggle = ToggleSwitch()
+        qtbot.addWidget(toggle)
+        palette = toggle.palette()
+        palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(0, 0, 0, 128))
+        toggle.setPalette(palette)
+        toggle.resize(44, 24)
+        toggle.show()
+        qtbot.wait(50)
+
+        # Painted over white without the window background: half-transparent
+        # black reads mid grey there, an opaque one black.
+        image = QImage(toggle.size(), QImage.Format.Format_ARGB32)
+        image.fill(QColor("#FFFFFF"))
+        toggle.render(image, renderFlags=QWidget.RenderFlag.DrawChildren)
+        # The track's right half: the thumb rests on the left while off.
+        track = image.pixelColor(34, 12)
+
+        assert 100 <= track.lightness() <= 160
+
+
 class TestToggleSwitchDisabledState:
     """A disabled switch must look disabled and ignore clicks."""
 
