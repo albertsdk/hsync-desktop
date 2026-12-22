@@ -11,6 +11,7 @@ from hsync_common.format import format_bytes as _format_size
 from hsync_common.format import format_duration
 from hsync_common.ignore import IgnoreMatcher
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 
 from hsync_desktop.file_panel import (
     _FILE_TYPE_MAP,
@@ -22,6 +23,7 @@ from hsync_desktop.file_panel import (
     _classify_file,
 )
 from hsync_desktop.i18n import tr
+from tests._helpers import _contrast_ratio
 
 
 def _cell(table, row, col, role=Qt.ItemDataRole.DisplayRole):
@@ -333,6 +335,37 @@ class TestStatusColors:
 
         assert set(STATUS_COLORS_DARK) == set(STATUS_COLORS)
 
+    @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
+    def test_status_text_is_readable_on_every_row_background(self, dark):
+        """Each coloured status reaches WCAG AA (4.5:1) on plain and alternate rows.
+
+        Every desktop look is checked: the rows take its view colours. Excluded
+        and direction-blocked rows are greyed on purpose, like inactive
+        controls, and are not held to the text threshold.
+        """
+        from hsync_desktop.file_panel import STATUS_COLORS_DARK
+        from tests._helpers import _every_desktop_surfaces
+
+        colours = STATUS_COLORS_DARK if dark else STATUS_COLORS
+        backgrounds = [
+            QColor(colour)
+            for surfaces in _every_desktop_surfaces(dark).values()
+            for colour in (surfaces.view, surfaces.view_alt)
+        ]
+        muted = {
+            TransferStatus.EXCLUDED,
+            TransferStatus.TO_DOWNLOAD_BLOCKED,
+            TransferStatus.TO_UPLOAD_BLOCKED,
+        }
+        for status, colour in colours.items():
+            if status in muted:
+                continue
+            for background in backgrounds:
+                ratio = _contrast_ratio(colour, background)
+                assert ratio >= 4.5, (
+                    f"{status.name} {colour.name()} on {background.name()}: {ratio:.2f}"
+                )
+
 
 class TestNoProgressStatuses:
     """Test _NO_PROGRESS_STATUSES set."""
@@ -577,6 +610,100 @@ class TestRenameKeepsTheMtime:
         table.rename_file("old.txt", "new.txt", mtime=1.0)
 
         assert table._transfers["new.txt"].status is TransferStatus.SYNCED
+
+
+class TestContentColumnWidths:
+    """Status and Modified values arriving after the widths were fitted are not elided."""
+
+    @staticmethod
+    def _local_table(qtbot):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = tt.FileTransferTable()
+        qtbot.addWidget(table)
+        table.add_transfer(
+            FileTransfer(filepath="a.txt", direction="—", size=1, status=TransferStatus.LOCAL)
+        )
+        table.refresh_view()
+        table._size_columns_to_contents()
+        return table
+
+    def test_a_later_classification_fits_the_fitted_column(self, qtbot):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        # Fitted while every row still read "Local".
+        table = self._local_table(qtbot)
+
+        table.update_file_status("a.txt", "to_download", 1, 0.0)
+        table.refresh_view()
+
+        text = _cell_text(table, 0, tt.COL_STATUS)
+        assert text == tr("detail.to_download")
+        width = table.horizontalHeader().sectionSize(tt.COL_STATUS)
+        assert width >= table.fontMetrics().horizontalAdvance(text) + 8
+
+    def test_a_synced_row_while_not_connected_fits(self, qtbot):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        # The table starts disconnected, as at every launch.
+        table = self._local_table(qtbot)
+
+        table.update_file_status("a.txt", "synced", 1, 0.0)
+        table.refresh_view()
+
+        text = _cell_text(table, 0, tt.COL_STATUS)
+        assert text == tr("detail.synced_stale")
+        width = table.horizontalHeader().sectionSize(tt.COL_STATUS)
+        assert width >= table.fontMetrics().horizontalAdvance(text) + 8
+
+    def test_each_header_is_aligned_like_its_values(self, qtbot):
+        from PySide6.QtCore import Qt
+
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = self._local_table(qtbot)
+        model = table.model()
+        horizontal = Qt.AlignmentFlag.AlignHorizontal_Mask
+        for col in range(model.columnCount()):
+            header = model.headerData(
+                col, Qt.Orientation.Horizontal, Qt.ItemDataRole.TextAlignmentRole
+            )
+            cell = model.data(model.index(0, col), Qt.ItemDataRole.TextAlignmentRole)
+            if col == tt.COL_PROGRESS:
+                # A bar across the cell: the title is centred over it.
+                expected = Qt.AlignmentFlag.AlignHCenter
+            else:
+                expected = Qt.AlignmentFlag(cell or Qt.AlignmentFlag.AlignLeft) & horizontal
+            assert Qt.AlignmentFlag(header) & horizontal == expected, col
+
+    def test_a_larger_font_keeps_the_modified_time_readable(self, qtbot):
+        from PySide6.QtGui import QFont
+
+        from hsync_desktop.date_format import format_mtime
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = self._local_table(qtbot)
+        bigger = QFont(table.font())
+        bigger.setPointSizeF(table.font().pointSizeF() * 1.6)
+        table.setFont(bigger)
+
+        table._ensure_readable_headers()
+
+        today = format_mtime(time())
+        width = table.horizontalHeader().sectionSize(tt.COL_MODIFIED)
+        assert width >= table.fontMetrics().horizontalAdvance(today) + 8
+
+    def test_a_status_cell_names_its_full_status_on_hover(self, qtbot):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = self._local_table(qtbot)
+        table.update_file_status("a.txt", "to_download", 1, 0.0)
+        table.refresh_view()
+
+        tip = _cell(table, 0, tt.COL_STATUS, Qt.ItemDataRole.ToolTipRole)
+        assert tip == tr("detail.to_download")
+        # Other cells of a file row stay quiet.
+        assert _cell(table, 0, tt.COL_SIZE, Qt.ItemDataRole.ToolTipRole) is None
 
 
 class TestLocalRowColour:
@@ -1357,7 +1484,10 @@ class TestColumnResizing:
         first = self._table(qtbot)
         populate(first)  # first run: the content fit seeds the default widths
         first.horizontalHeader().resizeSection(tt.COL_SIZE, 321)
-        first.horizontalHeader().resizeSection(tt.COL_STATUS, 222)
+        # Above the column's content floor in any font: the floor rightly wins
+        # over a narrower saved width (Segoe UI's floor is past 222 px).
+        status_width = first._content_floor(tt.COL_STATUS) + 40
+        first.horizontalHeader().resizeSection(tt.COL_STATUS, status_width)
         first._state_save_timer.stop()
         first._save_header_state()
 
@@ -1365,7 +1495,7 @@ class TestColumnResizing:
         populate(fresh)  # a populated refresh must not clobber the restore
 
         assert fresh.horizontalHeader().sectionSize(tt.COL_SIZE) == 321
-        assert fresh.horizontalHeader().sectionSize(tt.COL_STATUS) == 222
+        assert fresh.horizontalHeader().sectionSize(tt.COL_STATUS) == status_width
 
     def test_a_drag_is_persisted_after_the_debounce(self, qtbot, tmp_path, monkeypatch):
         """The layout write is coalesced, but it must land once the drag settles."""

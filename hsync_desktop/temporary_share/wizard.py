@@ -47,6 +47,7 @@ from hsync_desktop.temporary_share.dialog import (
 from hsync_desktop.temporary_share.invite import InviteError, decode_invite
 from hsync_desktop.temporary_share.model import SelectionMode, ShareDirection, TemporarySharePlan
 from hsync_desktop.temporary_share.session import has_user_content, suggested_receive_folder
+from hsync_desktop.widgets.rendezvous_suggestions import RendezvousSuggestions
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 from hsync_desktop.wizard.stepper import StepIndicator
 from hsync_desktop.wizard.widgets import PrimaryButton, RadioCard, section_title
@@ -349,7 +350,7 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         persistent_folder_probe: Callable[[Path], bool] | None = None,
         preflight_start: Callable[[TemporarySharePlan], str | None] | None = None,
         confirm_start: Callable[[], bool] | None = None,
-        configured_endpoints: tuple[str, ...] = (),
+        known_rendezvous: RendezvousSuggestions | None = None,
         probe_rendezvous: Callable[[str], ProbeOutcome] | None = None,
     ) -> None:
         super().__init__(
@@ -454,28 +455,39 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
         reach_layout = QVBoxLayout(reach_page)
         self._reach_group = QButtonGroup(reach_page)
         self._reach_cards: dict[str, RadioCard] = {}
-        lan_card = RadioCard(REACH_LAN, tr("temporary.reach.lan"), tr("temporary.reach.lan.desc"))
+        lan_card = RadioCard(
+            REACH_LAN, tr("temporary.reach.lan"), tr("temporary.reach.lan.desc"), "network-p2p"
+        )
         self._reach_cards[REACH_LAN] = lan_card
         self._reach_group.addButton(lan_card.radio)
         lan_card.selected.connect(self._on_reach)
         reach_layout.addWidget(lan_card)
         self._reach_saved = QComboBox(reach_page)
-        self._reach_saved.addItems(list(configured_endpoints))
         self._reach_saved.setAccessibleName(tr("temporary.reach.saved_label"))
         self._reach_saved.setVisible(False)
-        if configured_endpoints:
-            configured_card = RadioCard(
-                REACH_CONFIGURED,
-                tr("temporary.reach.configured"),
-                tr("temporary.reach.configured.desc"),
-            )
-            self._reach_cards[REACH_CONFIGURED] = configured_card
-            self._reach_group.addButton(configured_card.radio)
-            configured_card.selected.connect(self._on_reach)
-            reach_layout.addWidget(configured_card)
-            reach_layout.addWidget(self._reach_saved)
+        # Hidden until a known server exists: the trusted ones arrive after the
+        # client lists them, possibly while this step is already open.
+        configured_card = RadioCard(
+            REACH_CONFIGURED,
+            tr("temporary.reach.configured"),
+            tr("temporary.reach.configured.desc"),
+            "network-cloud",
+        )
+        self._reach_cards[REACH_CONFIGURED] = configured_card
+        self._reach_group.addButton(configured_card.radio)
+        configured_card.selected.connect(self._on_reach)
+        reach_layout.addWidget(configured_card)
+        reach_layout.addWidget(self._reach_saved)
+        self._known_rendezvous = known_rendezvous
+        self._set_known_rendezvous(known_rendezvous.endpoints() if known_rendezvous else ())
+        if known_rendezvous is not None:
+            known_rendezvous.setParent(self)
+            known_rendezvous.changed.connect(self._set_known_rendezvous)
         another_card = RadioCard(
-            REACH_ANOTHER, tr("temporary.reach.another"), tr("temporary.reach.another.desc")
+            REACH_ANOTHER,
+            tr("temporary.reach.another"),
+            tr("temporary.reach.another.desc"),
+            "network-cloud",
         )
         self._reach_cards[REACH_ANOTHER] = another_card
         self._reach_group.addButton(another_card.radio)
@@ -591,6 +603,15 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
                 parts.append(tr("temporary.summary.folder_path").replace("{path}", str(folder)))
             self._review.setText("\n\n".join(parts))
 
+    def _set_known_rendezvous(self, endpoints: tuple[str, ...]) -> None:
+        """Offer *endpoints* on the saved-server card, keeping the current pick."""
+        current = self._reach_saved.currentText()
+        self._reach_saved.clear()
+        self._reach_saved.addItems(list(endpoints))
+        if current in endpoints:
+            self._reach_saved.setCurrentText(current)
+        self._reach_cards[REACH_CONFIGURED].setVisible(bool(endpoints))
+
     def _on_reach(self, _value: object) -> None:
         self._reach = next(
             (key for key, card in self._reach_cards.items() if card.is_selected()),
@@ -681,6 +702,8 @@ class CreateTemporaryShareWizard(_TemporaryWizard):
 
     def done(self, result: int) -> None:
         self._reach_probe.cancel()
+        if self._known_rendezvous is not None:
+            self._known_rendezvous.cancel()
         super().done(result)
 
     def validate_page(self, index: int) -> str | None:

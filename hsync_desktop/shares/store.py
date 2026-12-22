@@ -23,6 +23,7 @@ from hsync_common.time_utils import quarantine_timestamp
 from loguru import logger as log
 from PySide6.QtCore import QSettings
 
+from hsync_desktop.app_settings import is_p2p_enabled
 from hsync_desktop.config import DEFAULT_BUCKET, SETTINGS_APP, SETTINGS_ORG
 from hsync_desktop.crypto import (
     CredentialStoreUnavailable,
@@ -131,11 +132,18 @@ class ShareStore:
         """Every discovery server a saved configuration uses, each listed once.
 
         The active configuration's flat value comes first (it may hold edits the
-        record has not snapshotted yet), then the shares by name. A value that
-        no longer parses is skipped: it cannot be offered as a working server.
+        record has not snapshotted yet), then the shares by name. Only Direct
+        mode uses one: Settings keeps the field when a configuration switches to
+        server mode, so a server-mode value is a leftover, not a server in use.
+        A value that no longer parses is skipped: it cannot be offered as a
+        working server.
         """
-        raws = [str(self._s.value(RENDEZVOUS_KEY, "", str))]
-        raws += [str(share.values.get(RENDEZVOUS_KEY) or "") for share in self.shares_sorted()]
+        raws = [str(self._s.value(RENDEZVOUS_KEY, "", str))] if is_p2p_enabled(self._s) else []
+        raws += [
+            str(share.values.get(RENDEZVOUS_KEY) or "")
+            for share in self.shares_sorted()
+            if direct_mode(share.values)
+        ]
         found: dict[str, None] = {}
         for raw in raws:
             try:

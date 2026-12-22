@@ -17,7 +17,9 @@ Open it with **Settings → General**. The groups appear in this order:
   the system locale and names the language it resolves to (for example
   `System default · Italiano`); picking a language pins it.
 - **Theme** — `System default` (follows the desktop and updates live), `Light` or
-  `Dark`.
+  `Dark`. Every theme uses the desktop's accent colour and follows a change of it.
+  On Linux the window and card backgrounds match the desktop's own apps: the
+  Plasma colour scheme on KDE, Yaru on Ubuntu, Adwaita on other GNOME desktops.
 - **Font size** — `Standard` or `Slightly reduced`, which makes every font one
   point smaller (never below 8 pt). It applies immediately.
 
@@ -29,7 +31,9 @@ picked up on the next launch.
 <img src="assets/screens/08b-general-notifications.png" alt="Settings, General page: Notifications" width="616" style="background: #f0f0f0;">
 
 - **Enable system notifications** — show desktop notifications for sync events.
-  Errors and warnings always appear in the application window.
+  Errors and warnings always appear in the application window. On Linux they go
+  through the desktop portal, so they appear even where the desktop shows no tray
+  icon.
 - **Notify me about** — one switch per event: **Errors**, **Warnings**,
   **Connection problems**, **Sync events**, **Devices and role changes**. They are
   greyed out while system notifications are off; the choice is kept.

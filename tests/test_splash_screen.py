@@ -245,7 +245,10 @@ class TestSplashFrame:
             assert match is not None
             return match.group(1).lower()
 
-        assert border_color(themes._light_qss()) != border_color(themes._dark_qss())
+        light, dark = (
+            themes.build_stylesheet(themes.theme_surfaces(dark)) for dark in (False, True)
+        )
+        assert border_color(light) != border_color(dark)
 
 
 class TestSplashVersionLine:

@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib
 
 from PySide6.QtCore import QSettings
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QMessageBox
 
 # ``app_settings`` owns the shared getters (``is_p2p_enabled``) the window reads.
@@ -144,3 +145,34 @@ def _capture(signal) -> list:
     received: list = []
     signal.connect(lambda *args: received.append(args))
     return received
+
+
+def _relative_luminance(color: QColor) -> float:
+    def channel(value: int) -> float:
+        c = value / 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    return (
+        0.2126 * channel(color.red())
+        + 0.7152 * channel(color.green())
+        + 0.0722 * channel(color.blue())
+    )
+
+
+def _contrast_ratio(first: QColor, second: QColor) -> float:
+    """WCAG 2.x contrast ratio between two colours (1.0 to 21.0)."""
+    light = max(_relative_luminance(first), _relative_luminance(second))
+    dark = min(_relative_luminance(first), _relative_luminance(second))
+    return (light + 0.05) / (dark + 0.05)
+
+
+def _every_desktop_surfaces(dark: bool) -> dict[str, object]:
+    """Every built-in desktop look of one brightness, keyed by name (test ids)."""
+    from hsync_desktop import themes
+
+    return {
+        "adwaita": themes._ADWAITA[dark],
+        "yaru": themes._YARU[dark],
+        "breeze": themes._BREEZE[dark],
+        "native": themes._NEUTRAL[dark],
+    }

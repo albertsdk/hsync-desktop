@@ -560,6 +560,16 @@ class TestApplySettingsEnv:
         assert not env.contains("HSYNC_RENDEZVOUS_SERVER_ENDPOINTS")
         assert not env.contains("HSYNC_MAP_DATA_PORT")
 
+    def test_rendezvous_is_not_exported_in_server_mode(self):
+        # Settings keeps the field when the mode switches to server: the
+        # leftover must not reach (and be validated by) the server run.
+        env = self._env_with(
+            {"p2p/enabled": False, "p2p/rendezvous_server_endpoints": "rdv.example.net"}
+        )
+        assert not env.contains("HSYNC_RENDEZVOUS_SERVER_ENDPOINTS")
+        assert not env.contains("HSYNC_MAP_DATA_PORT")
+        assert not env.contains("HSYNC_RENDEZVOUS_SERVER_TRUST")
+
     def test_rendezvous_trust_defaults_to_auto(self):
         env = self._env_with({"p2p/rendezvous_server_endpoints": "rdv.example.net"})
         assert env.value("HSYNC_RENDEZVOUS_SERVER_TRUST") == "auto"

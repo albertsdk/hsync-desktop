@@ -22,6 +22,7 @@ from hsync_desktop.settings import (
     SETTINGS_APP,
     SETTINGS_ORG,
 )
+from hsync_desktop.system_tray import tray_is_reachable
 from hsync_desktop.widgets.dialogs import confirm
 
 
@@ -43,9 +44,13 @@ class LifecycleMixin:
                 self._show_connection_badge_menu()
                 return True
             # The folder icon opens the share's folder; the name opens the share
-            # selector (or Settings while nothing is configured).
+            # selector (or Settings while nothing is configured, which the icon
+            # then does too: it is the placeholder's glyph).
             if obj is getattr(self, "_path_icon_label", None):
-                self._open_active_folder()
+                if self._local_path:
+                    self._open_active_folder()
+                else:
+                    self._on_share_name_clicked()
                 return True
             if obj is getattr(self, "_path_label", None):
                 self._on_share_name_clicked()
@@ -212,7 +217,7 @@ class LifecycleMixin:
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Minimize to tray instead of closing (no notification)."""
-        if self._tray and self._tray.isVisible():
+        if tray_is_reachable(self._tray):
             event.ignore()
             # A dialog still in exec() would keep the window deaf after the
             # tray brings it back: close those flows with the window.
@@ -221,9 +226,11 @@ class LifecycleMixin:
             # Update tray menu to show "Show" instead of "Minimize"
             self._tray.set_window_visible(False)
         else:
-            # No tray available – actually close
+            # No tray host to come back from: closing means quitting. The window
+            # stays open when the user declines the confirmation, or the app
+            # would keep running with no window and no icon.
+            event.ignore()
             self._quit()
-            event.accept()
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         """Keep the overlay toast anchored when the window is resized."""

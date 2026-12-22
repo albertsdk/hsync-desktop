@@ -32,6 +32,7 @@ _STATUS_KEYS = {
     "waiting": "status.waiting",
     "stopping": "status.stopping",
     "error": "status.error",
+    "stopped": "status.stopped",
 }
 
 
@@ -143,6 +144,16 @@ def _make_icon(state: str, *, mask: bool) -> QIcon:
     if mask:
         result.setIsMask(True)
     return result
+
+
+def tray_is_reachable(tray: QSystemTrayIcon | None) -> bool:
+    """Whether *tray* is shown and a tray host can actually display it.
+
+    ``isVisible`` reports only the icon's own flag: with no host (GNOME on
+    Wayland without the AppIndicator extension) it stays ``True`` while nothing
+    is on screen, so neither a hidden window nor a balloon could be reached.
+    """
+    return tray is not None and tray.isVisible() and QSystemTrayIcon.isSystemTrayAvailable()
 
 
 class SystemTray(QSystemTrayIcon):
@@ -276,7 +287,7 @@ class SystemTray(QSystemTrayIcon):
         self.messageClicked.connect(self.notification_clicked.emit)
 
         # Track current status for tooltip updates
-        self._current_status = "disconnected"
+        self._current_status = "stopped"
         # Simulation Mode note in the tooltip (set by the main window).
         self._simulation = False
         # The window's "last sync" wording, mirrored so the tooltip answers the

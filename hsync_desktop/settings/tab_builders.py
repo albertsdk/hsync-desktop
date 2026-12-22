@@ -64,6 +64,10 @@ from hsync_desktop.settings.tab_indices import (
 from hsync_desktop.settings.tab_layout import _CONTENT_MAX_WIDTH, _CenteredColumn
 from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
 from hsync_desktop.widgets.labels import muted_label
+from hsync_desktop.widgets.rendezvous_suggestions import (
+    add_rendezvous_suggestions,
+    known_rendezvous,
+)
 from hsync_desktop.widgets.secret_reveal import add_reveal_toggle
 from hsync_desktop.widgets.sidebar_pages import SidebarPages
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
@@ -255,6 +259,9 @@ def _build_direct_fields(dlg: SettingsDialog) -> None:
     dlg.p2p_rendezvous = QLineEdit(dlg)
     dlg.p2p_rendezvous.setObjectName("p2pRendezvous")
     dlg.p2p_rendezvous.setPlaceholderText("rdv.example.net")
+    dlg._p2p_rendezvous_suggest = add_rendezvous_suggestions(
+        dlg.p2p_rendezvous, known_rendezvous(parent=dlg)
+    )
     dlg._lbl_p2p_rendezvous = QLabel(dlg)
 
     # Trust policy (ADR-0035): how the client authenticates the rendezvous.

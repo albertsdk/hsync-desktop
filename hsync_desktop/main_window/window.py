@@ -40,6 +40,8 @@ from hsync_desktop.main_window.temporary_share import TemporaryShareMixin
 from hsync_desktop.main_window.trust import TrustMixin
 from hsync_desktop.main_window.ui import UiBuildMixin
 from hsync_desktop.notifications import NotificationManager
+from hsync_desktop.platform_ui import uses_desktop_portal
+from hsync_desktop.portal_appearance import AppearanceWatcher
 from hsync_desktop.preview_summary_dialog import PreviewStats
 from hsync_desktop.problems import ProblemRegistry
 from hsync_desktop.settings import (
@@ -58,6 +60,7 @@ from hsync_desktop.system_tray import SystemTray
 from hsync_desktop.themes import (
     THEME_SYSTEM,
     apply_theme,
+    reset_system_accent,
 )
 from hsync_desktop.wizard import SetupWizard
 
@@ -406,6 +409,7 @@ class MainWindow(
         self._file_panel.share_size_changed.connect(self._on_share_size_changed)
         self._file_panel.scan_found_new_files.connect(self._on_files_added_on_disk)
         self._file_panel.import_finished.connect(self._on_import_finished)
+        self._file_panel.setup_requested.connect(self._open_setup_wizard)
         # Engine errors are always mirrored into the log panel; a start failure
         # additionally raises a modal dialog (see `_start_engine`). The handler
         # also owns the outcome of a scoped Send/Receive failure.
@@ -471,6 +475,11 @@ class MainWindow(
         QGuiApplication.styleHints().colorSchemeChanged.connect(
             self._on_system_color_scheme_changed
         )
+        # Linux runs a platform theme that never reports the scheme, nor the
+        # accent: the desktop portal announces both instead.
+        if uses_desktop_portal():
+            self._appearance_watcher = AppearanceWatcher(parent=self)
+            self._appearance_watcher.changed.connect(self._on_desktop_appearance_changed)
 
     # ── Slots ────────────────────────────────────────────────────────────
 
@@ -479,9 +488,23 @@ class MainWindow(
         """Re-apply the theme when the desktop scheme changes (system default)."""
         if get_theme_setting() != THEME_SYSTEM:
             return
+        self._reapply_theme()
+
+    @Slot()
+    def _on_desktop_appearance_changed(self) -> None:
+        """The desktop portal reported a new scheme or accent (Linux).
+
+        The accent colours the light and dark themes as well, so the theme is
+        re-applied whatever the setting; a fixed light/dark keeps its scheme.
+        """
+        reset_system_accent()
+        self._reapply_theme()
+
+    def _reapply_theme(self) -> None:
+        """Apply the theme setting again and recolour what does not follow it."""
         app = QApplication.instance()
         if app:
-            theme = apply_theme(app, THEME_SYSTEM)  # type: ignore[arg-type]
+            theme = apply_theme(app, get_theme_setting())  # type: ignore[arg-type]
             self._refresh_icons_for_theme()
             if theme != self._log_theme:
                 self._log_theme = theme

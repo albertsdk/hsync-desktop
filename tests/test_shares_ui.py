@@ -462,7 +462,7 @@ class TestSelectorChrome:
     def test_the_selector_keeps_a_single_arrow(self, window, tmp_path):
         from PySide6.QtCore import Qt
 
-        from hsync_desktop.themes import _dark_qss, _light_qss
+        from hsync_desktop.themes import build_stylesheet, theme_surfaces
 
         _configure(window, tmp_path, bucket="team")
 
@@ -472,7 +472,7 @@ class TestSelectorChrome:
         assert window._shares_button.arrowType() == Qt.ArrowType.NoArrow
         assert window._shares_button.text() == "team ▾"
         assert window._btn_details.text().endswith(" ▾")
-        for qss in (_light_qss(), _dark_qss()):
+        for qss in (build_stylesheet(theme_surfaces(dark)) for dark in (False, True)):
             assert "QToolButton#sharesButton::menu-indicator" in qss
             assert "QToolButton#btnDetails::menu-indicator" in qss
 

@@ -114,22 +114,23 @@ RESTING_STATUSES = frozenset(
 )
 
 
-# Status colors for the file table. The light-theme palette is deliberately
-# darker than the material 400 shades: on a white background the green, amber
-# and blue were hard to read. The dark-theme palette keeps the brighter shades.
+# Status colors for the file table. Every non-muted status reaches 4.5:1 (WCAG
+# AA text) on both row backgrounds of its theme (Base and AlternateBase):
+# ``tests/test_file_panel.py::TestStatusColors``. Excluded and direction-blocked
+# rows are deliberately greyed like inactive controls.
 STATUS_COLORS = {
     TransferStatus.LOCAL: QColor(97, 97, 97),  # Gray 700
-    TransferStatus.SYNCED: QColor(46, 125, 50),  # Green 800 (#2e7d32)
-    TransferStatus.TO_DOWNLOAD: QColor(0, 131, 143),  # Cyan 800 (#00838f)
-    TransferStatus.TO_UPLOAD: QColor(239, 108, 0),  # Orange 800 (#ef6c00)
+    TransferStatus.SYNCED: QColor(45, 123, 49),  # Green 800, darkened (#2d7b31)
+    TransferStatus.TO_DOWNLOAD: QColor(0, 119, 130),  # Cyan 800, darkened (#007782)
+    TransferStatus.TO_UPLOAD: QColor(176, 79, 0),  # Orange 800, darkened (#b04f00)
     TransferStatus.TO_DELETE: QColor(198, 40, 40),  # Red 800 (#c62828)
     TransferStatus.TO_RENAME: QColor(106, 27, 154),  # Purple 800 (#6a1b9a)
     TransferStatus.DOWNLOADING: QColor(21, 101, 192),  # Blue 800 (#1565c0)
-    TransferStatus.UPLOADING: QColor(166, 124, 0),  # Dark amber (#a67c00)
+    TransferStatus.UPLOADING: QColor(138, 101, 0),  # Dark amber (#8a6500)
     TransferStatus.DELETED: QColor(198, 40, 40),  # Red 800
     TransferStatus.QUEUED: QColor(97, 97, 97),  # Gray 700
     TransferStatus.TRANSFERRING: QColor(21, 101, 192),  # Blue 800
-    TransferStatus.COMPLETED: QColor(46, 125, 50),  # Green 800
+    TransferStatus.COMPLETED: QColor(45, 123, 49),  # Green 800, darkened
     TransferStatus.ERROR: QColor(198, 40, 40),  # Red 800
     # A wait like QUEUED: the engine owns the path and will retry it.
     TransferStatus.DEFERRED: QColor(97, 97, 97),  # Gray 700
@@ -140,21 +141,22 @@ STATUS_COLORS = {
     TransferStatus.TO_UPLOAD_BLOCKED: QColor(130, 130, 130),  # Gray 500
 }
 
-# Brighter variants for the dark theme (material 400 shades).
+# Brighter variants for the dark theme (material 400 shades; red and purple
+# one or two steps lighter, the 400 shades fell below 4.5:1 on #2d2d2d).
 STATUS_COLORS_DARK = {
     TransferStatus.LOCAL: QColor(158, 158, 158),  # Gray 400
     TransferStatus.SYNCED: QColor(102, 187, 106),  # Green 400 (#66bb6a)
     TransferStatus.TO_DOWNLOAD: QColor(38, 198, 218),  # Cyan 400 (#26c6da)
     TransferStatus.TO_UPLOAD: QColor(255, 167, 38),  # Orange 400 (#ffa726)
-    TransferStatus.TO_DELETE: QColor(239, 83, 80),  # Red 400 (#ef5350)
-    TransferStatus.TO_RENAME: QColor(171, 71, 188),  # Purple 400 (#ab47bc)
+    TransferStatus.TO_DELETE: QColor(229, 115, 115),  # Red 300 (#e57373)
+    TransferStatus.TO_RENAME: QColor(206, 147, 216),  # Purple 200 (#ce93d8)
     TransferStatus.DOWNLOADING: QColor(66, 165, 245),  # Blue 400 (#42a5f5)
     TransferStatus.UPLOADING: QColor(255, 202, 40),  # Amber 400 (#ffca28)
-    TransferStatus.DELETED: QColor(239, 83, 80),  # Red 400
+    TransferStatus.DELETED: QColor(229, 115, 115),  # Red 300
     TransferStatus.QUEUED: QColor(158, 158, 158),  # Gray 400
     TransferStatus.TRANSFERRING: QColor(66, 165, 245),  # Blue 400
     TransferStatus.COMPLETED: QColor(102, 187, 106),  # Green 400
-    TransferStatus.ERROR: QColor(239, 83, 80),  # Red 400
+    TransferStatus.ERROR: QColor(229, 115, 115),  # Red 300
     TransferStatus.DEFERRED: QColor(158, 158, 158),  # Gray 400
     TransferStatus.EXCLUDED: QColor(158, 158, 158),  # Gray 400
     TransferStatus.TO_DOWNLOAD_BLOCKED: QColor(158, 158, 158),  # Gray 400

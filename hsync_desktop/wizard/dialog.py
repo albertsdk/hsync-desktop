@@ -8,8 +8,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import cast
 
-from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer
+from PySide6.QtGui import QIcon, QShowEvent
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
@@ -77,11 +77,15 @@ __all__ = ["SetupWizard"]
 
 _SUCCESS_INDEX = 4
 
+# The opening size; the first show grows its height to the tallest page.
+_DEFAULT_SIZE = QSize(740, 620)
+# Each page asks its question; the step name is already the stepper's
+# highlighted label, and repeating it as the title said the same thing twice.
 _PAGE_TITLE_KEYS = (
-    "wizard.step.mode",
-    "wizard.step.folder",
-    "wizard.step.connection",
-    "wizard.step.review",
+    "wizard.heading.mode",
+    "wizard.heading.folder",
+    "wizard.heading.connection",
+    "wizard.heading.review",
 )
 
 
@@ -157,7 +161,7 @@ class SetupWizard(QDialog):
         self._stack = QStackedWidget()
         self.mode_page = ModePage()
         self.folder_page = FolderPage()
-        self.connection_page = ConnectionPage()
+        self.connection_page = ConnectionPage(self._settings)
         self.review_page = ReviewPage()
         self.success_page = SuccessPage()
         self._pages = [self.mode_page, self.folder_page, self.connection_page, self.review_page]
@@ -208,7 +212,8 @@ class SetupWizard(QDialog):
         self._retranslate()
         self._update_footer()
         self.setMinimumSize(640, 480)
-        self.resize(740, 620)
+        self.resize(_DEFAULT_SIZE)
+        self._fitted_to_pages = False
 
     # ── draft lifecycle ──────────────────────────────────────────────────
     def _prefill_from_settings(self) -> None:
@@ -452,6 +457,47 @@ class SetupWizard(QDialog):
         if self._step < len(_PAGE_TITLE_KEYS):
             self._page_title.setText(tr(_PAGE_TITLE_KEYS[self._step]))
         self._update_footer()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if not self._fitted_to_pages:
+            self._fitted_to_pages = True
+            # A size chosen before the first show (a caller, a test) wins.
+            if self.size() == _DEFAULT_SIZE:
+                self._fit_height_to_pages()
+
+    def _fit_height_to_pages(self) -> None:
+        """Grow once so the tallest page fits without scrolling, within the screen.
+
+        The fixed 620 px opened the Purpose page with its last card behind a
+        scroll bar, on a screen with room to spare. A page that grows later
+        (or a short screen) still scrolls.
+        """
+        viewport = self._stack_scroll.viewport()
+        width = viewport.width()
+        need = max(
+            page.heightForWidth(width) if page.hasHeightForWidth() else page.sizeHint().height()
+            for page in [*self._pages, self.success_page]
+        )
+        deficit = need - viewport.height()
+        if deficit <= 0:
+            return
+        height = self.height() + deficit
+        screen = self.screen()
+        top = None
+        if screen is not None:
+            # Leave room for the title bar and the panels around the work area.
+            area = screen.availableGeometry()
+            height = min(height, int(area.height() * 0.9))
+            top = area.top()
+        grow = height - self.height()
+        if grow <= 0:
+            return
+        # Qt centred the dialog before this show event: keep it centred.
+        y = self.y() - grow // 2
+        # ``move`` takes the frame position, as ``y()`` reports it.
+        self.move(self.x(), y if top is None else max(top, y))
+        self.resize(self.width(), height)
 
     def closeEvent(self, event) -> None:
         self._save_draft()

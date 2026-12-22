@@ -11,8 +11,10 @@ Before you start, install the app with one of the methods in
 ## 1. Open the setup wizard
 
 On the first launch, with no folder configured yet, the **Setup wizard** opens by
-itself. If you closed it, open it again from **Help → Setup wizard**, from the
-tray menu, or by clicking the folder placeholder in the main window.
+itself. If you closed it (**Do this later**), the empty file list says that no
+folder is synced yet and offers **Set up sync…**; the wizard is also in
+**Help → Setup wizard**, in the tray menu, and behind the folder placeholder in
+the main window.
 
 ## 2. Choose what you want to do
 

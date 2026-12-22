@@ -24,7 +24,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 | Workers | `hsync_desktop/file_panel/workers.py::DirectoryScanWorker`, `::ImportWorker`, `::ExclusionScanWorker` | off-thread scan / drag-drop import / exclusion walk |
 | Dialogs | `hsync_desktop/preview_summary_dialog.py::PreviewSummaryDialog`, `hsync_desktop/trash_dialog.py::TrashDialog`, `hsync_desktop/trusted_keys.py::TrustedKeysDialog`, `hsync_desktop/engine_command_dialog.py::EngineCommandDialog`, `hsync_desktop/about_dialog.py::AboutDialog`, `hsync_desktop/splash_screen.py::SplashScreen` | modal/secondary surfaces |
 | Problems & warnings | `hsync_desktop/problems.py::ProblemRegistry`, `hsync_desktop/warnings.py::warning_text`, `hsync_desktop/warnings.py::remedy_text` | what still holds (badge) and its localized wording |
-| Notifications | `hsync_desktop/notifications.py::NotificationManager`, `hsync_desktop/notification_batch.py::SyncNotificationBatch`, `hsync_desktop/foreground.py::app_in_foreground`, `hsync_desktop/system_tray.py::SystemTray` | OS notifications, coalescing, pause, tray menu |
+| Notifications | `hsync_desktop/notifications.py::NotificationManager`, `hsync_desktop/notification_batch.py::SyncNotificationBatch`, `hsync_desktop/foreground.py::app_in_foreground`, `hsync_desktop/system_tray.py::SystemTray`, `hsync_desktop/portal_notifications.py::PortalNotifier` | OS notifications (portal first on Linux/BSD), coalescing, pause, tray menu |
 | Updates | `hsync_desktop/updates.py::should_check`, `hsync_desktop/release_assets.py::package_url` | release check (ADR-0048) |
 | Presentation | `hsync_desktop/themes.py`, `hsync_desktop/icons.py`, `hsync_desktop/fonts.py`, `hsync_desktop/i18n.py`, `hsync_desktop/log_style.py`, `hsync_desktop/ansi.py`, `hsync_desktop/widgets/dialogs.py`, `hsync_desktop/widgets/links.py` | themes, icons, fonts, locale, log colours, shared dialog/link builders |
 
@@ -150,7 +150,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 - **P2P roster** (`hsync_desktop/group_roster.py::GroupRosterView`) is the master's
   `GroupPresence` snapshot: labels from the roster, disambiguated and sanitized
   (`EventsMixin._clean_label`), capped at `ROSTER_DISPLAY_CAP`; a stale roster after a
-  drop reads `–` with `roster.stale_tip` so an N/M is never presented as current.
+  drop reads `—` with `roster.stale_tip` so an N/M is never presented as current.
   A device is *up to date* only from a completed pass with zero backlog. Server mode
   counts share **accounts** with a live WebSocket (admins excluded).
 - **Master role changes**: a takeover by a `prefer_master` peer is logged only; a genuine
@@ -358,7 +358,13 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   set changes** (`restoreState` does not validate section count). Name is pinned first and
   `Fixed`, sized to the leftover width with a readable floor (`name_floor()`); window-driven
   Name resizes are not persisted; the sort indicator is cleared after restore (sort is
-  never persisted). `MainWindow._fit_table_width` grows the window once by the deficit,
+  never persisted). Status and Modified also have a content floor
+  (`FileTransferTable._content_floor`: the ordinary status vocabulary plus
+  `detail.synced_stale`, which every synced row reads until connected, the three
+  `format_mtime` forms) applied on fit, language and font change, because their widths are
+  seeded once from a list that still reads "Local"; rarer long statuses may elide and carry
+  the full text as tooltip. Each header takes its column's alignment
+  (`FileTransferModel.headerData`; windows11 centres it otherwise), Progress centred over its bar. `MainWindow._fit_table_width` grows the window once by the deficit,
   clamped to the screen, and never fights a manual resize. Headers re-localize and widen to
   their hint on language change (`_ensure_readable_headers`).
 - **Folder rows are synthetic aggregates.** A folder is described by its children
@@ -461,6 +467,10 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   `hsync_desktop/widgets/dialogs.py::dialog_parent` (the active modal), else they stack
   *behind* it. Rules enforcing "one folder per share" are in [settings.md](settings.md).
   Per-share log buffers are bounded (`_buffer_log_lines`, `_set_log_share`).
+- **Stopped is a display state** (`EventsMixin._displayed_status`): with no engine running, an
+  empty or `disconnected` link reads `status.stopped` with the neutral `themes.py::COLOR_STOPPED`
+  (bar and tray). The link state itself stays `disconnected`, which the connectivity badge
+  derives from; red `Disconnected` is kept for a link lost during a run.
 - **Status bar levels**: level 1 keeps the link dot, sync-state label (clickable → Compare only
   while `pending`/`pending_other`, so the bar never starts a run by accident), Simulation and
   Deletions badges, problems badge and **Details ▾**; everything else is reparented into the
@@ -601,7 +611,13 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   WCAG 2.2 targets (`table_row_height`, 24 px root-icon click target), keyboard-reachable
   equivalents for every context-menu action, accessible names stay plain text.
 - **Platform split** (`hsync_desktop/platform_ui.py::uses_native_style`): Windows/macOS keep the native style and get only the object-name rules `themes.py::_APP_QSS`; elsewhere the palette plus `themes.py::_GENERIC_WIDGET_QSS` (any rule on a Qt widget class switches that class to the stylesheet engine). `apply_theme` returns the effective theme.
+- **Linux scheme and accent**: the `generic` platform theme reports neither, so the accent is read from the host (`hsync_desktop/themes.py::_linux_desktop_accent`: GNOME `accent-color`, Plasma `kdeglobals`) and both are followed live through the portal's `SettingChanged` (`hsync_desktop/portal_appearance.py::AppearanceWatcher` → `MainWindow._on_desktop_appearance_changed`, which drops the cached accent via `themes.py::reset_system_accent`). Tests never see the host accent or surfaces (`tests/conftest.py::_no_host_desktop_colours`).
+- **Linux surfaces** (`hsync_desktop/themes.py::theme_surfaces`): Qt gets no desktop colours under `generic` and libadwaita publishes none, so the backgrounds come from the identified desktop (`::_linux_desktop_surfaces`): the Plasma scheme from `kdeglobals` over Breeze's defaults (`::_kde_surfaces`; a scheme of the other brightness gives that Breeze variant), Yaru when GNOME's `gtk-theme` names it (Ubuntu), stock Adwaita otherwise; Windows/macOS use `::_NEUTRAL`. Lines, hover fills and dimmed text are derived from the surfaces in `::build_stylesheet` (text mixed into the window), never fixed greys. Dark views are darker than the cards, so a field on a card (`QGroupBox QLineEdit` …, Fusion only) is the card lifted by its text, as libadwaita fills entries; `tests/test_themes.py::TestSurfaceContrast` holds every look to WCAG.
+- **Text on the accent** (`hsync_desktop/themes.py::on_accent_color`): white while it keeps 3:1 (what the desktops draw on their own accents), dark on a light accent (Windows' dark-mode accents, Breeze blue, macOS yellow). It feeds `HighlightedText`, every QSS `{on_accent}` and the Start glyph; never hard-code `#FFFFFF` on an accent fill. The Fusion `QToolTip` takes each palette's `ToolTipBase`/`ToolTipText`.
 - **Translucent palette roles**: Windows 11's palette has alpha in text roles (`PlaceholderText`); a custom-painted widget that blends colours must carry alpha (`widgets/toggle_switch.py::ToggleSwitch.paintEvent`), or the colour turns solid black/white.
+- **macOS conventions**: the file actions take Finder's keys (`hsync_desktop/main_window/ui.py::_file_action_shortcuts`: Return renames, ⌘⌫ trashes, ⌘I is Properties), and a Dock click shows a window hidden to the menu bar (`hsync_desktop/main.py::_install_dock_reopen`, on `applicationStateChanged`: Qt has no reopen signal).
+- **No folder yet**: `FilePanel.set_setup_prompt_visible` (driven by `MainWindow._update_path_display`, never during a temporary session) lays a welcome with a primary **Set up sync…** over the empty list, so putting off the first-run wizard leaves a way back on screen. Muted labels use the `mutedHint` QSS rule, not a copied palette (a copy keeps the startup theme). The wizard opens at its default size grown once to the tallest page (`SetupWizard._fit_height_to_pages`, capped by the screen), and each page's title is its question (`wizard.heading.*`), not the stepper's step name.
+- **A shown tray icon is not a reachable one** (`hsync_desktop/system_tray.py::tray_is_reachable`): `QSystemTrayIcon.isVisible` stays true with no tray host (GNOME on Wayland without AppIndicator). Close-to-tray and the tray balloon require a host; without one, closing quits (the window stays if the confirmation is declined) and notifications go through `hsync_desktop/portal_notifications.py::PortalNotifier`, which is tried first on every `platform_ui.py::uses_desktop_portal` platform. The portal is used because PySide6 cannot marshal the `uint` arguments of `org.freedesktop.Notifications.Notify`. Tests assume a host (`tests/conftest.py::_tray_host_present`).
 - **Tray icon** (`hsync_desktop/system_tray.py::_make_icon`, `::_icon_state`): the app icon when linked, greyed when idle, amber/red corner badge while waiting/failing; on macOS a monochrome template mask (`hsync-mark.svg`) whose state is a shape (dimmed, ring, dot).
 - **Accessible names**: `hsync_desktop/widgets/accessibility.py::label_icon_button` / `::label_line_edit` name icon-only buttons and placeholder-only fields (and Qt's clear buttons, `action.clear_text`; `FilePanel._sync_clear_button` re-labels after toggling). `tests/test_accessibility.py` fails on any unnamed button, field, combo or spin box in the main window and Settings.
 - **Counted units in spin boxes** ("30 days"): `hsync_desktop/settings/form_helpers.py::set_count_unit` / `::refresh_count_units` set prefix/suffix from `hsync_desktop/i18n.py::count_affixes` (`settings.trash_retention_days`).

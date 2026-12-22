@@ -10,7 +10,7 @@ from collections.abc import Iterator
 import pytest
 
 from hsync_desktop.i18n import tr
-from hsync_desktop.system_tray import SystemTray
+from hsync_desktop.system_tray import SystemTray, tray_is_reachable
 
 
 @pytest.fixture
@@ -130,7 +130,7 @@ class TestMenuEntries:
     """The menu names the state and offers the navigation and info entries."""
 
     def test_the_state_line_names_the_link(self, tray):
-        assert tray._act_status.text() == tr("status.disconnected")
+        assert tray._act_status.text() == tr("status.stopped")
         assert not tray._act_status.isEnabled()
 
         tray.update_status("connected")
@@ -169,7 +169,7 @@ class TestMenuEntries:
         labels = [a.text() for a in actions]
 
         assert labels == [
-            tr("status.disconnected"),
+            tr("status.stopped"),
             tr("tray.show"),
             tr("tray.open_folder"),
             tr("tray.start"),
@@ -264,4 +264,27 @@ class TestTrayIcon:
         assert badge.name().upper() == tray_mod.COLOR_DISCONNECTED.name().upper()
 
     def test_initial_tooltip_is_translated(self, tray):
-        assert tr("status.disconnected") in tray.toolTip()
+        assert tr("status.stopped") in tray.toolTip()
+
+
+class TestTrayReachability:
+    """A shown icon is reachable only when a tray host can display it."""
+
+    def test_a_shown_icon_with_a_host_is_reachable(self, tray):
+        tray.show()
+        assert tray_is_reachable(tray) is True
+
+    def test_a_shown_icon_without_a_host_is_not(self, tray, monkeypatch):
+        # GNOME on Wayland without the AppIndicator extension.
+        from PySide6.QtWidgets import QSystemTrayIcon
+
+        monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: False))
+        tray.show()
+
+        assert tray.isVisible() is True
+        assert tray_is_reachable(tray) is False
+
+    def test_a_hidden_icon_or_no_icon_is_not(self, tray):
+        tray.hide()
+        assert tray_is_reachable(tray) is False
+        assert tray_is_reachable(None) is False

@@ -4,9 +4,10 @@
 """
 System notification manager for HSYNC Desktop.
 
-Uses QSystemTrayIcon.showMessage for cross-platform desktop
-notifications (balloon tips on Windows, notification centre on
-macOS, libnotify on Linux).
+Uses QSystemTrayIcon.showMessage on Windows and macOS (balloon tips,
+notification centre). On Linux and the BSDs the XDG desktop portal comes first
+(``hsync_desktop/portal_notifications.py``): a tray host is optional there, and
+the tray balloon is only the fallback when the portal is missing.
 
 Policy:
 - One notification per *burst* of sync activity, never one per file.
@@ -33,6 +34,8 @@ from hsync_desktop.notification_batch import (
     SYNC_NOTIFY_MIN_INTERVAL_S,
     SyncNotificationBatch,
 )
+from hsync_desktop.portal_notifications import PortalNotifier
+from hsync_desktop.system_tray import tray_is_reachable
 
 
 class NotificationManager:
@@ -43,8 +46,11 @@ class NotificationManager:
         tray_icon: QSystemTrayIcon,
         is_foreground: Callable[[], bool] | None = None,
         now: Callable[[], float] = monotonic,
+        portal: PortalNotifier | None = None,
     ) -> None:
         self._tray = tray_icon
+        # Preferred over the tray balloon where the platform offers it.
+        self._portal = portal
         # ``True`` while the main window is focused: routine events are then
         # already on screen, so their system notification is skipped.
         self._is_foreground = is_foreground or (lambda: False)
@@ -110,15 +116,16 @@ class NotificationManager:
         tray pause is in effect, errors included: a pause is the user asking for
         silence, and the badge plus the log panel keep the fact on record.
         """
-        if not self._enabled or not self._tray.isVisible():
-            return
-        if self.paused:
+        if not self._enabled or self.paused:
             return
         if category not in self._categories:
             return
         if self._is_foreground():
             return
-        self._tray.showMessage(title, message, icon, duration_ms)
+        if self._portal is not None and self._portal.show(title, message, icon):
+            return
+        if tray_is_reachable(self._tray):
+            self._tray.showMessage(title, message, icon, duration_ms)
 
     # ── Convenience helpers ──────────────────────────────────────────────
 

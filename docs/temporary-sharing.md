@@ -45,7 +45,10 @@ or you can point the wizard at an existing folder.
 5. On **Reach**, choose one of:
    - **Local network only** (default).
    - **Use a saved discovery server**: pick one from the servers your saved
-     configurations use (offered only when at least one does).
+     Direct-mode configurations use or that this device already trusts (see
+     **Manage trusted servers & devices**); offered only when there is at
+     least one. A server that a server-mode configuration still holds from
+     before its mode changed is not listed.
    - **Use another discovery server**: type it for this session only — it is
      never saved. When you continue, HSYNC checks that the server answers
      (**Checking…**); if it does not, the step stays open so you can fix the

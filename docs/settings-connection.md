@@ -70,7 +70,10 @@ This is where devices on **different networks** are told how to find each other.
 - **Search servers (optional)** — the address of one or more search servers (an
   HSYNC Rendezvous): `host`, `host:port`, `[IPv6]` or `[IPv6]:port`, several
   separated by commas. Leave it empty to find devices on the local network only
-  (mDNS).
+  (mDNS). While you type, the field suggests the search servers this device
+  already knows: those your other Direct-mode configurations use and those it
+  already trusts. The cloud button inside the field lists them all; the setup
+  wizard's search-server field offers the same list.
 - **Identity check** — how the app checks the search server's identity before
   trusting it: `Automatic (recommended)` (default: uses a saved fingerprint, else
   a certificate the system trusts, else remembers the first one it sees),

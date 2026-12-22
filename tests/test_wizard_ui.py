@@ -597,6 +597,28 @@ class TestReviewChecks:
 
 
 class TestLayoutImprovements:
+    def test_the_title_asks_the_page_question_not_the_step_name(self, wizard):
+        """The stepper already names the step; the title says what to decide."""
+        wizard.show()
+
+        assert wizard._page_title.text() == tr("wizard.heading.mode")
+        assert wizard._page_title.text() != tr("wizard.step.mode")
+
+    def test_the_first_page_opens_without_scrolling(self, wizard, qtbot):
+        wizard.show()
+        qtbot.wait(50)
+
+        bar = wizard._stack_scroll.verticalScrollBar()
+        assert bar.maximum() == 0
+
+    def test_the_fit_never_outgrows_the_screen(self, wizard, qtbot, monkeypatch):
+        page = wizard.mode_page
+        monkeypatch.setattr(page, "heightForWidth", lambda width: 10_000)
+        wizard.show()
+        qtbot.wait(50)
+
+        assert wizard.height() <= wizard.screen().availableGeometry().height()
+
     def test_mode_card_exposes_selected_property(self, wizard):
         backup = wizard.mode_page._cards[WizardMode.BACKUP]
         lan = wizard.mode_page._cards[WizardMode.LAN_SYNC]
@@ -674,7 +696,7 @@ class TestLayoutImprovements:
 
     def test_page_title_follows_the_step(self, wizard):
         wizard._set_step(2)
-        assert wizard._page_title.text() == tr("wizard.step.connection")
+        assert wizard._page_title.text() == tr("wizard.heading.connection")
 
     def test_each_step_is_centred_in_its_cell(self, wizard):
         stepper = wizard._stepper

@@ -11,6 +11,7 @@ import shutil
 import subprocess
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from time import time
 
@@ -232,6 +233,29 @@ _MUTED_ROW_STATUSES = frozenset(
 )
 
 _FITTED_COLUMNS = (COL_SIZE, COL_TYPE, COL_MODIFIED, COL_STATUS, COL_ETA, COL_SPEED)
+
+# Statuses a row passes through in an ordinary cycle. The Status column is never
+# narrower than the widest of them, so a classification arriving after the
+# widths were fitted (on a list that still read "Local") is not elided to
+# "To …". The rarer, longer labels (deferred, blocked, excluded, the offline
+# "synced") may still elide: their cells carry the full text as a tooltip.
+_STATUS_FLOOR_STATUSES = (
+    TransferStatus.LOCAL,
+    TransferStatus.SYNCED,
+    TransferStatus.TO_DOWNLOAD,
+    TransferStatus.TO_UPLOAD,
+    TransferStatus.TO_DELETE,
+    TransferStatus.TO_RENAME,
+    TransferStatus.DOWNLOADING,
+    TransferStatus.UPLOADING,
+    TransferStatus.DELETED,
+    TransferStatus.QUEUED,
+    TransferStatus.TRANSFERRING,
+    TransferStatus.COMPLETED,
+    TransferStatus.ERROR,
+)
+# Horizontal room around a cell's text (item margins plus the focus frame), px.
+_CELL_TEXT_PADDING = 16
 # The row icon is the file type; the operation glyph gets its own slot after
 # it, so the type icons stay aligned whether or not the row has an operation.
 _TABLE_ICON_PX = 16
@@ -407,6 +431,16 @@ class FileTransferModel(QAbstractTableModel):
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             key = _COLUMN_KEYS[section]
             return tr(key) if key else ""
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.TextAlignmentRole:
+            # The header sits over its column's values; native styles
+            # (windows11) centre it otherwise. Progress is a bar across the
+            # cell, so its title is centred, which also keeps it apart from
+            # the right-aligned Modified next to it.
+            if section == COL_PROGRESS:
+                return int(Qt.AlignmentFlag.AlignCenter)
+            return self._alignment(section) or int(
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+            )
         return None
 
     def data(self, index: QModelIndex | QPersistentModelIndex, role=Qt.ItemDataRole.DisplayRole):
@@ -681,7 +715,10 @@ class FileTransferModel(QAbstractTableModel):
         ):
             return self._stale_synced_tooltip()
         if not is_folder:
-            return None
+            if col != COL_STATUS:
+                return None
+            # The longer, rarer labels may be elided (``_STATUS_FLOOR_STATUSES``).
+            return self._row_status(transfer, folder_data, is_folder)[0] or None
         count = (folder_data or {}).get("count", 0)
         if col == COL_SIZE:
             # The Size cell shows bytes; the item count on hover explains it (and
@@ -1330,10 +1367,35 @@ class FileTransferTable(QTableView):
         for col in range(self._model.columnCount()):
             if col == COL_NAME or header.isSectionHidden(col):
                 continue
-            needed = header.sectionSizeHint(col) + 8
+            needed = max(header.sectionSizeHint(col) + 8, self._content_floor(col))
             if header.sectionSize(col) < needed:
                 header.resizeSection(col, needed)
         self._stretch_name_column()
+
+    def _content_floor(self, col: int) -> int:
+        """Width the ordinary content of *col* needs in the current language and font.
+
+        Status and Modified have a known shape (a finite vocabulary, the three
+        forms of ``format_mtime``), so a later value or a font change never
+        elides them; other columns have no floor beyond their header.
+        """
+        if col == COL_STATUS:
+            texts = [tr(STATUS_TEXT_KEYS[status]) for status in _STATUS_FLOOR_STATUSES]
+            texts.extend(tr(key) for key in _FOLDER_STATUS_KEYS.values())
+            # Partial device coverage appends " · holders/devices" (``_row_status``).
+            texts.append(f"{tr(STATUS_TEXT_KEYS[TransferStatus.SYNCED])} · 9/9")
+            # Every synced row reads this while the client is not connected,
+            # which includes each launch until the first run.
+            texts.append(tr("detail.synced_stale"))
+        elif col == COL_MODIFIED:
+            now = time()
+            # Two-digit day, month and hour: the widest full date of a year.
+            widest_date = datetime(datetime.now().year - 1, 12, 28, 22, 58).timestamp()
+            texts = [format_mtime(now), format_mtime(now - 86400), format_mtime(widest_date)]
+        else:
+            return 0
+        metrics = self.fontMetrics()
+        return max(metrics.horizontalAdvance(text) for text in texts) + _CELL_TEXT_PADDING
 
     def _size_columns_to_contents(self) -> None:
         """Seed sensible widths from the content, once, before user resizing.
@@ -1352,7 +1414,8 @@ class FileTransferTable(QTableView):
         try:
             for col in _FITTED_COLUMNS:
                 width = max(self.sizeHintForColumn(col), header.sectionSizeHint(col)) + 8
-                header.resizeSection(col, max(width, _MIN_COLUMN_WIDTH))
+                width = max(width, _MIN_COLUMN_WIDTH, self._content_floor(col))
+                header.resizeSection(col, width)
             self._columns_sized = True
         finally:
             self._restoring_columns = was_restoring

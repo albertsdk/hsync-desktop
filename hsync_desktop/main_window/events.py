@@ -34,6 +34,7 @@ from hsync_desktop.sync_stamp import SyncStamp, format_absolute, save_stamp
 from hsync_desktop.themes import (
     COLOR_CONNECTED,
     COLOR_DISCONNECTED,
+    COLOR_STOPPED,
     COLOR_WAITING,
 )
 
@@ -145,6 +146,7 @@ _STATUS_LABELS = {
     "waiting": ("status.waiting", COLOR_WAITING),
     "stopping": ("status.stopping", COLOR_WAITING),
     "error": ("status.error", COLOR_DISCONNECTED),
+    "stopped": ("status.stopped", COLOR_STOPPED),
 }
 
 
@@ -243,6 +245,11 @@ class EventsMixin:
         status = self._link_status
         if status in _LINK_PENDING_STATUSES and self._transfer_in_flight():
             return "transferring"
+        if status in ("", "disconnected") and not self._engine.is_running:
+            # Nothing was asked to connect: "Disconnected" in red reads as a
+            # failure. The link state itself stays ``disconnected`` (the
+            # connectivity badge derives from it).
+            return "stopped"
         return status
 
     def _render_status_label(self) -> None:
@@ -723,7 +730,7 @@ class EventsMixin:
             self._peers_label.setText(f"{view.connected}/{view.known}")
         else:
             # Never show an old N/M as if it were current.
-            self._peers_label.setText("–")
+            self._peers_label.setText("—")
         self._peers_total = view.known
         self._peers_connected = view.connected
         rows: list[str] = []
@@ -750,7 +757,7 @@ class EventsMixin:
             self._group_roster = stale
             self._render_group_roster(stale)
         else:
-            self._peers_label.setText("–")
+            self._peers_label.setText("—")
             if self._p2p_enabled:
                 self._peers_label.setToolTip(tr("roster.unavailable_tip"))
             else:

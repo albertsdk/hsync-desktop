@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from collections import deque
 
 from hsync_common.format import format_bytes
@@ -67,6 +68,7 @@ from hsync_desktop.settings import (
 from hsync_desktop.sync_stamp import format_absolute, to_display
 from hsync_desktop.themes import (
     THEME_LIGHT,
+    on_accent_color,
 )
 from hsync_desktop.ui.loader import load_ui_widget
 from hsync_desktop.warnings import remedy_text, warning_text
@@ -84,6 +86,27 @@ def _standard_shortcuts(standard: QKeySequence.StandardKey, fallback: str) -> li
     """
     bindings = list(QKeySequence.keyBindings(standard))
     return bindings or [QKeySequence(fallback)]
+
+
+def _file_action_shortcuts(platform: str | None = None) -> dict[str, list[str]]:
+    """The file actions' keys: Finder's on macOS, Explorer's and Files' elsewhere.
+
+    Qt maps ``Ctrl`` to Command on macOS, so ``Ctrl+Backspace`` is ⌘⌫. In
+    Finder Return renames, so opening there is ⌘O or ⌘↓.
+    """
+    if (platform or sys.platform) == "darwin":
+        return {
+            "open": ["Ctrl+O", "Ctrl+Down"],
+            "rename": ["Return"],
+            "trash": ["Ctrl+Backspace"],
+            "properties": ["Ctrl+I"],
+        }
+    return {
+        "open": ["Return", "Ctrl+O"],
+        "rename": ["F2"],
+        "trash": ["Delete"],
+        "properties": ["Alt+Return"],
+    }
 
 
 def _pin_menu_roles(menubar: QMenuBar) -> None:
@@ -325,25 +348,18 @@ class UiBuildMixin:
         self._path_label.installEventFilter(self)
         self._path_label.setCursor(Qt.CursorShape.PointingHandCursor)
 
-        # Insert widgets into the actionBarLayout
-        # Layout order: ... [folder-icon] [path-label] [sync-dir-icon] [remote-icon] [remote-label] [browse-btn] ...
-        central = self.centralWidget()
-        root_layout = central.layout() if central is not None else None
-        if root_layout:
-            first_item = root_layout.itemAt(0)
-            if first_item:
-                action_bar_layout = first_item.layout()
-                if isinstance(action_bar_layout, QHBoxLayout):
-                    for i in range(action_bar_layout.count()):
-                        item = action_bar_layout.itemAt(i)
-                        if item and item.widget() == self._path_label:
-                            action_bar_layout.insertWidget(i, self._path_icon_label)
-                            # [folder] [path] [shares ▾] [direction] [endpoint] …
-                            action_bar_layout.insertWidget(i + 2, self._shares_button)
-                            action_bar_layout.insertWidget(i + 3, self._sync_dir_icon)
-                            action_bar_layout.insertWidget(i + 4, self._remote_icon)
-                            action_bar_layout.insertWidget(i + 5, self._remote_label)
-                            break
+        # [folder] [path] [shares ▾] [direction] [endpoint]: the .ui centres this
+        # layout in the window (equal stretch on both sides of the action bar).
+        path_layout = self.findChild(QHBoxLayout, "headerPathLayout")
+        assert isinstance(path_layout, QHBoxLayout)
+        path_layout.insertWidget(0, self._path_icon_label)
+        for widget in (
+            self._shares_button,
+            self._sync_dir_icon,
+            self._remote_icon,
+            self._remote_label,
+        ):
+            path_layout.addWidget(widget)
 
     def _build_log_panel(self) -> None:
         """Bind the splitter/log view and its bounded per-share buffers."""
@@ -584,6 +600,9 @@ class UiBuildMixin:
         self._role_icon.setFixedSize(16, 16)
         bottom_layout: QHBoxLayout = self.findChild(QHBoxLayout, "bottomBarLayout")  # type: ignore[assignment]
         self._group_label: QLabel = self.findChild(QLabel, "groupLabel")  # type: ignore[assignment]
+        # The header's remote label already names the group in both modes; hidden
+        # from the start, or the Details card shows its bare "–" placeholder.
+        self._group_label.hide()
         self._lbl_peers: QLabel = self.findChild(QLabel, "lblPeers")  # type: ignore[assignment]
         self._peers_label: QLabel = self.findChild(QLabel, "peersLabel")  # type: ignore[assignment]
         self._lbl_sent: QLabel = self.findChild(QLabel, "lblSent")  # type: ignore[assignment]
@@ -593,7 +612,6 @@ class UiBuildMixin:
 
         # Shared-folder size (local / total of the share), right side before Peers.
         self._share_size_label = QLabel(self.centralWidget())
-        self._share_size_label.setText("—")
         self._share_size_label.setForegroundRole(self.palette().ColorRole.PlaceholderText)
         self._share_local_bytes: int = -1
         self._share_total_bytes: int = -1
@@ -792,7 +810,7 @@ class UiBuildMixin:
         self._btn_stop.setToolTip(tr("btn.stop"))
         self._update_preview_changes_tooltip()
         self._update_path_display()
-        self._status_label.setText(tr("status.disconnected"))
+        self._render_status_label()
         # Seed the active share name from the configured share; the window title
         # stays the app name (the share is shown next to the folder icon).
         self._on_bucket_detected(
@@ -1143,11 +1161,13 @@ class UiBuildMixin:
 
         self._menu_file.addSeparator()
 
+        file_keys = _file_action_shortcuts()
         self._act_file_open = QAction(tr("menu.file.open"), self)
         # Ctrl+O is the platform-standard "open" (Qt renders it as Cmd+O on
         # macOS, where Control maps to Meta); Return stays as the list
-        # convenience. "Open with…" has no standard key of its own.
-        self._act_file_open.setShortcuts(["Return", QKeySequence("Ctrl+O")])
+        # convenience except on macOS, where it renames as in Finder. "Open
+        # with…" has no standard key of its own.
+        self._act_file_open.setShortcuts([QKeySequence(key) for key in file_keys["open"]])
         self._act_file_open.triggered.connect(self._menu_file_open)
         self._menu_file.addAction(self._act_file_open)
 
@@ -1188,21 +1208,23 @@ class UiBuildMixin:
         self._menu_file.addAction(self._act_file_copy_path_relative)
 
         self._act_file_rename = QAction(tr("menu.file.rename"), self)
-        self._act_file_rename.setShortcut("F2")
+        self._act_file_rename.setShortcuts([QKeySequence(key) for key in file_keys["rename"]])
         self._act_file_rename.triggered.connect(self._menu_file_rename)
         self._menu_file.addAction(self._act_file_rename)
 
         self._menu_file.addSeparator()
 
         self._act_file_trash = QAction(tr("menu.file.trash"), self)
-        self._act_file_trash.setShortcut("Delete")
+        self._act_file_trash.setShortcuts([QKeySequence(key) for key in file_keys["trash"]])
         self._act_file_trash.triggered.connect(self._menu_file_trash)
         self._menu_file.addAction(self._act_file_trash)
 
         self._menu_file.addSeparator()
 
         self._act_file_properties = QAction(tr("menu.file.properties"), self)
-        self._act_file_properties.setShortcut("Alt+Return")
+        self._act_file_properties.setShortcuts(
+            [QKeySequence(key) for key in file_keys["properties"]]
+        )
         self._act_file_properties.triggered.connect(self._menu_file_properties)
         self._menu_file.addAction(self._act_file_properties)
 
@@ -2283,9 +2305,10 @@ class UiBuildMixin:
         for button in (self._btn_start, self._btn_stop):
             button.setMinimumWidth(slot)
             button.setFixedHeight(height)
-        # White on the accent face; a neutral button's glyph follows the theme.
+        # The accent's text tone on the accent face; a neutral button's glyph
+        # follows the theme.
         self._btn_start.setIcon(
-            themed_icon("media-playback-start", "#FFFFFF")
+            themed_icon("media-playback-start", on_accent_color().name())
             if primary
             else icon("media-playback-start")
         )
@@ -2348,15 +2371,13 @@ class UiBuildMixin:
         """Render the shared-folder size as ``local / total`` (``-1`` = unknown)."""
         local = self._share_local_bytes
         total = self._share_total_bytes
-        if local < 0:
-            text = "—"
-        else:
-            total_text = format_bytes(total) if total >= 0 else "—"
-            text = (
-                tr("label.share_size_fmt")
-                .replace("{local}", format_bytes(local))
-                .replace("{total}", total_text)
-            )
+        # The caption stays while a size is unknown: the Details card has no
+        # label column for this row, so a bare dash would not say what it is.
+        text = (
+            tr("label.share_size_fmt")
+            .replace("{local}", format_bytes(local) if local >= 0 else "—")
+            .replace("{total}", format_bytes(total) if total >= 0 else "—")
+        )
         self._share_size_label.setText(text)
 
     @Slot(object)

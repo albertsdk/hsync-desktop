@@ -15,7 +15,13 @@ from time import time
 
 from hsync_common.ignore import IgnoreMatcher, literal_pattern
 from PySide6.QtCore import QObject, QSize, Qt, QThread, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QKeySequence, QPalette, QShortcut
+from PySide6.QtGui import (
+    QDesktopServices,
+    QFont,
+    QGuiApplication,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
@@ -24,6 +30,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QMessageBox,
+    QPushButton,
     QSplitter,
     QTableWidget,
     QToolButton,
@@ -59,6 +66,7 @@ from hsync_desktop.icons import icon as get_icon
 from hsync_desktop.settings.ignore_rules import RuleEdit, extra_ignore_patterns, update_rules
 from hsync_desktop.ui.loader import load_ui_widget
 from hsync_desktop.widgets.accessibility import label_icon_button, label_line_edit
+from hsync_desktop.widgets.style import set_style_property
 
 # Explorer's breadcrumb separates segments with ">", while GNOME Files and
 # macOS textual paths use "/". The separator never leads the breadcrumb: the
@@ -70,6 +78,9 @@ _NAV_FILTER_ICON_PX = 16
 _SEARCH_FIELD_MIN_PX = 220
 _SEARCH_FIELD_MAX_PX = 300
 _SEARCH_DEBOUNCE_MS = 120
+# Line length of the "no folder yet" explanation: a short paragraph, not a
+# line across the whole window.
+_SETUP_PROMPT_TEXT_PX = 440
 # Click target around the glyph, at the WCAG 2.2 target-size minimum.
 _NAV_ICON_BOX_PX = 24
 
@@ -110,6 +121,8 @@ class FilePanel(QWidget):
     # Emits (message, kind) once a drag & drop import finishes: the window shows
     # it as a toast. ``kind`` is a banner severity ("success" or "warning").
     import_finished = Signal(str, str)
+    # Emits when the "no folder yet" welcome asks for the guided setup.
+    setup_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -272,13 +285,11 @@ class FilePanel(QWidget):
         self._empty_state_label = QLabel(tr("file.empty_folder"), self._table_container)
         self._empty_state_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty_state_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        muted = self._empty_state_label.palette()
-        muted.setColor(
-            QPalette.ColorRole.WindowText,
-            self.palette().color(QPalette.ColorRole.PlaceholderText),
-        )
-        self._empty_state_label.setPalette(muted)
+        # The theme's muted text rule: a palette copied here kept the tone of
+        # the theme active at startup after a live theme switch.
+        self._empty_state_label.setObjectName("mutedHint")
         self._empty_state_label.hide()
+        self._build_setup_prompt()
         self._table_container.installEventFilter(self)
 
         detail_frame: QFrame = self.findChild(QFrame, "detailPanel")  # type: ignore[assignment]
@@ -1036,6 +1047,8 @@ class FilePanel(QWidget):
             if self._empty_state_label.isVisible():
                 # Centre the message over the rows, not over the navigation bar.
                 self._empty_state_label.setGeometry(self._table.geometry())
+            if self._setup_prompt.isVisible():
+                self._setup_prompt.setGeometry(self._table.geometry())
         return super().eventFilter(watched, event)
 
     def _refresh_matcher(self) -> IgnoreMatcher:
@@ -1543,6 +1556,7 @@ class FilePanel(QWidget):
 
     def retranslate_view_filter(self) -> None:
         """Re-apply the navigation, pending and search wording after a language change."""
+        self._retranslate_setup_prompt()
         self._btn_pending.setToolTip(tr("tip.pending_toggle"))
         if self._btn_pending.isChecked():
             self._breadcrumb_label.setText(tr("file.pending_breadcrumb"))
@@ -1557,6 +1571,72 @@ class FilePanel(QWidget):
         """Re-apply the table fonts after a global font-size change."""
         self._table.refresh_fonts()
         self._detail.refresh_fonts()
+        self._apply_setup_prompt_font()
+
+    # ── "No folder yet" welcome ─────────────────────────────────────────────
+
+    def _build_setup_prompt(self) -> None:
+        """The welcome over the empty list while no folder is configured.
+
+        Dismissing the first-run wizard ("Do this later") left an empty table
+        and a disabled Start, with the way back only in the menus: the list
+        area says what is missing and offers the guided setup instead.
+        """
+        self._setup_prompt = QWidget(self._table_container)
+        self._setup_prompt.setObjectName("setupPrompt")
+        layout = QVBoxLayout(self._setup_prompt)
+        layout.setSpacing(10)
+        layout.addStretch(1)
+        self._setup_title = QLabel(self._setup_prompt)
+        self._setup_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._setup_title.setWordWrap(True)
+        self._setup_body = QLabel(self._setup_prompt)
+        self._setup_body.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._setup_body.setWordWrap(True)
+        self._setup_body.setObjectName("mutedHint")
+        # A fixed line length; the height follows it (``_fit_setup_body``).
+        self._setup_body.setFixedWidth(_SETUP_PROMPT_TEXT_PX)
+        self._setup_button = QPushButton(self._setup_prompt)
+        self._setup_button.setObjectName("setupPromptButton")
+        set_style_property(self._setup_button, "primary", True)
+        self._setup_button.clicked.connect(self.setup_requested)
+        layout.addWidget(self._setup_title)
+        layout.addWidget(self._setup_body, 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addSpacing(6)
+        layout.addWidget(self._setup_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addStretch(1)
+        self._retranslate_setup_prompt()
+        self._apply_setup_prompt_font()
+        self._setup_prompt.hide()
+
+    def _retranslate_setup_prompt(self) -> None:
+        self._setup_title.setText(tr("file.setup_title"))
+        self._setup_body.setText(tr("file.setup_body"))
+        self._setup_button.setText(tr("file.setup_button"))
+        self._fit_setup_body()
+
+    def _fit_setup_body(self) -> None:
+        """Give the paragraph the height its wrapped lines need.
+
+        A word-wrapped label placed with an alignment gets no height-for-width
+        from the layout: it kept one line's height and clipped the rest.
+        """
+        self._setup_body.setMinimumHeight(self._setup_body.heightForWidth(_SETUP_PROMPT_TEXT_PX))
+
+    def _apply_setup_prompt_font(self) -> None:
+        """A heading a step above the body text, following the font size setting."""
+        title_font = QFont(self.font())
+        title_font.setPointSizeF(self.font().pointSizeF() * 1.25)
+        title_font.setBold(True)
+        self._setup_title.setFont(title_font)
+        self._fit_setup_body()
+
+    def set_setup_prompt_visible(self, visible: bool) -> None:
+        """Show the welcome while no folder is configured (the window decides)."""
+        self._setup_prompt.setVisible(visible)
+        if visible:
+            self._setup_prompt.setGeometry(self._table.geometry())
+            self._setup_prompt.raise_()
 
     def mark_verified(self) -> None:
         """Record that the rows were compared with the remote just now."""

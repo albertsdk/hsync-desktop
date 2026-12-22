@@ -240,6 +240,19 @@ def _isolated_credential_store(monkeypatch) -> Generator[None]:
     yield
 
 
+@pytest.fixture(autouse=True)
+def _no_trusted_rendezvous(monkeypatch) -> Generator[None]:
+    """Never list the developer's real rendezvous trust store through the client.
+
+    The discovery-server suggestions run ``hsync trust rendezvous-server list``
+    off the UI thread; a test that needs trusted servers patches its own list.
+    """
+    import hsync_desktop.widgets.rendezvous_suggestions as suggestions
+
+    monkeypatch.setattr(suggestions, "_trusted_entries", lambda _binary: [])
+    yield
+
+
 @pytest.fixture
 def dialog(qtbot, monkeypatch, settings):
     """A SettingsDialog with isolated QSettings, registered with qtbot.
@@ -292,6 +305,37 @@ def window(qtbot, monkeypatch, settings):
 
 
 @pytest.fixture(autouse=True)
+def _tray_host_present(monkeypatch) -> None:
+    """Behave as a desktop whose tray host can show the icon.
+
+    The offscreen platform has none, and the app treats a tray without a host as
+    unreachable (``hsync_desktop/system_tray.py::tray_is_reachable``); a test of
+    the no-host case sets the answer back to ``False`` itself. Asking Qt without
+    a ``QApplication`` would also crash the plain-unit tests.
+    """
+    from PySide6.QtWidgets import QSystemTrayIcon
+
+    monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: True))
+
+
+@pytest.fixture(autouse=True)
+def _no_host_desktop_colours(monkeypatch) -> Generator[None]:
+    """Keep the developer's desktop accent and surfaces out of the themes under test.
+
+    Linux themes then use stock Adwaita. The accent is cached module state, so
+    it is dropped before and after each test; a test of the host readers calls
+    them directly.
+    """
+    from hsync_desktop import themes
+
+    monkeypatch.setattr(themes, "_linux_desktop_accent", lambda: None)
+    monkeypatch.setattr(themes, "_linux_desktop_surfaces", lambda dark: None)
+    themes.reset_system_accent()
+    yield
+    themes.reset_system_accent()
+
+
+@pytest.fixture(autouse=True)
 def _reset_i18n_callbacks() -> Generator[None]:
     """Clear registered language-change callbacks before and after each test.
 
@@ -324,6 +368,29 @@ def _restore_language(monkeypatch, tmp_path) -> Generator[None]:
     monkeypatch.setattr(i18n, "QSettings", lambda *a, **k: store)
     yield
     i18n.set_language(previous)
+
+
+@pytest.fixture(autouse=True)
+def _restore_app_theme() -> Generator[None]:
+    """Restore the application palette and stylesheet after a test that themes it.
+
+    ``apply_theme`` installs both on the ``QApplication``. On Windows and macOS
+    nothing later replaces them (the native style keeps its own palette), so a
+    test forcing the Fusion path left its palette on every later test, where a
+    disabled label then read exactly like an enabled one.
+    """
+    from PySide6.QtGui import QPalette
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    if not isinstance(app, QApplication):
+        yield
+        return
+    palette = QPalette(app.palette())
+    sheet = app.styleSheet()
+    yield
+    app.setStyleSheet(sheet)
+    app.setPalette(palette)
 
 
 @pytest.fixture(autouse=True)

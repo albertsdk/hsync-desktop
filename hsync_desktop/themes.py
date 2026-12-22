@@ -6,13 +6,16 @@ Theme management for HSYNC Desktop.
 
 Light and dark themes. Windows and macOS keep their native Qt style and get
 only the app's own widget rules; Linux gets the app palette plus the full Fusion
-stylesheet (see ``hsync_desktop/platform_ui.py``).
+stylesheet (see ``hsync_desktop/platform_ui.py``), coloured like the desktop's
+own apps (``theme_surfaces``): Adwaita, Ubuntu's Yaru, or the Plasma scheme.
 """
 
 from __future__ import annotations
 
 import os
 import sys
+from configparser import ConfigParser
+from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
@@ -129,18 +132,118 @@ def detect_system_theme() -> str:
 # System accent color - will be initialized from system palette
 _system_accent: QColor | None = None
 
+# GNOME 47+ names its accent (``org.gnome.desktop.interface accent-color``); these
+# are the matching libadwaita ``accent_bg_color`` values.
+_GNOME_ACCENTS = {
+    "blue": "#3584E4",
+    "teal": "#2190A4",
+    "green": "#3A944A",
+    "yellow": "#C88800",
+    "orange": "#ED5B00",
+    "red": "#E62D42",
+    "pink": "#D56199",
+    "purple": "#9141AC",
+    "slate": "#6F8396",
+}
+
+
+def _kde_rgb(parser: ConfigParser, section: str, key: str) -> QColor | None:
+    """A ``kdeglobals`` colour (``r,g,b``), or ``None`` when absent or malformed."""
+    parts = parser.get(section, key, fallback="").split(",")
+    if len(parts) < 3:
+        return None
+    try:
+        color = QColor(*(int(part) for part in parts[:3]))
+    except ValueError:
+        return None
+    return color if color.isValid() else None
+
+
+def _kde_accent() -> QColor | None:
+    """The Plasma accent: ``AccentColor``, else the selection colour (``r,g,b``)."""
+    parser = read_ini(config_home() / "kdeglobals")
+    if parser is None:
+        return None
+    for section, key in (("General", "AccentColor"), ("Colors:Selection", "BackgroundNormal")):
+        color = _kde_rgb(parser, section, key)
+        if color is not None:
+            return color
+    return None
+
+
+def _linux_desktop_accent() -> QColor | None:
+    """The desktop accent, read from the host settings.
+
+    Qt's palette cannot provide it: the hardened ``generic`` platform theme
+    (``main.py::_harden_linux_gsettings``) hands every app Fusion's default
+    highlight, whatever the desktop is set to.
+    """
+    # Local import: ``fonts`` owns the host gsettings reader (see
+    # ``_linux_desktop_is_dark``).
+    from hsync_desktop.fonts import _gsettings_values
+
+    name = _strip_gvariant(_gsettings_values(("accent-color",)).get("accent-color"))
+    if name in _GNOME_ACCENTS:
+        return QColor(_GNOME_ACCENTS[name])
+    return _kde_accent()
+
+
+def reset_system_accent() -> None:
+    """Forget the cached accent so the next theme application reads it again."""
+    global _system_accent
+    _system_accent = None
+
 
 def _get_system_accent() -> QColor:
     """Get the system's accent/highlight color, with fallback to blue."""
     global _system_accent
     if _system_accent is None:
+        desktop = _linux_desktop_accent() if not uses_native_style() else None
         app = QApplication.instance()
-        if app and isinstance(app, QApplication):
+        if desktop is not None:
+            _system_accent = desktop
+        elif app and isinstance(app, QApplication):
             # Get highlight color from system palette before we override it
             _system_accent = app.palette().color(QPalette.ColorRole.Highlight)
         else:
             _system_accent = QColor("#0078D4")  # Fallback blue
     return _system_accent
+
+
+def _relative_luminance(color: QColor) -> float:
+    """WCAG relative luminance of ``color``."""
+
+    def channel(value: int) -> float:
+        c = value / 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    return (
+        0.2126 * channel(color.red())
+        + 0.7152 * channel(color.green())
+        + 0.0722 * channel(color.blue())
+    )
+
+
+# The dark text used on a light accent: the dark theme's window text tone.
+_DARK_ON_ACCENT = QColor("#1E1E1E")
+# White stays on the accent while it reaches WCAG's minimum for UI components.
+_ON_ACCENT_MIN_CONTRAST = 3.0
+
+
+def on_accent_color(accent: QColor | None = None) -> QColor:
+    """The text and glyph colour for a surface filled with ``accent``.
+
+    White, as the desktops draw on their own accents, while it keeps WCAG's
+    3:1 for UI components; a light accent (Windows' dark-mode accents, Breeze
+    blue, macOS yellow) gets dark text instead, which reads far better there.
+    Defaults to the live system accent.
+    """
+    lum = _relative_luminance(accent if accent is not None else _get_system_accent())
+    return (
+        QColor("#FFFFFF")
+        if 1.05 / (lum + 0.05) >= _ON_ACCENT_MIN_CONTRAST
+        else QColor(_DARK_ON_ACCENT)
+    )
 
 
 def _get_accent_hover() -> QColor:
@@ -153,72 +256,273 @@ def _get_accent_hover() -> QColor:
 COLOR_CONNECTED = QColor("#2EA043")
 COLOR_DISCONNECTED = QColor("#CF222E")
 COLOR_WAITING = QColor("#BF8700")
+# No run: a resting state, not a failure, so neutral rather than red.
+COLOR_STOPPED = QColor("#6E7781")
 
 
-_LIGHT_COLORS: dict[QPalette.ColorRole, str] = {
-    QPalette.ColorRole.Window: "#F5F5F5",
-    QPalette.ColorRole.WindowText: "#1E1E1E",
-    QPalette.ColorRole.Base: "#FFFFFF",
-    QPalette.ColorRole.AlternateBase: "#F0F0F0",
-    QPalette.ColorRole.Text: "#1E1E1E",
-    QPalette.ColorRole.Button: "#E8E8E8",
-    QPalette.ColorRole.ButtonText: "#1E1E1E",
-    QPalette.ColorRole.HighlightedText: "#FFFFFF",
-    QPalette.ColorRole.ToolTipBase: "#FFFFFF",
-    QPalette.ColorRole.ToolTipText: "#1E1E1E",
-    QPalette.ColorRole.PlaceholderText: "#888888",
-    QPalette.ColorRole.Link: "#0969DA",
-    QPalette.ColorRole.LinkVisited: "#8250DF",
-    QPalette.ColorRole.Light: "#FFFFFF",
-    QPalette.ColorRole.Midlight: "#E0E0E0",
-    QPalette.ColorRole.Mid: "#C0C0C0",
-    QPalette.ColorRole.Dark: "#A0A0A0",
-    QPalette.ColorRole.Shadow: "#707070",
-}
+@dataclass(frozen=True)
+class Surfaces:
+    """A theme's background and text colours (``#rrggbb``), one desktop's look.
 
-_DARK_COLORS: dict[QPalette.ColorRole, str] = {
-    QPalette.ColorRole.Window: "#1E1E1E",
-    QPalette.ColorRole.WindowText: "#D4D4D4",
-    QPalette.ColorRole.Base: "#252526",
-    QPalette.ColorRole.AlternateBase: "#2D2D2D",
-    QPalette.ColorRole.Text: "#D4D4D4",
-    QPalette.ColorRole.Button: "#333333",
-    QPalette.ColorRole.ButtonText: "#D4D4D4",
-    QPalette.ColorRole.HighlightedText: "#FFFFFF",
-    QPalette.ColorRole.ToolTipBase: "#2D2D2D",
-    QPalette.ColorRole.ToolTipText: "#D4D4D4",
-    QPalette.ColorRole.PlaceholderText: "#666666",
-    QPalette.ColorRole.Link: "#58A6FF",
-    QPalette.ColorRole.LinkVisited: "#BC8CFF",
-    QPalette.ColorRole.Light: "#404040",
-    QPalette.ColorRole.Midlight: "#353535",
-    QPalette.ColorRole.Mid: "#2A2A2A",
-    QPalette.ColorRole.Dark: "#1A1A1A",
-    QPalette.ColorRole.Shadow: "#0A0A0A",
-}
-
-
-def _build_palette(colors: dict[QPalette.ColorRole, str]) -> QPalette:
-    """Build a QPalette from a role→hex map, with the live system accent.
-
-    ``Highlight`` is never listed in the maps: it is always taken from the
-    system accent so both themes track the desktop's accent color.
+    The borders, hover fills and dimmed text are not listed: the stylesheet
+    derives them by mixing ``window_text`` into ``window`` (``_mix``), as
+    libadwaita does, so they stay consistent with whatever desktop supplied
+    the surfaces.
     """
-    palette = QPalette()
-    for role, color in colors.items():
+
+    dark: bool
+    window: str
+    window_text: str
+    view: str
+    view_alt: str
+    view_text: str
+    button: str
+    button_text: str
+    card: str
+    tooltip: str
+    tooltip_text: str
+
+
+def _mix(base: str, top: str, amount: float) -> str:
+    """``top`` laid over ``base`` at ``amount`` opacity, as an opaque colour."""
+    a, b = QColor(base), QColor(top)
+    channels = (
+        round(x + (y - x) * amount)
+        for x, y in ((a.red(), b.red()), (a.green(), b.green()), (a.blue(), b.blue()))
+    )
+    return QColor(*channels).name()
+
+
+def _libadwaita(
+    dark: bool, *, window: str, text: str, view: str, card: str, popover: str
+) -> Surfaces:
+    """Surfaces from libadwaita's named colours (``@define-color …_bg_color``).
+
+    libadwaita has no alternate row colour and fills buttons with the text at
+    10 %; both are derived the same way here.
+    """
+    return Surfaces(
+        dark=dark,
+        window=window,
+        window_text=text,
+        view=view,
+        view_alt=_mix(view, text, 0.04),
+        view_text=text,
+        button=_mix(window, text, 0.10),
+        button_text=text,
+        card=card,
+        tooltip=popover,
+        tooltip_text=text,
+    )
+
+
+# Stock libadwaita. Its light text is rgb(0 0 6 / 80%) and its dark cards are
+# white at 8 %, flattened here over the window colour.
+_ADWAITA = {
+    False: _libadwaita(
+        False,
+        window="#fafafb",
+        text=_mix("#fafafb", "#000006", 0.80),
+        view="#ffffff",
+        card="#ffffff",
+        popover="#ffffff",
+    ),
+    True: _libadwaita(
+        True,
+        window="#222226",
+        text="#ffffff",
+        view="#1d1d20",
+        card=_mix("#222226", "#ffffff", 0.08),
+        popover="#36363a",
+    ),
+}
+
+# Ubuntu's libadwaita with the Yaru stylesheet (gtk-theme ``Yaru*``): neutral
+# greys instead of Adwaita's blue-tinted ones; the view colour is stock.
+_YARU = {
+    False: _libadwaita(
+        False,
+        window="#fafafa",
+        text="#3d3d3d",
+        view="#ffffff",
+        card="#ffffff",
+        popover="#fafafa",
+    ),
+    True: _libadwaita(
+        True,
+        window="#2c2c2c",
+        text="#f7f7f7",
+        view="#1d1d20",
+        card=_mix("#2c2c2c", "#ffffff", 0.08),
+        popover="#3e3e3e",
+    ),
+}
+
+# Plasma's Breeze schemes: what KDE itself uses for a key ``kdeglobals`` omits.
+_BREEZE = {
+    False: Surfaces(
+        dark=False,
+        window="#eff0f1",
+        window_text="#232629",
+        view="#ffffff",
+        view_alt="#f7f7f7",
+        view_text="#232629",
+        button="#fcfcfc",
+        button_text="#232629",
+        card="#ffffff",
+        tooltip="#f7f7f7",
+        tooltip_text="#232629",
+    ),
+    True: Surfaces(
+        dark=True,
+        window="#202326",
+        window_text="#fcfcfc",
+        view="#141618",
+        view_alt="#1d1f22",
+        view_text="#fcfcfc",
+        button="#292c30",
+        button_text="#fcfcfc",
+        card="#141618",
+        tooltip="#292c30",
+        tooltip_text="#fcfcfc",
+    ),
+}
+
+# Windows and macOS keep the native palette; these only colour the app's own
+# widgets there (``_APP_QSS``).
+_NEUTRAL = {
+    False: Surfaces(
+        dark=False,
+        window="#f5f5f5",
+        window_text="#1e1e1e",
+        view="#ffffff",
+        view_alt="#f0f0f0",
+        view_text="#1e1e1e",
+        button="#e8e8e8",
+        button_text="#1e1e1e",
+        card="#ffffff",
+        tooltip="#ffffff",
+        tooltip_text="#1e1e1e",
+    ),
+    True: Surfaces(
+        dark=True,
+        window="#1e1e1e",
+        window_text="#d4d4d4",
+        view="#252526",
+        view_alt="#2d2d2d",
+        view_text="#d4d4d4",
+        button="#333333",
+        button_text="#d4d4d4",
+        card="#222222",
+        tooltip="#2d2d2d",
+        tooltip_text="#d4d4d4",
+    ),
+}
+
+# Surfaces field → ``kdeglobals`` colour.
+_KDE_KEYS = {
+    "window": ("Colors:Window", "BackgroundNormal"),
+    "window_text": ("Colors:Window", "ForegroundNormal"),
+    "view": ("Colors:View", "BackgroundNormal"),
+    "view_alt": ("Colors:View", "BackgroundAlternate"),
+    "view_text": ("Colors:View", "ForegroundNormal"),
+    "button": ("Colors:Button", "BackgroundNormal"),
+    "button_text": ("Colors:Button", "ForegroundNormal"),
+    "tooltip": ("Colors:Tooltip", "BackgroundNormal"),
+    "tooltip_text": ("Colors:Tooltip", "ForegroundNormal"),
+}
+
+
+def _kde_surfaces(dark: bool) -> Surfaces:
+    """The Plasma colour scheme from ``kdeglobals``, over Breeze's defaults.
+
+    A scheme of the other brightness (the app forced to light on a dark
+    desktop, or the reverse) is not used: Breeze's own light or dark variant
+    is, so the app still looks like a KDE app.
+    """
+    breeze = _BREEZE[dark]
+    parser = read_ini(config_home() / "kdeglobals")
+    if parser is None:
+        return breeze
+    found = {field: _kde_rgb(parser, *where) for field, where in _KDE_KEYS.items()}
+    window = found["window"]
+    if window is not None and (window.lightness() < 128) != dark:
+        return breeze
+
+    def pick(field: str) -> str:
+        color = found[field]
+        return color.name() if color is not None else str(getattr(breeze, field))
+
+    return Surfaces(
+        dark=dark,
+        window=pick("window"),
+        window_text=pick("window_text"),
+        view=pick("view"),
+        view_alt=pick("view_alt"),
+        view_text=pick("view_text"),
+        button=pick("button"),
+        button_text=pick("button_text"),
+        # Kirigami draws its cards in the View colour set.
+        card=pick("view"),
+        tooltip=pick("tooltip"),
+        tooltip_text=pick("tooltip_text"),
+    )
+
+
+def _linux_desktop_surfaces(dark: bool) -> Surfaces | None:
+    """The host desktop's surfaces, or ``None`` for stock Adwaita.
+
+    The hardened ``generic`` platform theme (``main.py::_harden_linux_gsettings``)
+    leaves Qt with Fusion's palette, and libadwaita does not publish its
+    colours, so the desktop is identified and its known values used: the Plasma
+    scheme on KDE, Yaru when GNOME's ``gtk-theme`` names it (Ubuntu).
+    """
+    # Local import: ``fonts`` owns the host probes (see ``_linux_desktop_is_dark``).
+    from hsync_desktop.fonts import _desktop, _gsettings_values
+
+    if _desktop() == "kde":
+        return _kde_surfaces(dark)
+    theme = _strip_gvariant(_gsettings_values(("gtk-theme",)).get("gtk-theme"))
+    if theme.startswith("yaru"):
+        return _YARU[dark]
+    return None
+
+
+def theme_surfaces(dark: bool, *, native: bool = False) -> Surfaces:
+    """The surfaces to draw a light or dark theme with on this platform."""
+    if native:
+        return _NEUTRAL[dark]
+    return _linux_desktop_surfaces(dark) or _ADWAITA[dark]
+
+
+def build_palette(surfaces: Surfaces) -> QPalette:
+    """The Fusion palette for ``surfaces``, with the live system accent.
+
+    ``QPalette(button, window)`` derives the bevel roles (``Light`` …
+    ``Shadow``) from the button colour. ``Highlight`` is always the system
+    accent, so both themes track the desktop's accent colour, and
+    ``HighlightedText`` follows it (``on_accent_color``).
+    """
+    palette = QPalette(QColor(surfaces.button), QColor(surfaces.window))
+    roles = {
+        QPalette.ColorRole.Window: surfaces.window,
+        QPalette.ColorRole.WindowText: surfaces.window_text,
+        QPalette.ColorRole.Base: surfaces.view,
+        QPalette.ColorRole.AlternateBase: surfaces.view_alt,
+        QPalette.ColorRole.Text: surfaces.view_text,
+        QPalette.ColorRole.Button: surfaces.button,
+        QPalette.ColorRole.ButtonText: surfaces.button_text,
+        QPalette.ColorRole.ToolTipBase: surfaces.tooltip,
+        QPalette.ColorRole.ToolTipText: surfaces.tooltip_text,
+        QPalette.ColorRole.PlaceholderText: _mix(surfaces.view, surfaces.view_text, 0.50),
+        QPalette.ColorRole.Link: "#58A6FF" if surfaces.dark else "#0969DA",
+        QPalette.ColorRole.LinkVisited: "#BC8CFF" if surfaces.dark else "#8250DF",
+    }
+    for role, color in roles.items():
         palette.setColor(role, QColor(color))
     palette.setColor(QPalette.ColorRole.Highlight, _get_system_accent())
+    palette.setColor(QPalette.ColorRole.HighlightedText, on_accent_color())
     return palette
-
-
-def _build_light_palette() -> QPalette:
-    """Build the light theme palette."""
-    return _build_palette(_LIGHT_COLORS)
-
-
-def _build_dark_palette() -> QPalette:
-    """Build the dark theme palette."""
-    return _build_palette(_DARK_COLORS)
 
 
 # ─── Global QSS ─────────────────────────────────────────────────────────────
@@ -229,10 +533,10 @@ def _build_dark_palette() -> QPalette:
 # ``windows11``/``macos`` rendering with a generic look.
 _GENERIC_WIDGET_QSS = """
 QToolTip {{
-    background-color: #FFFFC8;
-    color: #1E1E1E;
+    background-color: {tooltip_bg};
+    color: {tooltip_text};
     padding: 4px 8px;
-    border: 1px solid #C0A000;
+    border: 1px solid {tooltip_border};
     border-radius: 4px;
     /* Caps the tooltip width. The wrapping itself comes from the rich-text
        filter (hsync_desktop/widgets/tooltips.py): Qt wraps only rich text, so
@@ -290,7 +594,7 @@ QMenuBar::item:selected {{
 }}
 QMenuBar::item:pressed {{
     background-color: {accent};
-    color: #FFFFFF;
+    color: {on_accent};
 }}
 QMenuBar::item:disabled {{
     color: {disabled_text};
@@ -328,6 +632,18 @@ QRadioButton:disabled {{
 QLabel:disabled {{
     color: {disabled_text};
 }}
+/* Fields on a section card: the dark views are darker than the cards, so a
+   dark field gets the card lifted by its text, as libadwaita fills entries.
+   A non-editable combo box is drawn as a button and needs no rule. */
+QGroupBox QLineEdit, QGroupBox QAbstractSpinBox, QGroupBox QComboBox:editable {{
+    background-color: {field_bg};
+    placeholder-text-color: {field_placeholder};
+}}
+QGroupBox QLineEdit:disabled, QGroupBox QAbstractSpinBox:disabled,
+QGroupBox QComboBox:editable:disabled {{
+    background-color: {field_disabled_bg};
+    color: {field_disabled_text};
+}}
 """
 
 # Rules scoped to the app's own object names (badges, cards, banners) plus the
@@ -347,7 +663,7 @@ QToolButton#btnDetails::menu-indicator {{
 }}
 QPushButton#primaryButton {{
     background-color: {accent};
-    color: #FFFFFF;
+    color: {on_accent};
     border: none;
 }}
 QPushButton#primaryButton:hover {{
@@ -356,7 +672,7 @@ QPushButton#primaryButton:hover {{
 /* The main window's one primary action (Start), set while it is enabled. */
 QPushButton[primary="true"] {{
     background-color: {accent};
-    color: #FFFFFF;
+    color: {on_accent};
     border: none;
     border-radius: 6px;
     padding: 5px 15px;
@@ -396,7 +712,7 @@ QFrame#radioCard[selected="true"] {{
 }}
 QLabel#stepBadgeCurrent {{
     background-color: {accent};
-    color: #FFFFFF;
+    color: {on_accent};
     border-radius: 11px;
     font-weight: bold;
 }}
@@ -543,75 +859,85 @@ def _qss_template(native: bool) -> str:
     return _NATIVE_TOOLTIP_QSS + _APP_QSS if native else _COMMON_QSS
 
 
-def _light_qss(native: bool = False) -> str:
-    return _qss_template(native).format(
-        border="#D0D0D0",
-        group_border="#D0D0D0",
-        button_border="#D0D0D0",
-        btn_hover="#DCDCDC",
-        btn_pressed="#C8C8C8",
-        accent=_get_system_accent().name(),
-        accent_hover=_get_accent_hover().name(),
-        disabled_text="#A0A0A0",
-        menu_hover="#E0E0E0",
-        error_text="#C0392B",
-        muted_text="#6A6A6A",
-        success_text="#2EA043",
-        card_selected="#EAF5EE",
-        card_bg="#FFFFFF",
-        sidebar_selected=_accent_tint(0.16),
-        # Window frame of the frameless splash/About overlay: a step stronger
-        # than the in-app frames (#D0D0D0) so it reads against any desktop.
-        window_bg="#F5F5F5",
-        window_border="#C0C0C0",
+# Status tones: the app's own, the same on every desktop.
+_STATUS_TONES = {
+    False: {
+        "error_text": "#C0392B",
+        "success_text": "#2EA043",
         # Simulation Mode badge: the warning tone of the info banners, so the
         # "nothing is applied" state reads the same everywhere.
-        simulation_bg="#FFF3CD",
-        simulation_fg="#856404",
-        simulation_border="#FFC107",
+        "simulation_bg": "#FFF3CD",
+        "simulation_fg": "#856404",
+        "simulation_border": "#FFC107",
         # Problems badge: the same warning tone while only conditions hold, and
         # the error tone the toasts use once a transfer is failing.
-        problems_warning_bg="#FFF3CD",
-        problems_warning_fg="#856404",
-        problems_warning_border="#FFC107",
-        problems_error_bg="#F8D7DA",
-        problems_error_fg="#842029",
-        problems_error_border="#DC3545",
-    )
+        "problems_warning_bg": "#FFF3CD",
+        "problems_warning_fg": "#856404",
+        "problems_warning_border": "#FFC107",
+        "problems_error_bg": "#F8D7DA",
+        "problems_error_fg": "#842029",
+        "problems_error_border": "#DC3545",
+    },
+    True: {
+        "error_text": "#FF6B6B",
+        "success_text": "#3FB950",
+        "simulation_bg": "#3A3000",
+        "simulation_fg": "#FFD866",
+        "simulation_border": "#8A6D00",
+        "problems_warning_bg": "#3A3000",
+        "problems_warning_fg": "#FFD866",
+        "problems_warning_border": "#8A6D00",
+        "problems_error_bg": "#3A1418",
+        "problems_error_fg": "#FFB3B8",
+        "problems_error_border": "#8A2A32",
+    },
+}
 
 
-def _dark_qss(native: bool = False) -> str:
+def build_stylesheet(surfaces: Surfaces, *, native: bool = False) -> str:
+    """The app stylesheet for ``surfaces``; ``native`` drops the Qt widget rules.
+
+    Lines and fills are ``window_text`` over ``window`` at libadwaita's
+    opacities (borders 20 %, hover 15 %, pressed 30 %, dimmed text), with
+    two kept stronger for contrast: section frames and the splash frame at
+    30 % (2:1 on the window in the dark themes) and button outlines at 35 %
+    (2:1 on the button fill).
+    """
+    window, text = surfaces.window, surfaces.window_text
+    tones = _STATUS_TONES[surfaces.dark]
+    frame = _mix(window, text, 0.30)
+    card, field_text = surfaces.card, surfaces.view_text
+    # Light cards are already as light as a field; the outline sets it apart.
+    field = _mix(card, field_text, 0.10) if surfaces.dark else surfaces.view
     return _qss_template(native).format(
-        border="#404040",
-        # Lighter than the shared border: #404040 sat at ~1.6:1 against the
-        # #1E1E1E window and the Settings section frames disappeared.
-        group_border="#555555",
-        # The button surface is #333333, so the shared #404040 border was
-        # invisible; keep the section-frame tone but a step lighter.
-        button_border="#666666",
-        btn_hover="#3A3A3A",
-        btn_pressed="#454545",
+        field_bg=field,
+        # WCAG AA (4.5:1) on the field.
+        field_placeholder=_mix(field, field_text, 0.72),
+        field_disabled_bg=_mix(card, field_text, 0.04),
+        field_disabled_text=_mix(card, field_text, 0.45),
+        border=_mix(window, text, 0.20),
+        group_border=frame,
+        button_border=_mix(window, text, 0.35),
+        btn_hover=_mix(window, text, 0.15),
+        btn_pressed=_mix(window, text, 0.30),
         accent=_get_system_accent().name(),
         accent_hover=_get_accent_hover().name(),
-        disabled_text="#606060",
-        menu_hover="#3A3A3A",
-        error_text="#FF6B6B",
-        muted_text="#9A9A9A",
-        success_text="#3FB950",
-        card_selected="#1F2A23",
-        card_bg="#222222",
-        sidebar_selected=_accent_tint(0.30),
-        window_bg="#1E1E1E",
-        window_border="#555555",
-        simulation_bg="#3A3000",
-        simulation_fg="#FFD866",
-        simulation_border="#8A6D00",
-        problems_warning_bg="#3A3000",
-        problems_warning_fg="#FFD866",
-        problems_warning_border="#8A6D00",
-        problems_error_bg="#3A1418",
-        problems_error_fg="#FFB3B8",
-        problems_error_border="#8A2A32",
+        on_accent=on_accent_color().name(),
+        disabled_text=_mix(window, text, 0.40),
+        menu_hover=_mix(window, text, 0.10),
+        # WCAG AA (4.5:1) on the window and on the cards.
+        muted_text=_mix(window, text, 0.75),
+        card_selected=_mix(window, tones["success_text"], 0.12),
+        card_bg=surfaces.card,
+        # The palette's ToolTipBase/ToolTipText, framed like the windows.
+        tooltip_bg=surfaces.tooltip,
+        tooltip_text=surfaces.tooltip_text,
+        tooltip_border=_mix(surfaces.tooltip, surfaces.tooltip_text, 0.30),
+        sidebar_selected=_accent_tint(0.30 if surfaces.dark else 0.16),
+        # Frame of the frameless splash/About overlay.
+        window_bg=window,
+        window_border=frame,
+        **tones,
     )
 
 
@@ -643,12 +969,8 @@ def apply_theme(app: QApplication, theme: str = THEME_LIGHT, *, platform: str | 
         else:
             hints.setColorScheme(_REQUESTED_SCHEME[theme])
     effective = detect_system_theme() if theme == THEME_SYSTEM else theme
-    if effective == THEME_DARK:
-        if not native:
-            app.setPalette(_build_dark_palette())
-        app.setStyleSheet(_dark_qss(native))
-    else:
-        if not native:
-            app.setPalette(_build_light_palette())
-        app.setStyleSheet(_light_qss(native))
+    surfaces = theme_surfaces(effective == THEME_DARK, native=native)
+    if not native:
+        app.setPalette(build_palette(surfaces))
+    app.setStyleSheet(build_stylesheet(surfaces, native=native))
     return effective

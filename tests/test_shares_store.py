@@ -305,6 +305,23 @@ class TestRendezvousEndpoints:
             "rdv.example.net",
         )
 
+    def test_a_server_mode_configuration_offers_none(self, tmp_path):
+        """A leftover value in a server-mode configuration is not a server in use."""
+        s, store = _store_with_one_share(tmp_path)
+        s.setValue("p2p/rendezvous_server_endpoints", "rdv.example.net")
+        store.snapshot_active()
+        other = store.create_from_active("Office", str(tmp_path / "Office"))
+        other.values["p2p/enabled"] = False
+        other.values["p2p/rendezvous_server_endpoints"] = "rdv2.example.net"
+        book = store._book()
+        book.shares = [other if share.id == other.id else share for share in book.shares]
+        store._write(book)
+        assert store.rendezvous_endpoints() == ("rdv.example.net",)
+
+        s.setValue("p2p/enabled", False)
+        store.snapshot_active()
+        assert store.rendezvous_endpoints() == ()
+
     def test_a_value_that_no_longer_parses_is_skipped(self, tmp_path):
         s, store = _store_with_one_share(tmp_path)
         s.setValue("p2p/rendezvous_server_endpoints", "not a host")

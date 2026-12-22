@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from hsync_common.time_utils import utc_now_iso
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
@@ -46,6 +47,11 @@ from hsync_desktop.probe_messages import probe_reason_text
 from hsync_desktop.widgets.forms import add_row
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.links import help_link
+from hsync_desktop.widgets.rendezvous_suggestions import (
+    add_rendezvous_suggestions,
+    known_rendezvous,
+    refresh_suggestions_tooltip,
+)
 from hsync_desktop.widgets.text import escape_mnemonics
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 from hsync_desktop.wizard.defaults import generate_group_name, generate_password
@@ -126,7 +132,7 @@ _AUTOMATION_TIP_KEYS = {
 
 
 class ConnectionPage(WizardPage):
-    def __init__(self) -> None:
+    def __init__(self, settings: QSettings | None = None) -> None:
         super().__init__()
         self._mode: WizardMode | None = None
         self._server_fingerprint = ""
@@ -219,6 +225,9 @@ class ConnectionPage(WizardPage):
 
         self.rendezvous_server = QLineEdit()
         self.rendezvous_server.setPlaceholderText("rdv.example.net")
+        self._rendezvous_suggest = add_rendezvous_suggestions(
+            self.rendezvous_server, known_rendezvous(settings, self)
+        )
         self.rendezvous_server.textChanged.connect(self._on_edit)
         self.rendezvous_server.textChanged.connect(self._on_rendezvous_server_edited)
         network_form.addRow(
@@ -678,6 +687,7 @@ class ConnectionPage(WizardPage):
         self.test_rendezvous_server.setText(tr("settings.test_connection"))
         self.trust_save.setText(tr("settings.p2p_rendezvous_trust_strict"))
         self.trust_ask.setText(tr("settings.p2p_rendezvous_trust_ask"))
+        refresh_suggestions_tooltip(self._rendezvous_suggest)
         self.direction.setItemText(0, tr("settings.sync_direction.bidirectional"))
         self.direction.setItemText(1, tr("settings.sync_direction.upload_only"))
         self.direction.setItemText(2, tr("settings.sync_direction.download_only"))

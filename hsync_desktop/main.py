@@ -19,6 +19,8 @@ from hsync_desktop.config import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
 
@@ -171,6 +173,29 @@ def _install_sigint_handler(window: MainWindow) -> None:
     tick.start(200)
 
 
+def _install_dock_reopen(
+    app: QApplication,
+    window: MainWindow,
+    reveal: Callable[[], None],
+    platform: str | None = None,
+) -> None:
+    """Show the hidden window again when the app is activated (macOS).
+
+    Closing to the menu bar hides the window but keeps the Dock icon, and a
+    Dock click is how a Mac user asks for the window back. Qt has no "reopen"
+    signal: the activation the click causes is the one to answer.
+    """
+    if (platform or sys.platform) != "darwin":
+        return
+    from PySide6.QtCore import Qt
+
+    def _on_state(state: Qt.ApplicationState) -> None:
+        if state == Qt.ApplicationState.ApplicationActive and not window.isVisible():
+            reveal()
+
+    app.applicationStateChanged.connect(_on_state)
+
+
 def _configure_app(app: QApplication) -> None:
     """Set the app identity used by QSettings, the window manager and the taskbar.
 
@@ -210,6 +235,8 @@ def main(argv: list[str] | None = None) -> int:
     from hsync_desktop.i18n import init_language, tr
     from hsync_desktop.main_window import MainWindow
     from hsync_desktop.notifications import NotificationManager
+    from hsync_desktop.platform_ui import uses_desktop_portal
+    from hsync_desktop.portal_notifications import PortalNotifier
     from hsync_desktop.settings import (
         get_saved_font_scale,
         get_theme_setting,
@@ -277,6 +304,11 @@ def main(argv: list[str] | None = None) -> int:
     # suppressed while the main window is in the foreground. The window adopts it
     # (``attach_notifier``): that is the one wiring point, so the engine's cycle
     # feed and the tray pause reach the object that actually emits.
+    # Where a tray host is optional (Linux, the BSDs) notifications go through the
+    # desktop portal first, so they still arrive with no tray icon on screen.
+    portal = PortalNotifier(parent=window) if uses_desktop_portal() else None
+    if portal is not None:
+        portal.clicked.connect(window._on_notification_clicked)
     window.attach_notifier(
         NotificationManager(
             tray,
@@ -285,6 +317,7 @@ def main(argv: list[str] | None = None) -> int:
             # modal (preview summary, settings, a warning box) made the window look
             # backgrounded and the same message was also pushed to the system tray.
             is_foreground=lambda: app_in_foreground(window),
+            portal=portal,
         )
     )
     # The window built its actions with no tray attached, so its enablement rules
@@ -304,6 +337,7 @@ def main(argv: list[str] | None = None) -> int:
         tray.set_window_visible(True)
 
     single_instance.activate_requested.connect(activate_window)
+    _install_dock_reopen(app, window, activate_window)
 
     # Reveal the window immediately (a splash must never delay the app), then:
     # * first launch only: a short, click-dismissible welcome overlay, whose

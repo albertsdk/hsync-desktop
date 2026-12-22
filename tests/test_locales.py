@@ -426,6 +426,8 @@ class TestTerminologyConsistency:
         "detail.modified",
         "detail.size",
         "detail.status",
+        "details.last_attempt",
+        "details.last_success",
         "group_key.caption",
         "label.bucket",
         "label.group",

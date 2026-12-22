@@ -422,3 +422,52 @@ class TestAppIdentity:
         finally:
             qapp.setDesktopFileName(previous_name)
             qapp.setWindowIcon(previous_icon)
+
+
+class TestDockReopen:
+    """macOS: a Dock click on the running app brings the hidden window back."""
+
+    class _Window:
+        def __init__(self, visible: bool) -> None:
+            self.visible = visible
+
+        def isVisible(self) -> bool:
+            return self.visible
+
+    def _install(self, qapp, window, platform):
+        from hsync_desktop.main import _install_dock_reopen
+
+        shown: list[bool] = []
+        _install_dock_reopen(qapp, window, lambda: shown.append(True), platform=platform)
+        return shown
+
+    def test_activation_reveals_a_hidden_window(self, qapp):
+        from PySide6.QtCore import Qt
+
+        shown = self._install(qapp, self._Window(visible=False), "darwin")
+        try:
+            qapp.applicationStateChanged.emit(Qt.ApplicationState.ApplicationActive)
+            assert shown == [True]
+        finally:
+            qapp.applicationStateChanged.disconnect()
+
+    def test_a_visible_window_and_other_states_are_left_alone(self, qapp):
+        from PySide6.QtCore import Qt
+
+        hidden = self._install(qapp, self._Window(visible=False), "darwin")
+        visible = self._install(qapp, self._Window(visible=True), "darwin")
+        try:
+            qapp.applicationStateChanged.emit(Qt.ApplicationState.ApplicationInactive)
+            qapp.applicationStateChanged.emit(Qt.ApplicationState.ApplicationActive)
+            assert hidden == [True]
+            assert visible == []
+        finally:
+            qapp.applicationStateChanged.disconnect()
+
+    def test_other_platforms_do_not_listen(self, qapp):
+        from PySide6.QtCore import Qt
+
+        shown = self._install(qapp, self._Window(visible=False), "linux")
+        qapp.applicationStateChanged.emit(Qt.ApplicationState.ApplicationActive)
+
+        assert shown == []

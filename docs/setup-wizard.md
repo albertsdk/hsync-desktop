@@ -14,6 +14,7 @@ reopen it later:
 - **Help → Setup wizard**
 - **Tray icon → Setup wizard…**
 - Click the folder placeholder in the main window when no folder is set.
+- **Set up sync…** in the empty file list, shown while no folder is set.
 
 ## The four steps
 

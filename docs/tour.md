@@ -90,7 +90,8 @@ The bottom bar answers two questions, left to right:
 
 - **Are we connected?** — the coloured dot and its label (`Connecting…`,
   `Connected`, `Stopping…`, …). While files move before the connection is fully
-  up, the label reads `Transferring…`.
+  up, the label reads `Transferring…`. With no sync running it reads `Stopped`
+  with a grey dot; a red `Disconnected` means a running sync lost its link.
 - **Is everything in sync?** — `All files in sync`, `2 to download · 1 to send`,
   `No devices`, `Checking…` and the other states described in
   [Warnings and notifications](warnings.md). Pending work also shows how much

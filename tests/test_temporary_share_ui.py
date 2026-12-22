@@ -29,6 +29,7 @@ from hsync_desktop.temporary_share.wizard import (
     CreateTemporaryShareWizard,
     JoinTemporaryShareWizard,
 )
+from hsync_desktop.widgets.rendezvous_suggestions import RendezvousSuggestions
 
 PASSWORD = "correct horse battery staple"
 FINGERPRINT = "a" * 64
@@ -47,6 +48,11 @@ def _session(plan: TemporarySharePlan, tmp_path: Path) -> TemporaryShareSession:
         creator_fingerprint=FINGERPRINT,
         created_at=1.0,
     )
+
+
+def _known(*endpoints: str) -> RendezvousSuggestions:
+    """Known discovery servers without a client to list the trusted ones."""
+    return RendezvousSuggestions(endpoints, None)
 
 
 class TestCreateWizard:
@@ -1015,18 +1021,51 @@ class TestReachStep:
         assert wizard._steps == 5
         assert wizard.build_plan().endpoints == ()
 
-    def test_configured_card_requires_a_configured_server(self, qtbot, tmp_path):
+    def test_every_reach_card_has_an_icon(self, qtbot, tmp_path):
+        wizard = CreateTemporaryShareWizard(
+            initial_folder=tmp_path, known_rendezvous=_known("rdv.example.net")
+        )
+        qtbot.addWidget(wizard)
+        assert set(wizard._reach_cards) == {REACH_LAN, REACH_CONFIGURED, REACH_ANOTHER}
+        for card in wizard._reach_cards.values():
+            assert not card._icon.pixmap().isNull()
+
+    def test_configured_card_requires_a_known_server(self, qtbot, tmp_path):
         without = CreateTemporaryShareWizard(initial_folder=tmp_path)
         qtbot.addWidget(without)
-        assert REACH_CONFIGURED not in without._reach_cards
+        assert without._reach_cards[REACH_CONFIGURED].isHidden()
 
         with_server = CreateTemporaryShareWizard(
-            initial_folder=tmp_path, configured_endpoints=("rdv.example.net",)
+            initial_folder=tmp_path, known_rendezvous=_known("rdv.example.net")
         )
         qtbot.addWidget(with_server)
-        assert REACH_CONFIGURED in with_server._reach_cards
+        assert not with_server._reach_cards[REACH_CONFIGURED].isHidden()
         with_server._reach_cards[REACH_CONFIGURED].set_selected(True)
         assert with_server.build_plan().endpoints == ("rdv.example.net",)
+
+    def test_trusted_servers_join_the_saved_card_when_listed(self, qtbot, tmp_path):
+        """The trusted servers arrive after the wizard opened: the card appears then."""
+        known = _known()
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path, known_rendezvous=known)
+        qtbot.addWidget(wizard)
+        assert wizard._reach_cards[REACH_CONFIGURED].isHidden()
+
+        known._on_trusted([{"host": "rdv", "port": 443}])
+
+        assert not wizard._reach_cards[REACH_CONFIGURED].isHidden()
+        wizard._reach_cards[REACH_CONFIGURED].set_selected(True)
+        assert wizard.build_plan().endpoints == ("rdv:443",)
+
+    def test_a_later_list_keeps_the_chosen_server(self, qtbot, tmp_path):
+        known = _known("a.example.net", "b.example.net")
+        wizard = CreateTemporaryShareWizard(initial_folder=tmp_path, known_rendezvous=known)
+        qtbot.addWidget(wizard)
+        wizard._reach_saved.setCurrentText("b.example.net")
+
+        known._on_trusted([{"host": "rdv", "port": 443}])
+
+        assert wizard._reach_saved.count() == 3
+        assert wizard._reach_saved.currentText() == "b.example.net"
 
     def test_another_requires_a_valid_endpoint(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(initial_folder=tmp_path)
@@ -1893,7 +1932,7 @@ class TestSavedDiscoveryServers:
     def test_the_saved_list_offers_each_server_and_the_plan_takes_the_choice(self, qtbot, tmp_path):
         wizard = CreateTemporaryShareWizard(
             initial_folder=tmp_path,
-            configured_endpoints=("rdv.example.net", "rdv2.example.net:8443"),
+            known_rendezvous=_known("rdv.example.net", "rdv2.example.net:8443"),
         )
         qtbot.addWidget(wizard)
         assert wizard._reach_saved.isHidden()

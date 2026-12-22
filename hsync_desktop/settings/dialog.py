@@ -200,6 +200,7 @@ from hsync_desktop.trusted_keys import TrustedKeysDialog
 from hsync_desktop.ui.loader import load_ui_widget
 from hsync_desktop.widgets.dialogs import confirm, show_warning
 from hsync_desktop.widgets.labels import muted_label
+from hsync_desktop.widgets.rendezvous_suggestions import refresh_suggestions_tooltip
 from hsync_desktop.widgets.secret_reveal import refresh_reveal_tooltip
 from hsync_desktop.widgets.text import escape_mnemonics
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
@@ -642,6 +643,9 @@ class SettingsDialog(QDialog):
         ):
             if action is not None:
                 refresh_reveal_tooltip(action, tooltips_enabled=tips)
+        suggest = getattr(self, "_p2p_rendezvous_suggest", None)
+        if suggest is not None:
+            refresh_suggestions_tooltip(suggest, tooltips_enabled=tips)
 
     def _disable_unsupported(
         self,

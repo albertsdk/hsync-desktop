@@ -15,8 +15,9 @@ creates the virtual environment and launches the app.
 
 Closing the window hides it to the tray and a running sync keeps going — use the
 tray menu to show the window again. **Quit** stops the sync and asks for
-confirmation while one is running. Without a system tray the window really
-closes (with the same confirmation) and the app exits. Launching the app again
+confirmation while one is running. Without a system tray — for example GNOME
+without the AppIndicator extension — the window really closes (with the same
+confirmation; declining keeps it open) and the app exits. Launching the app again
 brings the existing window forward.
 
 Run `hsync-desktop --minimized` to start straight into the tray (with no tray
@@ -194,7 +195,17 @@ nothing is lost; the log names the file. See the client's
 
 On macOS `Cmd` replaces `Ctrl` (`Cmd+,` for Settings, `Cmd+.` to stop, `Cmd+Q`
 to quit). Where the function keys control brightness and volume, use the `Cmd`
-chords or hold `Fn`.
+chords or hold `Fn`. The file actions follow Finder there:
+
+| Shortcut (macOS) | Action |
+| --- | --- |
+| `Cmd+O`, `Cmd+Down` | Open the selected file or folder |
+| `Return` | Rename |
+| `Cmd+Backspace` | Move to Trash |
+| `Cmd+I` | Properties |
+
+If you closed the window to the menu bar, clicking the HSYNC icon in the Dock
+shows it again.
 
 ## Where to go next
 

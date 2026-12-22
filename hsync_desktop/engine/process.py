@@ -438,8 +438,10 @@ def apply_settings_env(env: QProcessEnvironment, s: QSettings) -> None:
     # environment as an ordered, comma-separated HOST[:PORT] list (exactly the
     # grammar of the client's option, so no argument plumbing is needed). UPnP
     # is sent explicitly so the user's choice wins over the plan default.
+    # Direct mode only: Settings keeps the field when the mode switches to
+    # server, and the server run must not receive (and validate) a leftover.
     rendezvous_servers = str(s.value("p2p/rendezvous_server_endpoints", "", str)).strip()
-    if rendezvous_servers:
+    if rendezvous_servers and is_p2p_enabled(s):
         env.insert("HSYNC_RENDEZVOUS_SERVER_ENDPOINTS", rendezvous_servers)
         env.insert(
             "HSYNC_MAP_DATA_PORT",

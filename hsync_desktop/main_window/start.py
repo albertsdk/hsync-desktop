@@ -178,7 +178,10 @@ class StartMixin:
 
     def _update_path_display(self) -> None:
         """Update the path label, sync direction icon, and remote endpoint."""
-        if getattr(self, "_temporary_session", None) is not None:
+        temporary = getattr(self, "_temporary_session", None) is not None
+        # No folder yet (the first-run wizard was put off): the list offers it.
+        self._file_panel.set_setup_prompt_visible(not self._local_path and not temporary)
+        if temporary:
             # The temporary surface owns the header: never let a later settings
             # or path refresh reveal the persistent share name again.
             self._apply_temporary_identity()
@@ -264,7 +267,12 @@ class StartMixin:
             self._remote_label.show()
             self._render_connection_badge()
         else:
-            self._path_icon_label.hide()
+            # The folder icon stays as the placeholder's glyph (the text used to
+            # carry an emoji, drawn differently on every platform).
+            self._path_icon_label.setPixmap(
+                icon("folder-open").pixmap(HEADER_ICON_PX, HEADER_ICON_PX)
+            )
+            self._path_icon_label.show()
             self._sync_dir_icon.hide()
             self._remote_icon.hide()
             self._remote_label.hide()

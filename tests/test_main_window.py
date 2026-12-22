@@ -173,6 +173,28 @@ class TestRemoteIcon:
             assert label.size() == QSize(HEADER_ICON_PX, HEADER_ICON_PX)
             assert label.pixmap().size() == QSize(HEADER_ICON_PX, HEADER_ICON_PX)
 
+    def test_header_group_is_centred_in_the_window(self, window, monkeypatch, qtbot, tmp_path):
+        """Folder, direction and endpoint sit on the window's centre line.
+
+        Both sides of the action bar stretch equally, so the action buttons on
+        the left do not push the group off centre.
+        """
+        from PySide6.QtWidgets import QHBoxLayout
+
+        s = _settings(tmp_path)
+        s.setValue("p2p/enabled", False)
+        s.setValue("connection/server_url", "https://srv.example.com:9753")
+        _patch_all(monkeypatch, "QSettings", lambda *a, **k: s)
+        window._local_path = str(tmp_path)
+        window._update_path_display()
+        window.resize(1400, 700)
+        window.show()
+        qtbot.waitExposed(window)
+
+        group = window.findChild(QHBoxLayout, "headerPathLayout").geometry()
+        central = window.centralWidget()
+        assert abs(group.center().x() - central.width() / 2) <= 2
+
     @pytest.mark.parametrize(
         ("group_value", "expected_label", "expected_tip_key"),
         [
@@ -605,12 +627,35 @@ class TestStatusLifecycle:
 
         assert window._status_label.text() == tr("status.connecting")
 
-    def test_process_finished_drops_to_disconnected(self, window):
+    def test_process_finished_drops_to_stopped(self, window):
         window._on_status("connecting")
 
         window._on_process_finished(0, "stopped")
 
-        assert window._status_label.text() == tr("status.disconnected")
+        assert window._status_label.text() == tr("status.stopped")
+
+    def test_the_window_opens_stopped_in_a_neutral_colour(self, window):
+        """No run was asked for: red "Disconnected" would read as a failure."""
+        from hsync_desktop.themes import COLOR_STOPPED
+
+        assert window._status_label.text() == tr("status.stopped")
+        assert COLOR_STOPPED.name() in window._status_dot.styleSheet()
+
+    def test_a_link_lost_during_a_run_stays_disconnected(self, window):
+        from hsync_desktop.themes import COLOR_DISCONNECTED
+
+        # Restored before teardown: closing a window whose engine still runs
+        # asks for confirmation and would block the test.
+        window._engine._running = True
+        try:
+            window._on_status("connected")
+
+            window._on_status("disconnected")
+
+            assert window._status_label.text() == tr("status.disconnected")
+            assert COLOR_DISCONNECTED.name() in window._status_dot.styleSheet()
+        finally:
+            window._engine._running = False
 
     def test_process_finished_avoids_the_connection_lost_side_effects(self, window, monkeypatch):
         called: list[str] = []
@@ -621,7 +666,7 @@ class TestStatusLifecycle:
         # The terminal status is set through the side-effect-free helper, so a
         # normal stop never fires the "connection lost" notification.
         assert called == []
-        assert window._status_label.text() == tr("status.disconnected")
+        assert window._status_label.text() == tr("status.stopped")
 
 
 class TestPeerCountLifecycle:
@@ -633,21 +678,21 @@ class TestPeerCountLifecycle:
 
         window._on_status("disconnected")
 
-        assert window._peers_label.text() == "–"
+        assert window._peers_label.text() == "—"
 
     def test_waiting_clears_the_peer_count(self, window):
         window._on_peers(2, 2)
 
         window._on_status("waiting")
 
-        assert window._peers_label.text() == "–"
+        assert window._peers_label.text() == "—"
 
     def test_process_finished_clears_the_peer_count(self, window):
         window._on_peers(1, 2)
 
         window._on_process_finished(0, "stopped")
 
-        assert window._peers_label.text() == "–"
+        assert window._peers_label.text() == "—"
 
 
 class TestConnectionLostNotification:
@@ -1155,6 +1200,68 @@ class TestRoleVisibility:
 
         assert window._role_label.isHidden()
         assert window._role_icon.isHidden()
+
+
+class TestDesktopAppearanceChange:
+    """The portal's scheme/accent signal re-themes a running window (Linux)."""
+
+    def test_a_new_accent_recolours_a_fixed_theme(self, window, settings, monkeypatch, qapp):
+        from PySide6.QtGui import QColor
+
+        from hsync_desktop import themes
+
+        settings.setValue("appearance/theme", "dark")
+        monkeypatch.setattr(themes, "uses_native_style", lambda platform=None: False)
+        accent = {"value": QColor("#3584E4")}
+        monkeypatch.setattr(themes, "_linux_desktop_accent", lambda: accent["value"])
+        window._on_desktop_appearance_changed()
+        assert "#3584e4" in qapp.styleSheet().lower()
+
+        accent["value"] = QColor("#E62D42")
+        window._on_desktop_appearance_changed()
+
+        assert "#e62d42" in qapp.styleSheet().lower()
+        assert window._log_theme == themes.THEME_DARK
+
+    def test_a_new_scheme_switches_the_system_default(self, window, settings, monkeypatch):
+        from hsync_desktop import themes
+
+        settings.setValue("appearance/theme", "system")
+        monkeypatch.setattr(themes, "uses_native_style", lambda platform=None: False)
+        scheme = {"value": themes.THEME_LIGHT}
+        monkeypatch.setattr(themes, "detect_system_theme", lambda: scheme["value"])
+        window._on_desktop_appearance_changed()
+        assert window._log_theme == themes.THEME_LIGHT
+
+        scheme["value"] = themes.THEME_DARK
+        window._on_desktop_appearance_changed()
+
+        assert window._log_theme == themes.THEME_DARK
+
+
+class TestWindowLocale:
+    def test_the_window_follows_the_default_locale(self, window, qtbot, monkeypatch):
+        """No locale is pinned in the .ui: number fields follow the user's region.
+
+        A pinned ``it_IT`` reached every child dialog, so the bandwidth limits
+        showed a decimal comma to every user.
+        """
+        from PySide6.QtCore import QLocale
+
+        from hsync_desktop.engine import HsyncEngine
+        from hsync_desktop.main_window import MainWindow
+
+        previous = QLocale()
+        QLocale.setDefault(QLocale("en_US"))
+        try:
+            _isolate_startup_sweep(monkeypatch)
+            fresh = MainWindow(HsyncEngine(binary_path="/fake/hsync"))
+            qtbot.addWidget(fresh)
+
+            assert fresh.locale().name() == "en_US"
+            assert fresh.locale().decimalPoint() == "."
+        finally:
+            QLocale.setDefault(previous)
 
 
 class TestBottomBarGroupLabel:
@@ -1718,6 +1825,24 @@ class TestModalSurvivesTheTrayRoundTrip:
         assert dialog.rejected is True
         assert window._settings_dialog is None
         assert window.isHidden()
+
+    def test_no_tray_host_means_closing_quits_instead_of_hiding(
+        self, window_with_tray, monkeypatch
+    ):
+        """With no host the icon is nowhere: a hidden window could never come back."""
+        from PySide6.QtWidgets import QSystemTrayIcon
+
+        window, _tray = window_with_tray
+        monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", staticmethod(lambda: False))
+        quits: list[bool] = []
+        monkeypatch.setattr(window, "_quit", lambda: quits.append(True))
+        window.show()
+
+        window.close()
+
+        assert quits == [True]
+        # Declined here (the stub does not quit): the window must stay on screen.
+        assert window.isVisible()
 
     def test_bring_to_front_dismisses_the_owned_modal_on_hide(self, window_with_tray):
         # Hiding closes the owned flow; showing afterwards reaches the window.
@@ -3973,13 +4098,18 @@ class TestPeersLabel:
 class TestShareSizeLabel:
     """The status-bar label renders the shared-folder size as ``local / total``."""
 
-    def test_renders_dash_when_the_local_size_is_unknown(self, window):
+    def test_keeps_the_caption_when_both_sizes_are_unknown(self, window):
+        from hsync_desktop.i18n import tr
+
         window._share_local_bytes = -1
         window._share_total_bytes = -1
 
         window._render_share_size()
 
-        assert window._share_size_label.text() == "—"
+        # The Details card has no label column for this row: a bare dash would
+        # not say what it measures.
+        expected = tr("label.share_size_fmt").replace("{local}", "—").replace("{total}", "—")
+        assert window._share_size_label.text() == expected
 
     def test_renders_dash_when_the_total_is_unknown(self, window):
         from hsync_common.format import format_bytes
@@ -4101,6 +4231,52 @@ class TestSetupWizardIntegration:
 
     def test_menu_action_present(self, window):
         assert window._act_setup_wizard.text() == tr("menu.setup_wizard")
+
+    def test_without_a_folder_the_list_offers_the_setup(self, window, qtbot, monkeypatch):
+        """Putting off the first-run wizard must not leave a blank, mute list."""
+        created = self._install_spy(monkeypatch)
+        monkeypatch.setattr(window, "_apply_settings_changes", lambda: None)
+        window.show()
+        window._local_path = ""
+        window._update_path_display()
+        panel = window._file_panel
+
+        assert panel._setup_prompt.isVisible()
+        assert panel._setup_button.text() == tr("file.setup_button")
+        assert panel._setup_button.property("primary") is True
+        qtbot.mouseClick(panel._setup_button, Qt.MouseButton.LeftButton)
+        assert len(created) == 1
+
+    def test_a_configured_folder_hides_the_setup_offer(self, window, tmp_path):
+        window.show()
+        window._local_path = str(tmp_path)
+        window._update_path_display()
+
+        assert not window._file_panel._setup_prompt.isVisible()
+
+    def test_without_a_folder_the_header_icon_acts_like_its_placeholder(
+        self, window, qtbot, monkeypatch
+    ):
+        calls: list[str] = []
+        monkeypatch.setattr(window, "_on_share_name_clicked", lambda: calls.append("name"))
+        monkeypatch.setattr(window, "_open_active_folder", lambda: calls.append("folder"))
+        window.show()
+        window._local_path = ""
+        window._update_path_display()
+
+        assert window._path_icon_label.isVisible()
+        assert not window._path_label.text().startswith("\U0001f4c2")
+        qtbot.mouseClick(window._path_icon_label, Qt.MouseButton.LeftButton)
+        assert calls == ["name"]
+
+    def test_the_setup_offer_shows_its_whole_explanation(self, window):
+        """The wrapped paragraph gets every line's height, not just the first."""
+        window.show()
+        window._local_path = ""
+        window._update_path_display()
+        body = window._file_panel._setup_body
+
+        assert body.height() >= body.heightForWidth(body.width())
 
     def test_open_runs_and_clears_reference(self, window, monkeypatch):
         created = self._install_spy(monkeypatch)
@@ -6320,6 +6496,19 @@ class TestFileMenuCopyPath:
         assert texts.index(tr("menu.file.settings")) + 1 == texts.index(tr("menu.sync.quit"))
         assert texts[-1] == tr("menu.sync.quit")
 
+    def test_macos_uses_the_finder_keys(self):
+        from hsync_desktop.main_window.ui import _file_action_shortcuts
+
+        mac = _file_action_shortcuts("darwin")
+        assert mac["rename"] == ["Return"]
+        assert "Return" not in mac["open"]
+        assert mac["trash"] == ["Ctrl+Backspace"]
+        assert mac["properties"] == ["Ctrl+I"]
+        assert _file_action_shortcuts("win32")["rename"] == ["F2"]
+        # One key, one action: no binding is shared between two of them.
+        keys = [key for chords in mac.values() for key in chords]
+        assert len(keys) == len(set(keys))
+
     def test_the_shortcuts_follow_the_platform_conventions(self, window):
 
         assert window._act_file_copy_path.shortcut().toString() == "Ctrl+Shift+C"
@@ -7448,7 +7637,7 @@ class TestStoppingFeedback:
         window._engine._on_finished(0, QProcess.ExitStatus.NormalExit)
 
         assert window._stop_requested is False
-        assert window._status_label.text() == tr("status.disconnected")
+        assert window._status_label.text() == tr("status.stopped")
         assert window._btn_start.isEnabled()
         assert window._info_banner.isHidden()  # the progress toast is run-scoped
 
@@ -7460,7 +7649,7 @@ class TestStoppingFeedback:
         window._engine._on_stop_safety_elapsed()
 
         assert window._stop_requested is False
-        assert window._status_label.text() == tr("status.disconnected")
+        assert window._status_label.text() == tr("status.stopped")
         assert window._btn_start.isEnabled()
         assert not window._btn_stop.isEnabled()
         assert not window._info_banner.isHidden()
@@ -7649,7 +7838,7 @@ class TestStatusBarDuringTransfer:
         # The held-back link fact lands now (the bar kept the transfer on screen
         # until here), but the loss itself is still inside its window: nothing is
         # announced before it expires.
-        assert window._peers_label.text() == "–"
+        assert window._peers_label.text() == "—"
         assert window._sync_state[0] == "in_sync"
 
         window._on_link_loss_confirmed()
@@ -7704,7 +7893,7 @@ class TestStatusBarDuringTransfer:
 
         # The deferred fact was consumed here, so the loss is applied by the
         # confirmation, which finds no transfer in flight any more.
-        assert window._peers_label.text() == "–"
+        assert window._peers_label.text() == "—"
 
         window._on_link_loss_confirmed()
 
@@ -7720,7 +7909,7 @@ class TestStatusBarDuringTransfer:
         window._on_status("waiting")
         window._on_transfer_failed("download", "/share/a.bin", "boom")
 
-        assert window._peers_label.text() == "–"
+        assert window._peers_label.text() == "—"
 
         window._on_link_loss_confirmed()
 
@@ -8103,6 +8292,23 @@ class TestStatusBarLevels:
         assert window._act_bandwidth.text() == tr("bandwidth.title")
         assert window._btn_details.menu() is window._details_menu
 
+    def test_the_card_shows_no_unlabelled_placeholder_before_a_run(self, window):
+        window._refresh_details_card()
+
+        # The group is named by the header's remote label in both modes.
+        assert window._details_form.isRowVisible(1) is False
+        assert window._share_size_label.text() != "—"
+
+    def test_the_card_labels_share_one_punctuation(self, window):
+        labels = (
+            window._lbl_peers,
+            window._lbl_sent,
+            window._lbl_recv,
+            window._lbl_last_success,
+            window._lbl_last_attempt,
+        )
+        assert all(label.text().rstrip().endswith((":", "：")) for label in labels)
+
     def test_the_card_hides_the_role_row_until_the_election(self, window):
         window._is_master = None
         window._role_known = False
@@ -8388,7 +8594,7 @@ class TestTypedGroupRoster:
 
         window._on_status("disconnected")
 
-        assert window._peers_label.text() == "–"
+        assert window._peers_label.text() == "—"
         tooltip = window._peers_label.toolTip()
         assert tr("roster.stale_tip") in tooltip
         assert "alpha" in tooltip

@@ -33,3 +33,12 @@ def uses_native_menu_bar(platform: str | None = None) -> bool:
     where a global menu would swallow them.
     """
     return _platform(platform) == "darwin"
+
+
+def uses_desktop_portal(platform: str | None = None) -> bool:
+    """Whether notifications go through the XDG desktop portal (not Windows/macOS).
+
+    There the tray icon is optional (GNOME on Wayland has no tray host without
+    an extension), so it cannot be the only way a notification reaches the user.
+    """
+    return _platform(platform) not in _NATIVE_STYLE_PLATFORMS

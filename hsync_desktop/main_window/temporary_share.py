@@ -78,6 +78,7 @@ from hsync_desktop.temporary_share.wizard import (
     JoinTemporaryShareWizard,
 )
 from hsync_desktop.widgets.dialogs import build_confirm_box, dialog_parent
+from hsync_desktop.widgets.rendezvous_suggestions import RendezvousSuggestions
 
 __all__ = ["TemporaryShareMixin"]
 
@@ -432,9 +433,11 @@ class TemporaryShareMixin:
     def _on_temporary_create(self) -> None:
         self._run_temporary_create()
 
-    def _configured_rendezvous_endpoints(self) -> tuple[str, ...]:
-        """The discovery servers of every saved configuration, offered in the reach step."""
-        return self._share_store.rendezvous_endpoints()
+    def _known_rendezvous(self) -> RendezvousSuggestions:
+        """The discovery servers offered in the reach step: configured, then trusted."""
+        return RendezvousSuggestions(
+            self._share_store.rendezvous_endpoints(), self._engine.binary_path
+        )
 
     def _probe_temporary_rendezvous(self, normalized: str) -> ProbeOutcome:
         """Check that a typed discovery-server list answers; runs off the UI thread."""
@@ -468,7 +471,7 @@ class TemporaryShareMixin:
             persistent_folder_probe=self._folder_in_persistent_share,
             preflight_start=self._temporary_start_problem,
             confirm_start=self._confirm_stop_running_sync,
-            configured_endpoints=self._configured_rendezvous_endpoints(),
+            known_rendezvous=self._known_rendezvous(),
             probe_rendezvous=self._probe_temporary_rendezvous,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
