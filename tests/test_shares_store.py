@@ -118,6 +118,54 @@ class TestCaptureAndApply:
         assert store.get(second.id) is not None
 
 
+def _trash(s) -> tuple[bool, int, int]:
+    return (
+        s.value("sync/trash_enabled", type=bool),
+        s.value("sync/trash_retention", type=int),
+        s.value("sync/trash_max_size_gb", type=int),
+    )
+
+
+def _set_trash(s, enabled: bool, days: int, gigabytes: int) -> None:
+    s.setValue("sync/trash_enabled", enabled)
+    s.setValue("sync/trash_retention", days)
+    s.setValue("sync/trash_max_size_gb", gigabytes)
+
+
+class TestTrashSettingsPerShare:
+    """The trash switch, window and budget belong to a share, not to the app."""
+
+    def test_each_share_keeps_its_own_trash_settings(self, tmp_path):
+        s = _configured(tmp_path)
+        _set_trash(s, False, 7, 5)
+        store = ShareStore(s)
+        store.migrate_if_needed()
+        first = store.active()
+        second = store.create_from_active("B", str(tmp_path / "B"))
+        store.apply(second.id)
+        _set_trash(s, True, 30, 0)
+        store.snapshot_active()
+
+        store.apply(first.id)
+        assert _trash(s) == (False, 7, 5)
+        store.apply(second.id)
+        assert _trash(s) == (True, 30, 0)
+
+    def test_a_share_that_never_stored_them_does_not_inherit_them(self, tmp_path):
+        """Unset keys mean "the environment or the client decides": keep them unset."""
+        s, store = _store_with_one_share(tmp_path)
+        first = store.active()
+        second = store.create_from_active("B", str(tmp_path / "B"))
+        store.apply(second.id)
+        _set_trash(s, False, 7, 5)
+        store.snapshot_active()
+
+        store.apply(first.id)
+
+        for key in ("sync/trash_enabled", "sync/trash_retention", "sync/trash_max_size_gb"):
+            assert not s.contains(key), key
+
+
 class TestCrud:
     def test_rename_keeps_the_bucket(self, tmp_path):
         _, store = _store_with_one_share(tmp_path)

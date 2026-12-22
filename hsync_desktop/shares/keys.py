@@ -65,6 +65,9 @@ from hsync_desktop.config import (
     DEFAULT_SERVER_TRUST,
     DEFAULT_STABILITY_DELAY,
     DEFAULT_SYNC_DIRECTION,
+    DEFAULT_TRASH_ENABLED,
+    DEFAULT_TRASH_MAX_SIZE_GB,
+    DEFAULT_TRASH_RETENTION_DAYS,
 )
 
 #: Per-share settings: ``key -> (default, type)``. Snapshot reads every key with
@@ -88,6 +91,9 @@ SHARE_KEYS: dict[str, tuple[object, type]] = {
     "sync/dry_run": (DEFAULT_DRY_RUN, bool),
     "sync/auto_sync": (DEFAULT_AUTO_SYNC, bool),
     "sync/auto_apply": (DEFAULT_AUTO_APPLY, bool),
+    "sync/trash_enabled": (DEFAULT_TRASH_ENABLED, bool),
+    "sync/trash_retention": (DEFAULT_TRASH_RETENTION_DAYS, int),
+    "sync/trash_max_size_gb": (DEFAULT_TRASH_MAX_SIZE_GB, int),
     "sync/bandwidth_upload": (0.0, float),
     "sync/bandwidth_download": (0.0, float),
     "p2p/enabled": (DEFAULT_P2P_ENABLED, bool),
