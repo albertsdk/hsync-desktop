@@ -44,17 +44,17 @@ a file, or a system root is refused.
 
 ### 3. Connection — how does this device reach the others?
 
-<img src="assets/screens/12-wizard-connection.png" alt="Connection step with address, API key and Test Connection" width="640">
+<img src="assets/screens/12-wizard-connection.png" alt="Connection step with address, API key and Test connection" width="640">
 
 The fields depend on the purpose:
 
 - *Back up* / *Share* — server address, API key, share name. *Share* also has a
   **Sync direction** choice, and a missing share can be created with **Create the
-  share on the server**. **Test Connection** becomes available once the address
+  share on the server**. **Test connection** becomes available once the address
   and key are entered; its result appears below the button.
 - *Same network* — a group name and a generated shared password.
 - *From anywhere* — the group and password plus a search server address.
-  **Test Connection** becomes available once the address is entered and shows the
+  **Test connection** becomes available once the address is entered and shows the
   server's fingerprint. See
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
 

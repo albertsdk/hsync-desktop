@@ -27,7 +27,7 @@ group" set. The group name is not a secret — the shared password is.
 In Direct mode one device serves the files to the others: the **primary**. The
 others are **secondary**. **Prefer primary role** asks for that role and
 **Never become primary** removes the device from the election (both are advanced
-options: turn on **Show advanced options** in **Settings → General**). The role
+options: turn on **Show advanced options** under the Settings page list). The role
 appears in the status bar's **Details ▾** popover once it is decided. The log
 still calls this role "master".
 
@@ -66,7 +66,7 @@ used to merge changes and track deletions. When it becomes inconsistent the
 folder keeps re-syncing or reports phantom conflicts; see
 [Reset the sync state](reset-sync-state.md).
 
-## Simulation Mode
+## Simulation mode
 
 A preview-only run: the app compares the two sides and shows the summary without
 transferring or deleting anything. See

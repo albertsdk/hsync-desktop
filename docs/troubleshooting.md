@@ -69,7 +69,7 @@ first). Without a system tray the window really closes; see
 
 ## Local files are about to be deleted
 
-The **File Deletion Risk** prompt and the **Deletions skipped** warning are
+The **File deletion risk** prompt and the **Deletions skipped** warning are
 explained in
 [Warnings and notifications](warnings.md#warnings-before-a-sync).
 
@@ -128,7 +128,7 @@ Common causes, in order:
    acts as **primary**, open **Settings → Connection → Direct mode → Finding
    devices** and make sure **Open the port on my router automatically** (UPnP) is
    on — it is on by default when a search server is set (advanced option: turn on
-   **Show advanced options** in **Settings → General** first). Without a port
+   **Show advanced options** under the Settings page list first). Without a port
    the router can forward, devices on other networks cannot dial in. If the
    router refuses the mapping, the warning names the port to forward by hand; see
    [The router refused the automatic port mapping](#the-router-refused-the-automatic-port-mapping-upnp_refused).
@@ -164,7 +164,7 @@ Play*, *NAT-PMP* or *UPnP IGD*) and turn off its *secure mode* / ACL. If the
 firmware does not offer it, or keeps refusing, forward the port yourself:
 
 - choose a fixed **Port** in **Settings → Connection → Direct mode → Group →
-  Port** (advanced: turn on **Show advanced options** in **Settings → General**
+  Port** (advanced: turn on **Show advanced options** under the Settings page list
   first); an automatic port (`0`) changes at every start;
 - create the forward `TCP PORT → this computer's LAN IP`, port `PORT`, and
   reserve that address with a DHCP reservation so the forward keeps pointing at
@@ -248,7 +248,7 @@ To fix it:
    (ideally the password the rest of the group already uses).
 3. Start the sync again. If the warning returns, the server's key was not
    derived from that password. To get the value to give the operator, use
-   **Settings → Connection → Direct mode → Finding devices → Show group key…**
+   **Settings → Connection → Direct mode → Group → Show group key…**
    (only shown when a search server is configured): it shows the `bucket=<key>`
    line masked, with a reveal toggle and a Copy button, ready to add to the
    server's key file (see
@@ -287,8 +287,8 @@ The copy buttons copy each block as displayed; nothing is uploaded.
 ## Where are the logs?
 
 The **Log** panel in the main window is the live view. To keep a file, set
-**Settings → Advanced → Log file** (turn on **Show advanced options** in
-**Settings → General** first); enable **Detailed log output** for verbose
+**Settings → Advanced → Log file** (turn on **Show advanced options** under the
+Settings page list first); enable **Detailed log output** for verbose
 lines. The action labels are documented in [Log Labels](log-labels.md).
 
 ## Advanced: from source and unusual platforms

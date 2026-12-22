@@ -467,8 +467,8 @@ class TestPageNeverSqueezesRows:
     """A page shorter than its content compresses every form row to fit.
 
     That clipped the wrapped documentation link and the action buttons on the
-    p2p "Finding devices" section: entering a discovery server reveals the
-    group-key row, which makes the page taller than the height it had.
+    p2p "Finding devices" section when a revealed row (here the changed-password
+    warning) made the page taller than the height it had.
     """
 
     @staticmethod
@@ -499,7 +499,10 @@ class TestPageNeverSqueezesRows:
         content = self._short_p2p_page(qtbot, dialog)
         before = content.sizeHint().height()
 
-        dialog.p2p_rendezvous.setText("rdv.example.net")
+        warning = dialog._lbl_p2p_key_rdv_warning
+        warning.setText("The shared password changed.")
+        monkeypatch.setattr(dialog, "_rdv_key_mismatch", lambda: True)
+        dialog._refresh_rdv_key_warning()
         qtbot.wait(10)
 
         assert content.sizeHint().height() > before

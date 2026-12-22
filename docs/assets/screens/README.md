@@ -22,7 +22,7 @@ account ids, keys or passwords).
 | File | What it shows |
 | ---- | ------------- |
 | `01-main-window.png` | The main window during a sync (log panel hidden, its default): toolbar, path bar, file list, status bar. |
-| `02-status-bar.png` | Close-up of the status bar during a transfer: `Transferring…`, the download/send counts with the amount left and the estimate, **Details ▾**. |
+| `02-status-bar.png` | Close-up of the status bar during a transfer: `Transferring…`, the pending counts (a direction with nothing to do is left out) with the amount left, **Details ▾**. |
 | `03-menu-bar.png` | The menu bar: **File**, **Sync**, **Help**. |
 | `04-tray-menu.png` | The tray icon menu (Show, Open synced folder, Start, Stop, Compare, Notifications, Settings, Setup wizard, About, Quit). |
 | `05-settings-sync.png` | **Settings → Sync**, the whole window: the sidebar and the page. |
@@ -41,9 +41,9 @@ share `my-share`, group `my-group`, server `my-nas:9753`, search server
 
 | File | What it shows |
 | ---- | ------------- |
-| `05a-sync-share-path.png` | **Sync → Share & Path**. |
-| `05b-sync-mode.png` | **Sync → Sync Mode**. |
-| `05c-sync-timing.png` | **Sync → Timing & Intervals** (needs *Show advanced options*). |
+| `05a-sync-share-path.png` | **Sync → Share & path**. |
+| `05b-sync-mode.png` | **Sync → Sync mode**. |
+| `05c-sync-timing.png` | **Sync → Timing & intervals** (needs *Show advanced options*). |
 | `05d-sync-advanced.png` | **Sync → Transfers** (needs *Show advanced options*). |
 | `05e-sync-what-to-sync.png` | **Sync → What to sync**. |
 | `05f-sync-trash.png` | **Sync → Trash**. |
@@ -57,7 +57,7 @@ share `my-share`, group `my-group`, server `my-nas:9753`, search server
 | `07c-connection-server-advanced.png` | **Connection → Server mode → Server** (the *Request timeout* advanced row). |
 | `08a-general-appearance.png` | **General → Appearance**. |
 | `08b-general-notifications.png` | **General → Notifications**. |
-| `08c-general-window-startup.png` | **General → Window & Startup**. |
+| `08c-general-window-startup.png` | **General → Window & startup**. |
 | `09a-advanced-performance.png` | **Advanced → Performance**. |
 | `09b-advanced-changed-parts.png` | **Advanced → Changed parts only**. |
 | `09c-advanced-deletion-protection.png` | **Advanced → Deletion protection**. |

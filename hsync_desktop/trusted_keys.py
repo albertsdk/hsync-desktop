@@ -12,6 +12,8 @@ truth per store.
 
 from __future__ import annotations
 
+import html
+import re
 from collections.abc import Callable
 from typing import Any, ClassVar
 
@@ -19,6 +21,7 @@ from hsync_common.endpoint import format_authority, parse_host_port
 from hsync_common.protocol.pairing import parse_fingerprint
 from hsync_common.time_utils import parse_iso_dt
 from PySide6.QtCore import QSettings, Qt, Slot
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -108,13 +111,38 @@ def readable_fingerprint(fingerprint: str) -> str:
     The characters are unchanged (only line breaks are added), so the text
     still matches what the other device displays, while a 32-octet SHA-256 is
     compared four short lines at a time instead of one 95-character run.
-    Consumers: the trust prompts in ``main_window/trust.py``.
+    Consumers: ``fingerprint_rich_text`` (the trust prompts in
+    ``main_window/trust.py``).
     """
     octets = fingerprint.split(":")
     if len(octets) <= FINGERPRINT_OCTETS_PER_LINE:
         return fingerprint
     step = FINGERPRINT_OCTETS_PER_LINE
     return "\n".join(":".join(octets[i : i + step]) for i in range(0, len(octets), step))
+
+
+# A blank line before and after the fingerprint placeholder only spaced the
+# plain-text block; the ``<pre>`` block below brings its own margins.
+_FINGERPRINT_SLOT = re.compile(r"\n*\{fingerprint\}\n*")
+
+
+def fingerprint_rich_text(template: str, fingerprint: str, **fields: str) -> str:
+    """A trust prompt's *template* as rich text, the fingerprint a monospace block.
+
+    The fingerprint is what the user compares with the other device, character by
+    character: a fixed-width font keeps the octets in columns, and the block can
+    be selected and copied. Every other value is escaped, so a host or device
+    name cannot inject markup.
+    """
+    family = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
+    family = family.replace("'", "").replace('"', "")
+    block = (
+        f"<pre style=\"font-family: '{family}', monospace;\">"
+        f"{html.escape(readable_fingerprint(fingerprint))}</pre>"
+    )
+    body = html.escape(_FINGERPRINT_SLOT.sub("{fingerprint}", template), quote=False)
+    escaped = {name: html.escape(value) for name, value in fields.items()}
+    return body.replace("\n", "<br>").format(fingerprint=block, **escaped)
 
 
 class _HostAddDialog(QDialog):

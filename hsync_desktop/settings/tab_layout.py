@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
 from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
@@ -45,7 +45,7 @@ from hsync_desktop.settings.tab_indices import (
 from hsync_desktop.widgets.forms import add_row
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.links import help_link
-from hsync_desktop.widgets.text import escape_mnemonics
+from hsync_desktop.widgets.text import escape_mnemonics, two_line_width
 
 if TYPE_CHECKING:
     from hsync_desktop.settings.dialog import SettingsDialog
@@ -225,6 +225,21 @@ def _spanning_row(form: QFormLayout, widget: QWidget) -> None:
     form.addRow(widget)
 
 
+def _add_path_row(form: QFormLayout, label: QLabel, field: QWidget, browse: QWidget) -> None:
+    """A labelled path field with its browse button beside it.
+
+    Every path a user may type can also be picked: a typed path is where typos
+    hide, and the picker is the only way to find a file one does not know the
+    location of.
+    """
+    row = QHBoxLayout()
+    row.addWidget(field)
+    row.addWidget(browse)
+    label.setWordWrap(True)
+    label.setBuddy(field)
+    form.addRow(label, row)
+
+
 def _tab_help_row(vbox: QVBoxLayout, text_key: str, url: str) -> QLabel:
     """Add a tab's single documentation link above its first group.
 
@@ -288,7 +303,9 @@ def reorganize_general_tab(dlg: SettingsDialog) -> None:
 
     Three sections, the grouping every HIG recommends (2–4 groups, none with a
     single row): appearance first (what a first run needs), then notifications,
-    then the window/startup behaviour with the advanced disclosure last.
+    then the window/startup behaviour. The advanced disclosure is not on this
+    page: it changes what every page shows, so it sits under the page list
+    (``install_advanced_footer``).
     """
     general_tab = dlg._tabs.widget(_GENERAL_TAB_INDEX)
     if not general_tab:
@@ -326,18 +343,61 @@ def reorganize_general_tab(dlg: SettingsDialog) -> None:
         add_row(f2, label, toggle)
     vbox.addWidget(dlg._grp_general_notifications)
 
-    # Group 3: window behaviour and startup. The advanced disclosure closes the
-    # page: it changes what the rest of the dialog shows.
+    # Group 3: window behaviour and startup.
     dlg._grp_general_window = _group_box("settings.group.window")
     f3 = QFormLayout(dlg._grp_general_window)
     add_row(f3, dlg._lbl_tooltips, dlg.tooltips_enabled)
     add_row(f3, dlg._lbl_show_log_panel, dlg.show_log_panel)
     add_row(f3, dlg._lbl_start_at_login, dlg.start_at_login)
     add_row(f3, dlg._lbl_update_check, dlg.update_check)
-    add_row(f3, dlg._lbl_show_advanced, dlg.show_advanced)
     vbox.addWidget(dlg._grp_general_window)
 
     vbox.addStretch()
+
+
+def install_advanced_footer(dlg: SettingsDialog) -> None:
+    """Put the advanced disclosure under the page list.
+
+    It adds a page to that list and rows to the others, so it belongs beside the
+    navigation, reachable from every page: on the General page it was a switch
+    the user had to find before knowing the Advanced page existed.
+    """
+    footer = QWidget()
+    footer.setObjectName("settingsSidebarFooter")
+    row = QHBoxLayout(footer)
+    row.setContentsMargins(16, 8, 8, 12)
+    dlg._lbl_show_advanced.setWordWrap(True)
+    dlg._lbl_show_advanced.setBuddy(dlg.show_advanced)
+    row.addWidget(dlg._lbl_show_advanced, 1)
+    row.addWidget(dlg.show_advanced, 0, Qt.AlignmentFlag.AlignVCenter)
+    fit_advanced_caption(dlg)
+    _RefitCaptionOnFontChange(dlg)
+    dlg._tabs.set_footer(footer)
+
+
+def fit_advanced_caption(dlg: SettingsDialog) -> None:
+    """Let the advanced caption wrap to two lines at most.
+
+    Squeezed to the page list's width it broke into a column of single words;
+    its minimum width widens the navigation pane just enough
+    (``SidebarPages._fit_sidebar``). Call again after the text changes.
+    """
+    label = dlg._lbl_show_advanced
+    label.setMinimumWidth(two_line_width(label.fontMetrics(), label.text()))
+
+
+class _RefitCaptionOnFontChange(QObject):
+    """Refit the advanced caption when its font changes (the app font scale is live)."""
+
+    def __init__(self, dlg: SettingsDialog) -> None:
+        super().__init__(dlg._lbl_show_advanced)
+        self._dlg = dlg
+        dlg._lbl_show_advanced.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.FontChange:
+            fit_advanced_caption(self._dlg)
+        return False
 
 
 def reorganize_sync_tab(dlg: SettingsDialog) -> None:
@@ -366,12 +426,8 @@ def reorganize_sync_tab(dlg: SettingsDialog) -> None:
     # Group 1: Path & Bucket
     dlg._grp_path = _group_box("settings.group.path_bucket")
     f1 = QFormLayout(dlg._grp_path)
-    path_row = QHBoxLayout()
-    path_row.addWidget(dlg.shared_path)
-    path_row.addWidget(dlg.btn_browse_shared)
     add_row(f1, lbl_bucket, dlg.bucket)
-    lbl_shared.setBuddy(dlg.shared_path)
-    f1.addRow(lbl_shared, path_row)
+    _add_path_row(f1, lbl_shared, dlg.shared_path, dlg.btn_browse_shared)
     vbox.addWidget(dlg._grp_path)
 
     # Group 2: Sync Mode. "Apply changes that delete nothing" and "Simulation
@@ -498,6 +554,10 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     # discovery server derives from it. Hidden until that condition holds.
     g1.addRow(dlg._lbl_p2p_key_rdv_warning)
     dlg._lbl_p2p_key_rdv_warning.setVisible(False)
+    # The group key is derived from the shared password, so its action sits
+    # right under that field; it only matters to a protected search server and
+    # is hidden until one is configured (``SettingsDialog._refresh_group_key_button``).
+    g1.addRow(_action_row(dlg.btn_show_group_key))
     # The listening port is a protocol detail: advanced, in place under Group.
     add_advanced_row(dlg, g1, lbl_port, dlg.p2p_port)
     direct.addWidget(dlg._grp_p2p_group)
@@ -524,10 +584,6 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     # ``_ActionRow`` trailing-aligns it to the content edge (stacking when even
     # the full width cannot hold both labels).
     g2.addRow(manage_direct)
-    # The derived group key only matters for a discovery server, so the action
-    # lives with the other discovery-server controls; it is hidden until one is
-    # configured (see ``SettingsDialog._refresh_group_key_button``).
-    g2.addRow(_action_row(dlg.btn_show_group_key))
     # Advanced, in place: protocol/timing knobs and the transport choice.
     add_advanced_row(dlg, g2, lbl_rendezvous, dlg.rendezvous_timeout)
     add_advanced_row(dlg, g2, dlg._lbl_p2p_rendezvous_transport, dlg.p2p_rendezvous_transport)
@@ -576,7 +632,7 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     dlg._grp_server_certificates = _group_box("settings.group.server_certificates")
     s2 = QFormLayout(dlg._grp_server_certificates)
     add_row(s2, dlg._lbl_insecure, dlg.insecure)
-    add_row(s2, lbl_ca_cert, dlg.ca_cert)
+    _add_path_row(s2, lbl_ca_cert, dlg.ca_cert, dlg.btn_browse_ca_cert)
     dlg._advanced_groups.append(dlg._grp_server_certificates)
     server_box.addWidget(dlg._grp_server_certificates)
     vbox.addWidget(dlg._server_section)
@@ -612,7 +668,9 @@ def reorganize_advanced_tab(dlg: SettingsDialog) -> None:
     add_row(f2, dlg._lbl_delta_enabled, dlg.delta_enabled)
     dlg._lbl_delta_min = QLabel(tr("settings.delta_min_file_size"))
     add_row(f2, dlg._lbl_delta_min, dlg.delta_min_file_size)
-    dlg._lbl_delta_min_p2p = QLabel(tr("settings.delta_min_file_size_p2p"))
+    # One threshold per connection mode, one label: only the selected mode's row
+    # is shown (``SettingsDialog._apply_connection_mode``).
+    dlg._lbl_delta_min_p2p = QLabel(tr("settings.delta_min_file_size"))
     add_row(f2, dlg._lbl_delta_min_p2p, dlg.delta_min_file_size_p2p)
     vbox.addWidget(dlg._grp_advanced_delta)
 
@@ -639,16 +697,18 @@ def reorganize_advanced_tab(dlg: SettingsDialog) -> None:
     dlg._grp_advanced_logging = _group_box("settings.group.logging")
     f5 = QFormLayout(dlg._grp_advanced_logging)
     add_row(f5, dlg._lbl_verbose, dlg.verbose)
-    add_row(f5, lbl_logfile, dlg.logfile)
+    _add_path_row(f5, lbl_logfile, dlg.logfile, dlg.btn_browse_logfile)
     vbox.addWidget(dlg._grp_advanced_logging)
 
     # Group 6: maintenance. The reset actions (bring back the deletion-risk
     # notice, forget the folder's sync history) live together: neither is a
-    # tuning knob, both are rare "undo/forget" operations.
+    # tuning knob, both are rare "undo/forget" operations. Each one is its own
+    # sentence followed by its button, so no button is left unexplained.
     dlg._grp_advanced_maintenance = _group_box("settings.group.maintenance")
     f6 = QFormLayout(dlg._grp_advanced_maintenance)
     _spanning_row(f6, dlg._lbl_deletion_risk_reset)
     f6.addRow(_action_row(dlg.btn_deletion_risk_reset))
+    _spanning_row(f6, dlg._lbl_reset_state)
     f6.addRow(_action_row(dlg.btn_reset_state))
     vbox.addWidget(dlg._grp_advanced_maintenance)
 

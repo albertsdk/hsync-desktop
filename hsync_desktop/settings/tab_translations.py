@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QLabel
 
-from hsync_desktop.i18n import auto_entry_label, tr
+from hsync_desktop.i18n import auto_entry_label, optional_label, tr
 from hsync_desktop.settings.form_helpers import refresh_count_units
 from hsync_desktop.settings.tab_builders import SECTION_TITLE_KEYS
 from hsync_desktop.settings.tab_indices import (
@@ -23,6 +23,7 @@ from hsync_desktop.settings.tab_indices import (
     _GENERAL_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
+from hsync_desktop.settings.tab_layout import fit_advanced_caption
 from hsync_desktop.widgets.links import set_help_link_text
 from hsync_desktop.widgets.text import escape_mnemonics
 
@@ -54,11 +55,15 @@ _LABEL_TEXTS: dict[str, str] = {
 }
 
 
+# The captions of the fields a configuration may leave empty.
+_OPTIONAL_LABELS = frozenset({"lblApiKey", "lblFilterPath", "lblP2pKey"})
+
+
 def _set_label_text(dlg: SettingsDialog, name: str, key: str) -> None:
     """Set a ``.ui``-defined label's text; a missing widget is not an error."""
     label = dlg.findChild(QLabel, name)
     if label is not None:
-        label.setText(tr(key))
+        label.setText(optional_label(key) if name in _OPTIONAL_LABELS else tr(key))
 
 
 def apply_translations(dlg: SettingsDialog) -> None:
@@ -73,6 +78,8 @@ def apply_translations(dlg: SettingsDialog) -> None:
     dlg._tabs.setTabText(_ADVANCED_TAB_INDEX, escape_mnemonics(tr("settings.advanced")))
     for section, key in SECTION_TITLE_KEYS.items():
         dlg._tabs.set_section_text(section, tr(key))
+
+    dlg._name_browse_buttons()
 
     # Plain labels defined in the .ui file.
     for name, key in _LABEL_TEXTS.items():
@@ -140,6 +147,7 @@ def apply_translations(dlg: SettingsDialog) -> None:
     dlg._grp_advanced_guard.setTitle(escape_mnemonics(tr("settings.group.deletion_protection")))
     dlg._lbl_deletion_risk_reset.setText(tr("settings.deletion_risk_reset_hint"))
     dlg.btn_deletion_risk_reset.setText(escape_mnemonics(tr("settings.deletion_risk_reset")))
+    dlg._lbl_reset_state.setText(tr("settings.reset_state.hint"))
     dlg._grp_advanced_network.setTitle(escape_mnemonics(tr("settings.group.network")))
     dlg._grp_advanced_logging.setTitle(escape_mnemonics(tr("settings.group.logging")))
     dlg._grp_advanced_maintenance.setTitle(escape_mnemonics(tr("settings.group.maintenance")))
@@ -150,7 +158,7 @@ def apply_translations(dlg: SettingsDialog) -> None:
     dlg._lbl_mode_direct_desc.setText(tr("settings.p2p.description"))
     dlg._lbl_mode_server_desc.setText(tr("settings.server_mode.description"))
     dlg._apply_connection_mode()
-    dlg._lbl_p2p_rendezvous.setText(tr("settings.p2p_rendezvous"))
+    dlg._lbl_p2p_rendezvous.setText(optional_label("settings.p2p_rendezvous"))
     dlg._lbl_p2p_rendezvous_trust.setText(tr("settings.p2p_rendezvous_trust"))
     dlg._populate_rendezvous_trust()
     dlg._lbl_p2p_rendezvous_transport.setText(tr("settings.p2p_rendezvous_transport"))
@@ -184,7 +192,7 @@ def apply_translations(dlg: SettingsDialog) -> None:
     dlg._lbl_max_concurrent.setText(tr("settings.max_concurrent_transfers"))
     dlg._lbl_delta_enabled.setText(tr("settings.delta_enabled"))
     dlg._lbl_delta_min.setText(tr("settings.delta_min_file_size"))
-    dlg._lbl_delta_min_p2p.setText(tr("settings.delta_min_file_size_p2p"))
+    dlg._lbl_delta_min_p2p.setText(tr("settings.delta_min_file_size"))
     dlg._lbl_mass_delete_guard.setText(tr("settings.mass_delete_guard"))
     dlg._lbl_guard_threshold.setText(tr("settings.mass_delete_threshold"))
     dlg._lbl_guard_percent.setText(tr("settings.mass_delete_percent"))
@@ -220,6 +228,7 @@ def apply_translations(dlg: SettingsDialog) -> None:
     dlg._lbl_start_at_login.setText(tr("settings.start_at_login"))
     dlg._lbl_update_check.setText(tr("updates.check_at_startup"))
     dlg._lbl_show_advanced.setText(tr("settings.show_advanced"))
+    fit_advanced_caption(dlg)
 
     # Contextual documentation links: one per tab, above its first group (fixed
     # URLs; only the text is localized).

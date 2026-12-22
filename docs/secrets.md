@@ -62,7 +62,7 @@ match the key the operator configured on the server:
 - The password must be the **same one used when the server's key was created**
   (ideally the same as the rest of the group).
 - To get the value to give the operator, use **Settings → Connection → Direct
-  mode → Finding devices → Show group key…** (shown only when a search server
+  mode → Group → Show group key…** (shown only when a search server
   is configured). The `bucket=<key>` line stays **masked** until you reveal it
   with the eye icon, and the Copy button puts it on the clipboard.
 - Changing the **Shared password** later derives a different key, so the

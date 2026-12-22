@@ -185,7 +185,6 @@ class TestTerminologyConsistency:
         "settings.p2p_rendezvous",
         "dialogs.rendezvous_trust_title",
         "dialogs.rendezvous_trust_body",
-        "dialogs.rendezvous_unreachable",
         "trusted_keys.tabs_rendezvouss",
         "tip.p2p_mode",
         "tip.p2p_rendezvous",
@@ -736,6 +735,51 @@ class TestWizardReusesSettingsLabels:
             for key, value in module.translations.items():
                 if key.startswith(("wizard.connection.", "wizard.automation.")):
                     assert value not in settings, f"{module.__name__}:{key}"
+
+
+class TestFilterPathMeaning:
+    """The option syncs one subfolder; it is not a "path contains" text filter."""
+
+    # The word each locale uses for "subfolder" in ``settings.invalid_filter_path``.
+    SUBFOLDER = {
+        "en": "subfolder",
+        "it": "sottocartella",
+        "de": "unterordner",
+        "fr": "sous-dossier",
+        "es": "subcarpeta",
+        "pt": "subpasta",
+        "nl": "submap",
+        "pl": "podfolder",
+        "ru": "подпапк",
+        "ja": "サブフォルダー",
+        "zh": "子文件夹",
+    }
+
+    def test_label_and_tip_name_the_subfolder_like_the_error(self):
+        for module in ALL_MODULES:
+            term = self.SUBFOLDER[module.__name__.rsplit(".", 1)[-1]]
+            for key in ("settings.invalid_filter_path", "settings.filter_path"):
+                assert term in module.translations[key].lower(), f"{module.__name__}:{key}"
+            tip = module.translations["tip.filter_path"].lower()
+            # English and the CJK tips say "subdirectory"; the rest reuse the term.
+            assert term in tip or module.__name__.endswith(("en", "ja", "zh")), module.__name__
+
+
+class TestGermanFormalAddress:
+    """German speaks to the user with "Sie" everywhere, as desktop software does."""
+
+    # Informal pronouns and the du-imperatives the strings used to start with.
+    INFORMAL = re.compile(
+        r"\b(du|Du|dein\w*|Dein\w*|dich|dir|Dir)\b"
+        r"|(?:^|[.:!?] )(Wähle|Gib|Prüfe|Beende|Starte|Halte|Öffne|Bestätige|Warte)\b"
+    )
+
+    def test_no_string_uses_the_informal_address(self):
+        informal = {
+            key: value for key, value in de.translations.items() if self.INFORMAL.search(value)
+        }
+
+        assert informal == {}
 
 
 class TestEllipsisPolicy:

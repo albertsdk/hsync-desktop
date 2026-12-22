@@ -61,10 +61,10 @@ These are emitted by the app itself, with `[desktop]` as the source:
 |--------|---------|
 | `[EVENT ERROR]` | An error event from the engine that the app could not read; a diagnostic, not a user-facing error |
 | `[ENGINE COMMAND]` | The redacted command line the engine is about to start; logged at DEBUG, so it appears when the **Verbose** level is enabled in the log level menu |
-| `--- … ---` | Phase markers: a run starting (`--- Sync started ---`; in Simulation Mode `--- Simulation: … ---`), a comparison starting (`--- Updating file status... ---`) or finishing (`--- File status updated ---`), the plan being prepared, a Send/Receive of a selection, and the engine exiting (`--- Process finished (…, exit code N) ---`) |
+| `--- … ---` | Phase markers: a run starting (`--- Sync started ---`; in Simulation mode `--- Simulation: … ---`), a comparison starting (`--- Updating file status... ---`) or finishing (`--- File status updated ---`), the plan being prepared, a Send/Receive of a selection, and the engine exiting (`--- Process finished (…, exit code N) ---`) |
 
 The start markers follow the app language; the others are always in English. The panel keeps the lines of previous
-runs: each new sync appends its marker instead of clearing it. **Clear Log** —
+runs: each new sync appends its marker instead of clearing it. **Clear log** —
 the toolbar's clear button, or the right-click menu — empties it.
 
 ## Related

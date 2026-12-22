@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from hsync_desktop.docs_links import CONNECTION_MODES
 from hsync_desktop.i18n import tr
+from hsync_desktop.icons import TEMPORARY_SHARE_ICON
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.links import help_link, set_help_link_text
 from hsync_desktop.wizard.model import (
@@ -212,7 +213,8 @@ class ModePage(WizardPage):
         self._temporary = ActionCard(
             tr("wizard.temporary.title"),
             tr("wizard.temporary.desc"),
-            "network-p2p",
+            # Its own glyph: sharing a session is not one of the sync modes below.
+            TEMPORARY_SHARE_ICON,
         )
         self._temporary.clicked.connect(self.temporary_requested)
         layout.addWidget(self._temporary)
@@ -230,11 +232,16 @@ class ModePage(WizardPage):
             layout.addWidget(card)
         self._help = QPushButton()
         self._help.clicked.connect(self._on_help)
-        # A secondary action sized to its text: stretched across the page it
-        # read as a fifth card.
-        layout.addWidget(self._help, 0, Qt.AlignmentFlag.AlignLeft)
         self._modes_link = help_link("help.connection_modes", CONNECTION_MODES)
-        layout.addWidget(self._modes_link)
+        # One help row: the guided chooser and the guide beside it. The button is
+        # sized to its text (stretched across the page it read as a fifth card);
+        # the link takes the rest of the row, or its word wrap would squeeze it
+        # into a narrow column of broken lines.
+        help_row = QHBoxLayout()
+        help_row.addWidget(self._help)
+        help_row.addSpacing(12)
+        help_row.addWidget(self._modes_link, 1, Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayout(help_row)
         layout.addStretch(1)
         self.apply_translations()
 

@@ -72,7 +72,7 @@ a crash): it is listed so you know it existed, and Restore stays disabled.
 Above the list the dialog states what the trash holds and the limit it counts
 against (*Store: 120 MB of 4 GB, 8 files*); the limit is shared by every share.
 
-**Simulation Mode** (Settings → Sync) turns the run into a preview: it stops at
+**Simulation mode** (Settings → Sync) turns the run into a preview: it stops at
 the summary and transfers or deletes nothing. While it is on, the main window
 shows a **Simulation — no changes** badge next to the connection status, the
 title bar ends with **— Simulation**, and every run opens with
@@ -181,7 +181,7 @@ nothing is lost; the log names the file. See the client's
 | --- | --- |
 | `Ctrl+O`, `Enter` | Open the selected file or folder |
 | `F2` | Rename |
-| `Delete` | Move to Trash |
+| `Delete` | Move to trash |
 | `Alt+Enter` | Properties |
 | `Ctrl+Shift+C` | Copy path |
 | `Ctrl+Alt+C` | Copy to a folder |
@@ -201,7 +201,7 @@ chords or hold `Fn`. The file actions follow Finder there:
 | --- | --- |
 | `Cmd+O`, `Cmd+Down` | Open the selected file or folder |
 | `Return` | Rename |
-| `Cmd+Backspace` | Move to Trash |
+| `Cmd+Backspace` | Move to trash |
 | `Cmd+I` | Properties |
 
 If you closed the window to the menu bar, clicking the HSYNC icon in the Dock

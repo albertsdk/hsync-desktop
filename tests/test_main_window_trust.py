@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
 from hsync_desktop.i18n import tr
@@ -51,7 +52,7 @@ class TestEnsureRendezvousTrust:
             "add_rendezvous_trust",
             lambda binary, host, fingerprint, port=None: added.append((host, port)) or True,
         )
-        monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+        _resolve_dialog(monkeypatch, tr("dialogs.trust_accept"))
         started: list[int] = []
         self._run(window, started)
         qtbot.waitUntil(lambda: bool(started), timeout=5000)
@@ -64,12 +65,7 @@ class TestEnsureRendezvousTrust:
 
         _patch_all(monkeypatch, "list_rendezvous_trust", lambda binary: [])
         _patch_all(monkeypatch, "fetch_rendezvous_fingerprint", lambda *a, **k: "a" * 64)
-        asked: list = []
-        monkeypatch.setattr(
-            QMessageBox,
-            "question",
-            lambda *a, **k: asked.append(a) or QMessageBox.StandardButton.No,
-        )
+        asked = _resolve_dialog(monkeypatch, tr("dialogs.trust_decline"))
         started: list[int] = []
         self._run(window, started)
         qtbot.waitUntil(lambda: bool(asked), timeout=5000)
@@ -105,7 +101,7 @@ class TestEnsureRendezvousTrust:
         _patch_all(monkeypatch, "list_rendezvous_trust", lambda binary: [])
         _patch_all(monkeypatch, "fetch_rendezvous_fingerprint", lambda *a, **k: "a" * 64)
         _patch_all(monkeypatch, "add_rendezvous_trust", lambda *a, **k: True)
-        monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+        _resolve_dialog(monkeypatch, tr("dialogs.trust_accept"))
         started: list[int] = []
         window._ensure_trust(lambda: started.append(1))
         second: list[int] = []
@@ -187,9 +183,40 @@ class TestTrustDialogs:
         assert "00:01:02:03:04:05:06:07\n08:09" in shown[0]
         assert pinned == [fingerprint]
 
+    def test_the_prompt_text_is_selectable_rich_text(self, window, monkeypatch):
+        """The fingerprint must be copyable to compare it with the other device."""
+        seen: list[tuple] = []
+
+        def fake_exec(box):
+            seen.append((box.textFormat(), box.textInteractionFlags(), box.text()))
+            return 0
+
+        monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+        _patch_all(monkeypatch, "supports_peer_trust", lambda *a, **k: True)
+
+        window._on_pairing_needed("master", "master-1", "10.0.0.2", "b" * 64)
+
+        text_format, flags, text = seen[0]
+        assert text_format == Qt.TextFormat.RichText
+        assert flags & Qt.TextInteractionFlag.TextSelectableByMouse
+        assert "<pre" in text and "b" * 64 in text
+
+    def test_the_decline_button_names_the_outcome(self, window, monkeypatch):
+        labels: list[list[str]] = []
+        monkeypatch.setattr(
+            QMessageBox,
+            "exec",
+            lambda box: labels.append([button.text() for button in box.buttons()]) or 0,
+        )
+        _patch_all(monkeypatch, "supports_peer_trust", lambda *a, **k: True)
+
+        window._on_pairing_needed("master", "master-1", "10.0.0.2", "b" * 64)
+
+        assert tr("dialogs.trust_decline") in labels[0]
+
     def test_pairing_needed_is_deduped_and_reprompts_on_change(self, window, monkeypatch):
 
-        calls = _resolve_dialog(monkeypatch, tr("dialogs.trust_ignore"))
+        calls = _resolve_dialog(monkeypatch, tr("dialogs.trust_decline"))
         _patch_all(monkeypatch, "supports_peer_trust", lambda *a, **k: True)
         _patch_all(monkeypatch, "add_peer_pin", lambda *a, **k: True)
         window._on_pairing_needed("master", "master-1", "10.0.0.2", "b" * 64)
@@ -241,12 +268,30 @@ class TestEnsureServerTrust:
             "add_server_trust",
             lambda binary, host, fingerprint, port=None: added.append((host, port)) or True,
         )
-        monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+        _resolve_dialog(monkeypatch, tr("dialogs.trust_accept"))
         started: list[int] = []
         window._ensure_trust(lambda: started.append(1))
         qtbot.waitUntil(lambda: bool(started), timeout=5000)
         assert fetched[0][1:] == ("server.example.com", 9753)
         assert added == [("server.example.com", 9753)]
+
+    def test_the_prompt_names_the_sync_server_not_a_search_server(
+        self, window, qtbot, settings, monkeypatch
+    ):
+        """Regression: the server pre-flight reused the search-server wording."""
+        s = settings
+        s.setValue("p2p/enabled", False)
+        s.setValue("connection/server_url", "https://server.example.com:9753")
+        s.setValue("connection/server_trust", "ask")
+        _patch_all(monkeypatch, "list_server_trust", lambda binary: [])
+        _patch_all(monkeypatch, "fetch_server_fingerprint", lambda *a, **k: "d" * 64)
+        titles: list[str] = []
+        monkeypatch.setattr(QMessageBox, "exec", lambda box: titles.append(box.windowTitle()) or 0)
+
+        window._ensure_trust(lambda: None)
+        qtbot.waitUntil(lambda: bool(titles), timeout=5000)
+
+        assert titles == [tr("dialogs.server_trust_title")]
 
     def test_no_url_skips(self, window, settings, monkeypatch):
 
@@ -279,7 +324,7 @@ class TestEnsureServerTrust:
         started: list[int] = []
         window._ensure_trust(lambda: started.append(1))
         qtbot.waitUntil(lambda: bool(warned), timeout=5000)
-        assert warned == [tr("dialogs.rendezvous_unreachable").format(host="server.example.com")]
+        assert warned == [tr("dialogs.server_unreachable").format(host="server.example.com")]
         assert started == []
 
     def test_server_changed_trust_calls_add(self, window, monkeypatch):

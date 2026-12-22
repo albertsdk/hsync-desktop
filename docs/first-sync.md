@@ -41,12 +41,12 @@ that does not exist, a file, or a system root is refused.
 
 ## 4. Enter the connection details
 
-<img src="assets/screens/12-wizard-connection.png" alt="Setup wizard, Connection step with address, key and Test Connection" width="640">
+<img src="assets/screens/12-wizard-connection.png" alt="Setup wizard, Connection step with address, key and Test connection" width="640">
 
 The fields depend on your choice in step 2:
 
 - **Back up** / **Share** — the server address, the API key and the share name.
-  Press **Test Connection** once the address and key are in.
+  Press **Test connection** once the address and key are in.
 - **Same network** — a group name and a generated password.
 - **From anywhere** — the group, the password and the address of a search server
   (a helper that lets your devices find each other; it never stores your files).

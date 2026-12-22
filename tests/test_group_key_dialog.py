@@ -155,9 +155,8 @@ class TestGroupKeyDialog:
 
 
 class TestShowGroupKeyAction:
-    def test_the_button_is_gated_on_a_rendezvous_and_a_password(self, dialog):
+    def test_the_button_appears_with_a_rendezvous(self, dialog):
         assert dialog.btn_show_group_key is not None
-        assert not dialog.p2p_key.text()
         assert not dialog.p2p_rendezvous.text().strip()
         assert dialog.btn_show_group_key.isHidden()
         assert not dialog.btn_show_group_key.isEnabled()
@@ -169,8 +168,12 @@ class TestShowGroupKeyAction:
         assert not dialog.btn_show_group_key.isHidden()
         assert dialog.btn_show_group_key.isEnabled()
 
+    def test_a_missing_password_keeps_it_clickable(self, dialog):
+        """A greyed-out button cannot say what it waits for: the click does."""
+        dialog.p2p_rendezvous.setText("rdv.example.net")
         dialog.p2p_key.setText("")
-        assert not dialog.btn_show_group_key.isEnabled()
+
+        assert dialog.btn_show_group_key.isEnabled()
 
     def test_the_button_row_hides_without_a_discovery_server(self, dialog):
         dialog.p2p_key.setText("a-shared-password-1234")

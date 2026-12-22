@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from hsync_common.constants import SERVER_DEFAULT_PORT
 from hsync_common.endpoint import parse_host_port
-from PySide6.QtCore import QSettings, Slot
+from PySide6.QtCore import QSettings, Qt, Slot
 from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
@@ -46,7 +46,14 @@ from hsync_desktop.settings import (
     ApiKeyDialog,
     P2PKeyDialog,
 )
-from hsync_desktop.trusted_keys import readable_fingerprint
+from hsync_desktop.trusted_keys import fingerprint_rich_text
+
+# The start pre-flight's prompt per host class: the window names the host the
+# user is asked about, never a search server for the sync server.
+_TRUST_PROMPT_KEYS = {
+    "rendezvous": ("dialogs.rendezvous_trust_title", "dialogs.rendezvous_trust_body"),
+    "server": ("dialogs.server_trust_title", "dialogs.server_trust_body"),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,22 +161,28 @@ class TrustMixin:
         self,
         title_key: str,
         body_key: str,
-        peer: str,
         fingerprint: str,
         buttons: list[tuple[str, QMessageBox.ButtonRole]],
+        **fields: str,
     ) -> QMessageBox.ButtonRole | None:
         """Show a modal trust prompt; return the role of the clicked button.
 
-        Both trust dialogs (first-seen pairing and fingerprint change) share this
-        construction: warning icon, translated title/body with the peer and the
-        fingerprint, and the reject button as the default, so dismissing the
-        dialog (Esc / window close, which yields ``None``) never pins or forgets
-        anything.
+        Every trust dialog (first-seen device, changed fingerprint, unknown
+        server at start) shares this construction: warning icon, translated
+        title/body filled with *fields*, the fingerprint as a selectable
+        monospace block to compare and copy, verb buttons, and the reject button
+        as the default, so dismissing the dialog (Esc / window close, which
+        yields ``None``) never pins or forgets anything.
         """
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(tr(title_key))
-        box.setText(tr(body_key).format(peer=peer, fingerprint=readable_fingerprint(fingerprint)))
+        box.setTextFormat(Qt.TextFormat.RichText)
+        box.setText(fingerprint_rich_text(tr(body_key), fingerprint, **fields))
+        box.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            | Qt.TextInteractionFlag.TextSelectableByKeyboard
+        )
         added: list[tuple[QPushButton, QMessageBox.ButtonRole]] = []
         for label_key, role in buttons:
             added.append((box.addButton(tr(label_key), role), role))
@@ -192,12 +205,12 @@ class TrustMixin:
         choice = self._trust_prompt(
             "dialogs.pairing_needed_title",
             "dialogs.pairing_needed_body",
-            peer,
             fingerprint,
             [
                 ("dialogs.trust_accept", QMessageBox.ButtonRole.AcceptRole),
-                ("dialogs.trust_ignore", QMessageBox.ButtonRole.RejectRole),
+                ("dialogs.trust_decline", QMessageBox.ButtonRole.RejectRole),
             ],
+            peer=peer,
         )
         if choice is not QMessageBox.ButtonRole.AcceptRole:
             self._append_desktop_log("WARNING", "Peer not trusted.")
@@ -228,13 +241,13 @@ class TrustMixin:
         choice = self._trust_prompt(
             "dialogs.peer_changed_title",
             "dialogs.peer_changed_body",
-            peer,
             fingerprint,
             [
                 ("dialogs.trust_accept", QMessageBox.ButtonRole.AcceptRole),
                 ("dialogs.trust_forget", QMessageBox.ButtonRole.DestructiveRole),
-                ("dialogs.trust_ignore", QMessageBox.ButtonRole.RejectRole),
+                ("dialogs.trust_decline", QMessageBox.ButtonRole.RejectRole),
             ],
+            peer=peer,
         )
         if choice in (None, QMessageBox.ButtonRole.RejectRole):
             # Ignored or dismissed (Esc / window closed): never touch the pin.
@@ -511,22 +524,22 @@ class TrustMixin:
             self._finish_trust_preflight()
             QMessageBox.warning(
                 self,
-                tr("dialogs.rendezvous_trust_title"),
-                tr("dialogs.rendezvous_unreachable").format(host=check.host),
+                tr("dialogs.server_trust_title"),
+                tr("dialogs.server_unreachable").format(host=check.host),
             )
             return
-        answer = QMessageBox.question(
-            self,
-            tr("dialogs.rendezvous_trust_title"),
-            tr("dialogs.rendezvous_trust_body").format(
-                host=check.host,
-                # The label ends its line, so the grouped octets start as a block.
-                fingerprint="\n" + readable_fingerprint(fingerprint),
-            ),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
+        title_key, body_key = _TRUST_PROMPT_KEYS[check.kind]
+        choice = self._trust_prompt(
+            title_key,
+            body_key,
+            fingerprint,
+            [
+                ("dialogs.trust_accept", QMessageBox.ButtonRole.AcceptRole),
+                ("dialogs.trust_decline", QMessageBox.ButtonRole.RejectRole),
+            ],
+            host=check.host,
         )
-        if answer != QMessageBox.StandardButton.Yes:
+        if choice is not QMessageBox.ButtonRole.AcceptRole:
             self._append_desktop_log(
                 "WARNING", f"{check.label} certificate not accepted; start cancelled."
             )
@@ -534,8 +547,6 @@ class TrustMixin:
             return
         if not check.add_fn(check.binary, check.host, fingerprint, check.port):
             self._finish_trust_preflight()
-            QMessageBox.warning(
-                self, tr("dialogs.rendezvous_trust_title"), tr("dialogs.trust_failed")
-            )
+            QMessageBox.warning(self, tr(title_key), tr("dialogs.trust_failed"))
             return
         self._run_next_trust_check()

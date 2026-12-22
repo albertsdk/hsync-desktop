@@ -28,7 +28,7 @@ selected mode's settings.
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
   On a network that filters UDP, set **Connection to the search server** to
   **Compatible only (TCP)** (**Settings → Connection → Direct mode → Finding
-  devices**; turn on **Show advanced options** in **Settings → General** first).
+  devices**; turn on **Show advanced options** under the Settings page list first).
 - **Not sure yet** → in the [Setup wizard](setup-wizard.md), press **Not sure? Help me
   choose**: it asks a few short questions and preselects the matching mode.
 

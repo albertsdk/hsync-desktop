@@ -887,6 +887,17 @@ class TestModeDocumentationLink:
         assert docs_links.CONNECTION_MODES in label.text()
         assert tr("help.connection_modes") in label.text()
 
+    def test_the_guide_link_beside_help_me_choose_stays_on_one_line(self, wizard, qtbot):
+        """The word-wrapped link must get the row's free width, not a narrow column."""
+        wizard.resize(640, 810)
+        wizard.show()
+        qtbot.wait(1)
+        page = wizard.mode_page
+        label = page._modes_link
+
+        assert label.y() < page._help.geometry().bottom()
+        assert label.height() < 2 * label.fontMetrics().lineSpacing()
+
     def test_the_help_choice_dialog_links_to_the_modes_guide(self, qtbot):
         from hsync_desktop import docs_links
         from hsync_desktop.wizard.pages.mode import HelpChoiceDialog

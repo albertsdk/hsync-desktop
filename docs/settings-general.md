@@ -5,7 +5,7 @@ about a share: the language, the theme, the notifications and how the window
 starts. They apply to this installation, not to the other devices.
 
 Open it with **Settings → General**. The groups appear in this order:
-**Appearance**, **Notifications** and **Window & Startup**.
+**Appearance**, **Notifications** and **Window & startup**.
 
 <img src="assets/screens/08-settings-general.png" alt="Settings, General page" width="640">
 
@@ -42,9 +42,9 @@ See [Pausing notifications](warnings.md#pausing-notifications),
 [How sync notifications are grouped](warnings.md#how-sync-notifications-are-grouped)
 and [Warnings and notifications](warnings.md).
 
-## Window & Startup
+## Window & startup
 
-<img src="assets/screens/08c-general-window-startup.png" alt="Settings, General page: Window & Startup" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/08c-general-window-startup.png" alt="Settings, General page: Window & startup" width="616" style="background: #f0f0f0;">
 
 - **Show tooltips** — show or hide the tooltips on the settings options.
 - **Show log panel** — show the log panel in the main window, where you look
@@ -58,11 +58,16 @@ and [Warnings and notifications](warnings.md).
   **Auto-sync on startup** in [the Sync settings](settings-sync.md).
 - **Check for updates at startup** — off by default. When on, the app asks the
   release page once a day whether a newer version exists. **Help → Check for
-  Updates…** works whatever the setting. When the app starts minimized to the
+  updates…** works whatever the setting. When the app starts minimized to the
   tray, the check runs the first time you open the window. Nothing is downloaded
   or installed; see [Configuration → Updates](configuration.md#updates).
-- **Show advanced options** — reveal the **Advanced** page and the advanced rows
-  and groups of the other pages, in place. Off by default; it survives a restart.
+
+## Show advanced options
+
+**Show advanced options** is not on a page: it sits under the page list on the
+left of the Settings window, so it is within reach whatever page is open. It
+reveals the **Advanced** page and the advanced rows and groups of the other
+pages, in place. Off by default; it survives a restart.
 
 ## Where to go next
 

@@ -507,16 +507,24 @@ class EventsMixin:
             # what the user needs from the bar, and the state stays in the tooltip.
             text = self._stale_text(_STALE_LABEL_KEYS[notice[0]], notice[1])
         elif state == "pending":
-            text = (
-                tr("sync.state.pending")
-                .replace("{download}", str(downloads))
-                .replace("{upload}", str(uploads))
-            )
+            # Only the directions that have work: "0 to download" is noise.
+            parts = [
+                tr(key, count)
+                for key, count in (
+                    ("sync.state.pending_download", downloads),
+                    ("sync.state.pending_upload", uploads),
+                )
+                if count
+            ]
             remaining = self._remaining_transfer_text()
             if remaining:
-                text = f"{text} · {remaining}"
+                parts.append(remaining)
+            text = " · ".join(parts)
         elif state == "pending_other":
             text = tr("sync.state.pending_other", others)
+        elif state == "idle":
+            # Nothing to report: the status beside it already says why.
+            text = ""
         else:
             text = tr(f"sync.state.{state}")
         # The busy glyph tracks work in progress on either axis: a comparison this

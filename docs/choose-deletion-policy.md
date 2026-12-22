@@ -25,7 +25,7 @@ Independently of this choice, the app can **pause a cycle that would delete too
 many local files at once**. Set the thresholds in **Settings → Advanced →
 Deletion protection** (**Stop after this many deletions** and **Max deletions
 percent**; `0` disables a rule). The Advanced page appears once you turn on
-**Show advanced options** in **Settings → General**. When the guard trips, the
+**Show advanced options** under the Settings page list. When the guard trips, the
 deletions are skipped, a warning appears, and the sync keeps running; a later
 cycle retries them. See [Warnings and notifications](warnings.md).
 

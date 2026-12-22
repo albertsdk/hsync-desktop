@@ -2,8 +2,8 @@
 
 The **Advanced** page collects the engine-level tuning: performance, changed parts
 only, deletion protection, bandwidth, logging and the maintenance actions. It is
-hidden until **Show advanced options** is on in **General**; the same switch
-reveals the advanced rows and groups of the other pages.
+hidden until **Show advanced options** is on (under the Settings page list);
+the same switch reveals the advanced rows and groups of the other pages.
 
 Open it with **Settings → Advanced**. Changes apply at the next sync start. The
 groups appear in this order: **Performance**, **Changed parts only**, **Deletion protection**,
@@ -28,11 +28,11 @@ groups appear in this order: **Performance**, **Changed parts only**, **Deletion
 - **Send only the parts that changed** — transfer only the changed blocks of
   large files (rsync-style) instead of the whole file. On by default; it saves
   bandwidth on big files that change a little.
-- **Only for files larger than (server mode)** and **(direct mode)** — the
-  minimum size that uses changed-parts transfer in each mode. Below it the whole
-  file is sent, which is cheaper than the block comparison. Lowering a threshold
-  is not always a win: with many small files the comparison costs more than it
-  saves.
+- **Only for files larger than** — the minimum size that uses changed-parts
+  transfer. Each connection mode keeps its own threshold; the page shows the one
+  of the mode selected in **Connection**. Below it the whole file is sent,
+  which is cheaper than the block comparison. Lowering a threshold is not always
+  a win: with many small files the comparison costs more than it saves.
 
 ## Deletion protection
 
@@ -51,7 +51,7 @@ one device cannot wipe the folder. A later cycle retries the deletions.
 A folder that loses **every** file it tracks is still stopped, whatever the
 rules say, until you confirm; the window's ⚠ problems badge carries it (see
 [Deletion protection stopped the sync](troubleshooting.md#deletion-protection-stopped-the-sync-after-a-folder-emptied)).
-The guard is greyed out while **Simulation Mode** is on or **Deletions** is
+The guard is greyed out while **Simulation mode** is on or **Deletions** is
 *Never delete files on this device*; the saved values are kept.
 
 ## Network
@@ -70,8 +70,9 @@ The guard is greyed out while **Simulation Mode** is on or **Deletions** is
 
 - **Detailed log output** — verbose (debug-level) logging. If the log panel is
   hidden and no log file is set, enabling it offers to show the panel.
-- **Log file** — mirror the log to a file. The panel also shows the
-  application's own lines (marked `[desktop]`), which the file does not contain.
+- **Log file** — mirror the log to a file; type the path or pick it with the
+  folder button beside the field. The panel also shows the application's own
+  lines (marked `[desktop]`), which the file does not contain.
 
 The action labels the log panel can show are listed in
 [Log Labels](log-labels.md).
@@ -80,7 +81,7 @@ The action labels the log panel can show are listed in
 
 <img src="assets/screens/09f-advanced-maintenance.png" alt="Settings, Advanced page: Maintenance" width="616" style="background: #f0f0f0;">
 
-Rare "undo/forget" operations.
+Rare "undo/forget" operations, each with a sentence saying what it does.
 
 - **Show the deletion-risk warning again** — the pre-flight notice about
   **Receive only** can be silenced from its own dialog. This button clears that
@@ -92,7 +93,8 @@ Rare "undo/forget" operations.
 
 ## Where to go next
 
-- [The General settings](settings-general.md) — `Show advanced options` and the
+- [The General settings](settings-general.md) —
+  [Show advanced options](settings-general.md#show-advanced-options) and the
   preferences.
 - [Warnings and notifications](warnings.md) — what the deletion warnings look
   like.

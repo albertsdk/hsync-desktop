@@ -19,7 +19,7 @@ Open it from **Settings → Sync → Sync direction**.
 direction only for a deliberate one-way flow.
 
 In **Direct mode**, a one-way direction conflicts with **Prefer primary role** (an
-advanced option: turn on **Show advanced options** in **Settings → General**).
+advanced option: turn on **Show advanced options** under the Settings page list).
 The app offers to turn it off, and turning it on while a one-way direction is
 active offers to go back to **Keep aligned**.
 

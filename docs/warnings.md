@@ -60,7 +60,8 @@ the same everywhere?** It reads one of:
 - `No devices` — there is nothing to compare against yet.
 - `All files in sync` — nothing is pending.
 - `2 to download · 1 to send` (or `3 changes pending` for deletes and renames) —
-  work is left.
+  work is left. A direction with nothing to move is left out (`1 to send`).
+- Nothing — no sync is running and nothing has been compared yet.
 
 With more than one device connected, the counts are those of the device
 **furthest behind**, so `All files in sync` means every device is aligned. Its
@@ -172,7 +173,7 @@ network comes back.
 Six checks can stop a start or a deletion phase. This is what they mean and
 what to do:
 
-- **File Deletion Risk** — the folder holds files and the **Receive only** sync
+- **File deletion risk** — the folder holds files and the **Receive only** sync
   direction can delete the ones that exist only on this device, because deletions made
   on the other device are applied here too. Check the folder and confirm to
   continue. **Receive only** is the only direction that asks. Tick **Don't warn me again for this
@@ -215,20 +216,20 @@ what to do:
 While a direct sync runs, the app may prompt you when a device presents an
 unrecognised or changed certificate fingerprint:
 
-- **Confirm new device** — strict pairing refuses a first-seen fingerprint. Trust it
-  (after verifying it out of band) or ignore it.
+- **Confirm new device** — strict pairing refuses a first-seen fingerprint.
+  **Trust** it (after verifying it out of band) or choose **Don't trust**.
 - **Fingerprint changed** — a previously pinned device now presents a different
-  fingerprint, possibly a man-in-the-middle. Trust the new fingerprint, forget the
-  stored key, or ignore it.
+  fingerprint, possibly a man-in-the-middle. **Trust** the new fingerprint,
+  **Forget key**, or choose **Don't trust** to change nothing.
 
 The full explanation is in
 [Trust, fingerprints and identity checks](choose-trust.md).
 
 ## Badges in the window
 
-- **Simulation — no changes** — Simulation Mode is on; runs only preview.
+- **Simulation — no changes** — Simulation mode is on; runs only preview.
 - **Deletions kept** — the **Never delete files on this device** policy is active.
-- **— Simulation** in the title bar while Simulation Mode is on.
+- **— Simulation** in the title bar while Simulation mode is on.
 - **Status dot on the connection icon** — amber while a link is being established,
   red on a connection problem, grey when the sync is stopped.
 

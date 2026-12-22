@@ -25,7 +25,7 @@ Right-click a segment for the folder actions, which apply to that segment:
 | ----- | ------------ |
 | **Open folder in file manager** | Opens that folder in your file manager |
 | **Open containing folder** | Opens the folder one level above (not at the share root) |
-| **Copy Path** | Copies the absolute path, ready to paste into a terminal |
+| **Copy path** | Copies the absolute path, ready to paste into a terminal |
 
 **Open folder in file manager** is also in the **File** menu for the folder you
 are browsing. In an **empty folder** ("This folder is empty") there are no rows
@@ -34,7 +34,7 @@ into it.
 
 ## Deleting a file
 
-**Move to Trash** in the right-click menu removes the entry through the app's own
+**Move to trash** in the right-click menu removes the entry through the app's own
 trash on every platform. One confirmation covers the whole selection, the bytes
 are kept on this device (30 days by default, **Settings → Sync**), and the
 removal propagates like any other deletion. **Sync → Trash…** lists what this
@@ -53,7 +53,7 @@ on every device.
 
 The entry is also unavailable, with the reason on hover, for a row the sync is
 still working on, a row excluded by an ignore rule, and during a **temporary
-share** (removals stay on this device there). **File → Move to Trash** and the
+share** (removals stay on this device there). **File → Move to trash** and the
 **`Delete`** key refuse exactly the same selection.
 
 ## Columns

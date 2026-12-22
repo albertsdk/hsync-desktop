@@ -198,6 +198,7 @@ from hsync_desktop.settings.text_format import format_csv, format_csv_typing, fo
 from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
 from hsync_desktop.trusted_keys import TrustedKeysDialog
 from hsync_desktop.ui.loader import load_ui_widget
+from hsync_desktop.widgets.accessibility import label_icon_button
 from hsync_desktop.widgets.dialogs import confirm, show_warning
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.rendezvous_suggestions import refresh_suggestions_tooltip
@@ -543,6 +544,11 @@ class SettingsDialog(QDialog):
         # width; re-fit so the new text is not clipped.
         self._fit_current_tab()
 
+    def _name_browse_buttons(self) -> None:
+        """Give the path fields' icon-only browse buttons their name."""
+        for button in (self.btn_browse_shared, self.btn_browse_ca_cert, self.btn_browse_logfile):
+            label_icon_button(button, tr("btn.browse_tip"))
+
     def _apply_tooltips(self) -> None:
         """Apply tooltips to widgets if enabled."""
         tips = self._tips_enabled()
@@ -624,6 +630,9 @@ class SettingsDialog(QDialog):
             (self.update_check, "tip.check_updates"),
         ):
             _maybe_tip(widget, key, tips)
+        # An icon button's tooltip is its name, whatever the tooltip preference;
+        # a locked panel replaced it with the lock reason, so it is put back.
+        self._name_browse_buttons()
         # A disabled toggle on a platform without an autostart mechanism still
         # explains itself, overriding the normal tooltip cleared above.
         if not autostart.is_supported():
@@ -767,6 +776,8 @@ class SettingsDialog(QDialog):
         """Connect widget signals."""
         self.deletion_policy.currentIndexChanged.connect(self._on_deletion_policy_changed)
         self.btn_browse_shared.clicked.connect(self._on_browse_shared)
+        self.btn_browse_ca_cert.clicked.connect(self._on_browse_ca_cert)
+        self.btn_browse_logfile.clicked.connect(self._on_browse_logfile)
         self.prefer_master.toggled.connect(self._on_prefer_master_toggled)
         self.never_master.toggled.connect(self._on_never_master_toggled)
         self.verbose.toggled.connect(self._on_verbose_toggled)
@@ -923,16 +934,41 @@ class SettingsDialog(QDialog):
         waiting for a focus change the browser never triggers: the window's path
         display follows immediately, not at close.
         """
-        current = self.shared_path.text() or ""
         folder = QFileDialog.getExistingDirectory(
             self,
             tr("settings.shared_path_browse"),
-            current,
+            self.shared_path.text() or "",
         )
-        if folder:
-            self.shared_path.setText(folder)
-            if self._applier is not None:
-                self._applier.commit_now(self.shared_path)
+        self._commit_picked_path(self.shared_path, folder)
+
+    def _on_browse_ca_cert(self) -> None:
+        """Pick the CA certificate file the server's certificate chains to."""
+        path, _filter = QFileDialog.getOpenFileName(
+            self, tr("settings.ca_cert"), self.ca_cert.text().strip()
+        )
+        self._commit_picked_path(self.ca_cert, path)
+
+    def _on_browse_logfile(self) -> None:
+        """Pick where the log is written; the file may not exist yet.
+
+        No overwrite confirmation: choosing the log file already in use is the
+        common case, and the engine appends to it.
+        """
+        path, _filter = QFileDialog.getSaveFileName(
+            self,
+            tr("settings.logfile"),
+            self.logfile.text().strip(),
+            options=QFileDialog.Option.DontConfirmOverwrite,
+        )
+        self._commit_picked_path(self.logfile, path)
+
+    def _commit_picked_path(self, field: QLineEdit, path: str) -> None:
+        """Store a path a picker returned (empty when it was cancelled)."""
+        if not path:
+            return
+        field.setText(path)
+        if self._applier is not None:
+            self._applier.commit_now(field)
 
     def _direct_widgets(self) -> list[QWidget]:
         """The direct-mode controls, in the order the page presents them."""
@@ -967,6 +1003,7 @@ class SettingsDialog(QDialog):
             self.api_key,
             self.insecure,
             self.ca_cert,
+            self.btn_browse_ca_cert,
             self.http_timeout,
             self.server_trust,
             self.btn_manage_trusted_keys_server,
@@ -999,6 +1036,11 @@ class SettingsDialog(QDialog):
         locked = self._connection_active
         self._direct_section.setVisible(direct)
         self._server_section.setVisible(not direct)
+        # The changed-parts threshold exists once per mode: show the one in use.
+        for widget in (self._lbl_delta_min, self.delta_min_file_size):
+            widget.setVisible(not direct)
+        for widget in (self._lbl_delta_min_p2p, self.delta_min_file_size_p2p):
+            widget.setVisible(direct)
 
         live = self._live_editable_widgets()
         for widget in self._direct_widgets() + self._server_widgets():
@@ -1018,8 +1060,8 @@ class SettingsDialog(QDialog):
             exclude=(*self._connection_hint_labels(), self._lbl_ntp_hosts, self._lbl_ntp_restart),
         )
 
-        # The show-group-key action also needs a configured discovery server and
-        # a non-empty shared password; the changed-password warning follows too.
+        # The show-group-key action also needs a configured discovery server;
+        # the changed-password warning follows too.
         self._refresh_group_key_button()
         # "Exclude the local network" additionally needs a configured discovery
         # server, so re-evaluate it after the mode-based enable pass.
@@ -1362,7 +1404,11 @@ class SettingsDialog(QDialog):
     def _refresh_group_key_button(self) -> None:
         """Show the Show-group-key action only when a discovery server is
         configured (the derived key matters only there) and gate it on the same
-        rules as the other p2p controls, plus a non-empty Shared password."""
+        rules as the other p2p controls.
+
+        A missing Shared password does not disable it: a greyed-out button cannot
+        say what it waits for, so a click explains it instead
+        (``_on_show_group_key``)."""
         if not hasattr(self, "btn_show_group_key"):
             return
         visible = self.mode_direct.isChecked() and bool(str(self.p2p_rendezvous.text()).strip())
@@ -1370,7 +1416,6 @@ class SettingsDialog(QDialog):
         self.btn_show_group_key.setVisible(visible)
         usable = (
             visible
-            and bool(self.p2p_key.text().strip())
             and not self._connection_active
             and self.btn_show_group_key not in self._unsupported_widgets
         )
@@ -2844,6 +2889,7 @@ class SettingsDialog(QDialog):
             self.bandwidth_download,
             self.verbose,
             self.logfile,
+            self.btn_browse_logfile,
             self.btn_deletion_risk_reset,
         ]
 

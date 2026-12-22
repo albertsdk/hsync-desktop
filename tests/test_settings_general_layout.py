@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Layout of the General tab: three sections, switches aligned inside each."""
+"""Layout of the General tab (three sections, switches aligned) and the advanced footer."""
 
 from __future__ import annotations
 
+import pytest
+from PySide6.QtGui import QFont, QFontMetrics
+from PySide6.QtWidgets import QWidget
+
 from hsync_desktop.config import NOTIFICATION_CATEGORIES
-from hsync_desktop.i18n import tr
+from hsync_desktop.i18n import SUPPORTED_LANGUAGES, set_language, tr
 from hsync_desktop.settings.tab_indices import _GENERAL_TAB_INDEX
-from hsync_desktop.widgets.text import escape_mnemonics
+from hsync_desktop.widgets.text import escape_mnemonics, two_line_width
 
 
 def _open_general_tab(dialog, qtbot):
@@ -55,21 +59,97 @@ class TestGeneralSections:
             assert group.isAncestorOf(toggle)
             assert group.isAncestorOf(label)
 
-    def test_the_window_section_holds_the_switches_and_closes_with_advanced(self, dialog):
+    def test_the_window_section_holds_the_window_and_startup_switches(self, dialog):
         group = dialog._grp_general_window
 
         for widget in (
             dialog.tooltips_enabled,
             dialog.show_log_panel,
             dialog.start_at_login,
-            dialog.show_advanced,
+            dialog.update_check,
         ):
             assert group.isAncestorOf(widget)
+        assert not group.isAncestorOf(dialog.show_advanced)
 
-        # The advanced disclosure is the page's last row.
-        form = group.layout()
-        item = form.itemAt(form.rowCount() - 1, form.ItemRole.FieldRole)
-        assert item is not None and item.widget() is dialog.show_advanced
+
+class TestAdvancedDisclosure:
+    """The advanced switch sits under the page list, reachable from every page."""
+
+    def test_it_lives_in_the_sidebar_footer_not_on_a_page(self, dialog):
+        from hsync_desktop.settings.tab_indices import _SYNC_TAB_INDEX
+
+        footer = dialog.findChild(QWidget, "settingsSidebarFooter")
+
+        assert footer is not None
+        assert footer.isAncestorOf(dialog.show_advanced)
+        assert footer.isAncestorOf(dialog._lbl_show_advanced)
+        for index in (_GENERAL_TAB_INDEX, _SYNC_TAB_INDEX):
+            assert not dialog._tabs.widget(index).isAncestorOf(dialog.show_advanced)
+
+    def test_it_stays_visible_whatever_the_page(self, dialog, qtbot):
+        from hsync_desktop.settings.tab_indices import _CONNECTION_TAB_INDEX, _SYNC_TAB_INDEX
+
+        dialog.show()
+        for index in (_SYNC_TAB_INDEX, _CONNECTION_TAB_INDEX, _GENERAL_TAB_INDEX):
+            dialog._tabs.setCurrentIndex(index)
+            qtbot.wait(1)
+            assert dialog.show_advanced.isVisible()
+
+    def test_its_caption_is_the_switch_buddy(self, dialog):
+        assert dialog._lbl_show_advanced.buddy() is dialog.show_advanced
+        assert dialog._lbl_show_advanced.text() == tr("settings.show_advanced")
+
+    def test_the_navigation_width_covers_the_footer(self, dialog, qtbot):
+        dialog.show()
+        qtbot.wait(1)
+        footer = dialog.findChild(QWidget, "settingsSidebarFooter")
+
+        assert dialog._tabs.navigation_width() >= footer.width() > 0
+
+    @pytest.mark.parametrize("language", sorted(SUPPORTED_LANGUAGES))
+    def test_the_caption_wraps_to_two_lines_at_most(self, dialog, qtbot, language):
+        """Squeezed to the list's width it broke into a column of single words."""
+        set_language(language)
+        dialog._apply_translations()
+        dialog.show()
+        qtbot.wait(1)
+        label = dialog._lbl_show_advanced
+
+        lines = label.heightForWidth(label.width()) / label.fontMetrics().lineSpacing()
+        assert lines < 2.5
+
+    def test_the_caption_refits_when_its_font_grows(self, dialog, qtbot):
+        dialog.show()
+        qtbot.wait(1)
+        label = dialog._lbl_show_advanced
+        before = label.minimumWidth()
+        font = label.font()
+        font.setPointSizeF(font.pointSizeF() * 1.5)
+
+        label.setFont(font)
+        qtbot.wait(1)
+
+        assert label.minimumWidth() > before
+        assert dialog._tabs.navigation_width() >= label.minimumWidth()
+
+
+class TestTwoLineWidth:
+    """``two_line_width`` finds the narrowest two-line break."""
+
+    def test_it_balances_the_two_lines(self, qapp):
+        metrics = QFontMetrics(QFont())
+        width = two_line_width(metrics, "Show advanced options")
+
+        assert width == 1 + min(
+            max(metrics.horizontalAdvance("Show"), metrics.horizontalAdvance("advanced options")),
+            max(metrics.horizontalAdvance("Show advanced"), metrics.horizontalAdvance("options")),
+        )
+        assert width < metrics.horizontalAdvance("Show advanced options")
+
+    def test_text_without_spaces_keeps_its_full_width(self, qapp):
+        metrics = QFontMetrics(QFont())
+
+        assert two_line_width(metrics, "显示高级选项") == metrics.horizontalAdvance("显示高级选项")
 
 
 class TestGeneralSwitchAlignment:
@@ -85,7 +165,7 @@ class TestGeneralSwitchAlignment:
                 dialog.tooltips_enabled,
                 dialog.show_log_panel,
                 dialog.start_at_login,
-                dialog.show_advanced,
+                dialog.update_check,
             ),
         ):
             columns = {_x(widget, dialog) for widget in switches}

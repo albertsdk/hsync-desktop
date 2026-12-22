@@ -16,6 +16,7 @@ from hsync_desktop.trusted_keys import (
     TrustedKeysDialog,
     _format_local_time,
     _PeerAddDialog,
+    fingerprint_rich_text,
     readable_fingerprint,
 )
 
@@ -35,6 +36,38 @@ class TestReadableFingerprint:
     def test_a_short_or_bare_value_is_left_alone(self):
         assert readable_fingerprint("ab:cd") == "ab:cd"
         assert readable_fingerprint("b" * 64) == "b" * 64
+
+
+class TestFingerprintRichText:
+    """The fingerprint is a monospace block; every other value is plain text."""
+
+    def test_the_fingerprint_is_a_preformatted_monospace_block(self, qapp):
+        text = fingerprint_rich_text(
+            "Device {peer}:\n\n{fingerprint}\n\nTrust it?", _SHA256, peer="a"
+        )
+
+        block = text[text.index("<pre") : text.index("</pre>")]
+        assert "monospace" in block
+        assert readable_fingerprint(_SHA256) in block
+
+    def test_the_blank_lines_around_the_slot_are_dropped(self, qapp):
+        text = fingerprint_rich_text(
+            "Device {peer}:\n\n{fingerprint}\n\nTrust it?", _SHA256, peer="a"
+        )
+
+        assert "<br><pre" not in text and "</pre><br>" not in text
+        assert text.startswith("Device a:") and text.endswith("Trust it?")
+
+    def test_the_other_line_breaks_stay(self, qapp):
+        text = fingerprint_rich_text("One.\nTwo {fingerprint}", "ab:cd")
+
+        assert text.startswith("One.<br>Two ")
+
+    def test_names_cannot_inject_markup(self, qapp):
+        text = fingerprint_rich_text("Device {peer} {fingerprint}", "ab:cd", peer="<b>x</b>")
+
+        assert "<b>" not in text
+        assert "&lt;b&gt;x&lt;/b&gt;" in text
 
 
 def _patch_store(
@@ -249,7 +282,8 @@ class TestTrustedKeysInitialTab:
         dlg = TrustedKeysDialog()
         qtbot.addWidget(dlg)
         assert dlg._tabs.tabText(1) == tr("trusted_keys.tabs_servers")
-        assert dlg._tabs.tabText(1) == "Server HSYNC"
+        # English word order: the product name qualifies the noun.
+        assert dlg._tabs.tabText(1) == "HSYNC servers"
 
 
 class TestTrustedKeysCloseButton:

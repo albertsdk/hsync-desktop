@@ -23,12 +23,16 @@ man-in-the-middle — and is never accepted silently.
 <img src="assets/screens/16-trust-prompt.png" alt="A trust prompt asking whether to trust a fingerprint that was refused" width="520">
 
 - **Confirm new device** — strict pairing refused a device seen for the first
-  time. Trust it (after checking the fingerprint) or ignore it. The fingerprint
-  is split into four short lines so you can compare it line by line with what
-  the other device shows.
+  time. Choose **Trust** (after checking the fingerprint) or **Don't trust**.
+  The fingerprint is shown in a fixed-width font, split into four short lines,
+  so you can compare it line by line with what the other device shows; you can
+  also select and copy it.
 - **Fingerprint changed** — a device you had trusted now presents a different
-  fingerprint. You can trust the new one, **forget** the stored key, or ignore
-  it.
+  fingerprint. You can **Trust** the new one, **Forget key** (the stored one),
+  or choose **Don't trust** to change nothing.
+- **Server identity** and **Search server identity** — at the start of a sync,
+  a server or search server the app has not trusted yet shows its fingerprint
+  the same way, with **Trust** and **Don't trust**.
 
 Accepting pins the fingerprint in the shared store, so the app and the `hsync`
 command line agree on what is trusted.
@@ -54,7 +58,7 @@ notice with the code; verify it under **Manage trusted servers & devices…** wh
 you can. A later change is still refused.
 
 The same rule applies when you save the settings and in the setup wizard's
-**Test Connection** and **Create the share on the server** actions: the key is
+**Test connection** and **Create the share on the server** actions: the key is
 only sent over a verified or pinned connection, and a certificate that no longer
 matches the one you remembered is refused.
 

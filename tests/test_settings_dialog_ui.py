@@ -1117,9 +1117,21 @@ class TestSidebarNavigation:
 
 
 class TestActionRowVisibility:
-    """A single-button action row disappears with its button."""
+    """An action row disappears with its last visible button."""
 
-    def test_group_key_row_follows_its_button(self, dialog):
+    def test_a_single_button_row_follows_its_button(self, dialog):
+        row = dialog.btn_reset_state.parentWidget()
+        dialog.btn_reset_state.setVisible(False)
+        assert row.isHidden()
+        dialog.btn_reset_state.setVisible(True)
+        assert not row.isHidden()
+
+    def test_the_group_key_action_sits_with_the_shared_password(self, dialog):
+        """The key is derived from the password: its action is in the same group."""
+        assert dialog._grp_p2p_group.isAncestorOf(dialog.btn_show_group_key)
+        assert dialog._grp_p2p_group.isAncestorOf(dialog.p2p_key)
+
+    def test_the_group_key_row_follows_its_button(self, dialog):
         row = dialog.btn_show_group_key.parentWidget()
         dialog.btn_show_group_key.setVisible(False)
         assert row.isHidden()

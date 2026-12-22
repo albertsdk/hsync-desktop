@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.docs_links import COMPARE_PREVIEW
-from hsync_desktop.i18n import tr
+from hsync_desktop.i18n import format_count, tr
 from hsync_desktop.ui.loader import load_ui_widget
 from hsync_desktop.widgets.links import insert_help_link_above
 from hsync_desktop.widgets.style import set_style_property
@@ -39,6 +39,13 @@ from hsync_desktop.widgets.style import set_style_property
 # many large uploads still names its downloads.
 DETAIL_CAP = 500
 LARGEST_CAP = 20
+
+_SIZE_ALIGNMENT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+
+
+def _size(size: int) -> str:
+    """A size cell: empty when the action moves no bytes (a rename)."""
+    return format_bytes(size) if size else ""
 
 
 def _format_time(seconds: float) -> str:
@@ -283,6 +290,8 @@ class PreviewSummaryDialog(QDialog):
         header = self._tree.header()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        # The title sits over its right-aligned values.
+        self._tree.headerItem().setTextAlignment(1, _SIZE_ALIGNMENT)
 
     def _populate(self) -> None:
         self._lbl_summary.setText(self._summary_text())
@@ -334,7 +343,7 @@ class PreviewSummaryDialog(QDialog):
                 else "preview_summary.warning_guard"
             )
             text = tr(key, self._stats.guard_deletes).replace(
-                "{local}", str(self._stats.guard_local)
+                "{local}", format_count(self._stats.guard_local)
             )
         elif self._stats.to_delete:
             # Only a removal on this device goes to its trash (ADR-0056); a remote
@@ -371,7 +380,7 @@ class PreviewSummaryDialog(QDialog):
         self._add_group(
             label=tr("preview_summary.deletions"),
             count=stats.to_delete,
-            suffix=self._size_suffix(stats.delete_size),
+            size=stats.delete_size,
             rows=[
                 (
                     item.path
@@ -413,7 +422,8 @@ class PreviewSummaryDialog(QDialog):
             self._add_group(
                 label=tr(label_key),
                 count=count,
-                suffix=self._size_suffix(size) + self._estimate_suffix(size, limit),
+                size=size,
+                suffix=self._estimate_suffix(size, limit),
                 rows=rows,
                 more=max(count - len(rows), 0),
             )
@@ -425,24 +435,27 @@ class PreviewSummaryDialog(QDialog):
         label: str,
         count: int,
         rows: list[tuple[str, int]],
+        size: int = 0,
         suffix: str = "",
         more: int = 0,
     ) -> None:
-        """Add one section (only when the plan has actions in it) and its rows."""
+        """Add one section (only when the plan has actions in it) and its rows.
+
+        The section's total sits in the Size column like its rows' sizes, so the
+        column reads as one list of amounts.
+        """
         if not count:
             return
-        group = QTreeWidgetItem(self._tree, [f"{label}: {count}{suffix}", ""])
-        group.setFirstColumnSpanned(True)
+        group = QTreeWidgetItem(
+            self._tree, [f"{label}: {format_count(count)}{suffix}", _size(size)]
+        )
+        group.setTextAlignment(1, _SIZE_ALIGNMENT)
         group.setExpanded(True)
-        for path, size in rows:
-            child = QTreeWidgetItem(group, [path, format_bytes(size) if size else ""])
-            child.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        for path, row_size in rows:
+            child = QTreeWidgetItem(group, [path, _size(row_size)])
+            child.setTextAlignment(1, _SIZE_ALIGNMENT)
         if more:
             QTreeWidgetItem(group, [tr("preview_summary.more_items", more), ""])
-
-    @staticmethod
-    def _size_suffix(size: int) -> str:
-        return f" · {format_bytes(size)}" if size else ""
 
     def _estimate_suffix(self, size: int, limit: int | None) -> str:
         """Estimate from the configured limit only: no limit, no number."""
@@ -456,7 +469,9 @@ class PreviewSummaryDialog(QDialog):
         if not self._stats.synced:
             self._lbl_footnote.setVisible(False)
             return
-        self._lbl_footnote.setText(f"{tr('preview_summary.synced')}: {self._stats.synced}")
+        self._lbl_footnote.setText(
+            f"{tr('preview_summary.synced')}: {format_count(self._stats.synced)}"
+        )
         self._lbl_footnote.setVisible(True)
 
     def _populate_buttons(self) -> None:

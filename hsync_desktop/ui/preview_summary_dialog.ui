@@ -20,7 +20,7 @@
    <bool>true</bool>
   </property>
   <property name="windowTitle">
-   <string>Sync Preview</string>
+   <string>Sync preview</string>
   </property>
   <layout class="QVBoxLayout" name="mainLayout">
    <property name="spacing">

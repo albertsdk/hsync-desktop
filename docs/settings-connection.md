@@ -13,8 +13,8 @@ The groups appear in this order: **Connection mode**, then the Direct mode
 groups — **Group**, **Clock**, **Finding devices**, **Role & security** and
 **Sharing with devices** — or the Server mode groups — **Server** and
 **Certificates**. Role & security, Sharing with devices and Certificates appear
-only when **Show advanced options** is on in **General**; a few extra rows appear
-*inside* Group, Finding devices and Server when it is on.
+only when **Show advanced options** is on (under the Settings page list); a few
+extra rows appear *inside* Group, Finding devices and Server when it is on.
 
 > Not sure which mode to use? See
 > [Choose how your devices connect](choose-connection.md).
@@ -50,6 +50,11 @@ shared password is what authorises changes in the group.
   token — see
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
   Generate one with `openssl rand -hex 16` and copy it to every device.
+- **Show group key…** — appears under the password while a search server is
+  set. It reveals the masked line to add to the server's key file, so the server
+  recognises this group; see
+  [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
+  Without a shared password the button says so instead.
 - If you change the password while a search server is configured, a warning
   appears: the server's key file must be updated too (use **Show group key…**),
   or the server refuses the group. Saving a changed password asks before going
@@ -82,13 +87,9 @@ This is where devices on **different networks** are told how to find each other.
 - **Manage trusted servers & devices** — list, add and remove the search servers,
   the server and the device fingerprints the app trusts. The `hsync` command line
   uses the same store.
-- **Test Connection** — contacts the configured search servers and shows the
+- **Test connection** — contacts the configured search servers and shows the
   certificate fingerprint they present. It proves the address is reachable and
   saves nothing.
-- **Show group key…** — appears while a search server is set. It reveals the
-  masked line to add to the server's key file, so the server recognises this
-  group; see
-  [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
 
 ### Direct mode · Clock
 
@@ -124,7 +125,8 @@ When **Show advanced options** is on, these rows appear here too:
 
 ### Direct mode · Role & security
 
-This group appears only when **Show advanced options** is on in **General**.
+This group appears only when **Show advanced options** is on (under the
+Settings page list).
 
 <img src="assets/screens/06d-connection-role-security.png" alt="Settings, Connection page: the Role & security section" width="616" style="background: #f0f0f0;">
 
@@ -145,7 +147,8 @@ In a group, one device is the **primary** (it serves the files) and the others a
 
 ### Direct mode · Sharing with devices
 
-This group appears only when **Show advanced options** is on in **General**.
+This group appears only when **Show advanced options** is on (under the
+Settings page list).
 
 <img src="assets/screens/06e-connection-direct-advanced.png" alt="Settings, Connection page: the Sharing with devices section" width="616" style="background: #f0f0f0;">
 
@@ -177,9 +180,9 @@ through the primary.
   trusts, else remembers the first one it sees), `Ask on first use`, `Require the
   saved identity` or `Don't check (not recommended)`. See
   [Trust, fingerprints and identity checks](choose-trust.md).
-- **Manage trusted servers & devices** — the **Server HSYNC** store: the
+- **Manage trusted servers & devices** — the **HSYNC servers** store: the
   fingerprints this device trusts.
-- **Test Connection** — checks that the server answers. It saves nothing and
+- **Test connection** — checks that the server answers. It saves nothing and
   sends no credentials.
 - **Request timeout** (advanced) — how long to wait for one HTTP request to the
   server, in seconds. Raise it on a slow or high-latency link.
@@ -198,7 +201,8 @@ for the server side.
 
 ### Server mode · Certificates
 
-This group appears only when **Show advanced options** is on in **General**.
+This group appears only when **Show advanced options** is on (under the
+Settings page list).
 
 <img src="assets/screens/07b-connection-certificates.png" alt="Settings, Connection page: the Certificates section" width="616" style="background: #f0f0f0;">
 
@@ -209,14 +213,15 @@ real one. Two options cover that:
   protection against a machine impersonating the server: keep it for a trusted
   network only, and prefer pinning the identity above.
 - **Certificate authority file** — point the app at the certificate file the
-  server uses, so its chain verifies normally. This is the clean choice for a
+  server uses (type the path or pick it with the folder button), so its chain
+  verifies normally. This is the clean choice for a
   self-signed server on a network you control.
 
 ## Common mistakes
 
 - **The API key is refused but the address is right.** The key must belong to the
   server administrator or to a member of that share.
-- **`Test Connection` succeeds and the sync still fails.** The test only proves
+- **`Test connection` succeeds and the sync still fails.** The test only proves
   the endpoint answers; a rejected key or a missing share shows up on the first
   run.
 - **Devices on the same network are found, the remote one is not.** In Direct

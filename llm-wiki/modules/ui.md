@@ -216,7 +216,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   `_show_preview_summary` returns before reading stats (`_comparison_errored`), because
   reporting "no actions" claimed an answer that never came. A lone device reports
   `compare.no_devices`, not `preview.no_actions`.
-- **Simulation Mode** (`sync/dry_run`): `build_hsync_args` emits `--once -n`, so the client
+- **Simulation mode** (`sync/dry_run`): `build_hsync_args` emits `--once -n`, so the client
   previews and exits instead of parking in the dry-run "wait for `SYNC`" state
   (`hsync-client/hsync_client/sync/preview.py::_run_stdin_wait`), where `SYNC` would flip
   it into a real sync; `_show_preview_summary` therefore never sends `SYNC` (it toasts
@@ -241,7 +241,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 - **Pre-flight order**: disclaimer → `_check_deletion_risk` → `_check_keyless_p2p` →
   `_check_disk_space` → `_ensure_trust` (scoped Send/Receive reuses them). Deletion risk
   guards only **Receive only** (`download-only`, the one posture that removes local files)
-  and is skipped for other directions, Simulation Mode and deletion policy `keep`, so an
+  and is skipped for other directions, Simulation mode and deletion policy `keep`, so an
   automatic run is not dropped for an impossible risk. Closing/Esc on the disclaimer defers
   and never acknowledges; its stored version (`DISCLAIMER_VERSION`) re-prompts on wording
   change.
@@ -488,8 +488,10 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 ### Trust dialogs
 
 - `_on_pairing_needed` / `_on_fingerprint_changed` answer the client's refusals through one
-  `_trust_prompt` (reject is the default; the fingerprint is shown with line breaks
-  via `readable_fingerprint` while the pin keeps the raw value). Routing by `scope`: `master`
+  `_trust_prompt` (reject is the default; verb buttons, never Yes/No; the fingerprint is a
+  selectable monospace block from `hsync_desktop/trusted_keys.py::fingerprint_rich_text`, which
+  escapes every other field, while the pin keeps the raw value). The start pre-flight uses the
+  same prompt, titled per host class (`trust.py::_TRUST_PROMPT_KEYS`). Routing by `scope`: `master`
   → peer pins, `rendezvous`/`server` → the host helpers. Dedupe by `_trust_prompted`
   `(scope, identity) → fingerprint` (the client retries continuously): same fingerprint = no
   dialog, changed = re-prompt; cleared on start/stop. **A dismissed dialog never touches the
@@ -581,12 +583,18 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 - **Counted messages** are stored per CLDR category as `<key>#<category>` and read with
   `tr(key, count)`; a caller that forgets the count shows the bare key in English. A sentence with
   two counts takes one as `{count}` and the other as a counted phrase of its own. Generic
-  renderers pass the payload's count to every message.
+  renderers pass the payload's count to every message. `{count}` is filled with the language's
+  digit grouping (`hsync_desktop/i18n.py::format_count`, CLDR rules via `locale_for`, the same
+  locale dates use); a number shown outside `tr` uses `format_count` too.
+- **English uses sentence case** for titles, group boxes, buttons and menu items ("Test
+  connection", "Move to trash"); only product and proper names keep their capitals.
+- **German addresses the user as "Sie"** and writes status labels impersonally ("Warten…",
+  "Wird synchronisiert"), never "du" (`tests/test_locales.py::TestGermanFormalAddress`).
 - Qt's own dialog buttons come from `qtbase_<locale>.qm`, installed by `_install_qt_translator`
   on every language change; a dialog already on screen keeps its labels.
 - **Ampersands**: `QGroupBox`, `QAbstractButton` and tab bars read `&` as a mnemonic, so those sinks
-  must receive `hsync_desktop/widgets/text.py::escape_mnemonics` output ("Share & Path" would
-  render "Share_Path"); menus keep the single `&` (it *is* the Alt shortcut)
+  must receive `hsync_desktop/widgets/text.py::escape_mnemonics` output ("Share & path" would
+  render "Share_path"); menus keep the single `&` (it *is* the Alt shortcut)
   (`tests/test_mnemonic_escaping.py`).
 - **Fonts follow the host** (`fonts.py`): the frozen Linux build forces `QT_QPA_PLATFORMTHEME=generic` (the GTK3
   plugin crashes against the bundled GLib), so fonts are read from `gsettings`/`kdeglobals`;

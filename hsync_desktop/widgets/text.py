@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Text helpers for widgets that read ``&`` as a keyboard mnemonic.
+"""Text helpers: ``&`` mnemonics and the width of a wrapped caption.
 
 ``QGroupBox``, ``QAbstractButton`` and the tab bar consume an ampersand as a
 shortcut marker and underline the character after it, so a translated label such
@@ -15,7 +15,12 @@ Consumers: ``settings/tab_layout.py``, ``settings/tab_translations.py``,
 
 from __future__ import annotations
 
-__all__ = ["escape_mnemonics"]
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PySide6.QtGui import QFontMetrics
+
+__all__ = ["escape_mnemonics", "two_line_width"]
 
 
 def escape_mnemonics(text: str) -> str:
@@ -27,3 +32,25 @@ def escape_mnemonics(text: str) -> str:
     """
 
     return text.replace("&", "&&")
+
+
+def two_line_width(metrics: QFontMetrics, text: str) -> int:
+    """The narrowest width at which *text* word-wraps to two lines at most.
+
+    Tries every break between words and keeps the one whose longer line is the
+    shortest. Text without spaces (Chinese, Japanese) cannot break there and
+    gets its full width.
+    """
+    words = text.split()
+    if len(words) < 2:
+        return metrics.horizontalAdvance(text)
+    return (
+        min(
+            max(
+                metrics.horizontalAdvance(" ".join(words[:split])),
+                metrics.horizontalAdvance(" ".join(words[split:])),
+            )
+            for split in range(1, len(words))
+        )
+        + 1
+    )  # QLabel rounds sub-pixel advances; one pixel keeps the break where computed.

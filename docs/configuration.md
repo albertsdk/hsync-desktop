@@ -27,8 +27,9 @@ share being edited; **Application** holds **General**, which applies to the whol
 app. **Direct mode** and **Server mode** are the two halves of **Connection**,
 one selected at the top of the page.
 
-- **Show advanced options** (in **General**) reveals the **Advanced** page and the
-  advanced rows and groups of the other pages, in place.
+- **Show advanced options** (under the Settings page list) reveals the
+  **Advanced** page and the advanced rows and groups of the other pages, in
+  place.
 - **There is no Apply or Cancel.** Every change is stored as soon as its value is
   complete and valid. Close the dialog with the window's close button (or Esc)
   when you are done.
@@ -52,7 +53,7 @@ never put on the command line. See [Secrets](secrets.md).
 
 ## Updates
 
-**Help → Check for Updates…** asks the release page for the newest published
+**Help → Check for updates…** asks the release page for the newest published
 version and answers with either the version you are running or the release you
 can download. **Check for updates at startup** (in **General**) does the same
 once a day, and is off by default. An app started minimized to the tray checks

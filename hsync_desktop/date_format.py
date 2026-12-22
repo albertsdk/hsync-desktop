@@ -13,7 +13,7 @@ from datetime import datetime
 
 from PySide6.QtCore import QDateTime, QLocale
 
-from hsync_desktop.i18n import get_language, tr
+from hsync_desktop.i18n import get_language, locale_for, tr
 
 # format_mtime runs once per Modified cell on every rebuild: resolve the locale
 # and its format strings once per language, not per cell.
@@ -30,8 +30,7 @@ def _formats() -> tuple[QLocale, str, str]:
     language = get_language()
     cached = _FORMAT_CACHE.get(language)
     if cached is None:
-        system = QLocale.system()
-        locale = system if QLocale(language).language() == system.language() else QLocale(language)
+        locale = locale_for(language)
         date = locale.dateFormat(QLocale.FormatType.ShortFormat)
         # A two-digit year is ambiguous in a file list that spans decades.
         if "yyyy" not in date:

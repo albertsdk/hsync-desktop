@@ -14,7 +14,7 @@ pages under section headings and show them in an order of its own.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QStackedWidget,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -50,11 +51,22 @@ class SidebarPages(QWidget):
         self._stack = QStackedWidget(self)
         self._items: list[QListWidgetItem] = []
         self._sections: dict[str, QListWidgetItem] = {}
+        self._footer: QWidget | None = None
+
+        # The navigation pane: the list, and under it an optional footer for a
+        # control that changes what the list offers (it must stay reachable
+        # from every page, so it cannot live on one of them).
+        self._pane = QFrame(self)
+        self._pane.setObjectName("settingsSidebarPane")
+        self._pane_layout = QVBoxLayout(self._pane)
+        self._pane_layout.setContentsMargins(0, 0, 0, 0)
+        self._pane_layout.setSpacing(0)
+        self._pane_layout.addWidget(self._list, 1)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(self._list)
+        layout.addWidget(self._pane)
         layout.addWidget(self._stack, 1)
 
         self._list.currentRowChanged.connect(self._on_row_changed)
@@ -71,6 +83,17 @@ class SidebarPages(QWidget):
         item.setFont(font)
         self._list.addItem(item)
         self._sections[key] = item
+
+    def set_footer(self, footer: QWidget) -> None:
+        """Place *footer* under the list, inside the navigation pane."""
+        if self._footer is not None:
+            raise RuntimeError("the sidebar already has a footer")
+        self._footer = footer
+        footer.setParent(self._pane)
+        self._pane_layout.addWidget(footer)
+        # A retranslated caption changes the footer's minimum width.
+        footer.installEventFilter(self)
+        self._fit_sidebar()
 
     def set_section_text(self, key: str, text: str) -> None:
         self._sections[key].setText(text)
@@ -142,6 +165,10 @@ class SidebarPages(QWidget):
     def sidebar(self) -> QListWidget:
         return self._list
 
+    def navigation_width(self) -> int:
+        """Width of the whole navigation pane (list and footer)."""
+        return self._pane.width()
+
     # ── Internals ───────────────────────────────────────────────────────────
 
     def _on_row_changed(self, row: int) -> None:
@@ -151,9 +178,20 @@ class SidebarPages(QWidget):
             self._stack.setCurrentIndex(index)
 
     def _fit_sidebar(self) -> None:
-        """Size the list to its longest entry: entries never elide or wrap."""
-        width = self._list.sizeHintForColumn(0) + 2 * self._list.frameWidth()
-        self._list.setFixedWidth(width + _SIDEBAR_PADDING)
+        """Size the pane to the longest entry: entries never elide or wrap.
+
+        The footer's caption wraps, so it widens the pane only up to its own
+        minimum width (what its owner allows the caption to wrap to).
+        """
+        width = self._list.sizeHintForColumn(0) + 2 * self._list.frameWidth() + _SIDEBAR_PADDING
+        if self._footer is not None:
+            width = max(width, self._footer.minimumSizeHint().width())
+        self._pane.setFixedWidth(width)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self._footer and event.type() == QEvent.Type.LayoutRequest:
+            self._fit_sidebar()
+        return super().eventFilter(watched, event)
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)

@@ -77,14 +77,14 @@ The panel **keeps the lines of previous runs**: a new sync opens with a
 **clear** button, a **levels menu** (*Verbose*, *Info*, *Warnings*, *Errors*,
 with a **Default levels** preset that shows everything but verbose; remembered
 across sessions) and a **close** button. Right-click the panel for **Select
-All**, **Copy** and **Clear Log**. The labels are explained in
+All**, **Copy** and **Clear log**. The labels are explained in
 [Log Labels](log-labels.md). The close button turns off **Show log panel**;
 turn it back on in **Settings → General** (or use **Show log** on the
 connection badge).
 
 ## The status bar
 
-<img src="assets/screens/02-status-bar.png" alt="The status bar while files move: Transferring…, the pending counts with the amount left and the estimate, and the Details button" width="720">
+<img src="assets/screens/02-status-bar.png" alt="The status bar while files move: Transferring…, the pending counts with the amount left, and the Details button" width="720">
 
 The bottom bar answers two questions, left to right:
 

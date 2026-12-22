@@ -8,28 +8,29 @@ change is stored as you make it; a run already in progress keeps the values it
 started with. Every field also has a tooltip — if you see none, turn **Show
 tooltips** on in **General**.
 
-The groups appear in this order: **Share & Path**,
-**Sync Mode**, **What to sync** and **Trash**. Two more groups — **Timing &
-Intervals** and **Transfers** — appear only when **Show advanced options** is on
+The groups appear in this order: **Share & path**,
+**Sync mode**, **What to sync** and **Trash**. Two more groups — **Timing &
+intervals** and **Transfers** — appear only when **Show advanced options** is on
 in **General**.
 
 <img src="assets/screens/05-settings-sync.png" alt="Settings, Sync page" width="640">
 
-## Share & Path
+## Share & path
 
-<img src="assets/screens/05a-sync-share-path.png" alt="Settings, Sync page: Share & Path" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/05a-sync-share-path.png" alt="Settings, Sync page: Share & path" width="616" style="background: #f0f0f0;">
 
 - **Share name** — the name of the folder as the other devices and the server
   see it. Devices that sync the same folder must use the **same share name**
   (and, in Direct mode, the same group name). Leave it as it is unless you are
   creating a new share — see [Managing multiple shares](shares.md).
-- **Local folder** — the folder on this computer; pick it with **Browse**. One
+- **Local folder** — the folder on this computer; type it or pick it with the
+  folder button beside the field. One
   folder belongs to one share, so a folder another share already uses is
   refused. See [one folder per share](shares.md#one-folder-per-share).
 
-## Sync Mode
+## Sync mode
 
-<img src="assets/screens/05b-sync-mode.png" alt="Settings, Sync page: Sync Mode" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/05b-sync-mode.png" alt="Settings, Sync page: Sync mode" width="616" style="background: #f0f0f0;">
 
 - **Sync direction** — `Keep aligned (Send & Receive)`, `Send only (to other
   devices)` or `Receive only (from other devices)`. Pick `Keep aligned` when both
@@ -53,7 +54,7 @@ When **Show advanced options** is on, two more rows appear here:
   without the confirmation dialog when it only transfers or renames files. A plan
   that deletes anything still asks, and the first plan of the installation is
   always shown; **Compare** always shows the plan too.
-- **Simulation Mode** — every run only shows the preview: nothing is transferred
+- **Simulation mode** — every run only shows the preview: nothing is transferred
   or deleted, and the window shows a **Simulation — no changes** badge. While it
   is on, the options that only matter when a plan is applied — **Apply changes
   that delete nothing**, the **Trash** section and the mass-deletion guard on the
@@ -91,11 +92,12 @@ the saved values are kept.
 - **Trash size limit** — how much disk the trash may use in total, in GB. `Auto`
   (the default) lets the client choose a share of the disk.
 
-## Timing & Intervals
+## Timing & intervals
 
-This group appears only when **Show advanced options** is on in **General**.
+This group appears only when **Show advanced options** is on (under the
+Settings page list).
 
-<img src="assets/screens/05c-sync-timing.png" alt="Settings, Sync page: Timing & Intervals" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/05c-sync-timing.png" alt="Settings, Sync page: Timing & intervals" width="616" style="background: #f0f0f0;">
 
 The defaults suit a normal desktop; change these only when a specific problem
 tells you to.
@@ -113,7 +115,8 @@ tells you to.
 
 ## Transfers
 
-This group appears only when **Show advanced options** is on in **General**.
+This group appears only when **Show advanced options** is on (under the
+Settings page list).
 
 <img src="assets/screens/05d-sync-advanced.png" alt="Settings, Sync page: Transfers" width="616" style="background: #f0f0f0;">
 

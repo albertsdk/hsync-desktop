@@ -61,7 +61,11 @@ from hsync_desktop.settings.tab_indices import (
     _GENERAL_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
-from hsync_desktop.settings.tab_layout import _CONTENT_MAX_WIDTH, _CenteredColumn
+from hsync_desktop.settings.tab_layout import (
+    _CONTENT_MAX_WIDTH,
+    _CenteredColumn,
+    install_advanced_footer,
+)
 from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.rendezvous_suggestions import (
@@ -74,6 +78,25 @@ from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 
 if TYPE_CHECKING:
     from hsync_desktop.settings.dialog import SettingsDialog
+
+
+def style_browse_button(button: QToolButton) -> None:
+    """Show a path field's browse button as a folder icon.
+
+    Its name (tooltip and accessible name) is set with the other translations
+    (``tab_translations.py::apply_translations``): a bare "…" told neither a
+    sighted user nor a screen reader what the button does.
+    """
+    button.setText("")
+    button.setIcon(icon("folder-open"))
+
+
+def _browse_button(dlg: SettingsDialog, name: str) -> QToolButton:
+    """A new browse button for a path field (see ``style_browse_button``)."""
+    button = QToolButton(dlg)
+    button.setObjectName(name)
+    style_browse_button(button)
+    return button
 
 
 def build_connection_banner(dlg: SettingsDialog) -> None:
@@ -104,6 +127,7 @@ def build_sync_tab(dlg: SettingsDialog) -> None:
     # Sync tab widgets (now first tab, index 0)
     dlg.shared_path = dlg.findChild(QLineEdit, "sharedPath")
     dlg.btn_browse_shared = dlg.findChild(QToolButton, "btnBrowseShared")
+    style_browse_button(dlg.btn_browse_shared)
     dlg.bucket = dlg.findChild(QLineEdit, "bucket")
     dlg.continuous, dlg._lbl_continuous = _replace_checkbox_with_toggle(dlg, "continuous")
     dlg.deletion_policy, dlg._lbl_deletion_policy = _replace_checkbox_with_combo(
@@ -214,6 +238,7 @@ def _build_server_fields(dlg: SettingsDialog) -> None:
     dlg._api_key_reveal = add_reveal_toggle(dlg.api_key)
     dlg.insecure, dlg._lbl_insecure = _replace_checkbox_with_toggle(dlg, "insecure")
     dlg.ca_cert = dlg.findChild(QLineEdit, "caCert")
+    dlg.btn_browse_ca_cert = _browse_button(dlg, "btnBrowseCaCert")
     dlg.http_timeout = dlg.findChild(QSpinBox, "httpTimeout")
 
     # Server TLS trust policy combo (ADR-0036).
@@ -251,7 +276,6 @@ def _build_direct_fields(dlg: SettingsDialog) -> None:
     dlg.btn_show_group_key = QPushButton(dlg)
     dlg.btn_show_group_key.setObjectName("btnShowGroupKey")
     dlg.btn_show_group_key.clicked.connect(dlg._on_show_group_key)
-    dlg.p2p_key.textChanged.connect(dlg._refresh_group_key_button)
     dlg.p2p_port = dlg.findChild(QSpinBox, "p2pPort")
     dlg.rendezvous_timeout = dlg.findChild(QSpinBox, "rendezvousTimeout")
 
@@ -344,6 +368,7 @@ def build_advanced_tab(dlg: SettingsDialog) -> None:
     dlg.quiet.hide()
     dlg._lbl_quiet.hide()
     dlg.logfile = dlg.findChild(QLineEdit, "logfile")
+    dlg.btn_browse_logfile = _browse_button(dlg, "btnBrowseLogfile")
 
     disabled = tr("settings.disabled")
     dlg.max_concurrent_transfers = _spin_box(
@@ -380,6 +405,7 @@ def build_advanced_tab(dlg: SettingsDialog) -> None:
     dlg._lbl_deletion_risk_reset = muted_label()
     dlg.btn_deletion_risk_reset = QPushButton(dlg)
     dlg.btn_deletion_risk_reset.setObjectName("btnDeletionRiskReset")
+    dlg._lbl_reset_state = muted_label()
 
     dlg._reorganize_advanced_tab()
 
@@ -426,11 +452,13 @@ def build_general_tab(dlg: SettingsDialog) -> None:
     dlg.update_check, dlg._lbl_update_check = _toggle_field(dlg, "updateCheck")
 
     # "Show advanced options" toggle (no .ui counterpart): hides the Advanced tab
-    # and the advanced sections in the Sync/p2p/Server tabs.
+    # and the advanced sections in the Sync/p2p/Server tabs. It is stored with
+    # the General preferences but shown under the page list.
     dlg.show_advanced, dlg._lbl_show_advanced = _toggle_field(dlg, "showAdvanced")
     # The page is rebuilt into grouped sections (``tab_layout.py::
     # reorganize_general_tab``): this builder only creates the widgets.
     dlg._reorganize_general_tab()
+    install_advanced_footer(dlg)
 
 
 # Sidebar sections: the active share's own pages, then the app-wide ones. The
@@ -557,7 +585,7 @@ def _content_width(dlg: SettingsDialog) -> int:
 def _sidebar_width(dlg: SettingsDialog) -> int:
     """Width of the page navigation beside the content column."""
     tabs = dlg._tabs
-    return tabs.sidebar().width() if isinstance(tabs, SidebarPages) else 0
+    return tabs.navigation_width() if isinstance(tabs, SidebarPages) else 0
 
 
 def _horizontal_insets(widget: QWidget) -> int:

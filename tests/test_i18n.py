@@ -686,3 +686,46 @@ class TestCountAffixes:
     def test_missing_key_leaves_the_number_alone(self, monkeypatch):
         monkeypatch.setattr(i18n, "_current_lang", "en")
         assert i18n.count_affixes("no.such.key", 4) == ("", "")
+
+
+class TestCountFormatting:
+    """Counts follow the digit grouping of the app language and region."""
+
+    @pytest.fixture
+    def region(self, monkeypatch):
+        from PySide6.QtCore import QLocale
+
+        def _set(system: str, language: str) -> None:
+            monkeypatch.setattr(i18n.QLocale, "system", staticmethod(lambda: QLocale(system)))
+            monkeypatch.setattr(i18n, "_current_lang", language)
+            monkeypatch.setattr(i18n, "_COUNT_LOCALES", {})
+
+        return _set
+
+    def test_english_groups_thousands_with_a_comma(self, region):
+        region("en_US", "en")
+        assert i18n.format_count(1205) == "1,205"
+
+    def test_italian_groups_thousands_with_a_dot(self, region):
+        region("it_IT", "it")
+        # CLDR: Italian groups from five digits on.
+        assert i18n.format_count(12050) == "12.050"
+        assert i18n.format_count(1205) == "1205"
+
+    def test_a_counted_message_is_filled_with_the_grouped_number(self, region):
+        region("en_US", "en")
+        assert "1,205" in i18n.tr("preview_summary.more_items", 1205)
+
+    def test_small_counts_are_unchanged(self, region):
+        region("en_US", "en")
+        assert i18n.format_count(7) == "7"
+
+
+class TestOptionalLabel:
+    def test_marks_the_caption_in_the_language_form(self, monkeypatch):
+        monkeypatch.setattr(i18n, "_current_lang", i18n.P2PG_EN)
+        assert i18n.optional_label("settings.p2p_key") == "Shared password (optional)"
+
+    def test_japanese_uses_full_width_brackets_without_a_space(self, monkeypatch):
+        monkeypatch.setattr(i18n, "_current_lang", i18n.P2PG_JA)
+        assert i18n.optional_label("settings.p2p_key") == "共有パスワード（任意）"

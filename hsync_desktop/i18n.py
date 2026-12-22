@@ -407,7 +407,40 @@ def tr(key: str, count: int | None = None) -> str:
         text = _lookup(P2PG_EN, key, count)
     if text is None:
         return key
-    return text if count is None else text.replace("{count}", str(count))
+    return text if count is None else text.replace("{count}", format_count(count))
+
+
+def locale_for(language: str) -> QLocale:
+    """The locale numbers and dates are written in for the app *language*.
+
+    The user's region when its language is the app's (an en_GB desktop keeps its
+    own conventions in English), else that language's default conventions: a
+    region chosen for another language says nothing about this one.
+    """
+    system = QLocale.system()
+    return system if QLocale(language).language() == system.language() else QLocale(language)
+
+
+# tr() formats every counted message: resolve the locale once per language.
+_COUNT_LOCALES: dict[str, QLocale] = {}
+
+
+def format_count(count: int) -> str:
+    """*count* with the digit grouping of the app language ("1,205", "1.205")."""
+    language = _current_lang
+    locale = _COUNT_LOCALES.get(language)
+    if locale is None:
+        locale = _COUNT_LOCALES[language] = locale_for(language)
+    return locale.toString(count)
+
+
+def optional_label(key: str) -> str:
+    """The caption of *key* marked as optional, in the language's own form.
+
+    The mark belongs in the caption, which stays visible, never in a placeholder
+    that disappears as soon as the user types.
+    """
+    return tr("common.optional_label").replace("{label}", tr(key))
 
 
 def count_affixes(key: str, count: int) -> tuple[str, str]:

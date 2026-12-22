@@ -1474,6 +1474,8 @@ class FilePanel(QWidget):
 
     def _focus_search(self) -> None:
         """Open the filter from the keyboard and select what is there."""
+        if not self._btn_search.isEnabled():
+            return
         self._btn_search.setChecked(True)
         self._search.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self._search.selectAll()
@@ -1632,8 +1634,17 @@ class FilePanel(QWidget):
         self._fit_setup_body()
 
     def set_setup_prompt_visible(self, visible: bool) -> None:
-        """Show the welcome while no folder is configured (the window decides)."""
+        """Show the welcome while no folder is configured (the window decides).
+
+        Without a folder there is nothing to filter or search: those buttons are
+        disabled rather than offering a view that can only be empty.
+        """
         self._setup_prompt.setVisible(visible)
+        if visible:
+            self._btn_pending.setChecked(False)
+            self._btn_search.setChecked(False)
+        self._btn_pending.setEnabled(not visible)
+        self._btn_search.setEnabled(not visible)
         if visible:
             self._setup_prompt.setGeometry(self._table.geometry())
             self._setup_prompt.raise_()

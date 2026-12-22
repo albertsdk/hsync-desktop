@@ -68,6 +68,19 @@ def _engine_running(window):
         window._engine._running = False
 
 
+def _pending_text(downloads: int, uploads: int) -> str:
+    """The bar's pending wording: only the directions that have work."""
+    parts = [
+        tr(key, count)
+        for key, count in (
+            ("sync.state.pending_download", downloads),
+            ("sync.state.pending_upload", uploads),
+        )
+        if count
+    ]
+    return " · ".join(parts)
+
+
 def _spy_connection_notices(monkeypatch, window) -> list[tuple]:
     """Capture the warnings the window raises, with the user-stop flag cleared."""
     calls: list[tuple] = []
@@ -4254,6 +4267,23 @@ class TestSetupWizardIntegration:
 
         assert not window._file_panel._setup_prompt.isVisible()
 
+    def test_without_a_folder_there_is_nothing_to_filter_or_search(self, window, tmp_path):
+        panel = window._file_panel
+        window.show()
+        window._local_path = ""
+        window._update_path_display()
+
+        assert not panel._btn_pending.isEnabled()
+        assert not panel._btn_search.isEnabled()
+        panel._focus_search()
+        assert not panel._search.isVisible()
+
+        window._local_path = str(tmp_path)
+        window._update_path_display()
+
+        assert panel._btn_pending.isEnabled()
+        assert panel._btn_search.isEnabled()
+
     def test_without_a_folder_the_header_icon_acts_like_its_placeholder(
         self, window, qtbot, monkeypatch
     ):
@@ -5954,7 +5984,7 @@ class TestSyncState:
 
         window._on_preview_ended()
 
-        expected = tr("sync.state.pending").replace("{download}", "2").replace("{upload}", "1")
+        expected = _pending_text(2, 1)
         assert window._sync_state_label.text() == expected
 
     def test_only_deletes_and_renames_read_as_pending_changes(self, window):
@@ -6174,7 +6204,8 @@ class TestSyncState:
 
         window._on_status("disconnected")
 
-        assert window._sync_state_label.text() == tr("sync.state.idle")
+        # Idle has nothing to report: the bar shows no dangling dash.
+        assert window._sync_state_label.text() == ""
 
     def test_a_language_change_rerenders_the_state(self, window):
         import hsync_desktop.i18n as i18n
@@ -6211,7 +6242,7 @@ class TestSyncState:
 
         window._on_file_transferred("↓", "/share/a.bin", 10)
 
-        expected = tr("sync.state.pending").replace("{download}", "1").replace("{upload}", "1")
+        expected = _pending_text(1, 1)
         assert window._sync_state_label.text() == expected
 
     def test_completing_the_plan_reads_in_sync(self, window):
@@ -6232,8 +6263,10 @@ class TestSyncState:
 
         window._on_file_transferred("✕", "/share/gone.bin", 0)
 
-        expected = tr("sync.state.pending").replace("{download}", "1").replace("{upload}", "0")
+        expected = _pending_text(1, 0)
         assert window._sync_state_label.text() == expected
+        # The direction with nothing to move is left out, not shown as "0 to send".
+        assert tr("sync.state.pending_upload", 0) not in expected
 
     def test_pending_other_survives_the_counters_reaching_zero(self, window):
         window._on_preview_started()
@@ -6256,7 +6289,7 @@ class TestSyncState:
 
         window._on_file_transferred("↑", "/share/done.bin", 1)
 
-        expected = tr("sync.state.pending").replace("{download}", "0").replace("{upload}", "1")
+        expected = _pending_text(0, 1)
         # The planned 1-byte upload is also named as what is left to move.
         remaining = tr("sync.state.remaining").format(size=format_bytes(1))
         assert window._sync_state_label.text() == f"{expected} · {remaining}"
@@ -6817,7 +6850,7 @@ class TestPerDeviceSyncState:
         window._on_device_status("B" * 21, 2, 4, 4)
         window._on_status_pass_ended()
 
-        expected = tr("sync.state.pending").replace("{download}", "2").replace("{upload}", "4")
+        expected = _pending_text(2, 4)
         assert window._sync_state_label.text() == expected
 
     def test_every_device_converged_reads_in_sync(self, window):

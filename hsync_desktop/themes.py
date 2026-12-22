@@ -792,10 +792,13 @@ QLabel#planWarning[severity="error"] {{
 QGroupBox {{
     font-weight: bold;
 }}
+QFrame#settingsSidebarPane {{
+    border: none;
+    border-right: 1px solid {border};
+}}
 QListWidget#settingsSidebar {{
     background-color: transparent;
     border: none;
-    border-right: 1px solid {border};
     padding: 8px 8px;
     outline: 0;
 }}

@@ -101,8 +101,8 @@ class TestKnownProseTitles:
     @pytest.mark.parametrize(
         ("code", "attribute", "expected"),
         [
-            ("en", "_grp_path", "Share && Path"),
-            ("en", "_grp_timing", "Timing && Intervals"),
+            ("en", "_grp_path", "Share && path"),
+            ("en", "_grp_timing", "Timing && intervals"),
             ("en", "_grp_p2p_role", "Role && security"),
             ("de", "_grp_timing", "Zeiten && Intervalle"),
         ],

@@ -6,9 +6,10 @@
 from __future__ import annotations
 
 from hsync_common.format import format_bytes
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialogButtonBox, QPushButton, QTreeWidgetItem
 
-from hsync_desktop.i18n import tr
+from hsync_desktop.i18n import format_count, tr
 from hsync_desktop.preview_summary_dialog import (
     DETAIL_CAP,
     LARGEST_CAP,
@@ -363,8 +364,32 @@ class TestDetails:
         dialog = PreviewSummaryDialog(stats)
         qtbot.addWidget(dialog)
 
-        assert _groups(dialog) == [f"{tr('preview_summary.downloads')}: 1 · {format_bytes(10)}"]
+        assert _groups(dialog) == [f"{tr('preview_summary.downloads')}: 1"]
         assert dialog._tree.isVisibleTo(dialog)
+
+    def test_a_section_total_sits_in_the_size_column(self, qtbot):
+        stats = PreviewStats()
+        stats.record_transfer("download", "a.bin", 10)
+        stats.record_transfer("download", "b.bin", 20)
+        dialog = PreviewSummaryDialog(stats)
+        qtbot.addWidget(dialog)
+
+        group = dialog._tree.topLevelItem(0)
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        assert group.text(1) == format_bytes(30)
+        assert Qt.AlignmentFlag(group.textAlignment(1)) == right
+        assert Qt.AlignmentFlag(dialog._tree.headerItem().textAlignment(1)) == right
+
+    def test_large_counts_use_digit_grouping(self, qtbot):
+        stats = PreviewStats()
+        stats.record_transfer("download", "a.bin", 10)
+        stats.to_download = 1205
+        stats.synced = 1205
+        dialog = PreviewSummaryDialog(stats)
+        qtbot.addWidget(dialog)
+
+        assert _groups(dialog)[0].endswith(f": {format_count(1205)}")
+        assert dialog._lbl_footnote.text().endswith(f": {format_count(1205)}")
 
     def test_the_destructive_section_comes_first(self, qtbot):
         stats = PreviewStats()
