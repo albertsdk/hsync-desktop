@@ -215,7 +215,15 @@ class TestTerminologyConsistency:
         """A "Shares → X" path names one of the share editor's tabs, in every locale."""
         for module in self.ALL:
             t = module.translations
-            tabs = {t[key] for key in ("settings.sync", "settings.connection", "settings.advanced")}
+            tabs = {
+                t[key]
+                for key in (
+                    "settings.sync",
+                    "settings.connection",
+                    "settings.deleted_files",
+                    "settings.advanced",
+                )
+            }
             prefix = f"{t['shares.manage.title']} → "
             for key, value in t.items():
                 start = value.find(prefix)
@@ -474,7 +482,7 @@ class TestTerminologyConsistency:
         msg = _message_text(en, "notif.sync_paused_msg").lower()
         assert "paused" not in title and "paused" not in msg
         assert "skipped" in title and "skipped" in msg
-        assert "advanced" in msg
+        assert "shares → deleted files" in msg
 
     def test_connection_and_direction_warnings_use_label_wording(self):
         """Warnings reuse the settings labels, not raw protocol terms."""

@@ -48,7 +48,8 @@ does not work, go to [Troubleshooting](troubleshooting.md).
 | [configuration.md](configuration.md) | The Shares and Preferences windows: what each holds, how a change is applied, where the values are stored. |
 | [settings-sync.md](settings-sync.md) | A share's **Sync** tab, group by group. |
 | [settings-connection.md](settings-connection.md) | A share's **Connection** tab: Direct mode, Server mode, certificates. |
-| [settings-advanced.md](settings-advanced.md) | A share's **Advanced** tab: performance, changed parts, deletion guard, log file, maintenance. |
+| [settings-deleted-files.md](settings-deleted-files.md) | A share's **Deleted files** tab: the trash and the deletion guard. |
+| [settings-advanced.md](settings-advanced.md) | A share's **Advanced** tab: performance, changed parts, log file, maintenance. |
 | [preferences.md](preferences.md) | The **Preferences** window: appearance, startup, warnings, notifications, bandwidth, detailed logging. |
 | [ignore-rules.md](ignore-rules.md) | Keeping files out of the sync: the `.hsyncignore` patterns, and checking what they exclude. |
 | [sync-basics.md](sync-basics.md) | Starting, watching and stopping a sync; shortcuts. |

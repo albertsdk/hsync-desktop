@@ -59,6 +59,7 @@ def test_one_guide_per_settings_tab():
     indices = {
         tab_indices._SYNC_TAB_INDEX,
         tab_indices._CONNECTION_TAB_INDEX,
+        tab_indices._DELETED_FILES_TAB_INDEX,
         tab_indices._ADVANCED_TAB_INDEX,
     }
 

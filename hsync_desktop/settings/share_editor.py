@@ -167,12 +167,14 @@ from hsync_desktop.settings.tab_builders import (
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
+    _DELETED_FILES_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
 from hsync_desktop.settings.tab_layout import (
     apply_label_column,
     reorganize_advanced_tab,
     reorganize_connection_tab,
+    reorganize_deleted_files_tab,
     reorganize_sync_tab,
 )
 from hsync_desktop.settings.tab_translations import apply_translations
@@ -414,6 +416,7 @@ class ShareEditor(QWidget):
         build_sync_tab(self)
         build_connection_tab(self)
         build_advanced_tab(self)
+        reorganize_deleted_files_tab(self)
         set_tab_icons(self)
         align_toggles_trailing(self)
 
@@ -1040,17 +1043,20 @@ class ShareEditor(QWidget):
     ) -> None:
         """Gray/restore a tab's field labels so a disabled panel reads as disabled.
 
-        Mirrors the widget enable state: the Sync and Advanced tabs gray their
-        labels while a sync is running, and the connection page composes its own
-        (``_apply_connection_mode``). The tab's purpose description, the
-        explanatory lines passed in ``exclude`` and labels unavailable in this
-        build are left untouched.
+        Mirrors the widget enable state: the Sync, Deleted files and Advanced
+        tabs gray their labels while a sync is running, and the connection page
+        composes its own (``_apply_connection_mode``). The explanatory lines
+        passed in ``exclude``, labels unavailable in this build and the help link
+        (a disabled label takes no click, and the guide is what a locked page
+        needs most) are left untouched.
         """
         tab = self._tabs.widget(tab_index)
         if not tab:
             return
         for label in tab.findChildren(QLabel):
             if label in exclude or label in self._unsupported_labels:
+                continue
+            if label.objectName() == "helpLink":
                 continue
             label.setEnabled(enabled)
 
@@ -1094,6 +1100,46 @@ class ShareEditor(QWidget):
         """
         self.trash_retention.setEnabled(enabled)
         self.trash_max_size.setEnabled(enabled)
+        self._sync_deletion_labels()
+
+    def _set_guard_controls_enabled(self, enabled: bool) -> None:
+        """Gate the guard thresholds on the "hold back mass deletions" switch.
+
+        With the guard off the client is started with ``--no-mass-delete-guard``
+        and ignores both thresholds, so they follow the switch the way the trash
+        spins follow theirs. A control the installed engine does not support
+        stays disabled.
+        """
+        for spin in (self.mass_delete_threshold, self.mass_delete_percent):
+            spin.setEnabled(enabled and spin not in self._unsupported_widgets)
+        self._sync_deletion_labels()
+
+    def _deletion_label_pairs(self) -> list[tuple[QWidget, QLabel]]:
+        """The trash, guard and auto-apply controls with their row captions."""
+        return [
+            (self.auto_apply, self._lbl_auto_apply),
+            (self.trash_enabled, self._lbl_trash_enabled),
+            (self.trash_retention, self._lbl_trash_retention),
+            (self.trash_max_size, self._lbl_trash_max_size),
+            (self.mass_delete_guard, self._lbl_mass_delete_guard),
+            (self.mass_delete_threshold, self._lbl_guard_threshold),
+            (self.mass_delete_percent, self._lbl_guard_percent),
+        ]
+
+    def _sync_deletion_labels(self) -> None:
+        """Gray each caption with its control, so an inert row reads as inert.
+
+        The running-sync lock grays whole tabs (``_set_tab_labels_enabled``);
+        this covers the per-control gates: the trash and guard switches,
+        Simulation Mode and the never-delete policy.
+        """
+        if getattr(self, "_connection_active", False):
+            return
+        if not hasattr(self, "_lbl_guard_percent"):
+            return  # a switch emitted while the tabs are still being built
+        for widget, label in self._deletion_label_pairs():
+            if label not in self._unsupported_labels:
+                label.setEnabled(widget.isEnabled())
 
     def _trash_and_guard_widgets(self) -> list[QWidget]:
         """Controls that only matter when this device applies a deletion."""
@@ -1150,12 +1196,14 @@ class ShareEditor(QWidget):
                 widget.setEnabled(True)
         if not inert:
             self._set_trash_controls_enabled(self.trash_enabled.isChecked())
+            self._set_guard_controls_enabled(self.mass_delete_guard.isChecked())
         self._apply_tooltips()
         for widget in inert:
             if widget in self._unsupported_widgets:
                 continue
             widget.setEnabled(False)
             _set_field_tooltip(widget, reason)
+        self._sync_deletion_labels()
 
     def _on_simulation_toggled(self, _checked: bool) -> None:
         self._refresh_dependent_controls()
@@ -2503,6 +2551,7 @@ class ShareEditor(QWidget):
         self.mass_delete_guard.setChecked(
             bool(s.value("advanced/mass_delete_guard", DEFAULT_MASS_DELETE_GUARD, bool))
         )
+        self._set_guard_controls_enabled(self.mass_delete_guard.isChecked())
         self.mass_delete_threshold.setValue(
             cast(
                 int,
@@ -2628,7 +2677,6 @@ class ShareEditor(QWidget):
             self.bucket,
             self.auto_sync,
             self.auto_apply,
-            self.trash_enabled,
             self.continuous,
             self.deletion_policy,
             self.sync_direction_combo,
@@ -2646,6 +2694,12 @@ class ShareEditor(QWidget):
             self.btn_reset_state,
         ]
 
+        # Deleted files tab - the two switches; the spins they gate follow below
+        deleted_files_widgets: list[QWidget] = [
+            self.trash_enabled,
+            self.mass_delete_guard,
+        ]
+
         # Advanced tab - engine tuning and logging need a restart
         advanced_widgets: list[QWidget] = [
             self.autotune,
@@ -2653,31 +2707,36 @@ class ShareEditor(QWidget):
             self.delta_enabled,
             self.delta_min_file_size,
             self.delta_min_file_size_p2p,
-            self.mass_delete_guard,
-            self.mass_delete_threshold,
-            self.mass_delete_percent,
             self.logfile,
             self.btn_browse_logfile,
         ]
 
-        for widget in sync_widgets + advanced_widgets:
+        for widget in sync_widgets + deleted_files_widgets + advanced_widgets:
             widget.setEnabled(not active and widget not in self._unsupported_widgets)
             # Set tooltip explaining why it's disabled
             if active:
                 _set_field_tooltip(widget, disabled_tip)
 
-        # The two trash spins answer to two locks: this one and the trash switch.
-        # The switch axis is applied last, so ending a sync cannot re-enable a
-        # spin the switch keeps off (the switch itself is locked above).
+        # The trash spins and the guard thresholds answer to two locks: this one
+        # and their switch. The switch axis is applied last, so ending a sync
+        # cannot re-enable a spin its switch keeps off (the switches themselves
+        # are locked above).
         self._set_trash_controls_enabled(self.trash_enabled.isChecked() and not active)
+        self._set_guard_controls_enabled(self.mass_delete_guard.isChecked() and not active)
         if active:
-            _set_field_tooltip(self.trash_retention, disabled_tip)
-            _set_field_tooltip(self.trash_max_size, disabled_tip)
+            for spin in (
+                self.trash_retention,
+                self.trash_max_size,
+                self.mass_delete_threshold,
+                self.mass_delete_percent,
+            ):
+                _set_field_tooltip(spin, disabled_tip)
 
         # Gray the field labels too, so a disabled panel reads as disabled. The
         # connection page's labels follow its own composition
         # (``_apply_connection_mode``).
         self._set_tab_labels_enabled(_SYNC_TAB_INDEX, not active)
+        self._set_tab_labels_enabled(_DELETED_FILES_TAB_INDEX, not active)
         self._set_tab_labels_enabled(_ADVANCED_TAB_INDEX, not active)
         if not active:
             self._apply_tooltips()

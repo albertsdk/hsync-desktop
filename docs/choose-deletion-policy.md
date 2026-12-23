@@ -22,10 +22,10 @@ delete requests.
 ## Deletion protection (a separate safety net)
 
 Independently of this choice, the app can **pause a cycle that would delete too
-many local files at once**. Set the thresholds in **Shares → Advanced →
+many local files at once**. Set the thresholds in **Shares → Deleted files →
 Deletion protection** (**Stop after this many deletions** and **Max deletions
-percent**; `0` disables a rule). The Advanced tab appears once you turn on
-**Show advanced options** in the Shares window. When the guard trips, the
+percent**; `0` disables a rule); see
+[The Deleted files settings](settings-deleted-files.md#deletion-protection). When the guard trips, the
 deletions are skipped, a warning appears, and the sync keeps running; a later
 cycle retries them. See [Warnings and notifications](warnings.md).
 

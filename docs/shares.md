@@ -52,7 +52,7 @@ when the setup wizard finishes.
 
 **File → Manage shares…** (also in the tray menu and in the header's share menu)
 opens the Shares window: the list of shares on the left, and the selected
-share's **Sync**, **Connection** and **Advanced** tabs on the right. The list
+share's **Sync**, **Connection**, **Deleted files** and **Advanced** tabs on the right. The list
 marks the active share with ✓ and shows each share's mode icon; above the tabs
 the selected share's label reads *active*, or *active, syncing* while its sync
 runs.

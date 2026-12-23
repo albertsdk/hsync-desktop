@@ -392,6 +392,15 @@
        </item>
       </layout>
      </widget>
+     <!-- Tab: Deleted files (built in tab_layout.reorganize_deleted_files_tab) -->
+     <widget class="QWidget" name="tabDeletedFiles">
+      <attribute name="title">
+       <string>Deleted files</string>
+      </attribute>
+      <attribute name="icon">
+       <iconset theme="edit-delete"/>
+      </attribute>
+     </widget>
      <!-- Tab: Advanced -->
      <widget class="QWidget" name="tabAdvanced">
       <attribute name="title">

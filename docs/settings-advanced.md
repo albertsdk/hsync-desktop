@@ -1,14 +1,13 @@
 # The Advanced settings
 
 A share's **Advanced** tab collects its engine-level tuning: performance, changed
-parts only, deletion protection, its log file and the maintenance actions. It is
+parts only, its log file and the maintenance actions. It is
 hidden until **Show advanced options** is on (in the Shares window footer); the
 same switch reveals the advanced rows and groups of the other tabs.
 
 Open it with **Shares → <share> → Advanced**. Every value belongs to that share.
 Changes apply at the next sync start. The groups appear in this order:
-**Performance**, **Changed parts only**, **Deletion protection**, **Logging** and
-**Maintenance**.
+**Performance**, **Changed parts only**, **Logging** and **Maintenance**.
 
 The bandwidth limits and **Detailed log output** apply to the whole application:
 they are in [Preferences → Network](preferences.md#network) and
@@ -38,26 +37,6 @@ they are in [Preferences → Network](preferences.md#network) and
   of the mode selected in **Connection**. Below it the whole file is sent,
   which is cheaper than the block comparison. Lowering a threshold is not always
   a win: with many small files the comparison costs more than it saves.
-
-## Deletion protection
-
-<img src="assets/screens/09c-advanced-deletion-protection.png" alt="Shares window, Advanced tab: Deletion protection" width="616" style="background: #f0f0f0;">
-
-When a cycle would delete more local files than the thresholds below, those
-deletions are skipped and the main window shows a warning, so a stray delete on
-one device cannot wipe the folder. A later cycle retries the deletions.
-
-- **Hold back mass deletions** — the switch that enables the guard.
-- **Stop after this many deletions** — the number of deletions in one cycle that
-  trips it; `0` disables this rule.
-- **Max deletions percent** — the share of local files whose deletion trips it;
-  `0` disables this rule.
-
-A folder that loses **every** file it tracks is still stopped, whatever the
-rules say, until you confirm; the window's ⚠ problems badge carries it (see
-[Deletion protection stopped the sync](troubleshooting.md#deletion-protection-stopped-the-sync-after-a-folder-emptied)).
-The guard is greyed out while **Simulation mode** is on or **Deletions** is
-*Never delete files on this device*; the saved values are kept.
 
 ## Logging
 

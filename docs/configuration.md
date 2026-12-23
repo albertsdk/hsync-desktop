@@ -7,7 +7,7 @@ guide of their tab or page.**
 
 | Window | Holds | The guides |
 | --- | --- | --- |
-| **Shares** | the saved shares, and the selected share's **Sync**, **Connection** and **Advanced** tabs | [Managing multiple shares](shares.md), [The Sync settings](settings-sync.md), [The Connection settings](settings-connection.md), [The Advanced settings](settings-advanced.md) |
+| **Shares** | the saved shares, and the selected share's **Sync**, **Connection**, **Deleted files** and **Advanced** tabs | [Managing multiple shares](shares.md), [The Sync settings](settings-sync.md), [The Connection settings](settings-connection.md), [The Deleted files settings](settings-deleted-files.md), [The Advanced settings](settings-advanced.md) |
 | **Preferences** | the application as a whole: **General**, **Notifications**, **Network** (bandwidth), **Advanced** (detailed logging) | [Preferences](preferences.md) |
 
 Deciding rather than filling? The dedicated guides explain the choice:

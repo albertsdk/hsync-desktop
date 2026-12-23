@@ -30,6 +30,7 @@ from hsync_desktop.preferences.dialog import ADVANCED_PAGE, GENERAL_PAGE
 from hsync_desktop.settings.share_editor import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
+    _DELETED_FILES_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
 from hsync_desktop.widgets.text import escape_mnemonics
@@ -544,13 +545,110 @@ class TestShareNameLabel:
         assert dialog._grp_p2p_sharing.title() == "<settings.group.sharing>"
 
 
-class TestSyncGrouping:
-    """The Sync tab groups: scope and trash are visible; engine knobs advanced."""
+class TestDeletedFilesTab:
+    """The trash and the deletion guard share one always-visible tab."""
 
-    def test_trash_group_is_visible_and_holds_its_options(self, dialog):
+    def test_the_tab_sits_between_connection_and_advanced(self, dialog):
+        assert dialog._tabs.tabText(_DELETED_FILES_TAB_INDEX) == tr("settings.deleted_files")
+        assert _CONNECTION_TAB_INDEX < _DELETED_FILES_TAB_INDEX < _ADVANCED_TAB_INDEX
+        assert not dialog._tabs.tabIcon(_DELETED_FILES_TAB_INDEX).isNull()
+
+    def test_the_tab_is_shown_without_the_advanced_options(self, dialog):
+        dialog.set_show_advanced(False)
+        assert dialog._tabs.isTabVisible(_DELETED_FILES_TAB_INDEX)
         assert not dialog._grp_trash.isHidden()
+        assert not dialog._grp_deletion_guard.isHidden()
+
+    def test_trash_group_holds_its_options(self, dialog):
+        tab = dialog._tabs.widget(_DELETED_FILES_TAB_INDEX)
+        assert tab.isAncestorOf(dialog._grp_trash)
         for widget in (dialog.trash_enabled, dialog.trash_retention, dialog.trash_max_size):
             assert dialog._grp_trash.isAncestorOf(widget)
+
+    def test_guard_group_holds_its_options(self, dialog):
+        tab = dialog._tabs.widget(_DELETED_FILES_TAB_INDEX)
+        assert tab.isAncestorOf(dialog._grp_deletion_guard)
+        for widget in (
+            dialog.mass_delete_guard,
+            dialog.mass_delete_threshold,
+            dialog.mass_delete_percent,
+        ):
+            assert dialog._grp_deletion_guard.isAncestorOf(widget)
+
+    def test_the_trash_order_is_trash_then_guard(self, dialog):
+        layout = dialog._grp_trash.parentWidget().layout()
+        widgets = [layout.itemAt(i).widget() for i in range(layout.count())]
+        assert widgets.index(dialog._grp_trash) < widgets.index(dialog._grp_deletion_guard)
+
+    def test_the_deletions_choice_stays_on_the_sync_tab(self, dialog):
+        assert dialog._tabs.widget(_SYNC_TAB_INDEX).isAncestorOf(dialog.deletion_policy)
+
+    def test_a_running_sync_locks_the_tab_but_not_its_help_link(self, dialog):
+        dialog.mass_delete_guard.setChecked(True)
+        dialog.trash_enabled.setChecked(True)
+        dialog.set_connection_active(True)
+        for widget in (
+            dialog.trash_enabled,
+            dialog.trash_retention,
+            dialog.mass_delete_guard,
+            dialog.mass_delete_threshold,
+        ):
+            assert not widget.isEnabled()
+        assert not dialog._lbl_trash_retention.isEnabled()
+        assert not dialog._lbl_guard_threshold.isEnabled()
+        assert dialog._lbl_help_deleted_files.isEnabled()
+        dialog.set_connection_active(False)
+        assert dialog.mass_delete_threshold.isEnabled()
+        assert dialog._lbl_guard_threshold.isEnabled()
+
+    def test_every_tab_keeps_its_help_link_clickable_during_a_sync(self, dialog):
+        dialog.set_connection_active(True)
+        for link in (
+            dialog._lbl_help_sync,
+            dialog._lbl_help_deleted_files,
+            dialog._lbl_help_advanced,
+        ):
+            assert link.isEnabled()
+
+    def test_the_thresholds_follow_the_guard_switch(self, dialog):
+        dialog.mass_delete_guard.setChecked(True)
+        assert dialog.mass_delete_threshold.isEnabled()
+        assert dialog.mass_delete_percent.isEnabled()
+        dialog.mass_delete_guard.setChecked(False)
+        assert not dialog.mass_delete_threshold.isEnabled()
+        assert not dialog.mass_delete_percent.isEnabled()
+        assert not dialog._lbl_guard_threshold.isEnabled()
+        assert not dialog._lbl_guard_percent.isEnabled()
+
+    def test_ending_a_sync_keeps_the_thresholds_off_with_the_guard_off(self, dialog):
+        dialog.mass_delete_guard.setChecked(False)
+        dialog.set_connection_active(True)
+        dialog.set_connection_active(False)
+        assert dialog.mass_delete_guard.isEnabled()
+        assert not dialog.mass_delete_threshold.isEnabled()
+
+    def test_never_delete_grays_the_rows_and_their_captions(self, dialog):
+        dialog.trash_enabled.setChecked(True)
+        dialog.mass_delete_guard.setChecked(True)
+        index = dialog.deletion_policy.findData("keep")
+        dialog.deletion_policy.setCurrentIndex(index)
+        dialog._refresh_dependent_controls()
+        for widget, label in dialog._deletion_label_pairs()[1:]:
+            assert not widget.isEnabled()
+            assert not label.isEnabled()
+
+    def test_simulation_grays_the_captions_too(self, dialog):
+        dialog.trash_enabled.setChecked(True)
+        dialog.dry_run.setChecked(True)
+        assert not dialog.trash_enabled.isEnabled()
+        assert not dialog._lbl_trash_enabled.isEnabled()
+        dialog.dry_run.setChecked(False)
+        assert dialog.trash_enabled.isEnabled()
+        assert dialog._lbl_trash_enabled.isEnabled()
+
+
+class TestSyncGrouping:
+    """The Sync tab groups: scope is visible; engine knobs advanced."""
 
     def test_scope_group_is_visible_and_holds_its_options(self, dialog):
         assert not dialog._grp_scope.isHidden()
@@ -728,7 +826,7 @@ class TestConnectionModeSwitch:
 class TestTabOrderAndDefaultMode:
     """The p2p tab precedes Server Mode and a fresh install defaults to p2p."""
 
-    def test_the_connection_tab_sits_between_sync_and_advanced(self, dialog):
+    def test_the_connection_tab_follows_sync(self, dialog):
         assert dialog._tabs.tabText(_CONNECTION_TAB_INDEX) == tr("settings.connection")
         assert _SYNC_TAB_INDEX < _CONNECTION_TAB_INDEX < _ADVANCED_TAB_INDEX
 
@@ -839,11 +937,14 @@ class TestDisabledDuringSyncVisual:
         tab = dialog._tabs.widget(index)
         assert tab is not None
         # The connection page's option sentences stay readable: they explain the
-        # choice, not a setting the lock could freeze.
+        # choice, not a setting the lock could freeze. The help link stays
+        # clickable on every page.
         return [
             lbl
             for lbl in tab.findChildren(QLabel)
-            if lbl not in dialog._unsupported_labels and lbl not in exclude
+            if lbl not in dialog._unsupported_labels
+            and lbl not in exclude
+            and lbl.objectName() != "helpLink"
         ]
 
     def _p2p_labels(self, dialog) -> list[QLabel]:
@@ -932,6 +1033,12 @@ _TAB_HELP_LINKS = [
         "_lbl_help_connection",
         docs_links.SETTINGS_CONNECTION_GUIDE,
         "help.settings_connection",
+    ),
+    (
+        _DELETED_FILES_TAB_INDEX,
+        "_lbl_help_deleted_files",
+        docs_links.SETTINGS_DELETED_FILES_GUIDE,
+        "help.settings_deleted_files",
     ),
     (
         _ADVANCED_TAB_INDEX,
@@ -1144,6 +1251,7 @@ class TestEditorLayout:
         assert texts == [
             escape_mnemonics(tr("settings.sync")),
             escape_mnemonics(tr("settings.connection")),
+            escape_mnemonics(tr("settings.deleted_files")),
             escape_mnemonics(tr("settings.advanced")),
         ]
 

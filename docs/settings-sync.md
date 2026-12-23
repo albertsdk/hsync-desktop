@@ -11,7 +11,7 @@ you see none, turn **Show tooltips** on in
 [Preferences → General](preferences.md#general).
 
 The groups appear in this order: **Folder and Share ID**,
-**Sync mode**, **What to sync** and **Trash**. Two more groups — **Timing and
+**Sync mode** and **What to sync**. Two more groups — **Timing and
 intervals** and **Transfers** — appear only when **Show advanced options** is on
 in the Shares window footer.
 
@@ -78,23 +78,6 @@ This group decides *which files* the folder syncs.
   with the folder, so every device applies its rules. The syntax and the common
   cases are in [Ignore files you do not want to sync](ignore-rules.md).
 
-## Trash
-
-<img src="assets/screens/05f-sync-trash.png" alt="Shares window, Sync tab: Trash" width="616" style="background: #f0f0f0;">
-
-Whether a deletion this device applies keeps its bytes, so **Sync → Trash…** can
-put them back. With **Deletions** set to *Never delete files on this device*,
-this section and the mass-deletion guard on the Advanced tab are greyed out;
-the saved values are kept.
-
-- **Keep deleted files in the local trash** — on by default. With it off, an
-  applied deletion removes the file for good and the plan warns that it cannot be
-  undone.
-- **Restore window** — how many days such a deletion stays restorable (default
-  30 days, one day to ten years).
-- **Trash size limit** — how much disk the trash may use in total, in GB. `Auto`
-  (the default) lets the client choose a share of the disk.
-
 ## Timing and intervals
 
 This group appears only when **Show advanced options** is on (in the Shares window).
@@ -132,5 +115,7 @@ This group appears only when **Show advanced options** is on (in the Shares wind
 
 - [The Connection settings](settings-connection.md) — how this device reaches
   the others.
+- [The Deleted files settings](settings-deleted-files.md) — the trash and the
+  deletion guard.
 - [Key concepts](concepts.md) — share, primary, search server, conflict copy.
 - [Configuration](configuration.md) — the Shares and Preferences windows, and where settings are kept.

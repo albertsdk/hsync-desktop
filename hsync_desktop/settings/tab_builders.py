@@ -54,6 +54,7 @@ from hsync_desktop.settings.form_helpers import (
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
+    _DELETED_FILES_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
 from hsync_desktop.settings.tab_layout import (
@@ -345,7 +346,11 @@ def _build_direct_fields(dlg: ShareEditor) -> None:
 
 
 def build_advanced_tab(dlg: ShareEditor) -> None:
-    """Build the Advanced-tab widgets (engine tuning, log file, maintenance)."""
+    """Build the Advanced-tab widgets and the deletion guard's controls.
+
+    The guard's switch and thresholds are laid out on the Deleted files tab
+    (``tab_layout.reorganize_deleted_files_tab``), built after every tab.
+    """
 
     dlg.autotune, dlg._lbl_autotune = _replace_checkbox_with_toggle(dlg, "autotuneEnabled")
     dlg.delta_enabled, dlg._lbl_delta_enabled = _replace_checkbox_with_toggle(dlg, "deltaEnabled")
@@ -368,6 +373,8 @@ def build_advanced_tab(dlg: ShareEditor) -> None:
     dlg.mass_delete_percent = _spin_box(
         dlg, "massDeletePercent", 0, 100, suffix=" %", special_text=disabled
     )
+    # Both thresholds mean nothing with the guard off: they follow its switch.
+    dlg.mass_delete_guard.toggled.connect(dlg._set_guard_controls_enabled)
     dlg._lbl_reset_state = muted_label()
 
     dlg._reorganize_advanced_tab()
@@ -385,6 +392,7 @@ def set_tab_icons(dlg: ShareEditor) -> None:
     # Set tab icons programmatically (theme icons don't work cross-platform)
     dlg._tabs.setTabIcon(_SYNC_TAB_INDEX, icon("emblem-synchronizing"))
     dlg._tabs.setTabIcon(_CONNECTION_TAB_INDEX, icon("network-cloud"))
+    dlg._tabs.setTabIcon(_DELETED_FILES_TAB_INDEX, icon("edit-delete"))
     dlg._tabs.setTabIcon(_ADVANCED_TAB_INDEX, icon("preferences-other"))
 
 

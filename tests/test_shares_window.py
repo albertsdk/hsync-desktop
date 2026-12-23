@@ -449,3 +449,17 @@ class TestWindowSize:
 
         scroll = dlg._editor._tabs.currentWidget().findChild(QScrollArea)
         assert scroll.viewport().width() >= scroll.widget().sizeHint().width()
+
+    def test_the_deleted_files_tab_fits_the_first_open(self, window, tmp_path, qtbot, monkeypatch):
+        from PySide6.QtWidgets import QScrollArea
+
+        from hsync_desktop.settings.tab_indices import _DELETED_FILES_TAB_INDEX
+
+        self._screen(monkeypatch, 2560, 1400)
+        _configure(window, tmp_path)
+        dlg = _open(window, page=_DELETED_FILES_TAB_INDEX)
+        self._settle(qtbot, dlg)
+
+        scroll = dlg._editor._tabs.currentWidget().findChild(QScrollArea)
+        assert dlg._editor._tabs.currentIndex() == _DELETED_FILES_TAB_INDEX
+        assert scroll.verticalScrollBar().maximum() == 0

@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 from hsync_desktop.docs_links import (
     SETTINGS_ADVANCED_GUIDE,
     SETTINGS_CONNECTION_GUIDE,
+    SETTINGS_DELETED_FILES_GUIDE,
     SETTINGS_SYNC_GUIDE,
 )
 from hsync_desktop.i18n import tr
@@ -39,6 +40,7 @@ from hsync_desktop.settings.form_helpers import (
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
+    _DELETED_FILES_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
 from hsync_desktop.widgets.forms import add_row
@@ -349,32 +351,24 @@ def reorganize_sync_tab(dlg: ShareEditor) -> None:
     f3.addRow(_action_row(dlg.btn_edit_hsyncignore))
     vbox.addWidget(dlg._grp_scope)
 
-    # Group 4: the local trash a deletion keeps its bytes in.
-    dlg._grp_trash = _group_box("settings.group.trash")
-    f4 = QFormLayout(dlg._grp_trash)
-    add_row(f4, dlg._lbl_trash_enabled, dlg.trash_enabled)
-    add_row(f4, dlg._lbl_trash_retention, dlg.trash_retention)
-    add_row(f4, dlg._lbl_trash_max_size, dlg.trash_max_size)
-    vbox.addWidget(dlg._grp_trash)
-
-    # Group 5 (advanced): Timing & Intervals.
+    # Group 4 (advanced): timing and intervals.
     dlg._grp_timing = _group_box("settings.group.timing")
-    f5 = QFormLayout(dlg._grp_timing)
-    add_row(f5, lbl_resync, dlg.resync)
-    add_row(f5, lbl_retry, dlg.retry_delay)
-    add_row(f5, lbl_stability, dlg.stability_delay)
-    add_row(f5, lbl_max_wait, dlg.max_wait)
+    f4 = QFormLayout(dlg._grp_timing)
+    add_row(f4, lbl_resync, dlg.resync)
+    add_row(f4, lbl_retry, dlg.retry_delay)
+    add_row(f4, lbl_stability, dlg.stability_delay)
+    add_row(f4, lbl_max_wait, dlg.max_wait)
     dlg._advanced_groups.append(dlg._grp_timing)
     vbox.addWidget(dlg._grp_timing)
 
-    # Group 6 (advanced): transfer constraints.
+    # Group 5 (advanced): transfer constraints.
     dlg._grp_transfer = _group_box("settings.group.transfer")
-    f6 = QFormLayout(dlg._grp_transfer)
-    add_row(f6, dlg._lbl_compression_enabled, dlg.compression_enabled)
+    f5 = QFormLayout(dlg._grp_transfer)
+    add_row(f5, dlg._lbl_compression_enabled, dlg.compression_enabled)
     dlg._lbl_min_free_disk_space = QLabel(tr("settings.min_free_disk_space"))
-    add_row(f6, dlg._lbl_min_free_disk_space, dlg.min_free_disk_space)
+    add_row(f5, dlg._lbl_min_free_disk_space, dlg.min_free_disk_space)
     dlg._lbl_max_inbound_size = QLabel(tr("settings.max_inbound_size"))
-    add_row(f6, dlg._lbl_max_inbound_size, dlg.max_inbound_size)
+    add_row(f5, dlg._lbl_max_inbound_size, dlg.max_inbound_size)
     dlg._advanced_groups.append(dlg._grp_transfer)
     vbox.addWidget(dlg._grp_transfer)
 
@@ -571,28 +565,57 @@ def reorganize_advanced_tab(dlg: ShareEditor) -> None:
     add_row(f2, dlg._lbl_delta_min_p2p, dlg.delta_min_file_size_p2p)
     vbox.addWidget(dlg._grp_advanced_delta)
 
-    # Group 3: deletion protection
-    dlg._grp_advanced_guard = _group_box("settings.group.deletion_protection")
-    f3 = QFormLayout(dlg._grp_advanced_guard)
-    add_row(f3, dlg._lbl_mass_delete_guard, dlg.mass_delete_guard)
-    dlg._lbl_guard_threshold = QLabel(tr("settings.mass_delete_threshold"))
-    add_row(f3, dlg._lbl_guard_threshold, dlg.mass_delete_threshold)
-    dlg._lbl_guard_percent = QLabel(tr("settings.mass_delete_percent"))
-    add_row(f3, dlg._lbl_guard_percent, dlg.mass_delete_percent)
-    vbox.addWidget(dlg._grp_advanced_guard)
-
-    # Group 4: this share's log file.
+    # Group 3: this share's log file.
     dlg._grp_advanced_logging = _group_box("settings.group.logging")
-    f4 = QFormLayout(dlg._grp_advanced_logging)
-    _add_path_row(f4, lbl_logfile, dlg.logfile, dlg.btn_browse_logfile)
+    f3 = QFormLayout(dlg._grp_advanced_logging)
+    _add_path_row(f3, lbl_logfile, dlg.logfile, dlg.btn_browse_logfile)
     vbox.addWidget(dlg._grp_advanced_logging)
 
-    # Group 5: maintenance. Forgetting the folder's sync history is a rare
+    # Group 4: maintenance. Forgetting the folder's sync history is a rare
     # "forget" operation, not a tuning knob: its sentence explains the button.
     dlg._grp_advanced_maintenance = _group_box("settings.group.maintenance")
-    f5 = QFormLayout(dlg._grp_advanced_maintenance)
-    _spanning_row(f5, dlg._lbl_reset_state)
-    f5.addRow(_action_row(dlg.btn_reset_state))
+    f4 = QFormLayout(dlg._grp_advanced_maintenance)
+    _spanning_row(f4, dlg._lbl_reset_state)
+    f4.addRow(_action_row(dlg.btn_reset_state))
     vbox.addWidget(dlg._grp_advanced_maintenance)
+
+    vbox.addStretch()
+
+
+def reorganize_deleted_files_tab(dlg: ShareEditor) -> None:
+    """Lay out the Deleted files tab: how a deleted file is kept, and the guard.
+
+    One page answers "what happens when a file is deleted, and how do I get it
+    back": the local trash and the mass-deletion guard. Both groups are always
+    shown, so a deletion-protection notice points at a visible page. The choice
+    to apply deletions at all stays with the sync mode on the Sync tab.
+    """
+    tab = dlg._tabs.widget(_DELETED_FILES_TAB_INDEX)
+    if not tab:
+        return
+
+    _, vbox = _scrollable_page(tab)
+
+    dlg._lbl_help_deleted_files = _tab_help_row(
+        vbox, "help.settings_deleted_files", SETTINGS_DELETED_FILES_GUIDE
+    )
+
+    # Group 1: the local trash a deletion keeps its bytes in.
+    dlg._grp_trash = _group_box("settings.group.trash")
+    f1 = QFormLayout(dlg._grp_trash)
+    add_row(f1, dlg._lbl_trash_enabled, dlg.trash_enabled)
+    add_row(f1, dlg._lbl_trash_retention, dlg.trash_retention)
+    add_row(f1, dlg._lbl_trash_max_size, dlg.trash_max_size)
+    vbox.addWidget(dlg._grp_trash)
+
+    # Group 2: the guard that pauses a cycle deleting too many files at once.
+    dlg._grp_deletion_guard = _group_box("settings.group.deletion_protection")
+    f2 = QFormLayout(dlg._grp_deletion_guard)
+    add_row(f2, dlg._lbl_mass_delete_guard, dlg.mass_delete_guard)
+    dlg._lbl_guard_threshold = QLabel(tr("settings.mass_delete_threshold"))
+    add_row(f2, dlg._lbl_guard_threshold, dlg.mass_delete_threshold)
+    dlg._lbl_guard_percent = QLabel(tr("settings.mass_delete_percent"))
+    add_row(f2, dlg._lbl_guard_percent, dlg.mass_delete_percent)
+    vbox.addWidget(dlg._grp_deletion_guard)
 
     vbox.addStretch()

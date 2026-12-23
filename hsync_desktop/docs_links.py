@@ -28,12 +28,16 @@ SETTINGS_SYNC_GUIDE = "https://github.com/albertsdk/hsync-desktop/blob/main/docs
 SETTINGS_CONNECTION_GUIDE = (
     "https://github.com/albertsdk/hsync-desktop/blob/main/docs/settings-connection.md"
 )
+SETTINGS_DELETED_FILES_GUIDE = (
+    "https://github.com/albertsdk/hsync-desktop/blob/main/docs/settings-deleted-files.md"
+)
 SETTINGS_ADVANCED_GUIDE = (
     "https://github.com/albertsdk/hsync-desktop/blob/main/docs/settings-advanced.md"
 )
 SETTINGS_TAB_GUIDES = (
     SETTINGS_SYNC_GUIDE,
     SETTINGS_CONNECTION_GUIDE,
+    SETTINGS_DELETED_FILES_GUIDE,
     SETTINGS_ADVANCED_GUIDE,
 )
 # The Preferences window: one page documents it, one section per sidebar page,
@@ -123,6 +127,7 @@ __all__ = [
     "SECRETS",
     "SETTINGS_ADVANCED_GUIDE",
     "SETTINGS_CONNECTION_GUIDE",
+    "SETTINGS_DELETED_FILES_GUIDE",
     "SETTINGS_SYNC_GUIDE",
     "SETTINGS_TAB_GUIDES",
     "SHARES",

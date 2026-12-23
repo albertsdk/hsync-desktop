@@ -19,6 +19,7 @@ from hsync_desktop.settings.form_helpers import refresh_count_units
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
+    _DELETED_FILES_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
 from hsync_desktop.widgets.links import set_help_link_text
@@ -68,6 +69,7 @@ def apply_translations(dlg: ShareEditor) -> None:
     # Tab titles
     dlg._tabs.setTabText(_SYNC_TAB_INDEX, escape_mnemonics(tr("settings.sync")))
     dlg._tabs.setTabText(_CONNECTION_TAB_INDEX, escape_mnemonics(tr("settings.connection")))
+    dlg._tabs.setTabText(_DELETED_FILES_TAB_INDEX, escape_mnemonics(tr("settings.deleted_files")))
     dlg._tabs.setTabText(_ADVANCED_TAB_INDEX, escape_mnemonics(tr("settings.advanced")))
 
     dlg._name_browse_buttons()
@@ -118,7 +120,6 @@ def apply_translations(dlg: ShareEditor) -> None:
     dlg._grp_path.setTitle(escape_mnemonics(tr("settings.group.path_bucket")))
     dlg._grp_sync.setTitle(escape_mnemonics(tr("settings.group.sync_mode")))
     dlg._grp_scope.setTitle(escape_mnemonics(tr("settings.group.what_to_sync")))
-    dlg._grp_trash.setTitle(escape_mnemonics(tr("settings.group.trash")))
     dlg._grp_timing.setTitle(escape_mnemonics(tr("settings.group.timing")))
     dlg._grp_transfer.setTitle(escape_mnemonics(tr("settings.group.transfer")))
     dlg._grp_mode.setTitle(escape_mnemonics(tr("settings.group.connection_mode")))
@@ -132,10 +133,13 @@ def apply_translations(dlg: ShareEditor) -> None:
         escape_mnemonics(tr("settings.group.server_certificates"))
     )
 
+    # Deleted files tab group box titles
+    dlg._grp_trash.setTitle(escape_mnemonics(tr("settings.group.trash")))
+    dlg._grp_deletion_guard.setTitle(escape_mnemonics(tr("settings.group.deletion_protection")))
+
     # Advanced tab group box titles
     dlg._grp_advanced_perf.setTitle(escape_mnemonics(tr("settings.group.performance")))
     dlg._grp_advanced_delta.setTitle(escape_mnemonics(tr("settings.group.delta")))
-    dlg._grp_advanced_guard.setTitle(escape_mnemonics(tr("settings.group.deletion_protection")))
     dlg._lbl_reset_state.setText(tr("settings.reset_state.hint"))
     dlg._grp_advanced_logging.setTitle(escape_mnemonics(tr("settings.group.logging")))
     dlg._grp_advanced_maintenance.setTitle(escape_mnemonics(tr("settings.group.maintenance")))
@@ -192,4 +196,5 @@ def apply_translations(dlg: ShareEditor) -> None:
     # URLs; only the text is localized).
     set_help_link_text(dlg._lbl_help_sync, "help.settings_sync")
     set_help_link_text(dlg._lbl_help_connection, "help.settings_connection")
+    set_help_link_text(dlg._lbl_help_deleted_files, "help.settings_deleted_files")
     set_help_link_text(dlg._lbl_help_advanced, "help.settings_advanced")

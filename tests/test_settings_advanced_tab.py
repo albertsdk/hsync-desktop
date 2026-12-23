@@ -15,6 +15,7 @@ from PySide6.QtCore import QSettings
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
+    _DELETED_FILES_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
 from tests._helpers import make_share_editor
@@ -34,23 +35,29 @@ def _make_dialog(qtbot, monkeypatch, tmp_path, values: dict | None = None):
 
 
 class TestTabStructure:
-    def test_has_the_three_share_tabs(self, qtbot, monkeypatch, tmp_path):
+    def test_has_the_four_share_tabs(self, qtbot, monkeypatch, tmp_path):
         from hsync_desktop.i18n import tr
 
         dlg, _ = _make_dialog(qtbot, monkeypatch, tmp_path)
-        assert dlg._tabs.count() == 3
-        assert [dlg._tabs.tabText(i) for i in range(3)] == [
+        assert dlg._tabs.count() == 4
+        assert [dlg._tabs.tabText(i) for i in range(4)] == [
             tr("settings.sync"),
             tr("settings.connection"),
+            tr("settings.deleted_files"),
             tr("settings.advanced"),
         ]
-        assert {_SYNC_TAB_INDEX, _CONNECTION_TAB_INDEX, _ADVANCED_TAB_INDEX} == {0, 1, 2}
+        indices = (
+            _SYNC_TAB_INDEX,
+            _CONNECTION_TAB_INDEX,
+            _DELETED_FILES_TAB_INDEX,
+            _ADVANCED_TAB_INDEX,
+        )
+        assert indices == (0, 1, 2, 3)
 
     def test_advanced_groups_exist(self, dialog):
         for attr in (
             "_grp_advanced_perf",
             "_grp_advanced_delta",
-            "_grp_advanced_guard",
             "_grp_advanced_logging",
             "_grp_advanced_maintenance",
         ):

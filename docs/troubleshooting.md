@@ -89,7 +89,7 @@ while hsync still tracks files** in it.
   **Delete the files on the other devices…** and confirm: the removal is
   propagated for a single cycle, and each device moves its copy into its own
   trash first (see [Warnings and notifications](warnings.md#the-problems-badge)).
-  Raising the limits under **Shares → Advanced → Deletion protection** does
+  Raising the limits under **Shares → Deleted files → Deletion protection** does
   **not** unlock this case.
 
 ## Devices are not found in Direct mode

@@ -53,7 +53,7 @@ share `my-share`, group `my-group`, server `my-nas:9753`, search server
 | `05c-sync-timing.png` | **Sync → Timing & intervals** (needs *Show advanced options*). |
 | `05d-sync-advanced.png` | **Sync → Transfers** (needs *Show advanced options*). |
 | `05e-sync-what-to-sync.png` | **Sync → What to sync**. |
-| `05f-sync-trash.png` | **Sync → Trash**. |
+| `05f-sync-trash.png` | **Deleted files → Trash**. |
 | `06a-connection-mode.png` | **Connection → Connection mode**. |
 | `06b-connection-group.png` | **Connection → Direct mode → Group**. |
 | `06c-connection-finding-devices.png` | **Connection → Direct mode → Finding devices**. |
@@ -67,7 +67,7 @@ share `my-share`, group `my-group`, server `my-nas:9753`, search server
 | `08c-general-window-startup.png` | **Preferences → General → Window & startup**. |
 | `09a-advanced-performance.png` | **Advanced → Performance**. |
 | `09b-advanced-changed-parts.png` | **Advanced → Changed parts only**. |
-| `09c-advanced-deletion-protection.png` | **Advanced → Deletion protection**. |
+| `09c-advanced-deletion-protection.png` | **Deleted files → Deletion protection**. |
 | `09e-advanced-logging.png` | **Advanced → Logging** (the log file). |
 | `09f-advanced-maintenance.png` | **Advanced → Maintenance** (Reset sync history). |
 

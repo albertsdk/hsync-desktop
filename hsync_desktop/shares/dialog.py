@@ -45,9 +45,10 @@ from hsync_desktop.widgets.name_dialog import ask_name
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 
 _SHARE_ID_ROLE = Qt.ItemDataRole.UserRole
-# First-open size: room for the list, the editor column and about two groups of
-# the current tab; taller pages scroll. Capped to a share of a small screen.
-_DEFAULT_SIZE = (900, 680)
+# First-open size: room for the list, the editor column and, without scrolling,
+# the Sync page without its advanced rows, the Deleted files page or the Advanced
+# page; taller pages scroll. Capped to a share of a small screen.
+_DEFAULT_SIZE = (900, 720)
 _DEFAULT_SCREEN_FRACTION = 0.85
 
 _OPEN_WINDOWS: weakref.WeakSet[SharesDialog] = weakref.WeakSet()

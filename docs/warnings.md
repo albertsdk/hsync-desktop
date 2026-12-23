@@ -185,7 +185,7 @@ what to do:
   [Choose what happens to deleted files](choose-deletion-policy.md).
 - **Deletions skipped (deletion protection)** — a cycle wanted to delete more
   local files than **Stop after this many deletions** or **Max deletions percent**
-  allow (both in **Shares → Advanced → Deletion protection**; 0 disables a
+  allow (both in **Shares → Deleted files → Deletion protection**; 0 disables a
   rule). Those deletions were skipped and the sync kept running; a later cycle
   retries them. If the removal is expected, raise the limits there; otherwise
   check the primary device or the source first.
