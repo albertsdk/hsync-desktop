@@ -57,13 +57,6 @@ class TestSingleInstance:
         mock_server_class.removeServer.assert_called_once_with(name)
         mock_server_class.return_value.listen.assert_called_once_with(name)
 
-    def test_activate_requested_signal_exists(self):
-        """Test that activate_requested signal exists."""
-        from hsync_desktop.single_instance import SingleInstance
-
-        instance = SingleInstance()
-        assert hasattr(instance, "activate_requested")
-
     def test_init_with_parent(self):
         """Test initialization with parent QObject."""
         from PySide6.QtCore import QObject
@@ -232,26 +225,35 @@ class TestOnNewConnection:
 
     @patch("hsync_desktop.single_instance.QLocalSocket")
     def test_on_new_connection_server_none(self, mock_socket_class):
-        """Test _on_new_connection returns early when server is None."""
+        """No server means no connection attempt and no activation signal."""
         from hsync_desktop.single_instance import SingleInstance
 
         instance = SingleInstance()
         instance._server = None
+        activations: list[bool] = []
+        instance.activate_requested.connect(lambda: activations.append(True))
 
-        # Should not raise
         instance._on_new_connection()
+
+        mock_socket_class.assert_not_called()
+        assert activations == []
 
     @patch("hsync_desktop.single_instance.QLocalSocket")
     def test_on_new_connection_no_pending_connection(self, mock_socket_class):
-        """Test _on_new_connection handles None pending connection."""
+        """A server with no pending socket does not create a socket or activate."""
         from hsync_desktop.single_instance import SingleInstance
 
         instance = SingleInstance()
         instance._server = MagicMock()
         instance._server.nextPendingConnection.return_value = None
+        activations: list[bool] = []
+        instance.activate_requested.connect(lambda: activations.append(True))
 
-        # Should not raise
         instance._on_new_connection()
+
+        instance._server.nextPendingConnection.assert_called_once()
+        mock_socket_class.assert_not_called()
+        assert activations == []
 
     @patch("hsync_desktop.single_instance.QLocalSocket")
     def test_on_new_connection_socket_disconnects(self, mock_socket_class):
