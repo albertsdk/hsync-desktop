@@ -321,6 +321,22 @@ class TestActionRow:
         assert row.layout().direction() == QBoxLayout.Direction.TopToBottom
         assert row.sizeHint().width() >= pair_need
 
+    def test_minimum_height_never_below_the_button_height(self, qtbot):
+        """A style may report a button minimum below its size hint."""
+        from hsync_desktop.settings.form_helpers import _action_row
+
+        class _Button(QWidget):
+            def sizeHint(self) -> QSize:
+                return QSize(100, 70)
+
+            def minimumSizeHint(self) -> QSize:
+                return QSize(100, 69)
+
+        row = _action_row(_Button(), _Button())
+        qtbot.addWidget(row)
+
+        assert row.minimumSizeHint().height() >= row.sizeHint().height()
+
     def test_the_pair_is_trailing_aligned_when_side_by_side(self, qtbot, monkeypatch):
         """The pair ends on the content's trailing edge, not under the captions.
 
@@ -493,6 +509,60 @@ class TestColumnFitsAnUncuttableControl:
         dialog.set_current_tab(_ADVANCED_TAB_INDEX)
         qtbot.wait(10)
         assert button.width() >= button.sizeHint().width()
+
+    def test_grows_past_the_screen_fraction_when_the_window_already_exceeds_it(
+        self, qtbot, monkeypatch, tmp_path
+    ):
+        """An action button is not clipped when the window is already wider.
+
+        The window is open at 1400 px on a reported 800 px screen: capping
+        ``fit_current_tab`` at 90 % of that screen would refuse to grow it for a
+        wide action button and leave the column narrower than its measure (a
+        Windows font at 150 % produces that geometry).
+        """
+        monkeypatch.setattr(tab_builders, "_available_screen_size", lambda _dlg: QSize(800, 600))
+        dialog = _fresh_dialog(qtbot, monkeypatch, tmp_path)
+        dialog.set_show_advanced(True)
+        dialog.resize(1400, 900)
+        dialog.show()
+        qtbot.waitExposed(dialog)
+        dialog.set_current_tab(_ADVANCED_TAB_INDEX)
+        qtbot.wait(10)
+
+        button = dialog.btn_reset_state
+        button.setText(" ".join([button.text()] * 12))
+        qtbot.wait(10)
+        tab_builders.fit_current_tab(dialog)
+        qtbot.wait(10)
+
+        assert dialog.width() > 1400
+        assert button.width() >= button.sizeHint().width()
+
+
+class TestColumnHeightFloor:
+    """The scroll column's minimum height covers the child's own minimum."""
+
+    def test_minimum_height_covers_a_child_minimum_above_height_for_width(self, qtbot):
+        from hsync_desktop.settings.tab_layout import _CenteredColumn
+
+        class _Child(QWidget):
+            def sizeHint(self) -> QSize:
+                return QSize(200, 100)
+
+            def minimumSizeHint(self) -> QSize:
+                return QSize(0, 140)
+
+            def hasHeightForWidth(self) -> bool:
+                return True
+
+            def heightForWidth(self, _width: int) -> int:
+                return 120
+
+        child = _Child()
+        column = _CenteredColumn(child, 640)
+        qtbot.addWidget(column)
+
+        assert column.minimumSizeHint().height() >= child.minimumSizeHint().height()
 
 
 class TestPageNeverSqueezesRows:

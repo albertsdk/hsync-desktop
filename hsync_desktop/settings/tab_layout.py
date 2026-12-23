@@ -149,13 +149,19 @@ class _CenteredColumn(QWidget):
             height = max(height, self._child.heightForWidth(width))
         return height
 
+    def _required_child_height(self) -> int:
+        """The height the wrapper must give the child, hint or minimum.
+
+        A child's preferred height can be smaller than what it requires (a
+        label with a reserved minimum height, a style whose buttons report a
+        minimum one pixel below their hint): never advertise less than the
+        child's minimum, or the wrapper clips it.
+        """
+        return max(self._child_height(), self._child.minimumSizeHint().height())
+
     def sizeHint(self) -> QSize:
         hint = self._child.sizeHint()
-        # A child's preferred height can be smaller than what it requires (a
-        # label with a reserved minimum height): never advertise less than the
-        # child's minimum, or the wrapper clips it.
-        height = max(self._child_height(), self._child.minimumSizeHint().height())
-        return QSize(min(hint.width(), self._max_child_width()), height)
+        return QSize(min(hint.width(), self._max_child_width()), self._required_child_height())
 
     def minimumSizeHint(self) -> QSize:
         # The scroll area sizes this wrapper to its minimum height when the
@@ -163,7 +169,7 @@ class _CenteredColumn(QWidget):
         # fit — clipping wrapped labels and action buttons. Demand the height
         # the content actually needs so the page scrolls instead of squashing;
         # the width stays 0 so the column can still shrink horizontally.
-        return QSize(0, self._child_height())
+        return QSize(0, self._required_child_height())
 
     def event(self, event) -> bool:
         # A child layout change (a revealed row, a re-wrapped label) raises this

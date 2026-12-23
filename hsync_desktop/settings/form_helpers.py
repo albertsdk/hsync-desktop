@@ -146,6 +146,14 @@ class _ActionRow(QWidget):
         hint = super().sizeHint()
         return QSize(max(hint.width(), self._row_width()), hint.height())
 
+    def minimumSizeHint(self) -> QSize:
+        # ``QPushButton.minimumSizeHint()`` can be a pixel shorter than its
+        # size hint; the layout would then give the row that shorter height and
+        # squeeze the buttons. The row's minimum height is the height of the
+        # buttons it holds, in whichever direction they are laid out.
+        hint = super().minimumSizeHint()
+        return QSize(hint.width(), max(hint.height(), self.sizeHint().height()))
+
     def _apply_direction(self) -> None:
         stacked = self._needs_stack()
         direction = (

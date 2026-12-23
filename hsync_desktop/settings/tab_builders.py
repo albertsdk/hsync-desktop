@@ -596,7 +596,13 @@ def fit_current_tab(dlg: QWidget, *, grow_height: bool = True) -> None:
     # Width first: a wider viewport can change the wrapped height.
     chrome = _chrome_width(host, scroll)
     needed_w = max(column.sizeHint().width(), column.max_width) + chrome
-    target_w = min(needed_w, limit_w) if limit_w is not None else needed_w
+    if limit_w is not None and host.width() <= limit_w:
+        target_w = min(needed_w, limit_w)
+    else:
+        # The window already sits past the screen fraction: capping the growth
+        # there would leave the column narrower than its measure and clip an
+        # action button (which has no horizontal scroll to reveal it).
+        target_w = needed_w
     if target_w > host.width():
         host.resize(target_w, host.height())
     # *dlg*'s own share of that width: what is left once the window's other
