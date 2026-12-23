@@ -82,7 +82,7 @@ This group decides *which files* the folder syncs.
 
 This group appears only when **Show advanced options** is on (in the Shares window).
 
-<img src="assets/screens/05c-sync-timing.png" alt="Shares window, Sync tab: Timing & intervals" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/05c-sync-timing.png" alt="Shares window, Sync tab: Timing and intervals" width="616" style="background: #f0f0f0;">
 
 The defaults suit a normal desktop; change these only when a specific problem
 tells you to.

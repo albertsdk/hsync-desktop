@@ -29,52 +29,7 @@ account ids, keys or passwords).
 | `06-settings-p2p.png` | **Shares → my-share → Connection → Direct mode**, the whole Shares window. |
 | `07-settings-server.png` | **Shares → photos → Connection → Server mode**, the whole Shares window. |
 | `09-settings-advanced.png` | **Shares → my-share → Advanced**, the whole Shares window (the tab appears once *Show advanced options* is on). |
-
-The captures that show the Shares window and the menus, and the group captures
-`09e` and `09f`, are due for re-capture with the content this list describes. The Preferences window
-(**General**, **Notifications**, **Network**, **Advanced** pages, GNOME labels)
-has no whole-window capture yet; add one per page as
-`08-preferences-<page>.png` and link it from `docs/preferences.md` in the same
-change.
-
-### Settings groups (the tab and page guides)
-
-One capture per `QGroupBox`, used by `docs/settings-{sync,connection,advanced}.md`
-and `docs/preferences.md`
-so the reader sees the group the paragraph talks about instead of hunting it in a
-full-tab picture. Same rules as above (English UI, Light theme, sample data:
-share `my-share`, group `my-group`, server `my-nas:9753`, search server
-`rdv.example.net`, folder `/home/user/Documents`).
-
-| File | What it shows |
-| ---- | ------------- |
-| `05a-sync-share-path.png` | **Sync → Folder and Share ID**. |
-| `05b-sync-mode.png` | **Sync → Sync mode**. |
-| `05c-sync-timing.png` | **Sync → Timing & intervals** (needs *Show advanced options*). |
-| `05d-sync-advanced.png` | **Sync → Transfers** (needs *Show advanced options*). |
-| `05e-sync-what-to-sync.png` | **Sync → What to sync**. |
-| `05f-sync-trash.png` | **Deleted files → Trash**. |
-| `06a-connection-mode.png` | **Connection → Connection mode**. |
-| `06b-connection-group.png` | **Connection → Direct mode → Group**. |
-| `06c-connection-finding-devices.png` | **Connection → Direct mode → Finding devices**. |
-| `06d-connection-role-security.png` | **Connection → Direct mode → Role & security** (needs *Show advanced options*). |
-| `06e-connection-direct-advanced.png` | **Connection → Direct mode → Sharing with devices** (needs *Show advanced options*). |
-| `07a-connection-server.png` | **Connection → Server mode → Server**. |
-| `07b-connection-certificates.png` | **Connection → Server mode → Certificates** (needs *Show advanced options*). |
-| `07c-connection-server-advanced.png` | **Connection → Server mode → Server** (the *Request timeout* advanced row). |
-| `08a-general-appearance.png` | **Preferences → General → Appearance**. |
-| `08b-general-notifications.png` | **Preferences → Notifications → Notifications**. |
-| `08c-general-window-startup.png` | **Preferences → General → Window & startup**. |
-| `09a-advanced-performance.png` | **Advanced → Performance**. |
-| `09b-advanced-changed-parts.png` | **Advanced → Changed parts only**. |
-| `09c-advanced-deletion-protection.png` | **Deleted files → Deletion protection**. |
-| `09e-advanced-logging.png` | **Advanced → Logging** (the log file). |
-| `09f-advanced-maintenance.png` | **Advanced → Maintenance** (Reset sync history). |
-
-These are `QWidget.grab()` renders of the real windows on `QT_QPA_PLATFORM=offscreen`,
-with `appearance/language = en`, `appearance/theme = light` and the sample values
-above set on the widgets before grabbing, so they never contain real host data.
-Re-capture them the same way and keep the file names.
+| `09d-settings-deleted-files.png` | **Shares → my-share → Deleted files**, the whole Shares window. |
 | `10-wizard-purpose.png` | Wizard **Purpose** step, including **Help me choose**. |
 | `11-wizard-folder.png` | Wizard **Folder** step. |
 | `12-wizard-connection.png` | Wizard **Connection** step (group, password, when-to-run). |
@@ -86,3 +41,49 @@ Re-capture them the same way and keep the file names.
 | `18-notifications.png` | A persistent warning banner in the main window. |
 | `19-file-context-menu.png` | The right-click menu on a file row. |
 | `20-wizard-invite.png` | The wizard success screen with the *Use these details …* invite. |
+
+`scripts/dev/capture_settings.py` renders `04`, the whole Shares window captures
+and every settings group capture below. The Preferences window
+(**General**, **Notifications**, **Network**, **Advanced** pages, GNOME labels)
+has no whole-window capture yet; add one per page as
+`08-preferences-<page>.png` and link it from `docs/preferences.md` in the same
+change.
+
+### Settings groups (the tab and page guides)
+
+One capture per `QGroupBox`, used by `docs/settings-{sync,connection,deleted-files,advanced}.md`
+and `docs/preferences.md`
+so the reader sees the group the paragraph talks about instead of hunting it in a
+full-tab picture. Same rules as above (English UI, Light theme, sample data:
+share `my-share`, group `my-group`, server `my-nas:9753`, search server
+`rdv.example.net`, folder `/home/user/Documents`).
+
+| File | What it shows |
+| ---- | ------------- |
+| `05a-sync-share-path.png` | **Sync → Folder and Share ID**. |
+| `05b-sync-mode.png` | **Sync → Sync mode**. |
+| `05c-sync-timing.png` | **Sync → Timing and intervals** (needs *Show advanced options*). |
+| `05d-sync-advanced.png` | **Sync → Transfers** (needs *Show advanced options*). |
+| `05e-sync-what-to-sync.png` | **Sync → What to sync**. |
+| `05f-sync-trash.png` | **Deleted files → Trash**. |
+| `06a-connection-mode.png` | **Connection → Connection mode**. |
+| `06b-connection-group.png` | **Connection → Direct mode → Group**. |
+| `06c-connection-finding-devices.png` | **Connection → Direct mode → Finding devices**. |
+| `06d-connection-role-security.png` | **Connection → Direct mode → Role and security** (needs *Show advanced options*). |
+| `06e-connection-direct-advanced.png` | **Connection → Direct mode → Sharing with devices** (needs *Show advanced options*). |
+| `07a-connection-server.png` | **Connection → Server mode → Server**. |
+| `07b-connection-certificates.png` | **Connection → Server mode → Certificates** (needs *Show advanced options*). |
+| `07c-connection-server-advanced.png` | **Connection → Server mode → Server** (the *Request timeout* advanced row). |
+| `08a-general-appearance.png` | **Preferences → General → Appearance**. |
+| `08b-general-notifications.png` | **Preferences → Notifications → Notifications**. |
+| `08c-general-window-startup.png` | **Preferences → General → Window and startup**. |
+| `09a-advanced-performance.png` | **Advanced → Performance**. |
+| `09b-advanced-changed-parts.png` | **Advanced → Changed parts only**. |
+| `09c-advanced-deletion-protection.png` | **Deleted files → Deletion protection**. |
+| `09e-advanced-logging.png` | **Advanced → Logging** (the log file). |
+| `09f-advanced-maintenance.png` | **Advanced → Maintenance** (Reset sync history). |
+
+These are `QWidget.grab()` renders of the real windows on `QT_QPA_PLATFORM=offscreen`,
+with `appearance/language = en`, `appearance/theme = light` and the sample values
+above set on the widgets before grabbing, so they never contain real host data.
+Re-capture them the same way and keep the file names.

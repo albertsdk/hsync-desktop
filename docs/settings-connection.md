@@ -129,7 +129,7 @@ When **Show advanced options** is on, these rows appear here too:
 
 This group appears only when **Show advanced options** is on (in the Shares window).
 
-<img src="assets/screens/06d-connection-role-security.png" alt="Shares window, Connection tab: the Role & security section" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/06d-connection-role-security.png" alt="Shares window, Connection tab: the Role and security section" width="616" style="background: #f0f0f0;">
 
 In a group, one device is the **primary** (it serves the files) and the others are
 **secondary**. See [Key concepts](concepts.md#primary-and-secondary-role-direct-mode).

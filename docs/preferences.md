@@ -44,7 +44,7 @@ picked up on the next launch.
 
 ### Window and startup
 
-<img src="assets/screens/08c-general-window-startup.png" alt="Preferences, General page: Window & startup" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/08c-general-window-startup.png" alt="Preferences, General page: Window and startup" width="616" style="background: #f0f0f0;">
 
 - **Show tooltips** — show or hide the tooltips on the options of both
   configuration windows.

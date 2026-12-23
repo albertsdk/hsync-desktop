@@ -14,6 +14,8 @@ Whether deletions are applied at all is a separate choice, **Deletions** on the
 [Sync tab](settings-sync.md#sync-mode); see
 [Choose what happens to deleted files](choose-deletion-policy.md).
 
+<img src="assets/screens/09d-settings-deleted-files.png" alt="Shares window, Deleted files tab" width="640">
+
 ## Trash
 
 <img src="assets/screens/05f-sync-trash.png" alt="Shares window, Deleted files tab: Trash" width="616" style="background: #f0f0f0;">
