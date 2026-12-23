@@ -153,6 +153,11 @@ class _ActionRow(QWidget):
         )
         if self._box.direction() != direction:
             self._box.setDirection(direction)
+            # The flip lands inside the parent form's own layout pass (the row
+            # resizes while the form places it), so the buttons must be laid
+            # out here: waiting for the next pass leaves them with the other
+            # direction's geometry and clips both labels.
+            self._box.activate()
             self.updateGeometry()
         # Horizontal: the leading stretch holds the pair against the content's
         # trailing edge. Stacked: drop it so the pair stays top-aligned.

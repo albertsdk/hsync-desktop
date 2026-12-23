@@ -270,6 +270,38 @@ class TestActionRow:
         assert first.height() >= first.sizeHint().height()
         assert second.height() >= second.sizeHint().height()
 
+    def test_a_row_that_stacks_in_place_lays_the_buttons_out_at_once(self, qtbot):
+        """The pass that flips the row also gives the buttons the stacked geometry.
+
+        The flip happens inside the row's own ``resizeEvent``, while the form is
+        placing it: the buttons kept the side-by-side geometry until a later
+        pass, so both labels showed clipped for a frame.
+        """
+        from PySide6.QtWidgets import QFormLayout, QLineEdit, QWidget
+
+        from hsync_desktop.settings.form_helpers import _action_row
+
+        first, second = QPushButton("Manage trusted servers"), QPushButton("Test Connection")
+        pair_need = first.sizeHint().width() + second.sizeHint().width()
+        host = QWidget()
+        qtbot.addWidget(host)
+        form = QFormLayout(host)
+        form.addRow("Field", QLineEdit())
+        row = _action_row(first, second)
+        form.addRow(row)
+        host.setFixedWidth(pair_need + 200)
+        host.show()
+        qtbot.waitExposed(host)
+        qtbot.wait(20)
+        assert row.layout().direction() == QBoxLayout.Direction.LeftToRight
+
+        host.setFixedWidth(pair_need - 60)
+
+        assert row.layout().direction() == QBoxLayout.Direction.TopToBottom
+        assert first.width() == row.width()
+        assert second.width() == row.width()
+        assert second.y() >= first.y() + first.height()
+
     def test_the_stacked_row_still_advertises_the_pair_width(self, qtbot, monkeypatch):
         """A stacked row keeps reporting the width that would unfold it.
 
