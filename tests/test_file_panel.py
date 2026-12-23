@@ -1438,7 +1438,7 @@ class TestColumnResizing:
 
         from hsync_desktop.file_panel import transfer_table as tt
 
-        # Craft a blob the way an older build wrote it: Name = Stretch.
+        # Craft a blob that carries a Stretch Name section.
         source = self._table(qtbot)
         source.horizontalHeader().setSectionResizeMode(tt.COL_NAME, QHeaderView.ResizeMode.Stretch)
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)

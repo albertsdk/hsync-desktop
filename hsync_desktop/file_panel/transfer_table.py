@@ -927,8 +927,7 @@ class FileTransferTable(QTableView):
     # Persisted header layout: one QHeaderView state blob carrying the section
     # widths, the visual order and the hidden sections. Bump the version suffix
     # whenever the column set changes: restoreState does not validate the section
-    # count and would apply a stale blob to the wrong sections (v4 = eight
-    # columns, after the Direction column was dropped).
+    # count and would apply a stale blob to the wrong sections.
     _HEADER_STATE_SETTINGS_KEY = "ui/file_table_header_state_v4"
     # Persisted "show hidden files" view option (display only).
     _SHOW_HIDDEN_SETTINGS_KEY = "ui/show_hidden_files"
@@ -1237,8 +1236,8 @@ class FileTransferTable(QTableView):
         a stretch section to the global minimum with no scroll range, so
         ``_stretch_name_column`` gives it the leftover width down to a readable
         floor and the horizontal scrollbar reports the shortage. Re-applied after
-        ``restoreState`` because a blob saved by a build where Name was
-        ``Stretch`` carries that mode and would otherwise undo the floor.
+        ``restoreState``: a saved blob carries resize modes too, and the code, not
+        the blob, owns them.
         """
         header = self.horizontalHeader()
         header.setSectionResizeMode(COL_NAME, QHeaderView.ResizeMode.Fixed)
@@ -1273,8 +1272,7 @@ class FileTransferTable(QTableView):
             restored = self.horizontalHeader().restoreState(state)
         if not restored:
             self._apply_default_columns()
-        # A blob saved when Name was a ``Stretch`` section restores that mode and
-        # would undo the floor-and-scroll behaviour: re-assert the mode policy.
+        # The blob restores resize modes as well: re-assert the code's policy.
         self._apply_resize_modes()
         # A restored layout is the user's choice: never fit the data columns to
         # their content afterwards, or the first refresh would overwrite the
@@ -2641,8 +2639,9 @@ class FileTransferTable(QTableView):
         """True when the engine owns ``transfer``'s path, or any below a folder.
 
         Resting rows (``LOCAL``/``SYNCED``/``ERROR``/``COMPLETED``) are safe to
-        mutate; planned (``TO_*``), in-flight (``DOWNLOADING``/``UPLOADING``)
-        and legacy (``QUEUED``/``TRANSFERRING``) ones must wait for the engine.
+        mutate; planned (``TO_*``), queued (``QUEUED``) and in-flight
+        (``DOWNLOADING``/``UPLOADING``/``TRANSFERRING``) ones must wait for the
+        engine.
         A folder row's transfer carries an aggregate status that can look
         resting while a descendant is transferring, so a folder is checked
         against every entry below it.

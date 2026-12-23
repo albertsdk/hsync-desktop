@@ -71,7 +71,6 @@ class WizardProfile:
     deletion_policy: str  # "propagate" | "keep"
     start_at_login: bool
     requires_rendezvous_server: bool
-    server_trust: str | None  # None = mode has no server field
 
 
 _PROFILES: dict[WizardMode, WizardProfile] = {
@@ -82,7 +81,6 @@ _PROFILES: dict[WizardMode, WizardProfile] = {
         deletion_policy="keep",
         start_at_login=True,
         requires_rendezvous_server=False,
-        server_trust="chain",
     ),
     WizardMode.LAN_SYNC: WizardProfile(
         WizardMode.LAN_SYNC,
@@ -91,7 +89,6 @@ _PROFILES: dict[WizardMode, WizardProfile] = {
         deletion_policy="propagate",
         start_at_login=False,
         requires_rendezvous_server=False,
-        server_trust=None,
     ),
     WizardMode.REMOTE_SYNC: WizardProfile(
         WizardMode.REMOTE_SYNC,
@@ -100,7 +97,6 @@ _PROFILES: dict[WizardMode, WizardProfile] = {
         deletion_policy="propagate",
         start_at_login=False,
         requires_rendezvous_server=True,
-        server_trust=None,
     ),
     WizardMode.TEAM_SHARE: WizardProfile(
         WizardMode.TEAM_SHARE,
@@ -109,7 +105,6 @@ _PROFILES: dict[WizardMode, WizardProfile] = {
         deletion_policy="propagate",
         start_at_login=False,
         requires_rendezvous_server=False,
-        server_trust="chain",
     ),
 }
 

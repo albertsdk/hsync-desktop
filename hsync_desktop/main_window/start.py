@@ -74,12 +74,9 @@ from hsync_desktop.wizard.model import mark_auto_shown, should_auto_open
 
 # ── Startup disclaimer ───────────────────────────────────────────────────────
 # Bumped when the wording changes, so an earlier acknowledgement does not cover
-# a text the user never saw. The legacy boolean from previous releases counts as
-# acceptance of version 1 only.
+# a text the user never saw.
 DISCLAIMER_VERSION = 1
 _DISCLAIMER_VERSION_KEY = "ui/disclaimer_version"
-_LEGACY_DISCLAIMER_KEY = "ui/disclaimer_accepted"
-_LEGACY_DISCLAIMER_VERSION = 1
 
 _DIRECTION_ICON_NAMES = {
     "bidirectional": "sync-bidirectional",
@@ -105,10 +102,7 @@ def direction_label_key(direction: str) -> str:
 
 def _accepted_disclaimer_version(settings: QSettings) -> int:
     """Highest disclaimer version the user acknowledged."""
-    version = int(settings.value(_DISCLAIMER_VERSION_KEY, 0) or 0)
-    if version == 0 and settings.value(_LEGACY_DISCLAIMER_KEY, False, bool):
-        version = _LEGACY_DISCLAIMER_VERSION
-    return version
+    return int(settings.value(_DISCLAIMER_VERSION_KEY, 0) or 0)
 
 
 class StartMixin(MainWindowState):
@@ -559,8 +553,8 @@ class StartMixin(MainWindowState):
     def _build_run_args(self, local_path: str, *, force_dry_run: bool) -> list[str] | None:
         """Build the engine arguments, or None after warning about a bad filter.
 
-        A subfolder filter saved by an older version (absolute, ``..``, or a drive
-        letter) is rejected when the arguments are built; raising out of a run
+        An invalid stored subfolder filter (absolute, ``..``, or a drive letter)
+        is rejected when the arguments are built; raising out of a run
         callback would show a traceback instead of the message the share editor
         already uses, so the caller aborts the run instead.
         """
@@ -634,9 +628,9 @@ class StartMixin(MainWindowState):
     def _start_engine(self, args: list[str], *, profile=None) -> bool:
         """Start the engine, surfacing a visible dialog when it fails.
 
-        A failed start (missing/incompatible binary, spawn failure) used to
-        leave the window unchanged and only raise a desktop notification, so the
-        Start click looked like a no-op. Returns the engine result; the caller
+        A failed start (missing/incompatible binary, spawn failure) gets a dialog,
+        not only a desktop notification, so the Start click never looks like a
+        no-op. Returns the engine result; the caller
         owns the post-success UI state and the failure reset.
         """
         self._last_engine_error = ""

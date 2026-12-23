@@ -57,7 +57,6 @@ from hsync_desktop.config import (
     DEFAULT_P2P_PEER_SOURCES_MAX,
     DEFAULT_P2P_RENDEZVOUS_TRUST,
     DEFAULT_SERVER_TRUST,
-    normalize_trust_value,
 )
 from hsync_desktop.crypto import load_secret
 from hsync_desktop.engine.cli import find_hsync_binary
@@ -385,7 +384,7 @@ def apply_settings_env(env: QProcessEnvironment, s: QSettings) -> None:
     # pin itself lives in the shared server known-hosts store.
     env.insert(
         "HSYNC_SERVER_TRUST",
-        normalize_trust_value(str(s.value("connection/server_trust", DEFAULT_SERVER_TRUST, str))),
+        str(s.value("connection/server_trust", DEFAULT_SERVER_TRUST, str)),
     )
     # ADR-0023: SNTP host list for p2p-mode clock correction.
     ntp_hosts = str(s.value("p2p/ntp_hosts", "", str)).strip()
@@ -410,9 +409,7 @@ def apply_settings_env(env: QProcessEnvironment, s: QSettings) -> None:
         # "Manage trusted keys" dialog), not in a GUI-only setting.
         env.insert(
             "HSYNC_RENDEZVOUS_SERVER_TRUST",
-            normalize_trust_value(
-                str(s.value("p2p/rendezvous_server_trust", DEFAULT_P2P_RENDEZVOUS_TRUST, str))
-            ),
+            str(s.value("p2p/rendezvous_server_trust", DEFAULT_P2P_RENDEZVOUS_TRUST, str)),
         )
     # The p2p serving caps are env-only (no CLI flag); the three role switches
     # travel as --no-serve-peer-blocks/--no-fetch-from-peers/

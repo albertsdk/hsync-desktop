@@ -17,7 +17,6 @@ import ssl
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import cast
 
 from hsync_common.constants import RDV_DEFAULT_PORT
 from hsync_common.endpoint import (
@@ -51,13 +50,10 @@ from PySide6.QtWidgets import (
 from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_BUCKET,
-    DEFAULT_COMPRESSION_ENABLED,
     DEFAULT_DELETION_POLICY,
-    DEFAULT_NO_COMPRESSION,
     DEFAULT_P2P_KEY,
     DEFAULT_P2P_RENDEZVOUS,
     DEFAULT_SYNC_DIRECTION,
-    DEFAULT_TRASH_RETENTION_DAYS,
     DELETION_POLICIES,
     GUI_HTTP_TIMEOUT_MIN,
     MIN_RESYNC_INTERVAL,
@@ -1749,8 +1745,8 @@ class ShareEditor(QWidget):
         """The plain controls of each area, keyed by their ``SHARE_KEYS`` key.
 
         Everything else (the folder, the share name, the server and discovery
-        endpoints, the secrets, the clamped trash window, the legacy compression
-        key) is read and written by hand next to the validation it needs.
+        endpoints, the secrets) is read and written by hand next to the validation
+        it needs.
         """
         return {
             "connection": [
@@ -1777,7 +1773,9 @@ class ShareEditor(QWidget):
                 # switch/window win over the environment (``get_trash_enabled``
                 # checks ``contains``).
                 Binding("sync/trash_enabled", self.trash_enabled),
+                Binding("sync/trash_retention", self.trash_retention),
                 Binding("sync/trash_max_size_gb", self.trash_max_size),
+                Binding("sync/compression_enabled", self.compression_enabled),
                 Binding("sync/ignore_patterns", self.ignore_patterns, store=format_csv),
             ],
             "advanced": [
@@ -1872,8 +1870,6 @@ class ShareEditor(QWidget):
         """Write the Sync tab (the share name belongs to the connection)."""
         self._normalize_resync()
         store_bindings(self._bindings["sync"], s)
-        s.setValue("sync/compression_enabled", self.compression_enabled.isChecked())
-        s.setValue("sync/trash_retention", self.trash_retention.value())
 
     def _persist_advanced(self, s: SettingsLike) -> None:
         """Write the Advanced tab (engine tuning)."""
@@ -2367,24 +2363,7 @@ class ShareEditor(QWidget):
         self._deletion_policy_loaded = str(
             s.value("sync/deletion_policy", DEFAULT_DELETION_POLICY, str)
         )
-        # Read new key; fall back to inverted legacy key for migration
-        if s.contains("sync/compression_enabled"):
-            self.compression_enabled.setChecked(
-                bool(s.value("sync/compression_enabled", DEFAULT_COMPRESSION_ENABLED, bool))
-            )
-        else:
-            # Migrate from legacy no_compression (inverted logic)
-            legacy = bool(s.value("sync/no_compression", DEFAULT_NO_COMPRESSION, bool))
-            self.compression_enabled.setChecked(not legacy)
         self._set_trash_controls_enabled(self.trash_enabled.isChecked())
-        # A window below one day would be "off" spelled as a number; the switch
-        # owns that choice, so a stored 0 (an older build) clamps up.
-        self.trash_retention.setValue(
-            max(
-                cast(int, s.value("sync/trash_retention", DEFAULT_TRASH_RETENTION_DAYS, int)),
-                1,
-            )
-        )
 
     def _load_advanced(self, s: SettingsLike) -> None:
         """Restore the Advanced tab (engine tuning) fields."""

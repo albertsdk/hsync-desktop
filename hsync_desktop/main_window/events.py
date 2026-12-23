@@ -1653,8 +1653,8 @@ class EventsMixin(MainWindowState):
         if bool(pass_stint) and bool(current) and pass_stint != current:
             return True
         if not bool(pass_stint):
-            # A direct/legacy call carries no authority identity: there is no
-            # real stint to compare.
+            # A direct call carries no authority identity: there is no real
+            # stint to compare.
             return False
         pass_generation = self._comparison_generation
         current_generation = self._presence_generation

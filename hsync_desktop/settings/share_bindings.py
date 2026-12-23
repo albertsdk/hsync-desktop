@@ -6,8 +6,8 @@
 ``shares/keys.py::SHARE_KEYS`` already states each per-share key's default and
 type, so a control that maps one-to-one onto a key needs no hand-written load
 and persist code: the widget type decides how its value is read and written.
-Controls with their own rules (secrets, clamps, legacy keys, values validated
-before they are stored) stay hand-written in ``ShareEditor``.
+Controls with their own rules (secrets, values validated before they are
+stored) stay hand-written in ``ShareEditor``.
 """
 
 from __future__ import annotations

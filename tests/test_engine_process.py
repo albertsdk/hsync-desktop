@@ -571,16 +571,14 @@ class TestApplySettingsEnv:
         env = self._env_with({"p2p/rendezvous_server_endpoints": "rdv.example.net"})
         assert env.value("HSYNC_RENDEZVOUS_SERVER_TRUST") == "auto"
 
-    def test_legacy_trust_values_are_normalized_to_auto(self):
-        env = self._env_with({"connection/server_trust": "chain"})
-        assert env.value("HSYNC_SERVER_TRUST") == "auto"
+    def test_rendezvous_trust_policy_is_exported(self):
         env = self._env_with(
             {
                 "p2p/rendezvous_server_endpoints": "rdv.example.net",
-                "p2p/rendezvous_server_trust": "accept-new",
+                "p2p/rendezvous_server_trust": "strict",
             }
         )
-        assert env.value("HSYNC_RENDEZVOUS_SERVER_TRUST") == "auto"
+        assert env.value("HSYNC_RENDEZVOUS_SERVER_TRUST") == "strict"
 
     def test_server_trust_policy_is_exported(self):
         env = self._env_with({"connection/server_trust": "strict"})

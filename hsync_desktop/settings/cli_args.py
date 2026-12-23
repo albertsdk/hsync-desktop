@@ -34,6 +34,7 @@ from hsync_desktop.config import (
     DEFAULT_AUTO_APPLY,
     DEFAULT_AUTOTUNE,
     DEFAULT_BUCKET,
+    DEFAULT_COMPRESSION_ENABLED,
     DEFAULT_DELETION_POLICY,
     DEFAULT_DELTA_ENABLED,
     DEFAULT_DELTA_MIN_FILE_SIZE_KB,
@@ -299,12 +300,7 @@ def _append_compression_args(
     args: list[str], s: QSettings, simulation: bool, force_dry_run: bool
 ) -> None:
     """Append the compression and dry-run flags."""
-    # Read new key; fall back to inverted legacy key for migration
-    if s.contains("sync/compression_enabled"):
-        compression_on = bool(s.value("sync/compression_enabled", True, bool))
-    else:
-        compression_on = not bool(s.value("sync/no_compression", False, bool))
-    if not compression_on:
+    if not s.value("sync/compression_enabled", DEFAULT_COMPRESSION_ENABLED, bool):
         args.append("--no-compression")
     if force_dry_run or simulation:
         args.append("-n")

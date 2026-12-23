@@ -219,8 +219,8 @@ class TestP2PTrustFlag:
             assert args.count("--p2p-trust") == 1
             assert args[args.index("--p2p-trust") + 1] == policy
 
-    def test_removed_policies_fall_back_to_auto(self):
-        """Legacy ``chain``/``accept-new`` are normalized to the new default."""
+    def test_unsupported_policies_fall_back_to_auto(self):
+        """A value the master check does not accept falls back to the default."""
         for policy in ("chain", "accept-new", "bogus"):
             args = _build_args({"p2p/enabled": True, "p2p/trust": policy})
 

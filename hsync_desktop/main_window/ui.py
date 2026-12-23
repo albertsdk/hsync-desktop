@@ -676,7 +676,7 @@ class UiBuildMixin:
             label.installEventFilter(self)
 
     def _build_details_card(self, bottom_layout: QHBoxLayout | None) -> None:
-        """Build the level-2 popover with the diagnostics the bar used to show.
+        """Build the level-2 popover with the status bar's detailed diagnostics.
 
         The same widget instances are reparented into the card, so every renderer
         (role icon/label, share size, peers, session totals and the bandwidth

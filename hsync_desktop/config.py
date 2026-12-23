@@ -67,7 +67,6 @@ DEFAULT_STABILITY_DELAY = defaults.STABILITY_DELAY_DEFAULT
 # (``hsync_common.defaults``) so the GUI and the CLI behave identically.
 DEFAULT_MAX_WAIT = defaults.MAX_WAIT_TIMEOUT_DEFAULT
 DEFAULT_FILTER_PATH = ""
-DEFAULT_NO_COMPRESSION = False  # Default for migrating the legacy sync/no_compression setting
 DEFAULT_COMPRESSION_ENABLED = True
 DEFAULT_DRY_RUN = False
 DEFAULT_AUTO_SYNC = False
@@ -162,18 +161,6 @@ DEFAULT_P2P_RENDEZVOUS = ""
 # Rendezvous TLS trust policy (ADR-0035); the menu offers auto | ask | strict |
 # none. Passed via HSYNC_RENDEZVOUS_TRUST.
 DEFAULT_P2P_RENDEZVOUS_TRUST = TrustPolicy.auto.value
-
-
-def normalize_trust_value(value: str) -> str:
-    """Normalize a stored trust policy to the values the desktop menu offers.
-
-    The legacy ``chain``/``accept-new`` policies are no longer in the GUI; an
-    install that still stores one is treated as ``auto`` (prefer a CA chain,
-    otherwise pin the first sighting). ``ask``/``strict``/``none`` round-trip
-    unchanged.
-    """
-    legacy = {TrustPolicy.chain, TrustPolicy.accept_new}
-    return TrustPolicy.auto.value if value in legacy else value
 
 
 # Rendezvous transport selector: auto (race QUIC/UDP and TLS/TCP, QUIC
