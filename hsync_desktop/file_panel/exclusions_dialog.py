@@ -21,7 +21,7 @@ from typing import cast
 
 from hsync_common.format import format_bytes
 from hsync_common.ignore import IgnoreMatcher
-from PySide6.QtCore import QSettings, Qt, QThread, Signal, Slot
+from PySide6.QtCore import Qt, QThread, Signal, Slot
 from PySide6.QtGui import QFont, QPalette
 from PySide6.QtWidgets import (
     QApplication,
@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.docs_links import IGNORE_RULES
 from hsync_desktop.file_panel.exclusions import ExclusionsReport, rule_label_parts
 from hsync_desktop.file_panel.workers import ExclusionScanWorker
@@ -196,9 +196,7 @@ class ExclusionsDialog(QDialog):
 
     def _restore_size_column_width(self) -> None:
         """Apply the remembered Size width (clamped) without re-saving it."""
-        raw = QSettings(SETTINGS_ORG, SETTINGS_APP).value(
-            _SIZE_COL_WIDTH_KEY, _DEFAULT_SIZE_COL_WIDTH
-        )
+        raw = app_settings().value(_SIZE_COL_WIDTH_KEY, _DEFAULT_SIZE_COL_WIDTH)
         try:
             width = int(cast("int | str", raw))
         except (TypeError, ValueError):
@@ -217,7 +215,7 @@ class ExclusionsDialog(QDialog):
     def _save_size_width(self, width: int | None = None) -> None:
         if width is None:
             width = self._tree.header().sectionSize(1)
-        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(_SIZE_COL_WIDTH_KEY, int(width))
+        app_settings().setValue(_SIZE_COL_WIDTH_KEY, int(width))
 
     # ── Scan lifecycle ────────────────────────────────────────────────────
 

@@ -17,6 +17,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 | Engine-signal slots | `hsync_desktop/main_window/events.py::EventsMixin` | status/link/sync-state, verdict buffering, problems, notifications |
 | Start/stop/compare | `hsync_desktop/main_window/start.py::StartMixin._begin_start`, `::StartMixin._on_preview_changes`, `::StartMixin._on_stop`, `::StartMixin._continue_start_after_disclaimer` | pre-flight gates, dry-run, stop flow |
 | Actions | `hsync_desktop/main_window/actions.py::ActionsMixin._show_preview_summary`, `::ActionsMixin._sync_selection`, `::ActionsMixin._prepare_engine_run` | plan confirmation, scoped Send/Receive, update check, file actions |
+| Shared state | `hsync_desktop/main_window/_state.py::MainWindowState`, `hsync_desktop/main_window/events.py::EventsMixin._reset_run_state` | annotations of the attributes several mixins touch, and the single owner of the per-run/comparison defaults |
 | Trust | `hsync_desktop/main_window/trust.py::TrustMixin._ensure_trust`, `::TrustMixin._trust_prompt` | SSH-style trust dialogs and the start pre-flight |
 | Lifecycle | `hsync_desktop/main_window/lifecycle.py::LifecycleMixin` | tray, quit/shutdown, `eventFilter` clicks, notification click |
 | Shares | `hsync_desktop/main_window/shares.py::SharesMixin`, `hsync_desktop/shares/dialog.py::SharesDialog` | header selector, switch flow, the modeless Shares window (list + `ShareEditor` of the selected share) |

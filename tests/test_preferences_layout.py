@@ -106,8 +106,7 @@ class TestPages:
 
     def test_detailed_logging_sits_on_the_advanced_page(self, preferences):
         assert preferences._grp_logging.isAncestorOf(preferences.verbose)
-        # The quiet switch stays out of sight: only a hand-edited store sets it.
-        assert preferences.quiet.isHidden()
+        assert not hasattr(preferences, "quiet")
 
     def test_no_page_has_an_advanced_row(self, preferences):
         assert not hasattr(preferences, "show_advanced")

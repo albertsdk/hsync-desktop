@@ -27,9 +27,11 @@ from pathlib import Path
 from hsync_common.constants import HSYNCIGNORE_FILENAME
 from hsync_common.fs import atomic_write_text
 from hsync_common.ignore import negated_pattern
+from hsync_common.text import split_csv
 from PySide6.QtCore import QSettings
 
-from hsync_desktop.config import DEFAULT_IGNORE_PATTERNS, SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
+from hsync_desktop.config import DEFAULT_IGNORE_PATTERNS
 
 # What a newly created ``.hsyncignore`` gets: a shared, human-readable text file
 # (owner-only would be a surprise, and the mode travels to the other devices).
@@ -42,9 +44,9 @@ def extra_ignore_patterns(settings: QSettings | None = None) -> list[str]:
     The stored value is a comma-separated string; blanks are dropped here so
     an empty field yields no flags and no matcher patterns.
     """
-    store = settings if settings is not None else QSettings(SETTINGS_ORG, SETTINGS_APP)
+    store = settings if settings is not None else app_settings()
     raw = str(store.value("sync/ignore_patterns", DEFAULT_IGNORE_PATTERNS, str))
-    return [pattern.strip() for pattern in raw.split(",") if pattern.strip()]
+    return split_csv(raw)
 
 
 @dataclass(frozen=True, slots=True)

@@ -225,7 +225,7 @@ class TestServerTestConnection:
         monkeypatch.setattr(
             dialog_mod,
             "probe_server_health",
-            lambda *a, **k: ServerProbeResult(True, 200, 3, False),
+            lambda *a, **k: ServerProbeResult(True, 200),
         )
         dialog.mode_server.setChecked(True)
         dialog.server_url.setText("https://server.example.com:9753")
@@ -245,7 +245,7 @@ class TestServerTestConnection:
         monkeypatch.setattr(
             dialog_mod,
             "probe_server_health",
-            lambda *a, **k: ServerProbeResult(False, None, 3, False, REASON_UNREACHABLE),
+            lambda *a, **k: ServerProbeResult(False, None, REASON_UNREACHABLE),
         )
         dialog.mode_server.setChecked(True)
         dialog.server_url.setText("https://server.example.com:9753")
@@ -267,8 +267,8 @@ class TestServerTestConnection:
 
         def fake_probe(base_url, **_kwargs):
             if base_url.endswith(":443"):
-                return ServerProbeResult(True, 200, 3, False)
-            return ServerProbeResult(False, None, 3, False, REASON_UNREACHABLE)
+                return ServerProbeResult(True, 200)
+            return ServerProbeResult(False, None, REASON_UNREACHABLE)
 
         monkeypatch.setattr(dialog_mod, "probe_server_health", fake_probe)
         dialog.mode_server.setChecked(True)
@@ -293,8 +293,8 @@ class TestServerTestConnection:
         def fake_probe(_url, *, ssl_context, timeout):
             seen.append(ssl_context.verify_mode)
             if ssl_context.verify_mode == ssl.CERT_REQUIRED:
-                return ServerProbeResult(False, None, 3, False, REASON_UNREACHABLE)
-            return ServerProbeResult(True, 200, 3, False)
+                return ServerProbeResult(False, None, REASON_UNREACHABLE)
+            return ServerProbeResult(True, 200)
 
         monkeypatch.setattr(dialog_mod, "probe_server_health", fake_probe)
         dialog.mode_server.setChecked(True)
@@ -313,7 +313,7 @@ class TestServerTestConnection:
         monkeypatch.setattr(
             dialog_mod,
             "probe_server_health",
-            lambda *a, **k: ServerProbeResult(True, 200, 3, False),
+            lambda *a, **k: ServerProbeResult(True, 200),
         )
         infos = self._capture(monkeypatch, "information")
         dialog.mode_server.setChecked(True)
@@ -330,7 +330,7 @@ class TestServerTestConnection:
 
         def slow_probe(*_a, **_k):
             time.sleep(0.2)
-            return ServerProbeResult(True, 200, 3, False)
+            return ServerProbeResult(True, 200)
 
         monkeypatch.setattr(dialog_mod, "probe_server_health", slow_probe)
         dialog.mode_server.setChecked(True)
@@ -350,7 +350,7 @@ class TestServerTestConnection:
 
         def slow_probe(*_a, **_k):
             time.sleep(0.2)
-            return ServerProbeResult(True, 200, 3, False)
+            return ServerProbeResult(True, 200)
 
         monkeypatch.setattr(dialog_mod, "probe_server_health", slow_probe)
         dialog.mode_server.setChecked(True)
@@ -845,7 +845,7 @@ class TestTabOrderAndDefaultMode:
 
         s = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
         assert not s.contains("p2p/enabled")
-        monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: s)
+        monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: s)
         dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
         assert dlg.mode_direct.isChecked()
@@ -859,7 +859,7 @@ class TestTabOrderAndDefaultMode:
         import hsync_desktop.settings.share_editor as dialog_mod
 
         s = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: s)
+        monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: s)
         dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
         idx = dlg.p2p_rendezvous_transport.findData("tcp")

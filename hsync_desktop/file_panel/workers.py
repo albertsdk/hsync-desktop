@@ -11,6 +11,7 @@ drag & drop copy/move.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import time
@@ -23,7 +24,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 from hsync_desktop.config import FILE_BATCH_SIZE
 from hsync_desktop.file_panel.exclusions import scan_exclusions
-from hsync_desktop.file_panel.filter import is_synced_entry
+from hsync_desktop.file_panel.filter import entry_is_dir, is_synced_entry
 from hsync_desktop.file_panel.import_ops import (
     CopyProgress,
     ImportItem,
@@ -73,12 +74,9 @@ class DirectoryScanWorker(QObject):
 
         Uses os.scandir to skip symlinks, consistent with _scan_with_scandir.
         """
-        count = 0
-        try:
-            count = self._count_dir(Path(self._directory), Path(self._directory))
-        except OSError:
-            pass
-        return count
+        with contextlib.suppress(OSError):
+            return self._count_dir(Path(self._directory), Path(self._directory))
+        return 0
 
     def _synced_entries(
         self, dir_path: Path
@@ -95,12 +93,8 @@ class DirectoryScanWorker(QObject):
         dirs: list[os.DirEntry[str]] = []
         files: list[os.DirEntry[str]] = []
         for entry in entries:
-            try:
-                is_dir = entry.is_dir(follow_symlinks=False)
-                is_file = not is_dir and entry.is_file(follow_symlinks=False)
-            except OSError:
-                continue
-            if not (is_dir or is_file):
+            is_dir = entry_is_dir(entry)
+            if is_dir is None:
                 continue
             if not is_synced_entry(self._matcher, entry.path, is_dir=is_dir):
                 continue
@@ -452,10 +446,7 @@ class ImportWorker(QObject):
         if staged.is_dir() and not staged.is_symlink():
             shutil.rmtree(staged, ignore_errors=True)
         else:
-            try:
-                staged.unlink()
-            except FileNotFoundError:
-                pass
+            staged.unlink(missing_ok=True)
 
     def _copy_file(self, item: ImportItem) -> None:
         """Copy one dropped file, whose size is known up front."""

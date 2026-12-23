@@ -33,7 +33,7 @@ def _isolated_settings(monkeypatch, tmp_path):
     from hsync_desktop.settings import share_editor as dialog_mod
 
     store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-    monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: store)
+    monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: store)
     return store
 
 

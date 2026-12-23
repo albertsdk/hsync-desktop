@@ -402,7 +402,7 @@ class TestCredentialPromptsOwner:
         import hsync_desktop.settings.credential_dialogs as dialogs
         from hsync_desktop.shares import ShareStore
 
-        monkeypatch.setattr(dialogs, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(dialogs, "app_settings", lambda *a, **k: settings)
         settings.setValue("path/local", str(tmp_path / "team"))
         store = ShareStore(settings)
         store.ensure_first_share()

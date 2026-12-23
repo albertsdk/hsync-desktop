@@ -13,10 +13,10 @@ window (``SharesMixin``), which owns the store, the engine and the switch flow.
 
 from __future__ import annotations
 
-import weakref
+import contextlib
 from typing import Any
 
-from PySide6.QtCore import QSettings, QSize, Qt, Signal, Slot
+from PySide6.QtCore import QSize, Qt, Signal, Slot
 from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
@@ -30,9 +30,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.docs_links import SETTINGS_TAB_GUIDES, SHARES
-from hsync_desktop.i18n import register_language_callback, tr
+from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon
 from hsync_desktop.settings.share_editor import ShareEditor
 from hsync_desktop.settings.tab_builders import _available_screen_size
@@ -53,17 +53,6 @@ _DEFAULT_SCREEN_FRACTION = 0.85
 # Gap above the footer ("Show advanced options" and the help link), on top of
 # the layout spacing.
 _FOOTER_TOP_SPACING = 12
-
-_OPEN_WINDOWS: weakref.WeakSet[SharesDialog] = weakref.WeakSet()
-
-
-def _retranslate_open_windows() -> None:
-    """Retranslate every open Shares window (a language-change callback)."""
-    for window in list(_OPEN_WINDOWS):
-        try:
-            window._apply_translations()
-        except RuntimeError:
-            continue
 
 
 class SharesDialog(ConfigurationWindow):
@@ -91,8 +80,7 @@ class SharesDialog(ConfigurationWindow):
         self.restore_state()
         self._refresh()
         host._engine.running_changed.connect(self._refresh_header)
-        _OPEN_WINDOWS.add(self)
-        register_language_callback(_retranslate_open_windows)
+        self.open_windows.add(self)
 
     def _default_size(self) -> QSize:
         """The first-open size: a desktop-sized window, its tabs scrolling.
@@ -150,9 +138,7 @@ class SharesDialog(ConfigurationWindow):
         footer = QHBoxLayout()
         self.show_advanced = ToggleSwitch(self)
         self.show_advanced.setObjectName("showAdvanced")
-        self.show_advanced.setChecked(
-            bool(QSettings(SETTINGS_ORG, SETTINGS_APP).value("ui/show_advanced", False, bool))
-        )
+        self.show_advanced.setChecked(bool(app_settings().value("ui/show_advanced", False, bool)))
         self.show_advanced.toggled.connect(self._on_show_advanced)
         self._lbl_show_advanced = QLabel(self)
         self._lbl_show_advanced.setBuddy(self.show_advanced)
@@ -414,7 +400,7 @@ class SharesDialog(ConfigurationWindow):
 
     @Slot(bool)
     def _on_show_advanced(self, checked: bool) -> None:
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         s.setValue("ui/show_advanced", checked)
         s.sync()
         if self._editor is not None:
@@ -430,11 +416,8 @@ class SharesDialog(ConfigurationWindow):
     def commit_pending(self) -> None:
         self._finished = True
         self._drop_editor()
-        _OPEN_WINDOWS.discard(self)
-        try:
+        with contextlib.suppress(RuntimeError, TypeError):
             self._host._engine.running_changed.disconnect(self._refresh_header)
-        except (RuntimeError, TypeError):
-            pass
 
     # ── actions ─────────────────────────────────────────────────────────────
     def _on_run_wizard(self) -> None:

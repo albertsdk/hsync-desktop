@@ -28,6 +28,7 @@ from hsync_common.constants import HSYNCKEEP_FILENAME
 from hsync_common.ignore import ExclusionReason, IgnoreMatcher
 from hsync_common.path_validation import basename
 
+from hsync_desktop.file_panel.filter import entry_is_dir
 from hsync_desktop.file_panel.utils import scandir_child_prefix, to_posix_separators
 from hsync_desktop.i18n import tr
 
@@ -167,12 +168,8 @@ def scan_exclusions(
             # as it hides it from the sync scan.
             continue
         for entry in children:
-            try:
-                is_dir = entry.is_dir(follow_symlinks=False)
-                is_file = not is_dir and entry.is_file(follow_symlinks=False)
-            except OSError:
-                continue
-            if not (is_dir or is_file):
+            is_dir = entry_is_dir(entry)
+            if is_dir is None:
                 # Symlinks and special files are never synced and have no rule
                 # behind them: the engine skips them by kind, not by pattern.
                 continue

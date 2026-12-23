@@ -17,14 +17,12 @@ from typing import cast
 from loguru import logger as log
 from PySide6.QtCore import QSettings
 
-from hsync_desktop.app_settings import is_p2p_enabled
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_AUTO_SYNC,
     DEFAULT_P2P_RENDEZVOUS,
     DEFAULT_P2P_RENDEZVOUS_TRANSPORT,
     DEFAULT_SYNC_DIRECTION,
-    SETTINGS_APP,
-    SETTINGS_ORG,
 )
 from hsync_desktop.crypto import CredentialStoreUnavailable, load_secret, store_secret
 
@@ -191,13 +189,9 @@ class WizardDraft:
     rendezvous_server_verified_at: str = ""
 
 
-def _settings() -> QSettings:
-    return QSettings(SETTINGS_ORG, SETTINGS_APP)
-
-
 def infer_mode_from_settings(settings: QSettings | None = None) -> WizardMode | None:
     """Preselect a mode from the current configuration (re-run prefill)."""
-    s = settings or _settings()
+    s = settings or app_settings()
     if not str(s.value("path/local", "", str)).strip():
         return None
     p2p = is_p2p_enabled(s)
@@ -219,13 +213,13 @@ def is_configured(settings: QSettings | None = None) -> bool:
     configured, and :func:`should_auto_open` gates the first-run prompt on the
     same predicate so the two can never disagree.
     """
-    s = settings or _settings()
+    s = settings or app_settings()
     return bool(str(s.value("path/local", "", str)).strip())
 
 
 def should_auto_open(settings: QSettings | None = None) -> bool:
     """True on the first run only: never auto-shown and no folder configured."""
-    s = settings or _settings()
+    s = settings or app_settings()
     if bool(s.value("wizard/auto_shown", False, bool)):
         return False
     return not is_configured(s)
@@ -251,7 +245,7 @@ def _load_secret(s: QSettings, key: str) -> str:
 
 def save_draft(settings: QSettings | None, draft: WizardDraft, step: int) -> None:
     """Persist the draft and the last visited step."""
-    s = settings or _settings()
+    s = settings or app_settings()
     s.setValue("wizard/in_progress", True)
     s.setValue("wizard/version", DRAFT_VERSION)
     s.setValue("wizard/last_step", int(step))
@@ -267,7 +261,7 @@ def save_draft(settings: QSettings | None, draft: WizardDraft, step: int) -> Non
 
 def load_draft(settings: QSettings | None = None) -> tuple[WizardDraft, int] | None:
     """Return the saved draft and step, or ``None`` when absent/stale."""
-    s = settings or _settings()
+    s = settings or app_settings()
     if not bool(s.value("wizard/in_progress", False, bool)):
         return None
     if int(cast(int, s.value("wizard/version", 0, int))) != DRAFT_VERSION:
@@ -295,13 +289,13 @@ def load_draft(settings: QSettings | None = None) -> tuple[WizardDraft, int] | N
 
 def mark_auto_shown(settings: QSettings | None = None) -> None:
     """Record that the wizard has been auto-opened once."""
-    s = settings or _settings()
+    s = settings or app_settings()
     s.setValue("wizard/auto_shown", True)
 
 
 def clear_draft(settings: QSettings | None = None) -> None:
     """Clear all draft values and the in-progress flag."""
-    s = settings or _settings()
+    s = settings or app_settings()
     for field in fields(WizardDraft):
         s.remove(f"{_DRAFT_PREFIX}/{field.name}")
     s.setValue("wizard/in_progress", False)
@@ -311,7 +305,7 @@ def clear_draft(settings: QSettings | None = None) -> None:
 
 def mark_completed(settings: QSettings | None = None) -> None:
     """Mark the wizard as completed and drop the draft."""
-    s = settings or _settings()
+    s = settings or app_settings()
     s.setValue("wizard/completed", True)
     s.setValue("wizard/version", DRAFT_VERSION)
     clear_draft(s)

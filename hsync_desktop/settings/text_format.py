@@ -9,10 +9,12 @@ normalizes a text field before it is validated and stored. A comma-separated
 field keeps a trailing separator while it is still being typed; the stored
 value is always the canonical list.
 
-Consumers: ``hsync_desktop.settings.dialog`` (the per-field commit table).
+Consumer: ``hsync_desktop/settings/share_editor.py::ShareEditor`` (the per-field commit table).
 """
 
 from __future__ import annotations
+
+from hsync_common.text import split_csv
 
 __all__ = ["format_csv", "format_csv_typing", "format_text"]
 
@@ -29,7 +31,7 @@ def format_csv(value: str) -> str:
     characters, so a glob pattern or a host name is never altered beyond the
     whitespace around it.
     """
-    return ", ".join(entry.strip() for entry in value.split(",") if entry.strip())
+    return ", ".join(split_csv(value))
 
 
 def format_csv_typing(value: str) -> str:

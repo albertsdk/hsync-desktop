@@ -70,6 +70,10 @@ def _patch_settings_qsettings(monkeypatch, settings) -> None:
     for module in modules:
         if hasattr(module, "QSettings"):
             monkeypatch.setattr(module, "QSettings", lambda *a, **k: settings)
+        # A module that imported the factory holds its own name for it, which a
+        # fixture (``_restore_language``) may already have redirected elsewhere.
+        if callable(getattr(module, "app_settings", None)):
+            monkeypatch.setattr(module, "app_settings", lambda *a, **k: settings)
 
 
 TEST_SHARE_ID = "share-under-test"
@@ -79,13 +83,12 @@ def flat_target(settings=None, share_id: str = TEST_SHARE_ID):
     """The active share's target: the flat keys, with the share's own accounts.
 
     *settings* defaults to the store the share editor module opens, so a test
-    that patched ``QSettings`` edits that store.
+    that patched ``app_settings`` edits that store.
     """
-    from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
     from hsync_desktop.settings import share_editor
     from hsync_desktop.shares.target import ShareTarget
 
-    store = settings if settings is not None else share_editor.QSettings(SETTINGS_ORG, SETTINGS_APP)
+    store = settings if settings is not None else share_editor.app_settings()
     return ShareTarget(
         settings=store,
         share_id=share_id,

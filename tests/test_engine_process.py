@@ -49,23 +49,23 @@ class TestTransferStats:
     def test_create_stats_with_values(self):
         """Test creating TransferStats with custom values."""
         stats = TransferStats(
-            files_sent=10,
-            files_received=5,
             bytes_sent=1000,
             bytes_received=2000,
+            sent_paths={"a", "b"},
+            received_paths={"c"},
         )
-        assert stats.files_sent == 10
-        assert stats.files_received == 5
+        assert stats.files_sent == 2
+        assert stats.files_received == 1
         assert stats.bytes_sent == 1000
         assert stats.bytes_received == 2000
 
     def test_reset(self):
         """Test reset method."""
         stats = TransferStats(
-            files_sent=10,
-            files_received=5,
             bytes_sent=1000,
             bytes_received=2000,
+            sent_paths={"a"},
+            received_paths={"b"},
         )
         stats.reset()
         assert stats.files_sent == 0

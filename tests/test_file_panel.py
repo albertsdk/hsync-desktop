@@ -13,15 +13,9 @@ from hsync_common.ignore import IgnoreMatcher
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 
-from hsync_desktop.file_panel import (
-    _FILE_TYPE_MAP,
-    _NO_PROGRESS_STATUSES,
-    STATUS_COLORS,
-    STATUS_COLORS_DARK,
-    FileTransfer,
-    TransferStatus,
-    _classify_file,
-)
+from hsync_desktop.file_panel import FileTransfer, TransferStatus
+from hsync_desktop.file_panel.models import _NO_PROGRESS_STATUSES, STATUS_COLORS, STATUS_COLORS_DARK
+from hsync_desktop.file_panel.utils import _FILE_TYPE_MAP, _classify_file
 from hsync_desktop.i18n import tr
 from tests._helpers import _contrast_ratio
 
@@ -331,7 +325,7 @@ class TestStatusColors:
 
     def test_dark_palette_covers_the_same_statuses(self):
         """The dark-theme palette defines exactly the light-theme statuses."""
-        from hsync_desktop.file_panel import STATUS_COLORS_DARK
+        from hsync_desktop.file_panel.models import STATUS_COLORS_DARK
 
         assert set(STATUS_COLORS_DARK) == set(STATUS_COLORS)
 
@@ -343,7 +337,7 @@ class TestStatusColors:
         and direction-blocked rows are greyed on purpose, like inactive
         controls, and are not held to the text threshold.
         """
-        from hsync_desktop.file_panel import STATUS_COLORS_DARK
+        from hsync_desktop.file_panel.models import STATUS_COLORS_DARK
         from tests._helpers import _every_desktop_surfaces
 
         colours = STATUS_COLORS_DARK if dark else STATUS_COLORS
@@ -394,7 +388,7 @@ class TestFileTypeMap:
 
     def test_extensions_lowercase(self):
         """All extensions in map should be lowercase."""
-        for ext in _FILE_TYPE_MAP.keys():
+        for ext in _FILE_TYPE_MAP:
             assert ext == ext.lower(), f"Extension {ext} is not lowercase"
 
     def test_values_are_tuples(self):
@@ -423,8 +417,9 @@ class TestFileContextMenu:
                 return True
 
         from hsync_desktop.file_panel import transfer_table as tt
+        from hsync_desktop.widgets import open_path
 
-        monkeypatch.setattr(tt, "QDesktopServices", _FakeQDS)
+        monkeypatch.setattr(open_path, "QDesktopServices", _FakeQDS)
         table = tt.FileTransferTable()
         qtbot.addWidget(table)
         table.set_base_directory("/base")
@@ -440,6 +435,21 @@ class TestFileContextMenu:
 
         assert navigated == ["sub/"]
         assert opened == []
+
+    def test_open_file_warns_when_the_desktop_refuses(self, qtbot, monkeypatch):
+        from hsync_desktop.widgets import open_path
+
+        table = self._table(qtbot, monkeypatch, [])
+        monkeypatch.setattr(open_path.QDesktopServices, "openUrl", staticmethod(lambda url: False))
+        warnings: list[str] = []
+        monkeypatch.setattr(
+            open_path.QMessageBox, "warning", lambda *args: warnings.append(args[2])
+        )
+
+        table._ctx_open(self._entry("sub/f.txt"))
+        table._ctx_open_containing(self._entry("sub/f.txt"))
+
+        assert [w.rsplit(": ", 1)[-1] for w in warnings] == ["/base/sub/f.txt", "/base/sub"]
 
     def test_open_file_uses_the_default_app(self, qtbot, monkeypatch):
         opened: list[str] = []
@@ -512,7 +522,7 @@ class TestHeaderWidthsFitTheirLabels:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         first = tt.FileTransferTable()
         qtbot.addWidget(first)
         first.horizontalHeader().resizeSection(tt.COL_ETA, 60)
@@ -532,7 +542,7 @@ class TestHeaderWidthsFitTheirLabels:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         first = tt.FileTransferTable()
         qtbot.addWidget(first)
         first._toggle_column(tt.COL_SPEED, True)
@@ -929,7 +939,7 @@ class TestOptionalColumns:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
         header = table.horizontalHeader()
 
@@ -949,7 +959,7 @@ class TestOptionalColumns:
 
         # A clean profile: an existing user layout (any order) must not decide it.
         store = QSettings(str(tmp_path / "order.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
         header = table.horizontalHeader()
 
@@ -1165,7 +1175,7 @@ class TestOptionalColumns:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
 
         table = self._table(qtbot)
         table._toggle_column(tt.COL_SPEED, True)  # show Speed
@@ -1182,7 +1192,7 @@ class TestOptionalColumns:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
 
         table = self._table(qtbot)
         table._toggle_column(tt.COL_SPEED, True)
@@ -1399,7 +1409,7 @@ class TestColumnResizing:
         # Isolate QSettings: a persisted header blob (a machine's saved layout)
         # must not decide this test's outcome.
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
 
         table = self._table(qtbot)
         header = table.horizontalHeader()
@@ -1436,7 +1446,7 @@ class TestColumnResizing:
             tt.FileTransferTable._HEADER_STATE_SETTINGS_KEY,
             source.horizontalHeader().saveState(),
         )
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
 
         fresh = self._table(qtbot)
 
@@ -1450,7 +1460,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
 
         table = self._table(qtbot)
         table.horizontalHeader().resizeSection(tt.COL_SIZE, 222)  # schedules the save
@@ -1471,7 +1481,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
 
         def populate(table):
             table.add_transfer(
@@ -1504,7 +1514,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
 
         table.horizontalHeader().resizeSection(tt.COL_SIZE, 222)
@@ -1522,7 +1532,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
         header = table.horizontalHeader()
 
@@ -1545,7 +1555,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
         table.resize(700, 400)
         table.show()
@@ -1580,7 +1590,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
         table.resize(600, 300)
         table.show()
@@ -1601,7 +1611,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
         header = table.horizontalHeader()
         header.moveSection(header.visualIndex(tt.COL_SIZE), 1)
@@ -1622,7 +1632,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
         table.horizontalHeader().setSectionHidden(tt.COL_NAME, True)
         table._save_header_state()
@@ -1638,7 +1648,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
         table._save_header_state()  # Speed is hidden, so the blob stores no width
 
@@ -1654,7 +1664,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
         table.sortByColumn(tt.COL_SIZE, Qt.SortOrder.DescendingOrder)
         table._save_header_state()
@@ -1671,7 +1681,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = self._table(qtbot)
         table.resize(1200, 300)
         table.add_transfer(
@@ -1692,7 +1702,7 @@ class TestColumnResizing:
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
         store.setValue(tt.FileTransferTable._HEADER_STATE_SETTINGS_KEY, QByteArray(b"garbage"))
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
 
         table = self._table(qtbot)
         header = table.horizontalHeader()
@@ -1706,7 +1716,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
 
         table = self._table(qtbot)
         table.horizontalHeader().resizeSection(tt.COL_SIZE, 222)
@@ -1725,7 +1735,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
 
         table = self._table(qtbot)
 
@@ -1738,7 +1748,7 @@ class TestColumnResizing:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
 
         table = self._table(qtbot)
         assert not table._columns_sized
@@ -1769,7 +1779,7 @@ class TestRequiredViewportWidth:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = tt.FileTransferTable()
         qtbot.addWidget(table)
         return table
@@ -1804,7 +1814,7 @@ class TestRequiredViewportWidth:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         # A layout the user would have produced: any real adjustment persists it.
         seed = tt.FileTransferTable()
         qtbot.addWidget(seed)
@@ -2590,7 +2600,6 @@ class TestShareSize:
 
         panel._on_scan_size(42)
 
-        assert panel._share_size_bytes == 42
         assert seen[-1] == 42
 
     def test_panel_forwards_a_share_size_beyond_2_33_gib(self, qtbot):
@@ -2603,7 +2612,6 @@ class TestShareSize:
 
         panel._on_scan_size(3_000_000_000)
 
-        assert panel._share_size_bytes == 3_000_000_000
         assert seen[-1] == 3_000_000_000
 
 
@@ -2713,8 +2721,8 @@ class TestPanelExtraIgnorePatterns:
         # Both stores: the panel reads the extra patterns, the table reads the
         # view options. Without this the test would read (and write) the
         # developer's own configuration.
-        monkeypatch.setattr(ignore_rules, "QSettings", lambda *a, **k: settings)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(ignore_rules, "app_settings", lambda: settings)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: settings)
         panel = FilePanel()
         qtbot.addWidget(panel)
         panel.load_local_files(str(folder))
@@ -2765,7 +2773,7 @@ class TestPanelExcludedView:
         # Isolate both stores: the extra patterns and the view options come from
         # QSettings, and an inherited value would decide the assertions.
         monkeypatch.setattr(ignore_rules, "QSettings", lambda *a, **k: settings)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: settings)
         share = tmp_path / "share"
         share.mkdir()
         (share / ".hsyncignore").write_text("*.log\n", encoding="utf-8")
@@ -2799,7 +2807,7 @@ class TestExcludedRows:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         return store
 
     @staticmethod
@@ -2844,7 +2852,7 @@ class TestExcludedRows:
         assert "debug.log" in table._row_index
 
     def test_the_rule_is_the_row_tooltip(self, qtbot, tmp_path, monkeypatch):
-        from hsync_desktop.file_panel import COL_STATUS
+        from hsync_desktop.file_panel.utils import COL_STATUS
 
         self._settings(tmp_path, monkeypatch)
         table = self._table(qtbot, ["keep.txt"])
@@ -2857,7 +2865,7 @@ class TestExcludedRows:
         assert "*.log" in tooltip
 
     def test_an_excluded_row_is_muted_on_every_cell(self, qtbot, tmp_path, monkeypatch):
-        from hsync_desktop.file_panel import COL_NAME
+        from hsync_desktop.file_panel.utils import COL_NAME
 
         self._settings(tmp_path, monkeypatch)
         table = self._table(qtbot, ["keep.txt"])
@@ -2936,7 +2944,7 @@ class TestNotAppliedRows:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         return store
 
     @staticmethod
@@ -2971,7 +2979,7 @@ class TestNotAppliedRows:
         assert "peer-only.bin" in table._row_index
 
     def test_the_reason_is_the_row_tooltip(self, qtbot, tmp_path, monkeypatch):
-        from hsync_desktop.file_panel import COL_STATUS
+        from hsync_desktop.file_panel.utils import COL_STATUS
 
         self._settings(tmp_path, monkeypatch)
         table = self._table(qtbot, ["keep.txt"])
@@ -3023,7 +3031,7 @@ class TestIgnoreRuleRowAction:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         return store
 
     @staticmethod
@@ -3194,7 +3202,7 @@ class TestPanelIgnoreRuleWrite:
         from hsync_desktop.settings import ignore_rules
 
         monkeypatch.setattr(ignore_rules, "QSettings", lambda *a, **k: settings)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: settings)
         monkeypatch.setattr(panel_mod, "_confirm_dialog", lambda *a, **k: confirm)
         share = tmp_path / "share"
         share.mkdir()
@@ -3395,7 +3403,7 @@ class TestShowHiddenToggle:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         return store
 
     @staticmethod
@@ -5319,7 +5327,7 @@ class TestResetColumns:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = tt.FileTransferTable()
         qtbot.addWidget(table)
         return table, tt, store
@@ -5399,7 +5407,7 @@ class TestColumnMenuOrder:
         from hsync_desktop.file_panel import transfer_table as tt
 
         store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = tt.FileTransferTable()
         qtbot.addWidget(table)
         return table, tt
@@ -5635,7 +5643,7 @@ class TestOperationGlyph:
 
         # The defaults under test only hold for a profile with no saved layout.
         store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(tt, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(tt, "app_settings", lambda *a, **k: store)
         table = tt.FileTransferTable()
         qtbot.addWidget(table)
         table.set_base_directory("/share")

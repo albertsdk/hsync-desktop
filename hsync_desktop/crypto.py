@@ -20,6 +20,7 @@ and ``hsync_desktop.main_window``.
 
 from __future__ import annotations
 
+import contextlib
 from typing import Protocol
 
 from loguru import logger as log
@@ -133,12 +134,10 @@ def drop_credential(account: str) -> None:
     """Remove *account*'s credential-store entry (an absent entry is fine)."""
     if _keyring is None:
         return
-    try:
+    # Keyring raises PasswordDeleteError for a missing entry, and an unreadable
+    # store is equally harmless: nothing will reference it.
+    with contextlib.suppress(Exception):
         _keyring.delete_password(_KEYRING_SERVICE, account)
-    except Exception:
-        # Keyring raises PasswordDeleteError for a missing entry, and an
-        # unreadable store is equally harmless: nothing will reference it.
-        pass
 
 
 def credential_ref(account: str) -> str:

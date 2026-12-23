@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.credential_store_ui import warn_credential_store_unavailable
 from hsync_desktop.crypto import CredentialStoreUnavailable, load_secret, store_secret
 from hsync_desktop.docs_links import GROUP_KEY, SECRETS
@@ -88,7 +88,7 @@ class _SecretDialog(QDialog):
         self._lbl_key_label.setText(self._tr("label"))
         self._secret_edit.setPlaceholderText(self._tr("label"))
 
-        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        settings = app_settings()
         self._loaded_secret = load_secret(self._SECRET_SETTING, settings=settings)
         self._secret_edit.setText(self._loaded_secret)
 
@@ -146,7 +146,7 @@ class ApiKeyDialog(_SecretDialog):
 
     def _store_secret(self, secret: str) -> None:
         """Save the API key in the active share's own account."""
-        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        settings = app_settings()
         store_secret(
             self._SECRET_SETTING,
             secret,
@@ -179,7 +179,7 @@ class P2PKeyDialog(_SecretDialog):
 
     def _store_secret(self, secret: str) -> None:
         """Save the password, remember it is a passphrase and remind about the key."""
-        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        settings = app_settings()
         store_secret(
             self._SECRET_SETTING,
             secret,
@@ -199,7 +199,7 @@ class P2PKeyDialog(_SecretDialog):
         file to keep in sync). The reminder offers to open the masked
         group-key dialog with the new ``bucket=<key>`` line.
         """
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if not str(s.value("p2p/rendezvous_server_endpoints", "", str)).strip():
             return
         box = QMessageBox(self)

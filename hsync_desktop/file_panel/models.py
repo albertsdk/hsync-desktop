@@ -321,6 +321,15 @@ class FolderRateMeter:
         self.work.note(work_done, now)
 
 
+# Direction glyphs a row carries (main-window code and tests compare the literals).
+DIR_DOWN = "↓"
+DIR_UP = "↑"
+DIR_BOTH = "↕"  # a folder moving data both ways
+DIR_DELETE = "✕"
+DIR_RENAME = "⇄"
+DIR_NONE = "—"
+
+
 @dataclass(slots=True)
 class FileTransfer:
     """Represents a file transfer (download or upload).
@@ -331,10 +340,9 @@ class FileTransfer:
     """
 
     filepath: str
-    direction: str  # "↓" or "↑"
+    direction: str  # DIR_DOWN or DIR_UP
     size: int = 0
     bytes_transferred: int = 0
-    start_time: float = field(default_factory=time)
     # Wall clock of the last progress sample (0 = none yet). A row in flight
     # whose engine stopped reporting on it is stale: the panel asks for a status
     # refresh instead of leaving a frozen bar forever.
@@ -426,10 +434,11 @@ class FileTransfer:
         """Mark a (re)started transfer and restart rate sampling."""
         ts = time() if now is None else now
         self.direction = direction
-        self.status = TransferStatus.UPLOADING if direction == "↑" else TransferStatus.DOWNLOADING
+        self.status = (
+            TransferStatus.UPLOADING if direction == DIR_UP else TransferStatus.DOWNLOADING
+        )
         self.bytes_transferred = 0
         self.progress_total = 0
-        self.start_time = ts
         self.last_progress_at = ts
         if self._meter is not None:
             self._meter.reset()

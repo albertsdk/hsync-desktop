@@ -28,7 +28,7 @@ def _make_dialog(qtbot, monkeypatch, tmp_path, values: dict | None = None):
     for key, value in (values or {}).items():
         store.setValue(key, value)
     store.sync()
-    monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: store)
+    monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: store)
     dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg, store
@@ -319,7 +319,7 @@ class TestThemeSetting:
         import hsync_desktop.settings.cli_args as cli
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(cli, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(cli, "app_settings", lambda *a, **k: store)
 
         assert cli.get_theme_setting() == "system"
 
@@ -328,7 +328,7 @@ class TestThemeSetting:
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
         store.setValue("appearance/theme", "dark")
-        monkeypatch.setattr(cli, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(cli, "app_settings", lambda *a, **k: store)
 
         assert cli.get_theme_setting() == "dark"
 
@@ -336,7 +336,7 @@ class TestThemeSetting:
         import hsync_desktop.settings.cli_args as cli
 
         store = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
-        monkeypatch.setattr(cli, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(cli, "app_settings", lambda *a, **k: store)
         monkeypatch.setattr(cli, "detect_system_theme", lambda: "dark")
 
         assert cli.get_saved_theme() == "dark"

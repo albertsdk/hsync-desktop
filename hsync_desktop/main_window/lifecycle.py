@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import (
     QCloseEvent,
     QResizeEvent,
@@ -17,23 +17,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.i18n import tr
-from hsync_desktop.settings import (
-    SETTINGS_APP,
-    SETTINGS_ORG,
-)
+from hsync_desktop.main_window._state import MainWindowState
 from hsync_desktop.system_tray import tray_is_reachable
 from hsync_desktop.widgets.dialogs import confirm
 
 
-class LifecycleMixin:
-    # The modeless configuration windows and the modal wizard the window owns;
-    # ``_dismiss_owned_modals`` closes them when the window hides, so none
-    # outlives it (a modal would keep the input grab).
-    _preferences_dialog: QWidget | None = None
-    _shares_dialog: QWidget | None = None
-    _setup_wizard: QWidget | None = None
-
+class LifecycleMixin(MainWindowState):
     def eventFilter(self, obj, event) -> bool:  # type: ignore[no-untyped-def]
         """Event filter for the clickable status-bar labels."""
         from PySide6.QtCore import QEvent
@@ -147,8 +138,8 @@ class LifecycleMixin:
         return [
             window
             for window in (
-                getattr(self, "_shares_dialog", None),
-                getattr(self, "_preferences_dialog", None),
+                self._shares_dialog,
+                self._preferences_dialog,
             )
             if window is not None
         ]
@@ -188,17 +179,15 @@ class LifecycleMixin:
 
     def _quit(self) -> None:
         """Quit the application, confirming first while a sync is running."""
-        prepare_temporary = getattr(self, "_temporary_prepare_quit", None)
-        if callable(prepare_temporary) and not prepare_temporary():
+        if not self._temporary_prepare_quit():
             return
-        if self._engine.is_running:
-            if not confirm(
-                self,
-                title=tr("menu.sync.confirm_quit_title"),
-                text=tr("menu.sync.confirm_quit"),
-                icon_name=QMessageBox.Icon.Question,
-            ):
-                return
+        if self._engine.is_running and not confirm(
+            self,
+            title=tr("menu.sync.confirm_quit_title"),
+            text=tr("menu.sync.confirm_quit"),
+            icon_name=QMessageBox.Icon.Question,
+        ):
+            return
         self._shutdown()
 
     def _shutdown(self) -> None:
@@ -211,7 +200,7 @@ class LifecycleMixin:
         self._file_panel.stop_background_work()
         # Capture any settings edits made since the last switch before quitting.
         self._share_store.snapshot_active()
-        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue("window/geometry", self.saveGeometry())
+        app_settings().setValue("window/geometry", self.saveGeometry())
         if self._tray:
             self._tray.hide()
         QApplication.quit()
@@ -236,5 +225,7 @@ class LifecycleMixin:
     def resizeEvent(self, event: QResizeEvent) -> None:
         """Keep the overlay toast anchored when the window is resized."""
         super().resizeEvent(event)
-        if getattr(self, "_info_banner", None) is not None and not self._info_banner.isHidden():
+        # A resize can arrive while the window is still being built.
+        banner = getattr(self, "_info_banner", None)
+        if banner is not None and not banner.isHidden():
             self._position_info_banner()

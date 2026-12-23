@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from hsync_common.defaults import MAX_CONCURRENT_TRANSFERS_MAX
 from PySide6.QtCore import QSize
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
@@ -35,7 +36,10 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.config import (
+    DEFAULT_MAX_CONCURRENT_TRANSFERS,
     GUI_TRASH_MAX_SIZE_GB_MAX,
+    MASS_DELETE_PERCENT_MAX,
+    MASS_DELETE_THRESHOLD_MAX,
     MAX_INBOUND_SIZE_MB_MAX,
     MAX_INBOUND_SIZE_MB_MIN,
     MIN_FREE_DISK_SPACE_MB_MAX,
@@ -60,6 +64,9 @@ from hsync_desktop.settings.tab_indices import (
 from hsync_desktop.settings.tab_layout import (
     _CONTENT_MAX_WIDTH,
     _CenteredColumn,
+    reorganize_advanced_tab,
+    reorganize_connection_tab,
+    reorganize_sync_tab,
 )
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.rendezvous_suggestions import (
@@ -194,7 +201,7 @@ def build_sync_tab(dlg: ShareEditor) -> None:
     dlg.btn_reset_state.setObjectName("btnResetState")
 
     # Reorganize sync tab into grouped sections
-    dlg._reorganize_sync_tab()
+    reorganize_sync_tab(dlg)
 
 
 def build_connection_tab(dlg: ShareEditor) -> None:
@@ -216,7 +223,7 @@ def build_connection_tab(dlg: ShareEditor) -> None:
     _build_server_fields(dlg)
     _build_direct_fields(dlg)
 
-    dlg._reorganize_connection_tab()
+    reorganize_connection_tab(dlg)
 
 
 def _build_server_fields(dlg: ShareEditor) -> None:
@@ -363,21 +370,25 @@ def build_advanced_tab(dlg: ShareEditor) -> None:
 
     disabled = tr("settings.disabled")
     dlg.max_concurrent_transfers = _spin_box(
-        dlg, "maxConcurrentTransfers", 0, 20, special_text=tr("settings.auto")
+        dlg,
+        "maxConcurrentTransfers",
+        DEFAULT_MAX_CONCURRENT_TRANSFERS,
+        MAX_CONCURRENT_TRANSFERS_MAX,
+        special_text=tr("settings.auto"),
     )
     dlg.delta_min_file_size = _spin_box(dlg, "deltaMinFileSize", 0, 10_000_000, suffix=" KB")
     dlg.delta_min_file_size_p2p = _spin_box(dlg, "deltaMinFileSizeP2p", 0, 10_000_000, suffix=" KB")
     dlg.mass_delete_threshold = _spin_box(
-        dlg, "massDeleteThreshold", 0, 1_000_000, special_text=disabled
+        dlg, "massDeleteThreshold", 0, MASS_DELETE_THRESHOLD_MAX, special_text=disabled
     )
     dlg.mass_delete_percent = _spin_box(
-        dlg, "massDeletePercent", 0, 100, suffix=" %", special_text=disabled
+        dlg, "massDeletePercent", 0, MASS_DELETE_PERCENT_MAX, suffix=" %", special_text=disabled
     )
     # Both thresholds mean nothing with the guard off: they follow its switch.
     dlg.mass_delete_guard.toggled.connect(dlg._set_guard_controls_enabled)
     dlg._lbl_reset_state = muted_label()
 
-    dlg._reorganize_advanced_tab()
+    reorganize_advanced_tab(dlg)
 
 
 def align_toggles_trailing(dlg: QWidget) -> None:

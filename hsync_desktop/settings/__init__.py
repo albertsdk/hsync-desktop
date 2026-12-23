@@ -8,8 +8,6 @@ Provides the share editor, validators, and CLI argument builder.
 """
 
 from hsync_desktop.settings.cli_args import (
-    SETTINGS_APP,
-    SETTINGS_ORG,
     InvalidSubdirFilter,
     are_notifications_enabled,
     build_hsync_args,
@@ -38,8 +36,6 @@ from hsync_desktop.settings.credential_dialogs import ApiKeyDialog, P2PKeyDialog
 from hsync_desktop.settings.share_editor import ShareEditor
 
 __all__ = [
-    "SETTINGS_APP",
-    "SETTINGS_ORG",
     "ApiKeyDialog",
     "InvalidSubdirFilter",
     "P2PKeyDialog",

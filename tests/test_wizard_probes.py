@@ -32,7 +32,7 @@ class TestHealthProbe:
     def test_200_is_ok(self, monkeypatch):
         monkeypatch.setattr(probes, "urlopen", lambda *a, **k: _Response(200))
         result = probe_server_health("https://host:9753", ssl_context=_ssl_context())
-        assert result.ok is True and result.status == 200 and result.authenticated is False
+        assert result.ok is True and result.status == 200
 
     def test_http_error_keeps_status(self, monkeypatch):
         def raise_http(*_a, **_k):
@@ -127,7 +127,7 @@ class TestBucketProbe:
         result = probe_server_bucket(
             "https://host:9753/", "data", "sekret", ssl_context=_ssl_context()
         )
-        assert result.ok is True and result.authenticated is True
+        assert result.ok is True
         assert seen["url"] == "https://host:9753/api/v1/buckets/data"
         assert seen["auth"] == "Bearer sekret"
 
@@ -223,19 +223,19 @@ class TestBucketAccessProbe:
 
 class TestServerFailureReason:
     def test_rejected_key_is_unauthorized(self):
-        assert probes.server_failure_reason(probes.ServerProbeResult(False, 401, 1, True)) == (
+        assert probes.server_failure_reason(probes.ServerProbeResult(False, 401)) == (
             "unauthorized"
         )
-        assert probes.server_failure_reason(probes.ServerProbeResult(False, 403, 1, True)) == (
+        assert probes.server_failure_reason(probes.ServerProbeResult(False, 403)) == (
             "unauthorized"
         )
 
     def test_server_side_fault(self):
-        assert probes.server_failure_reason(probes.ServerProbeResult(False, 500, 1, False)) == (
+        assert probes.server_failure_reason(probes.ServerProbeResult(False, 500)) == (
             "server_error"
         )
 
     def test_network_failure_is_unreachable(self):
-        assert probes.server_failure_reason(probes.ServerProbeResult(False, None, 1, False)) == (
+        assert probes.server_failure_reason(probes.ServerProbeResult(False, None)) == (
             "unreachable"
         )

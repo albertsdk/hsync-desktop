@@ -17,6 +17,7 @@ from hsync_common.constants import (
     RDV_TRANSPORT_DEFAULT,
 )
 from hsync_common.disk import BYTES_PER_MB
+from hsync_common.protocol.tls_trust import TrustPolicy
 
 # QSettings organization and application name
 # These are used by QSettings to store application settings
@@ -38,9 +39,9 @@ DEFAULT_GROUP = "my-group"
 # Connection defaults
 DEFAULT_INSECURE = False
 DEFAULT_CA_CERT = ""
-# Server TLS trust policy (ADR-0036): chain (default) | ask | accept-new |
-# strict | none. Passed to hsync-client via --server-trust.
-DEFAULT_SERVER_TRUST = "auto"
+# Server TLS trust policy (ADR-0036); the menu offers auto | ask | strict | none.
+# Passed to hsync-client via --server-trust.
+DEFAULT_SERVER_TRUST = TrustPolicy.auto.value
 DEFAULT_HTTP_TIMEOUT = defaults.HTTP_TIMEOUT_DEFAULT
 # The settings dialog offers a higher floor than the client's accepted minimum
 # (``HSYNC_HTTP_TIMEOUT_MIN``), so a UI-entered probe is never sub-5 seconds.
@@ -104,12 +105,14 @@ DEFAULT_IGNORE_PATTERNS = ""
 # Accepted ranges shared with the CLI (``hsync_common.defaults``): the spin boxes
 # and the emitted flags clamp to them, so the GUI never emits a value the CLI
 # rejects. GUI_MAX_WAIT_MIN and GUI_RETRY_DELAY_MIN are intentionally taller than
-# the CLI minimum: a stale or hand-edited settings file must not park a transfer
-# slot (max wait) or hammer a peer (retry delay) below a useful granularity.
-RETRY_DELAY_MIN = defaults.RECONNECT_DELAY_MIN
+# the CLI minimum (``defaults.MAX_WAIT_TIMEOUT_MIN`` / ``RECONNECT_DELAY_MIN``): a
+# stale or hand-edited settings file must not park a transfer slot (max wait) or
+# hammer a peer (retry delay) below a useful granularity.
 RETRY_DELAY_MAX = defaults.RECONNECT_DELAY_MAX
 STABILITY_DELAY_MAX = defaults.STABILITY_DELAY_MAX
-MAX_WAIT_MIN = defaults.MAX_WAIT_TIMEOUT_MIN
+# The stability spin box's "Auto" (0): no ``--stability-delay`` flag, so the
+# client keeps its own default (``DEFAULT_STABILITY_DELAY``).
+STABILITY_DELAY_AUTO = 0
 MAX_WAIT_MAX = defaults.MAX_WAIT_TIMEOUT_MAX
 RESYNC_MAX = defaults.RESYNC_MAX
 # Free-space reserve: the GUI edits whole MB (spin box) while the shared SSOT is
@@ -127,6 +130,10 @@ GUI_RETRY_DELAY_MIN = 5
 DEFAULT_MASS_DELETE_GUARD = defaults.MASS_DELETE_GUARD_DEFAULT
 DEFAULT_MASS_DELETE_THRESHOLD = defaults.MASS_DELETE_THRESHOLD_DEFAULT  # deletions per cycle
 DEFAULT_MASS_DELETE_PERCENT = defaults.MASS_DELETE_PERCENT_DEFAULT  # percent of local files
+# Ceilings of the two guard spin boxes: the threshold is a GUI guardrail (no
+# shared constant), the percentage is a percentage.
+MASS_DELETE_THRESHOLD_MAX = 1_000_000
+MASS_DELETE_PERCENT_MAX = 100
 DEFAULT_AUTOTUNE = True
 DEFAULT_MAX_CONCURRENT_TRANSFERS = 0  # 0 = omit (client default, autotuned)
 DEFAULT_DELTA_ENABLED = True
@@ -140,18 +147,21 @@ DEFAULT_P2P_ENABLED = True
 DEFAULT_P2P_KEY = ""
 DEFAULT_P2P_PORT = 0  # 0 = auto-assign
 DEFAULT_RENDEZVOUS_TIMEOUT = 10
+# Bounds of the peer-rendezvous timeout the spin box offers and the flag clamps to.
+RENDEZVOUS_TIMEOUT_MIN = 5
+RENDEZVOUS_TIMEOUT_MAX = 60
 DEFAULT_PREFER_MASTER = False
 DEFAULT_NEVER_MASTER = False
-# P2P master trust policy (ADR-0040): ask (default) | accept-new | strict.
+# P2P master trust policy (ADR-0040); the menu offers auto | ask | strict.
 # Passed to hsync-client via --p2p-trust; chain/none never pin, so they are not
 # selectable here.
-DEFAULT_P2P_TRUST = "auto"
+DEFAULT_P2P_TRUST = TrustPolicy.auto.value
 # Optional rendezvous host for cross-network rendezvous (bare hostname; empty =
 # mDNS-only). Passed to hsync-client via HSYNC_RENDEZVOUS_SERVER_ENDPOINTS.
 DEFAULT_P2P_RENDEZVOUS = ""
-# Rendezvous TLS trust policy (ADR-0035): ask | accept-new | strict | none.
-# Passed via HSYNC_RENDEZVOUS_TRUST.
-DEFAULT_P2P_RENDEZVOUS_TRUST = "auto"
+# Rendezvous TLS trust policy (ADR-0035); the menu offers auto | ask | strict |
+# none. Passed via HSYNC_RENDEZVOUS_TRUST.
+DEFAULT_P2P_RENDEZVOUS_TRUST = TrustPolicy.auto.value
 
 
 def normalize_trust_value(value: str) -> str:
@@ -162,7 +172,8 @@ def normalize_trust_value(value: str) -> str:
     otherwise pin the first sighting). ``ask``/``strict``/``none`` round-trip
     unchanged.
     """
-    return "auto" if value in {"chain", "accept-new"} else value
+    legacy = {TrustPolicy.chain, TrustPolicy.accept_new}
+    return TrustPolicy.auto.value if value in legacy else value
 
 
 # Rendezvous transport selector: auto (race QUIC/UDP and TLS/TCP, QUIC
@@ -200,7 +211,6 @@ BANDWIDTH_MAX_MBPS = BANDWIDTH_MAX_BPS / (1024 * 1024)
 
 # Output defaults
 DEFAULT_VERBOSE = False
-DEFAULT_QUIET = False
 DEFAULT_LOGFILE = ""
 DEFAULT_SHOW_LOG_PANEL = False
 

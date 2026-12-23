@@ -11,15 +11,17 @@ UI can block Finish and offer the "skip pinning" escape.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 from hsync_common.constants import SERVER_DEFAULT_PORT
 from hsync_common.endpoint import parse_host_port, url_host_port
 from PySide6.QtCore import QSettings
 
 from hsync_desktop import autostart
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.crypto import store_secret
 from hsync_desktop.engine import (
     add_rendezvous_trust,
@@ -89,40 +91,32 @@ def _pin_endpoint(
     return "" if add(binary, host, fingerprint, port) else "failed"
 
 
-def _pin_server(binary: str, url: str, fingerprint: str) -> str:
-    return _pin_endpoint(
-        binary,
-        _server_host_port(url),
-        fingerprint,
-        fetch=fetch_server_fingerprint,
-        add=add_server_trust,
-    )
-
-
-def _pin_rendezvous_server(binary: str, rendezvous_server: str, fingerprint: str) -> str:
-    return _pin_endpoint(
-        binary,
-        _rendezvous_server_host_port(rendezvous_server),
-        fingerprint,
-        fetch=fetch_rendezvous_fingerprint,
-        add=add_rendezvous_trust,
-    )
-
-
-def _pin_requested(draft: WizardDraft, *, server_mode: bool) -> list[tuple[str, str, str]]:
-    """Return ``(kind, endpoint, fingerprint)`` for each requested pin."""
-    requests: list[tuple[str, str, str]] = []
-    if server_mode and draft.server_pin and draft.server_url.strip():
-        requests.append(("server", draft.server_url.strip(), draft.server_fingerprint))
-    if draft.rendezvous_server_pin and draft.rendezvous_server.strip():
-        requests.append(
-            (
-                "rendezvous_server",
-                draft.rendezvous_server.strip(),
-                draft.rendezvous_server_fingerprint,
+def _pin_requested(draft: WizardDraft, *, server_mode: bool) -> list[Callable[[str], str]]:
+    """Return one ``pin(binary) -> error`` callable per requested pin."""
+    pins: list[Callable[[str], str]] = []
+    server_url = draft.server_url.strip()
+    if server_mode and draft.server_pin and server_url:
+        pins.append(
+            partial(
+                _pin_endpoint,
+                target=_server_host_port(server_url),
+                fingerprint=draft.server_fingerprint,
+                fetch=fetch_server_fingerprint,
+                add=add_server_trust,
             )
         )
-    return requests
+    rendezvous_server = draft.rendezvous_server.strip()
+    if draft.rendezvous_server_pin and rendezvous_server:
+        pins.append(
+            partial(
+                _pin_endpoint,
+                target=_rendezvous_server_host_port(rendezvous_server),
+                fingerprint=draft.rendezvous_server_fingerprint,
+                fetch=fetch_rendezvous_fingerprint,
+                add=add_rendezvous_trust,
+            )
+        )
+    return pins
 
 
 def apply_draft(
@@ -132,7 +126,7 @@ def apply_draft(
     pin: bool = True,
 ) -> ApplyResult:
     """Persist the draft; pin the confirmed certificates unless *pin* is False."""
-    s = settings or QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = settings or app_settings()
     profile = profile_for(draft.mode) if draft.mode else None
     server_mode = profile is not None and not profile.p2p_enabled
 
@@ -183,26 +177,19 @@ def apply_draft(
 
     s.setValue("appearance/start_at_login", draft.start_at_login)
     if autostart.is_supported():
-        try:
+        # The preference is stored; the OS entry is reconciled by Settings.
+        with contextlib.suppress(OSError):
             autostart.set_enabled(draft.start_at_login)
-        except OSError:
-            # The preference is stored; the OS entry is reconciled by Settings.
-            pass
 
     if not pin:
         return ApplyResult()
-    requests = _pin_requested(draft, server_mode=server_mode)
-    if not requests:
+    pins = _pin_requested(draft, server_mode=server_mode)
+    if not pins:
         return ApplyResult()
     binary = find_hsync_binary()
     if not binary:
         return ApplyResult(pin_error="no_binary")
-    for kind, endpoint, fingerprint in requests:
-        error = (
-            _pin_server(binary, endpoint, fingerprint)
-            if kind == "server"
-            else _pin_rendezvous_server(binary, endpoint, fingerprint)
-        )
-        if error:
+    for pin_endpoint in pins:
+        if error := pin_endpoint(binary):
             return ApplyResult(pin_error=error)
     return ApplyResult()

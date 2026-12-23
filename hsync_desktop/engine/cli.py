@@ -37,7 +37,7 @@ from hsync_common.protocol.cli_report import (
 from hsync_common.runtime import platform_tag
 from PySide6.QtCore import QObject, QProcess, QSettings, QTimer, Signal, Slot
 
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.subprocess_utils import no_console_kwargs
 
 
@@ -109,17 +109,6 @@ def _run_hsync_success(
     return result is not None and result.returncode == 0
 
 
-def _run_hsync_json(binary: str, args: list[str], timeout: float = 15.0) -> object | None:
-    """Run ``<binary> <args>`` and parse JSON from stdout; None on any failure."""
-    result = _run_hsync_capture(binary, args, timeout)
-    if result is None or result.returncode != 0:
-        return None
-    try:
-        return json.loads(result.stdout)
-    except (ValueError, TypeError):
-        return None
-
-
 def _capture_json(
     binary: str, args: list[str], timeout: float, *, fail_on_nonzero: bool = True
 ) -> tuple[subprocess.CompletedProcess[str] | None, object | None]:
@@ -147,11 +136,14 @@ def _only_dict_entries(payload: object) -> list[dict] | None:
     return [entry for entry in payload if isinstance(entry, dict)]
 
 
+def _list_trust(binary: str, store: str) -> list[dict] | None:
+    """Entries of ``hsync trust <store> list --json``; None on any failure."""
+    return _only_dict_entries(_capture_json(binary, ["trust", store, "list", "--json"], 15.0)[1])
+
+
 def list_rendezvous_trust(binary: str) -> list[dict] | None:
     """Return the rendezvous-server entries (``hsync trust rendezvous-server list --json``)."""
-    return _only_dict_entries(
-        _run_hsync_json(binary, ["trust", "rendezvous-server", "list", "--json"])
-    )
+    return _list_trust(binary, "rendezvous-server")
 
 
 def add_rendezvous_trust(binary: str, host: str, fingerprint: str, port: int | None = None) -> bool:
@@ -170,7 +162,7 @@ def remove_rendezvous_trust(binary: str, host: str, port: int | None = None) -> 
 
 def list_peer_pins(binary: str) -> list[dict] | None:
     """Return the known-peers pins (``hsync trust peer list --json``)."""
-    return _only_dict_entries(_run_hsync_json(binary, ["trust", "peer", "list", "--json"]))
+    return _list_trust(binary, "peer")
 
 
 def add_peer_pin(
@@ -200,7 +192,7 @@ def remove_peer_pin(binary: str, cid: str, bucket: str) -> bool:
 
 def list_server_trust(binary: str) -> list[dict] | None:
     """Return the sync-server known-hosts entries (``hsync trust server list --json``)."""
-    return _only_dict_entries(_run_hsync_json(binary, ["trust", "server", "list", "--json"]))
+    return _list_trust(binary, "server")
 
 
 def add_server_trust(binary: str, host: str, fingerprint: str, port: int | None = None) -> bool:
@@ -610,7 +602,7 @@ _PROBE_CACHE_SCHEMA = 2
 
 def _probe_settings() -> QSettings:
     """Return the QSettings used for binary-probe caching (patchable in tests)."""
-    return QSettings(SETTINGS_ORG, SETTINGS_APP)
+    return app_settings()
 
 
 def _read_probe_cache(key: str, path: str) -> str | None:

@@ -104,9 +104,6 @@ class TestOutputDefaults:
     def test_default_verbose(self):
         assert config.DEFAULT_VERBOSE is False
 
-    def test_default_quiet(self):
-        assert config.DEFAULT_QUIET is False
-
     def test_default_logfile(self):
         assert config.DEFAULT_LOGFILE == ""
 

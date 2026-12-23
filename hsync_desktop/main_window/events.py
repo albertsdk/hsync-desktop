@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 
@@ -16,20 +17,18 @@ from hsync_common.models.presence import (
     DevicePresence,
     InventoryState,
 )
-from PySide6.QtCore import QSettings, Qt, QTimer, Slot
+from hsync_common.protocol.events import applied_total
+from PySide6.QtCore import Qt, QTimer, Slot
 from PySide6.QtWidgets import (
     QMessageBox,
 )
 
-from hsync_desktop.app_settings import is_p2p_enabled
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.file_panel import TransferStatus
 from hsync_desktop.file_panel.models import IN_FLIGHT_STATUSES
 from hsync_desktop.group_roster import GroupRosterView
-from hsync_desktop.i18n import tr
-from hsync_desktop.settings import (
-    SETTINGS_APP,
-    SETTINGS_ORG,
-)
+from hsync_desktop.i18n import tr, trf
+from hsync_desktop.main_window._state import MainWindowState
 from hsync_desktop.settings.tab_indices import _SYNC_TAB_INDEX
 from hsync_desktop.sync_stamp import SyncStamp, format_absolute, save_stamp
 from hsync_desktop.themes import (
@@ -38,6 +37,7 @@ from hsync_desktop.themes import (
     COLOR_STOPPED,
     COLOR_WAITING,
 )
+from hsync_desktop.widgets.dialogs import MessageButton, build_message_box
 
 # Minimum spacing between scan-triggered previews: a burst of missed events
 # (many renames in a row) coalesces into at most one extra full scan per window.
@@ -102,15 +102,9 @@ def _clean_label(raw: object) -> str:
     return text.translate(_LABEL_STRIP).strip()[:40]
 
 
-# Counters the engine reports for actions it actually applied. A rename or a
-# delete moves no bytes, so counting `file_transferred` events reported a run
-# that renamed a file as "already synced".
-_APPLIED_COUNTERS = ("downloaded", "uploaded", "deleted", "renamed")
-
-
 def _scoped_outcome(counters: dict) -> tuple[str, int]:
     """Outcome and applied-action count for a scoped run, from the engine payload."""
-    applied = sum(max(int(counters.get(key, 0) or 0), 0) for key in _APPLIED_COUNTERS)
+    applied = applied_total(counters)
     if int(counters.get("failed", 0) or 0) > 0:
         return "failed", applied
     return ("done" if applied else "already_synced"), applied
@@ -151,34 +145,34 @@ _STATUS_LABELS = {
 }
 
 
-class EventsMixin:
-    # p2p role state (unknown until the election event). Declared here so the
-    # mixin typing agrees with MainWindow.__init__/ActionsMixin.
-    _role_known: bool
-    _is_master: bool | None
-    _connected: bool
+class EventsMixin(MainWindowState):
     # The out-of-date notice as (reason, params), or None when the list is
     # current: rendered short on the bottom bar with the full wording in its
     # tooltip (see ``_set_stale_notice``).
     _stale_notice: tuple[str, dict[str, object]] | None
-    # Per-device backlog of the last serving pass, and the last "waiting for the
-    # inventory" counts (published, expected).
-    _device_stats: dict[str, tuple[int, int, int]]
+    # The last "waiting for the inventory" counts (published, expected).
     _pending_inventory: tuple[int, int] | None
-    # Authoritative roster keyed by CID, and the local observer's sidebar CID.
-    _group_devices: dict[str, dict]
-    _self_cid: str
-    # The serving stint the current roster belongs to, its membership generation
-    # and the CID that won the election: a serving pass from a different stint
-    # (or a roster change) invalidates the last verified group view.
-    _presence_authority_cid: str
+    # The serving stint the current roster belongs to and its membership
+    # generation: a serving pass from a different stint (or a roster change)
+    # invalidates the last verified group view.
     _presence_authority_instance: str
     _presence_generation: int
     # The previous roster's membership, to detect a staleness-triggering change.
     _roster_fingerprint: frozenset[str] | None
-    # Comparison window and its outcome (see MainWindow.__init__).
-    _comparison_in_flight: bool
-    _comparison_errored: bool
+    # Which marker pair opened the comparison (``preview`` or ``pass``) and the
+    # identity its end marker must match; rows are attributed by their own
+    # comparison_id/plan_id. The generation and authority instance are the
+    # serving stint of a pass (a preview carries none).
+    _comparison_kind: str | None
+    _comparison_id: str | None
+    _comparison_generation: int | None
+    _comparison_authority_instance: str | None
+    # Bumped by every comparison start: a modal plan is applied only if no other
+    # comparison began while it was open.
+    _comparison_seq: int
+    # An applied cycle is listing its queue, and that queue's identity.
+    _plan_in_flight: bool
+    _plan_id: str | None
     # Verdicts of the comparison in flight, keyed by row path. They are applied
     # once, when the pass ends: applying them per event made a folder row flip
     # "synced" → "to sync" → "synced" (and its Modified time jump forward and
@@ -194,20 +188,13 @@ class EventsMixin:
     # transfer instead of "no device", and these are applied as soon as the last
     # in-flight row settles (`_settle_deferred_link_state`).
     _deferred_link_status: str | None
-    _link_status: str
     _shown_status: str
     _deferred_peers: tuple[int, int] | None
-    # The engine reported a connection failure: the link is down until the client
-    # says otherwise, so no "checking" may be claimed meanwhile.
-    _link_down: bool
     # A lost connection already raised its notification: re-armed on "connected".
     _link_lost_notified: bool
     # The link went silent after being up and is waiting out
     # ``LINK_LOSS_CONFIRM_MS`` before the loss is announced.
     _link_loss_pending: bool
-    _sync_stamp: SyncStamp
-    _peers_total: int
-    _peers_connected: int
     # Data-movement phase reported by the engine (``syncing``/``idle``): an
     # axis of its own, so a busy link keeps reading ``connected``.
     _activity: str | None
@@ -265,7 +252,7 @@ class EventsMixin:
 
     def _refresh_status_label(self) -> None:
         """Re-derive the shown state when transfers start or settle."""
-        if self._displayed_status() != getattr(self, "_shown_status", None):
+        if self._displayed_status() != self._shown_status:
             self._render_status_label()
 
     @Slot(str)
@@ -498,9 +485,7 @@ class EventsMixin:
 
     def _render_sync_state(self) -> None:
         """Render the remembered sync state with the active language."""
-        label = getattr(self, "_sync_state_label", None)
-        if label is None:
-            return
+        label = self._sync_state_label
         state, downloads, uploads, others = self._sync_state
         notice = self._stale_notice
         if notice is not None:
@@ -535,17 +520,13 @@ class EventsMixin:
         # not work happening now. Buffered through ``BusyText`` so a fast
         # comparison never flickers. A notice is a resting verdict, so it never
         # animates.
-        busy = getattr(self, "_sync_busy", None)
-        if busy is not None:
-            busy.set_text(text)
-            if notice is None and (
-                self._activity == "syncing" or (self._comparison_in_flight and state == "checking")
-            ):
-                busy.start()
-            else:
-                busy.stop()
+        self._sync_busy.set_text(text)
+        if notice is None and (
+            self._activity == "syncing" or (self._comparison_in_flight and state == "checking")
+        ):
+            self._sync_busy.start()
         else:
-            label.setText(text)
+            self._sync_busy.stop()
         self._apply_stale_level(label, notice)
         # The bar is also the comparison's entry point: a state that names pending
         # work invites the click that shows the plan (see ``eventFilter``).
@@ -588,10 +569,9 @@ class EventsMixin:
         notice = self._stale_notice
         if notice is not None:
             lines.append(self._stale_text(_STALE_DETAIL_KEYS[notice[0]], notice[1]))
-            panel = getattr(self, "_file_panel", None)
-            verified_at = panel.last_verified_at if panel is not None else None
+            verified_at = self._file_panel.last_verified_at
             if verified_at:
-                lines.append(tr("tip.stale_suffix").replace("{time}", format_absolute(verified_at)))
+                lines.append(trf("tip.stale_suffix", time=format_absolute(verified_at)))
         lines.append(tr("tip.sync_state"))
         if self._pending_inventory is not None:
             published, expected = self._pending_inventory
@@ -606,7 +586,7 @@ class EventsMixin:
                 name = names.get(cid) or _clean_label(cid[:8])
                 lines.append(f"{name}  ↓ {here} · ↑ {there}")
             if hidden:
-                lines.append(tr("roster.more").replace("{count}", str(hidden)))
+                lines.append(trf("roster.more", count=hidden))
         return "\n".join(lines)
 
     def _roster_names(self) -> dict[str, str]:
@@ -719,10 +699,9 @@ class EventsMixin:
                     self._deferred_peers = (connected, total)
                 elif not self._link_down:
                     self._set_sync_state("no_devices")
-            elif self._sync_state[0] == "no_devices":
+            elif self._sync_state[0] == "no_devices" and not self._link_down:
                 # A device joined: wait for its inventory before claiming one.
-                if not self._link_down:
-                    self._set_sync_state("checking")
+                self._set_sync_state("checking")
         if self._notifier:
             self._notify_peer_joined(connected, total)
         # Scoped op in progress: surface how many other devices are in reach.
@@ -749,7 +728,7 @@ class EventsMixin:
             shown, hidden = self._cap_roster_rows(ordered, dict.fromkeys(ordered, (0, 0, 0)))
             rows = [f"{names[cid]} · {_device_state_label(view.devices[cid])}" for cid in shown]
             if hidden:
-                rows.append(tr("roster.more").replace("{count}", str(hidden)))
+                rows.append(trf("roster.more", count=hidden))
         if view.state == "current":
             self._peers_label.setToolTip("\n".join(rows))
         elif view.state == "stale":
@@ -760,7 +739,7 @@ class EventsMixin:
 
     def _mark_group_roster_stale(self) -> None:
         """Label the last known roster as not current instead of silently fresh."""
-        view = getattr(self, "_group_roster", None)
+        view = self._group_roster
         if view is not None:
             stale = view.with_state("stale")
             self._group_roster = stale
@@ -805,8 +784,8 @@ class EventsMixin:
         known = view.known
 
         authority_instance = str(presence.get("authority_instance") or "")
-        previous_instance = getattr(self, "_presence_authority_instance", "")
-        previous_generation = getattr(self, "_presence_generation", 0)
+        previous_instance = self._presence_authority_instance
+        previous_generation = self._presence_generation
         stint_changed = bool(previous_instance) and authority_instance != previous_instance
         # Always refresh the fingerprint (an ``or`` would skip it on a stint
         # change and fake a membership change on the next snapshot).
@@ -863,7 +842,7 @@ class EventsMixin:
         Discovery-only and offline rows are hints, not admitted publishers:
         their churn must not invalidate a verified snapshot.
         """
-        previous = getattr(self, "_roster_fingerprint", None)
+        previous = self._roster_fingerprint
         current = frozenset(
             cid for cid, device in devices.items() if device.get("connection") == "connected"
         )
@@ -909,7 +888,7 @@ class EventsMixin:
         """
         if self._notifier is None:
             return
-        previous = getattr(self, "_notified_peers_total", 1)
+        previous = self._notified_peers_total
         self._notified_peers_total = max(1, total)
         if total > previous and total > 1:
             self._notifier.peer_joined(connected, total)
@@ -931,7 +910,7 @@ class EventsMixin:
             return
         self._group_label.setText(group)
         # Also update the remote label if p2p mode is active
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if is_p2p_enabled(s):
             if group:
                 self._remote_label.setText(group)
@@ -992,7 +971,7 @@ class EventsMixin:
         """
         if self._transfer_in_flight():
             return
-        if getattr(self, "_shown_status", "") == "transferring":
+        if self._shown_status == "transferring":
             self._render_status_label()
         deferred_status = self._deferred_link_status
         deferred_peers = self._deferred_peers
@@ -1008,9 +987,8 @@ class EventsMixin:
         if deferred_peers is not None:
             connected, total = deferred_peers
             self._peers_label.setText(f"{connected}/{total}")
-            if total <= 1:
-                if not self._link_down:
-                    self._set_sync_state("no_devices")
+            if total <= 1 and not self._link_down:
+                self._set_sync_state("no_devices")
 
     def _transfer_in_flight(self) -> bool:
         """True while the engine is moving bytes (not merely planning them).
@@ -1164,10 +1142,7 @@ class EventsMixin:
         """Handle real-time file transfer progress updates."""
         rel = self._rel_path(filepath)
         self._file_panel.update_transfer_progress(rel, bytes_transferred, total_bytes, op)
-        if (
-            getattr(self, "_shown_status", "") != "transferring"
-            and getattr(self, "_link_status", "") in _LINK_PENDING_STATUSES
-        ):
+        if self._shown_status != "transferring" and self._link_status in _LINK_PENDING_STATUSES:
             self._refresh_status_label()
 
     @Slot(str, str)
@@ -1220,9 +1195,7 @@ class EventsMixin:
         creates a directory outside a pass is applied at once. A scoped row from
         another comparison is discarded by its id.
         """
-        if comparison_id and (
-            not self._comparison_in_flight or comparison_id != self._comparison_id
-        ):
+        if not self._comparison_is_current(comparison_id):
             return
         base_path = self._local_path
         rel_path = dirpath
@@ -1266,21 +1239,11 @@ class EventsMixin:
         (``conflict_lost`` / ``conflict_won``) is surfaced as a warning.
         """
         if conflict_type == "conflict_lost":
-            msg = (
-                tr("notif.master_conflict_lost")
-                .replace("{cid}", peer_cid)
-                .replace("{ip}", peer_address)
-            )
+            msg = trf("notif.master_conflict_lost", cid=peer_cid, ip=peer_address)
         elif conflict_type == "conflict_won":
-            msg = (
-                tr("notif.master_conflict_won")
-                .replace("{cid}", peer_cid)
-                .replace("{ip}", peer_address)
-            )
+            msg = trf("notif.master_conflict_won", cid=peer_cid, ip=peer_address)
         else:  # takeover by a peer that prefers the primary role
-            msg = (
-                tr("notif.master_takeover").replace("{cid}", peer_cid).replace("{ip}", peer_address)
-            )
+            msg = trf("notif.master_takeover", cid=peer_cid, ip=peer_address)
             # The handover settles the contest: a conflict problem (if one was
             # reported) no longer holds.
             self._problems.clear_warning("master_conflict")
@@ -1326,7 +1289,7 @@ class EventsMixin:
             # what happened in the user's language.
             self._notifier.error(
                 tr("notif.error"),
-                tr("notif.transfer_failed_msg").replace("{file}", rel_path),
+                trf("notif.transfer_failed_msg", file=rel_path),
             )
 
     @Slot(str, str, int, float, str)
@@ -1402,10 +1365,10 @@ class EventsMixin:
         """
         if op == _SECURITY_OP_CONNECT:
             title = tr("notif.insecure_device_title")
-            msg = tr("notif.insecure_device_msg").replace("{device}", path or "?")
+            msg = trf("notif.insecure_device_msg", device=path or "?")
         else:
             title = tr("notif.security_rejected_title")
-            msg = tr("notif.security_rejected_msg").replace("{path}", path or "?")
+            msg = trf("notif.security_rejected_msg", path=path or "?")
         self._notify_warning(title, msg)
         detail = f" ({op}: {message})" if message else f" ({op})"
         self._append_desktop_log("WARNING", f"{msg}{detail}")
@@ -1443,13 +1406,12 @@ class EventsMixin:
         The engine is the single source of truth for what the cycle did: use its
         per-action counters instead of inferring the result from the event stream.
         """
-        failed = int((counters or {}).get("failed", 0) or 0)
+        payload = counters or {}
+        failed = int(payload.get("failed", 0) or 0)
         # A completed cycle is the last synchronization: stamp when it ran and
         # whether it worked, with the engine's own counters, so the bar, the
         # details card and the tray all report the same verdict.
-        self._record_cycle_outcome(
-            failed=failed, conflicts=int((counters or {}).get("conflicts", 0) or 0)
-        )
+        self._record_cycle_outcome(failed=failed, conflicts=int(payload.get("conflicts", 0) or 0))
         # A cycle that reports nothing failed leaves no failing transfer behind:
         # the engine's counters are the authoritative end-of-cycle verdict.
         if failed == 0:
@@ -1466,8 +1428,7 @@ class EventsMixin:
         self._problems.clear_warning("share_missing")
         was_scoped = self._selection_sync_active
         if was_scoped and self._selection_sync_phase == "run":
-            outcome, applied = _scoped_outcome(counters or {})
-            payload = counters or {}
+            outcome, applied = _scoped_outcome(payload)
             send_report = None
             if "send_accepted" in payload or "send_ignored" in payload:
                 send_report = (
@@ -1479,25 +1440,7 @@ class EventsMixin:
         # the value the client reported before its transfers.
         self._file_panel.refresh_share_size()
         if not was_scoped and self._preview_run_to_stop:
-            # An accepted "Preview changes" plan was applied: the run existed to
-            # answer that question, so it returns to the stopped state instead of
-            # staying up as a daemon (which would also change how the next
-            # Preview/Start behaves, without the user asking for it).
-            self._preview_run_to_stop = False
-            outcome, applied = _scoped_outcome(counters or {})
-            self._stop_preview_run()
-            # Same wording a scoped Send/Receive uses for the same verdict, so
-            # "applied N items" / "already up to date" reads identically.
-            if outcome == "failed":
-                self._append_desktop_log("WARNING", tr("sync.sel_failed_msg"))
-                self._report_result(tr("sync.sel_failed_msg"), success=False)
-            elif outcome == "done":
-                message = tr("preview_summary.summary_changes").format(count=applied)
-                self._append_desktop_log("INFO", message)
-                self._report_result(message)
-            else:
-                self._append_desktop_log("INFO", tr("preview.no_actions"))
-                self._report_result(tr("preview.no_actions"), success=False)
+            self._finish_preview_run(payload)
             return
         if not was_scoped and self._engine.is_running:
             self._mark_files_verified()
@@ -1509,6 +1452,29 @@ class EventsMixin:
             # one the user is deciding on.
             if not self._plan_dialog_open:
                 self._engine.preview()
+
+    def _finish_preview_run(self, payload: dict) -> None:
+        """End the run an accepted "Preview changes" plan existed for.
+
+        The run answered its question, so it returns to the stopped state instead
+        of staying up as a daemon (which would also change how the next
+        Preview/Start behaves, without the user asking for it). The verdict uses
+        the wording of a scoped Send/Receive, so "applied N items" / "already up
+        to date" reads identically.
+        """
+        self._preview_run_to_stop = False
+        outcome, applied = _scoped_outcome(payload)
+        self._stop_preview_run()
+        if outcome == "failed":
+            self._append_desktop_log("WARNING", tr("sync.sel_failed_msg"))
+            self._report_result(tr("sync.sel_failed_msg"), success=False)
+        elif outcome == "done":
+            message = tr("preview_summary.summary_changes").format(count=applied)
+            self._append_desktop_log("INFO", message)
+            self._report_result(message)
+        else:
+            self._append_desktop_log("INFO", tr("preview.no_actions"))
+            self._report_result(tr("preview.no_actions"), success=False)
 
     @Slot()
     def _on_files_added_on_disk(self) -> None:
@@ -1550,7 +1516,7 @@ class EventsMixin:
         action should do.
         """
         peer = peer_address or "?"
-        msg = tr("notif.duplicate_identity_msg").replace("{cid}", peer_cid).replace("{ip}", peer)
+        msg = trf("notif.duplicate_identity_msg", cid=peer_cid, ip=peer)
         self._problems.record_warning(
             "duplicate_identity", tr("notif.duplicate_identity_title"), msg
         )
@@ -1560,11 +1526,7 @@ class EventsMixin:
     @Slot(str, str)
     def _on_conflict_resolved(self, filepath: str, conflict_copy: str) -> None:
         """Handle a file conflict resolved by keeping the remote version."""
-        msg = (
-            tr("notif.conflict_resolved_msg")
-            .replace("{file}", filepath)
-            .replace("{conflict_copy}", conflict_copy)
-        )
+        msg = trf("notif.conflict_resolved_msg", file=filepath, conflict_copy=conflict_copy)
         if self._notifier:
             self._notifier.info(tr("notif.conflict_resolved_title"), msg)
         self._append_desktop_log("INFO", msg)
@@ -1687,7 +1649,7 @@ class EventsMixin:
     def _pass_from_superseded_stint(self) -> bool:
         """Whether the pass belongs to a stint or roster scope already replaced."""
         pass_stint = self._comparison_authority_instance
-        current = getattr(self, "_presence_authority_instance", "")
+        current = self._presence_authority_instance
         if bool(pass_stint) and bool(current) and pass_stint != current:
             return True
         if not bool(pass_stint):
@@ -1695,7 +1657,7 @@ class EventsMixin:
             # real stint to compare.
             return False
         pass_generation = self._comparison_generation
-        current_generation = getattr(self, "_presence_generation", None)
+        current_generation = self._presence_generation
         return (
             pass_generation is not None
             and current_generation is not None
@@ -1794,7 +1756,7 @@ class EventsMixin:
         self._pending_verdicts.clear()
         self._settled_during_comparison.clear()
         self._set_comparison_in_flight(True)
-        self._comparison_kind: str | None = kind
+        self._comparison_kind = kind
         self._comparison_id = (meta or {}).get("comparison_id")
         self._comparison_generation = (meta or {}).get("group_generation")
         # The serving stint this pass belongs to (serving passes only; a preview
@@ -1806,6 +1768,81 @@ class EventsMixin:
             self._set_sync_state("checking")
         self._update_menu_state()
 
+    def _clear_comparison_identity(self) -> None:
+        """Forget which comparison (and serving stint) the in-flight rows belong to."""
+        self._comparison_kind = None
+        self._comparison_id = None
+        self._comparison_generation = None
+        self._comparison_authority_instance = None
+
+    def _reset_comparison_state(self) -> None:
+        """Single owner of the comparison/plan bookkeeping defaults.
+
+        Used at construction, at the start of an engine run and when the process
+        ends: a comparison, an applied cycle's queue or a plan being prepared
+        cannot outlive the process that produced it. Attribute defaults only; the
+        panel mirror (``_set_comparison_in_flight``) is the caller's to refresh.
+        """
+        # A comparison (preview or serving pass) in flight keeps the manual check
+        # disabled until its end marker, so a click can never queue a second full
+        # re-hash behind the running one.
+        self._comparison_in_flight = False
+        self._clear_comparison_identity()
+        # The engine reported an error while it ran: a failed preview still emits
+        # its end marker, so only a clean one may claim a last check.
+        self._comparison_errored = False
+        self._plan_in_flight = False
+        self._plan_id = None
+        self._pending_verdicts = {}
+        self._settled_during_comparison = set()
+        # True from a dry-run start to its plan (progress toast and log marker).
+        self._preparing_plan = False
+        # True between an accepted "Preview changes" plan and its cycle: the run
+        # exists only to apply that plan, so a run that ended without its cycle
+        # must not make the next one stop after the first pass.
+        self._preview_run_to_stop = False
+
+    def _reset_session_state(self) -> None:
+        """Single owner of the defaults of what one engine process reports."""
+        self._ever_connected = False
+        # Notified once per loss: re-armed by the next "connected".
+        self._link_lost_notified = False
+        # The p2p role is unknown until the election event.
+        self._role_known = False
+        self._is_master = None
+        self._connected = False
+        self._peers_total = 0
+        self._peers_connected = 0
+        self._share_total_bytes = -1
+
+    def _reset_run_state(self) -> None:
+        """Single owner of the per-run defaults: a fresh engine run starts here.
+
+        Called from ``MainWindow.__init__`` and ``ActionsMixin._prepare_engine_run``
+        (widget refreshes stay with the latter).
+        """
+        self._reset_comparison_state()
+        self._reset_session_state()
+        self._comparison_seq = 0
+        self._plan_dialog_open = False
+        self._link_loss_pending = False
+        self._conn_reason_code = ""
+        self._conn_reason_override = ""
+        self._link_down = False
+        self._initial_reconcile_done = False
+        # A catch-up requested but not yet answered; credited only when its
+        # preview comes back.
+        self._pending_initial_reconcile = False
+        # The "nothing to sync" result of a dry-run is reported once per run.
+        self._dry_run_preview_reported = False
+        # Whether nobody is watching the dry-run in flight: decided again by each
+        # dry-run, not by the run's origin.
+        self._dry_run_unattended = False
+        self._last_scan_preview_at = 0.0
+        self._deferred_link_status = None
+        self._deferred_peers = None
+        self._sync_stamp = SyncStamp()
+
     def _set_comparison_in_flight(self, in_flight: bool) -> None:
         """Track a running comparison and mirror it into the file panel.
 
@@ -1814,9 +1851,7 @@ class EventsMixin:
         guard keeps the mixin usable on a host without a panel (test stubs).
         """
         self._comparison_in_flight = in_flight
-        panel = getattr(self, "_file_panel", None)
-        if panel is not None:
-            panel.set_comparing(in_flight)
+        self._file_panel.set_comparing(in_flight)
 
     def _finish_comparison(self) -> None:
         """Render the outcome of the preview this window requested.
@@ -1872,10 +1907,7 @@ class EventsMixin:
         """
         self._flush_verdicts()
         self._set_comparison_in_flight(False)
-        self._comparison_kind = None
-        self._comparison_id = None
-        self._comparison_generation = None
-        self._comparison_authority_instance = None
+        self._clear_comparison_identity()
         # A pass that classified nothing leaves the label at ``checking`` while
         # the inventory is still missing: that is a wait, not work, and the glyph
         # must stop here instead of animating for the whole wait. Any other state
@@ -1962,10 +1994,8 @@ class EventsMixin:
                 key = rel_path.rstrip("/")
                 mtime = 0.0
                 if self._local_path:
-                    try:
+                    with contextlib.suppress(OSError):
                         mtime = os.stat(os.path.join(self._local_path, key)).st_mtime
-                    except OSError:
-                        pass
                 self._file_panel.update_file_status(
                     rel_path,
                     status,
@@ -1987,10 +2017,23 @@ class EventsMixin:
         an untagged row keeps the direct-call behaviour.
         """
         if comparison_id:
-            return self._comparison_in_flight and comparison_id == self._comparison_id
-        if plan_id:
-            return self._plan_in_flight and (self._plan_id is None or plan_id == self._plan_id)
-        return True
+            return self._comparison_is_current(comparison_id)
+        return self._plan_is_current(plan_id)
+
+    def _comparison_is_current(self, comparison_id: str) -> bool:
+        """Whether an event tagged *comparison_id* belongs to the active comparison.
+
+        An untagged event (empty id) is always current.
+        """
+        return not comparison_id or (
+            self._comparison_in_flight and comparison_id == self._comparison_id
+        )
+
+    def _plan_is_current(self, plan_id: str) -> bool:
+        """Whether an event tagged *plan_id* belongs to the applied cycle's queue."""
+        return not plan_id or (
+            self._plan_in_flight and (self._plan_id is None or plan_id == self._plan_id)
+        )
 
     @Slot(str, str, int, int, int, int, str, str)
     def _on_file_status(
@@ -2022,12 +2065,8 @@ class EventsMixin:
         row is never dated with this front-end's clock.
         """
         rel_path = self._preview_path(filepath)
-        if plan_id:
-            if not self._plan_in_flight or (self._plan_id is not None and plan_id != self._plan_id):
-                return
-        if comparison_id:
-            if not self._comparison_in_flight or comparison_id != self._comparison_id:
-                return
+        if not (self._plan_is_current(plan_id) and self._comparison_is_current(comparison_id)):
+            return
         if self._plan_in_flight and not comparison_id:
             # The applied cycle's queue is not a comparison verdict: the row is
             # applied at once (``preview=True`` still keeps it from hiding a live
@@ -2109,9 +2148,7 @@ class EventsMixin:
         self, _reason: str, count: int, _size: int, comparison_id: str = ""
     ) -> None:
         """The plan dropped actions before emitting them (deletion policy)."""
-        if comparison_id and (
-            not self._comparison_in_flight or comparison_id != self._comparison_id
-        ):
+        if not self._comparison_is_current(comparison_id):
             return
         self._preview_stats.skipped_deletes = count
 
@@ -2120,9 +2157,7 @@ class EventsMixin:
         self, _reason: str, deletes: int, local: int, side: str, comparison_id: str = ""
     ) -> None:
         """The plan would trip the mass-deletion guard: say so before asking."""
-        if comparison_id and (
-            not self._comparison_in_flight or comparison_id != self._comparison_id
-        ):
+        if not self._comparison_is_current(comparison_id):
             return
         self._preview_stats.guard_deletes = deletes
         self._preview_stats.guard_local = local
@@ -2202,39 +2237,19 @@ class EventsMixin:
                 # No sync_complete arrived: the run ended without reporting a
                 # cycle, so there is nothing to claim as done.
                 self._finish_selection_sync("failed")
-        self._ever_connected = False
-        # Reset the p2p role too: the next process runs a fresh election.
-        self._role_known = False
-        self._is_master = None
-        self._connected = False
-        self._link_lost_notified = False
+        # Also resets the p2p role: the next process runs a fresh election.
+        self._reset_session_state()
         # A window still open belongs to the link of a process that no longer
         # exists: confirming it would announce a loss of a run already gone.
         self._cancel_link_loss_confirm()
-        # A dead process cannot finish its comparison: close the window so the
-        # manual check is not left disabled for the next run.
+        # A dead process cannot finish its comparison (nor produce or apply a
+        # plan, nor leave verdicts behind): close the window so the manual check
+        # is not left disabled for the next run.
+        self._reset_comparison_state()
         self._set_comparison_in_flight(False)
-        self._comparison_kind = None
-        self._comparison_errored = False
-        self._plan_in_flight = False
-        self._plan_id = None
-        # Its buffered verdicts belong to a run that no longer exists.
-        self._pending_verdicts.clear()
-        self._settled_during_comparison.clear()
         # Nor does its busy animation: stop it before the window shows the
         # disconnected state.
-        busy = getattr(self, "_sync_busy", None)
-        if busy is not None:
-            busy.stop()
-        # Nor can it produce the plan it was preparing.
-        self._preparing_plan = False
-        # Nor apply a plan: a run that ended without its cycle must not make the
-        # next one stop after the first pass.
-        self._preview_run_to_stop = False
-        self._peers_total = 0
-        self._peers_connected = 0
-        # The sync-set total belongs to the engine session; keep the scan local.
-        self._share_total_bytes = -1
+        self._sync_busy.stop()
         self._retranslate_role()
         self._render_share_size()
         # The run moved files: rescan so the local size is post-sync, not the
@@ -2257,7 +2272,7 @@ class EventsMixin:
         if desc == "crashed" and not self._user_stopped and not self._startup_failure_surfaced:
             self._notify_error(
                 tr("notif.error"),
-                tr("notif.process_crashed").replace("{code}", str(code)),
+                trf("notif.process_crashed", code=code),
             )
         elif not was_scoped and not self._user_stopped and self._problems.failure_count > 0:
             # The run ended with transfers still failing: one toast, whose count
@@ -2276,18 +2291,20 @@ class EventsMixin:
         """Handle shared path not found error."""
         self._engine.stop_and_wait()
         self._reset_ui_stopped()
-        self._append_desktop_log("WARNING", tr("notif.path_not_found_msg").replace("{path}", path))
-        msg = QMessageBox(self)
-        msg.setIcon(QMessageBox.Icon.Warning)
-        msg.setWindowTitle(tr("notif.error"))
-        msg.setText(tr("notif.path_not_found_msg").replace("{path}", path))
-        msg.setStandardButtons(QMessageBox.StandardButton.Open | QMessageBox.StandardButton.Close)
-        open_btn = msg.button(QMessageBox.StandardButton.Open)
-        open_btn.setText(tr("shares.share_settings"))
-        close_btn = msg.button(QMessageBox.StandardButton.Close)
-        close_btn.setText(tr("action.close"))
-        msg.setDefaultButton(QMessageBox.StandardButton.Open)
-        if msg.exec() == QMessageBox.StandardButton.Open:
+        message = trf("notif.path_not_found_msg", path=path)
+        self._append_desktop_log("WARNING", message)
+        msg, (open_btn, _close) = build_message_box(
+            self,
+            title=tr("notif.error"),
+            text=message,
+            buttons=[
+                MessageButton(tr("shares.share_settings"), QMessageBox.ButtonRole.AcceptRole),
+                MessageButton(tr("action.close"), QMessageBox.ButtonRole.RejectRole),
+            ],
+            default_index=0,
+        )
+        msg.exec()
+        if msg.clickedButton() is open_btn:
             self._open_shares(page=_SYNC_TAB_INDEX)
 
 
@@ -2319,11 +2336,11 @@ def _device_state_label(device: DevicePresence) -> str:
     return tr("state.connected")
 
 
-def _comparison_matches(owner: object, meta: dict | None, kind: str) -> bool:
-    """Whether an end marker belongs to the active comparison (stub-safe)."""
-    if getattr(owner, "_comparison_kind", None) != kind:
+def _comparison_matches(owner: EventsMixin, meta: dict | None, kind: str) -> bool:
+    """Whether an end marker belongs to the active comparison."""
+    if owner._comparison_kind != kind:
         return False
     if meta is None:
         return True
-    active = getattr(owner, "_comparison_id", None)
+    active = owner._comparison_id
     return active is None or meta.get("comparison_id") == active

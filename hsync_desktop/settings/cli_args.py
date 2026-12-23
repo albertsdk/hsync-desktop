@@ -10,19 +10,26 @@ and utility functions to read common settings.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import stat
 from pathlib import Path
 from typing import cast
 
-from hsync_common.defaults import HTTP_TIMEOUT_MAX
+from hsync_common.constants import RDV_TRANSPORTS
+from hsync_common.defaults import HTTP_TIMEOUT_MAX, MAX_CONCURRENT_TRANSFERS_MAX, TCP_PORT_MAX
 from hsync_common.format import bps_to_mbps, mbps_to_bps
 from hsync_common.models.trash import resolve_trash_settings
-from hsync_common.protocol.pairing import (
-    SYNC_DIRECTIONS,
+from hsync_common.path_validation import (
+    is_valid_bucket_name,
+    is_valid_group_name,
+    safe_resolve_path,
 )
+from hsync_common.protocol.pairing import SYNC_DIRECTIONS
+from hsync_common.protocol.tls_trust import TrustPolicy
 from PySide6.QtCore import QSettings
 
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_AUTO_APPLY,
     DEFAULT_AUTOTUNE,
@@ -37,6 +44,7 @@ from hsync_desktop.config import (
     DEFAULT_MASS_DELETE_GUARD,
     DEFAULT_MASS_DELETE_PERCENT,
     DEFAULT_MASS_DELETE_THRESHOLD,
+    DEFAULT_MAX_CONCURRENT_TRANSFERS,
     DEFAULT_MAX_INBOUND_SIZE,
     DEFAULT_MAX_WAIT,
     DEFAULT_MIN_FREE_DISK_SPACE,
@@ -46,6 +54,7 @@ from hsync_desktop.config import (
     DEFAULT_P2P_RENDEZVOUS_TRANSPORT,
     DEFAULT_P2P_SERVE_BLOCKS,
     DEFAULT_P2P_TRUST,
+    DEFAULT_RENDEZVOUS_TIMEOUT,
     DEFAULT_RESYNC_INTERVAL,
     DEFAULT_RETRY_DELAY,
     DEFAULT_SHOW_LOG_PANEL,
@@ -58,6 +67,8 @@ from hsync_desktop.config import (
     GUI_HTTP_TIMEOUT_MIN,
     GUI_MAX_WAIT_MIN,
     GUI_RETRY_DELAY_MIN,
+    MASS_DELETE_PERCENT_MAX,
+    MASS_DELETE_THRESHOLD_MAX,
     MAX_INBOUND_SIZE_MB_MAX,
     MAX_INBOUND_SIZE_MB_MIN,
     MAX_WAIT_MAX,
@@ -65,13 +76,15 @@ from hsync_desktop.config import (
     MIN_FREE_DISK_SPACE_MB_MIN,
     MIN_RESYNC_INTERVAL,
     NOTIFICATION_CATEGORIES,
+    RENDEZVOUS_TIMEOUT_MAX,
+    RENDEZVOUS_TIMEOUT_MIN,
     RESYNC_MAX,
     RETRY_DELAY_MAX,
-    SETTINGS_APP,
-    SETTINGS_ORG,
+    STABILITY_DELAY_AUTO,
     STABILITY_DELAY_MAX,
 )
 from hsync_desktop.settings.ignore_rules import extra_ignore_patterns
+from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM, detect_system_theme
 
 
 def secure_config_file() -> None:
@@ -86,23 +99,12 @@ def secure_config_file() -> None:
     """
     if os.name != "posix":
         return
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     s.sync()
     path = s.fileName()
-    try:
+    with contextlib.suppress(OSError):
         if path and os.path.exists(path):
             os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
-    except OSError:
-        pass
-
-
-from hsync_desktop.app_settings import is_p2p_enabled
-from hsync_desktop.settings.validators import (
-    _validate_bucket,
-    _validate_group_name,
-    _validate_path,
-)
-from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM, detect_system_theme
 
 
 class InvalidSubdirFilter(ValueError):
@@ -114,7 +116,7 @@ def _relative_subdir(raw: str) -> str | None:
 
     The engine's ``--subdir`` is bucket-relative (it prefixes bucket-relative
     paths), so an absolute value would silently match nothing; resolving it (as
-    ``_validate_path`` does) is wrong. A non-empty value that cannot be a
+    ``safe_resolve_path`` does) is wrong. A non-empty value that cannot be a
     bucket-relative directory raises ``InvalidSubdirFilter`` so the caller fails
     closed instead of widening the sync to the whole bucket. ``.`` and empty components
     are dropped, matching how the engine compares the path.
@@ -143,7 +145,7 @@ def build_hsync_args(local_path: str, force_dry_run: bool = False) -> list[str]:
     Raises:
         ValueError: If input validation fails.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     p2p_enabled = is_p2p_enabled(s)
     args: list[str] = ["p2p" if p2p_enabled else "server"]
     _append_target_args(args, s, local_path)
@@ -160,7 +162,7 @@ def _append_target_args(args: list[str], s: QSettings, local_path: str) -> None:
     """Append the bucket and the validated local path."""
     # Validate local_path - must be a valid directory
     if local_path:
-        validated_path = _validate_path(local_path)
+        validated_path = safe_resolve_path(local_path)
         if validated_path is None:
             raise ValueError(f"Invalid local path: {local_path}")
         # Additional check: path must exist and be a directory
@@ -170,10 +172,7 @@ def _append_target_args(args: list[str], s: QSettings, local_path: str) -> None:
     # Bucket – use default if not set
     bucket_raw = str(s.value("sync/bucket", DEFAULT_BUCKET, str))
     bucket = bucket_raw or DEFAULT_BUCKET
-    validated_bucket = _validate_bucket(bucket)
-    if validated_bucket is None:
-        validated_bucket = DEFAULT_BUCKET  # Fallback to safe default
-    args += ["-b", validated_bucket]
+    args += ["-b", bucket if is_valid_bucket_name(bucket) else DEFAULT_BUCKET]
 
     # Path (validated above)
     if local_path:
@@ -194,7 +193,7 @@ def _append_connection_args(args: list[str], s: QSettings, p2p_enabled: bool) ->
         ca_raw = str(s.value("connection/ca_cert", "", str))
         if ca_raw:
             # Only add if file exists and path is safe
-            ca_path = _validate_path(ca_raw, allow_absolute=True)
+            ca_path = safe_resolve_path(ca_raw, allow_absolute=True)
             if ca_path and Path(ca_path).exists():
                 args += ["--ca-cert", ca_path]
 
@@ -233,9 +232,9 @@ def _append_timing_args(args: list[str], s: QSettings) -> None:
     retry_delay = max(GUI_RETRY_DELAY_MIN, min(retry_delay, RETRY_DELAY_MAX))
     args += ["--retry-delay", str(retry_delay)]
 
-    stability_delay = cast(int, s.value("sync/stability_delay", 0, int))
-    stability_delay = max(0, min(stability_delay, STABILITY_DELAY_MAX))
-    if stability_delay > 0:
+    stability_delay = cast(int, s.value("sync/stability_delay", STABILITY_DELAY_AUTO, int))
+    stability_delay = max(STABILITY_DELAY_AUTO, min(stability_delay, STABILITY_DELAY_MAX))
+    if stability_delay > STABILITY_DELAY_AUTO:
         args += ["--stability-delay", str(stability_delay)]
 
     max_wait = cast(int, s.value("sync/max_wait", DEFAULT_MAX_WAIT, int))
@@ -285,7 +284,7 @@ def _append_sync_mode_args(
 
 def _append_filter_args(args: list[str], s: QSettings) -> None:
     """Append the subdirectory filter and extra ignore patterns."""
-    # ``--subdir`` is bucket-relative: resolving it (as _validate_path does)
+    # ``--subdir`` is bucket-relative: resolving it (as safe_resolve_path does)
     # would make the filter match nothing, so keep the value relative.
     subdir = _relative_subdir(str(s.value("sync/filter_path", "", str)))
     if subdir:
@@ -317,9 +316,14 @@ def _append_advanced_args(args: list[str], s: QSettings) -> None:
     # omitted so the engine keeps its own default/auto behaviour.
     if not s.value("advanced/autotune", DEFAULT_AUTOTUNE, bool):
         args.append("--no-autotune")
-    max_concurrent = cast(int, s.value("advanced/max_concurrent_transfers", 0, int))
-    max_concurrent = max(0, min(max_concurrent, 20))
-    if max_concurrent > 0:
+    max_concurrent = cast(
+        int,
+        s.value("advanced/max_concurrent_transfers", DEFAULT_MAX_CONCURRENT_TRANSFERS, int),
+    )
+    max_concurrent = max(
+        DEFAULT_MAX_CONCURRENT_TRANSFERS, min(max_concurrent, MAX_CONCURRENT_TRANSFERS_MAX)
+    )
+    if max_concurrent > DEFAULT_MAX_CONCURRENT_TRANSFERS:
         args += ["--max-concurrent-transfers", str(max_concurrent)]
 
     if not s.value("advanced/delta_enabled", DEFAULT_DELTA_ENABLED, bool):
@@ -340,26 +344,24 @@ def _append_advanced_args(args: list[str], s: QSettings) -> None:
     guard_threshold = cast(
         int, s.value("advanced/mass_delete_threshold", DEFAULT_MASS_DELETE_THRESHOLD, int)
     )
-    guard_threshold = max(0, min(guard_threshold, 1_000_000))
+    guard_threshold = max(0, min(guard_threshold, MASS_DELETE_THRESHOLD_MAX))
     args += ["--mass-delete-threshold", str(guard_threshold)]
     guard_percent = cast(
         int, s.value("advanced/mass_delete_percent", DEFAULT_MASS_DELETE_PERCENT, int)
     )
-    guard_percent = max(0, min(guard_percent, 100))
+    guard_percent = max(0, min(guard_percent, MASS_DELETE_PERCENT_MAX))
     args += ["--mass-delete-percent", str(guard_percent)]
 
 
 # P2P master trust policies the client accepts (ADR-0040). A stored value
 # outside this set comes from a hand-edited settings file and is dropped.
-_P2P_TRUST_POLICIES = frozenset({"auto", "ask", "strict"})
+_P2P_TRUST_POLICIES = frozenset({TrustPolicy.auto, TrustPolicy.ask, TrustPolicy.strict})
 
 
 def _append_p2p_args(args: list[str], s: QSettings, p2p_enabled: bool) -> None:
     """Append the p2p flags; a no-op in server mode."""
     # p2p
     if p2p_enabled:
-        from hsync_common.constants import RDV_TRANSPORTS
-
         # Transport selector (RFC 8305): how the client reaches every discovery
         # server. The shared vocabulary bounds a hand-edited settings value.
         transport = str(s.value("p2p/rendezvous_transport", DEFAULT_P2P_RENDEZVOUS_TRANSPORT, str))
@@ -367,14 +369,18 @@ def _append_p2p_args(args: list[str], s: QSettings, p2p_enabled: bool) -> None:
             transport = DEFAULT_P2P_RENDEZVOUS_TRANSPORT
         args += ["--rendezvous-transport", transport]
         port = cast(int, s.value("p2p/port", 0, int))
-        port = max(0, min(port, 65535))  # Valid port range
+        port = max(0, min(port, TCP_PORT_MAX))
         if port:
             args += ["--listen-port", str(port)]
 
         # Validate rendezvous timeout (the client names it peer-rendezvous-timeout,
         # so the peer-rendezvous surface is distinct from the rendezvous-server one).
-        rendezvous_timeout = cast(int, s.value("p2p/rendezvous_timeout", 10, int))
-        rendezvous_timeout = max(5, min(rendezvous_timeout, 60))
+        rendezvous_timeout = cast(
+            int, s.value("p2p/rendezvous_timeout", DEFAULT_RENDEZVOUS_TIMEOUT, int)
+        )
+        rendezvous_timeout = max(
+            RENDEZVOUS_TIMEOUT_MIN, min(rendezvous_timeout, RENDEZVOUS_TIMEOUT_MAX)
+        )
         args += ["--peer-rendezvous-timeout", str(rendezvous_timeout)]
 
         # p2p group: an optional partition key (the client's --group is optional;
@@ -383,8 +389,7 @@ def _append_p2p_args(args: list[str], s: QSettings, p2p_enabled: bool) -> None:
         # falls back to the default group (a fresh install seeds it in the UI).
         grp_raw = str(s.value("p2p/group", DEFAULT_GROUP, str)).strip()
         if grp_raw:
-            validated_grp = _validate_group_name(grp_raw)
-            args += ["--group", validated_grp or DEFAULT_GROUP]
+            args += ["--group", grp_raw if is_valid_group_name(grp_raw) else DEFAULT_GROUP]
 
         if s.value("p2p/prefer_master", False, bool):
             args.append("--prefer-master")
@@ -430,7 +435,7 @@ def _append_output_args(args: list[str], s: QSettings) -> None:
     # Validate logfile path
     logfile_raw = str(s.value("output/logfile", "", str))
     if logfile_raw:
-        validated_logfile = _validate_path(logfile_raw, allow_absolute=True)
+        validated_logfile = safe_resolve_path(logfile_raw, allow_absolute=True)
         if validated_logfile:
             args += ["--log-file", validated_logfile]
 
@@ -483,7 +488,7 @@ def build_selection_args(
 
 def get_theme_setting() -> str:
     """Return the raw theme preference: ``system``, ``light`` or ``dark``."""
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     return str(s.value("appearance/theme", THEME_SYSTEM, str))
 
 
@@ -497,20 +502,20 @@ def get_saved_theme() -> str:
 
 def get_saved_font_scale() -> str:
     """Return the saved global font scale ("standard" or "compact")."""
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     value = str(s.value("appearance/font_scale", DEFAULT_FONT_SCALE, str))
     return value if value in (FONT_SCALE_STANDARD, FONT_SCALE_COMPACT) else DEFAULT_FONT_SCALE
 
 
 def are_notifications_enabled() -> bool:
     """Return whether notifications are enabled."""
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     return bool(s.value("appearance/notifications", True, bool))
 
 
 def get_enabled_notification_categories() -> frozenset[str]:
     """Return the notification categories the user enabled (default: all)."""
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     return frozenset(
         category
         for category in NOTIFICATION_CATEGORIES
@@ -520,20 +525,20 @@ def get_enabled_notification_categories() -> frozenset[str]:
 
 def is_log_panel_visible() -> bool:
     """Return whether the log panel should be visible (default: hidden)."""
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     return bool(s.value("appearance/show_log", DEFAULT_SHOW_LOG_PANEL, bool))
 
 
 def set_log_panel_visible(visible: bool) -> None:
     """Persist the log panel visibility preference."""
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     s.setValue("appearance/show_log", bool(visible))
     s.sync()
 
 
 def is_auto_sync_enabled() -> bool:
     """Return whether auto-sync on startup is enabled (default: disabled)."""
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     return bool(s.value("sync/auto_sync", False, bool))
 
 
@@ -545,7 +550,7 @@ def is_auto_apply_enabled() -> bool:
     ``has_seen_plan_confirmation``), so this setting never removes the
     confirmation on a destructive run nor the one that introduces the dialog.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     return bool(s.value("sync/auto_apply", DEFAULT_AUTO_APPLY, bool))
 
 
@@ -556,13 +561,13 @@ def has_seen_plan_confirmation() -> bool:
     the first plan of the installation is always confirmed, so the default-on
     setting cannot hide what the dialog reports.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     return bool(s.value("ui/plan_confirmation_seen", False, bool))
 
 
 def mark_plan_confirmation_seen() -> None:
     """Record that the plan confirmation was shown (``has_seen_plan_confirmation``)."""
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     s.setValue("ui/plan_confirmation_seen", True)
 
 
@@ -572,7 +577,7 @@ def get_trash_enabled() -> bool:
     ``sync/trash_enabled`` is written by the share editor's switch; an
     installation that never saved it keeps honouring ``HSYNC_TRASH_ENABLED``.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     if s.contains("sync/trash_enabled"):
         return bool(s.value("sync/trash_enabled", True, bool))
     raw = os.environ.get("HSYNC_TRASH_ENABLED", "")
@@ -585,7 +590,7 @@ def get_trash_retention_days() -> int:
     ``sync/trash_retention`` is written by the share editor; the window is
     always at least one day, because "off" is the switch's job (ADR-0056).
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     try:
         days = cast(int, s.value("sync/trash_retention", DEFAULT_TRASH_RETENTION_DAYS, int))
     except (TypeError, ValueError):
@@ -599,7 +604,7 @@ def get_trash_max_size_gb() -> int:
     ``sync/trash_max_size_gb`` is written by the share editor; the client's
     ``--trash-max-size`` takes a size string, so this is emitted as ``NGB``.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     try:
         return max(cast(int, s.value("sync/trash_max_size_gb", DEFAULT_TRASH_MAX_SIZE_GB, int)), 0)
     except (TypeError, ValueError):
@@ -615,7 +620,7 @@ def trash_retention_days() -> int:
     ``HSYNC_TRASH_RETENTION_DAYS``, which the client reads too, then the shared
     default. ``0`` means "nothing is restorable": the trash is off.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     if s.contains("sync/trash_enabled"):
         return get_trash_retention_days() if get_trash_enabled() else 0
     if s.contains("sync/trash_retention"):
@@ -634,7 +639,7 @@ def is_simulation_mode() -> bool:
     nothing is transferred or deleted. Callers use it to skip the prompts and
     follow-ups that only make sense for a run that applies changes.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     return bool(s.value("sync/dry_run", False, bool))
 
 
@@ -645,7 +650,7 @@ def get_sync_direction() -> str:
     the direction a run applies and the direction the dialog states can never
     disagree.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     direction = str(s.value("sync/direction", DEFAULT_SYNC_DIRECTION, str))
     return direction if direction in SYNC_DIRECTIONS else DEFAULT_SYNC_DIRECTION
 
@@ -657,7 +662,7 @@ def get_deletion_policy() -> str:
     indicator can never disagree with the flag the engine actually receives.
     An unreadable value falls back to the product default.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     policy = str(s.value("sync/deletion_policy", DEFAULT_DELETION_POLICY, str))
     return policy if policy in DELETION_POLICIES else DEFAULT_DELETION_POLICY
 
@@ -669,41 +674,30 @@ BANDWIDTH_UPLOAD_KEY = "network/bandwidth_upload"
 BANDWIDTH_DOWNLOAD_KEY = "network/bandwidth_download"
 
 
+def _read_bandwidth_bps(s: QSettings, key: str) -> int | None:
+    """Return the cap stored under *key* in bytes/sec; a corrupt value is dropped."""
+    raw = s.value(key, None)
+    if raw is None:
+        return None
+    try:
+        # Through str first: QSettings may hand back a string or a float.
+        return mbps_to_bps(float(str(raw)))
+    except (ValueError, TypeError):
+        s.remove(key)
+        return None
+
+
 def get_bandwidth_limits() -> tuple[int | None, int | None]:
     """Return the saved bandwidth limits (upload, download) in bytes/sec.
 
     Returns:
         Tuple of (upload_bps, download_bps) where None means unlimited.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-    upload_raw = s.value(BANDWIDTH_UPLOAD_KEY, None)
-    download_raw = s.value(BANDWIDTH_DOWNLOAD_KEY, None)
-
-    upload: int | None = None
-    download: int | None = None
-
-    # Validate and convert from MB/s to bytes/s if stored as float
-    if upload_raw is not None:
-        try:
-            upload_val = float(
-                str(upload_raw)
-            )  # Convert to string first to handle weird QSettings values
-            upload = mbps_to_bps(upload_val)
-        except (ValueError, TypeError):
-            # Invalid stored value - remove and treat as unlimited
-            s.remove(BANDWIDTH_UPLOAD_KEY)
-
-    if download_raw is not None:
-        try:
-            download_val = float(
-                str(download_raw)
-            )  # Convert to string first to handle weird QSettings values
-            download = mbps_to_bps(download_val)
-        except (ValueError, TypeError):
-            # Invalid stored value - remove and treat as unlimited
-            s.remove(BANDWIDTH_DOWNLOAD_KEY)
-
-    return upload, download
+    s = app_settings()
+    return (
+        _read_bandwidth_bps(s, BANDWIDTH_UPLOAD_KEY),
+        _read_bandwidth_bps(s, BANDWIDTH_DOWNLOAD_KEY),
+    )
 
 
 def save_bandwidth_limits(upload_mbps: float | None, download_mbps: float | None) -> None:
@@ -713,15 +707,13 @@ def save_bandwidth_limits(upload_mbps: float | None, download_mbps: float | None
         upload_mbps: Upload limit in MB/s, or None for unlimited.
         download_mbps: Download limit in MB/s, or None for unlimited.
     """
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-    upload_bps = mbps_to_bps(upload_mbps)
-    if upload_bps is not None:
-        s.setValue(BANDWIDTH_UPLOAD_KEY, bps_to_mbps(upload_bps))
-    else:
-        s.remove(BANDWIDTH_UPLOAD_KEY)
-
-    download_bps = mbps_to_bps(download_mbps)
-    if download_bps is not None:
-        s.setValue(BANDWIDTH_DOWNLOAD_KEY, bps_to_mbps(download_bps))
-    else:
-        s.remove(BANDWIDTH_DOWNLOAD_KEY)
+    s = app_settings()
+    for key, mbps in (
+        (BANDWIDTH_UPLOAD_KEY, upload_mbps),
+        (BANDWIDTH_DOWNLOAD_KEY, download_mbps),
+    ):
+        bps = mbps_to_bps(mbps)
+        if bps is not None:
+            s.setValue(key, bps_to_mbps(bps))
+        else:
+            s.remove(key)

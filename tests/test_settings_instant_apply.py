@@ -264,13 +264,13 @@ class TestOpenWindowsFollowTheLanguage:
         assert dialog not in dialog_mod._OPEN_EDITORS
 
     def test_a_closed_preferences_window_leaves_the_registry(self, preferences):
-        import hsync_desktop.preferences.dialog as preferences_mod
+        open_windows = type(preferences).open_windows
 
-        assert preferences in preferences_mod._OPEN_WINDOWS
+        assert preferences in open_windows
 
         preferences.close()
 
-        assert preferences not in preferences_mod._OPEN_WINDOWS
+        assert preferences not in open_windows
 
 
 class TestClosingDoesNotRepeatItself:

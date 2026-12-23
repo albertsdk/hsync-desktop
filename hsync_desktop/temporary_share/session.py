@@ -21,6 +21,7 @@ Consumers: ``hsync_desktop.main_window.temporary_share``.
 from __future__ import annotations
 
 import codecs
+import contextlib
 import json
 import os
 import re
@@ -457,10 +458,8 @@ def _new_session(
         if owned_root is not None and owned_root.exists():
             _remove_tree(owned_root)
         if folder_created and folder.exists():
-            try:
+            with contextlib.suppress(OSError):
                 folder.rmdir()
-            except OSError:
-                pass
         raise
     return session
 
@@ -853,10 +852,8 @@ def _remove_created_folder(folder: Path, *, created: bool, owned: bool) -> None:
             sentinel.unlink()
         except OSError:
             return
-    try:
+    with contextlib.suppress(OSError):
         folder.rmdir()
-    except OSError:
-        pass
 
 
 def write_marker(
@@ -880,17 +877,13 @@ def write_marker(
         "display_label": session.display_label,
         "selection_mode": session.plan.selection_mode,
         "auto_end_after_sync": session.plan.auto_end_after_sync,
-        "receive_folder": str(session.plan.receive_folder) if session.plan.receive_folder else None,
         "created_at": session.created_at,
-        "creator_cid": session.creator_cid,
-        "creator_fingerprint": session.creator_fingerprint,
         "role": session.plan.role,
         "direction": session.plan.direction,
         # The reach the session was started with, so Continue does not quietly
         # downgrade a cross-network share to mDNS-only.
         "endpoints": list(session.plan.endpoints),
         "launch_phase": phase or _read_phase(session.marker_path) or "allocated",
-        "folder_identity": _identity(session.folder),
         "owned_identity": _identity(session.owned_root) if session.owned_root else None,
         "state_token": _read_state_token(session.state_dir),
     }
@@ -960,10 +953,7 @@ def cleanup_session(session: TemporaryShareSession, *, home: Path | None = None)
     staging = session.folder / f".hsync-import-{session.session_id}"
     if staging.exists() and not staging.is_symlink():
         _remove_tree(staging)
-    try:
-        session.marker_path.unlink()
-    except FileNotFoundError:
-        pass
+    session.marker_path.unlink(missing_ok=True)
     # Last, once the staging artifact is gone: judge the folder by what is left.
     remove_created_receive_folder(session)
 
@@ -971,11 +961,9 @@ def cleanup_session(session: TemporaryShareSession, *, home: Path | None = None)
 def adopt_recovered_session(
     orphan: OrphanedShare,
     *,
-    home: Path | None = None,
     cache_root: Path | None = None,
 ) -> TemporaryShareSession:
     """Rebuild a host session over a recovered folder/state with a fresh invite."""
-    del home
     if not orphan.continuable:
         raise UnsafeCleanup("the recovered share cannot be continued safely")
     from secrets import token_urlsafe
@@ -1018,10 +1006,7 @@ def adopt_recovered_session(
         folder_created=orphan.folder_created,
     )
     write_marker(session, phase="allocated")
-    try:
-        orphan.marker_path.unlink()
-    except FileNotFoundError:
-        pass
+    orphan.marker_path.unlink(missing_ok=True)
     return session
 
 
@@ -1052,10 +1037,7 @@ def cleanup_orphan(orphan: OrphanedShare, *, home: Path | None = None) -> None:
         _remove_tree(staging)
     if unsafe:
         return
-    try:
-        orphan.marker_path.unlink()
-    except FileNotFoundError:
-        pass
+    orphan.marker_path.unlink(missing_ok=True)
     # A receiving folder this record created goes away with the record while
     # nothing was received into it; a folder the user picked stays.
     _remove_created_folder(orphan.folder, created=orphan.folder_created, owned=orphan.folder_owned)

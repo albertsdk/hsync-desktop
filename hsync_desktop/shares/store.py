@@ -24,8 +24,8 @@ from hsync_common.time_utils import quarantine_timestamp
 from loguru import logger as log
 from PySide6.QtCore import QSettings
 
-from hsync_desktop.app_settings import is_p2p_enabled
-from hsync_desktop.config import DEFAULT_BUCKET, SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
+from hsync_desktop.config import DEFAULT_BUCKET
 from hsync_desktop.crypto import (
     CredentialStoreUnavailable,
     credential_ref,
@@ -77,7 +77,7 @@ class ShareStore:
     """CRUD over the saved shares plus the active-projection swap."""
 
     def __init__(self, settings: QSettings | None = None) -> None:
-        self._s = settings if settings is not None else QSettings(SETTINGS_ORG, SETTINGS_APP)
+        self._s = settings if settings is not None else app_settings()
 
     # ── blob IO ─────────────────────────────────────────────────────────────
     def _read(self) -> ShareBook | None:

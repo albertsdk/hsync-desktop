@@ -45,7 +45,7 @@ def _build_args(values: dict[str, Any], *, p2p: bool = False) -> list[str]:
     vals = dict(values)
     vals.setdefault("p2p/enabled", p2p)
     with (
-        patch.object(cli_args, "QSettings", lambda *a, **kw: _FakeQSettings(vals)),
+        patch.object(cli_args, "app_settings", lambda *a, **kw: _FakeQSettings(vals)),
         patch.object(cli_args, "get_bandwidth_limits", return_value=(None, None)),
     ):
         return cli_args.build_hsync_args(local_path="")
@@ -216,7 +216,7 @@ class TestBandwidthClamp:
         from hsync_desktop.settings import cli_args
 
         values: dict[str, Any] = {}
-        with patch.object(cli_args, "QSettings", lambda *a, **k: _FakeQSettings(values)):
+        with patch.object(cli_args, "app_settings", lambda *a, **k: _FakeQSettings(values)):
             cli_args.save_bandwidth_limits(1000.0, 5.0)
         assert values["network/bandwidth_upload"] == BANDWIDTH_MAX_MBPS
         assert values["network/bandwidth_download"] == 5.0
@@ -226,10 +226,80 @@ class TestBandwidthClamp:
         from hsync_desktop.settings import cli_args
 
         values = {"network/bandwidth_upload": 1000.0, "network/bandwidth_download": 5.0}
-        with patch.object(cli_args, "QSettings", lambda *a, **k: _FakeQSettings(values)):
+        with patch.object(cli_args, "app_settings", lambda *a, **k: _FakeQSettings(values)):
             upload, download = cli_args.get_bandwidth_limits()
         assert upload == BANDWIDTH_MAX_BPS
         assert download == 5 * 1024 * 1024
+
+    def test_a_corrupt_stored_cap_is_dropped_and_the_other_kept(self):
+        from hsync_desktop.settings import cli_args
+
+        values = {"network/bandwidth_upload": "fast", "network/bandwidth_download": 5.0}
+        with patch.object(cli_args, "app_settings", lambda *a, **k: _FakeQSettings(values)):
+            upload, download = cli_args.get_bandwidth_limits()
+        assert upload is None
+        assert download == 5 * 1024 * 1024
+        assert "network/bandwidth_upload" not in values
+
+    def test_saving_none_removes_the_cap(self):
+        from hsync_desktop.settings import cli_args
+
+        values: dict[str, Any] = {
+            "network/bandwidth_upload": 2.0,
+            "network/bandwidth_download": 3.0,
+        }
+        with patch.object(cli_args, "app_settings", lambda *a, **k: _FakeQSettings(values)):
+            cli_args.save_bandwidth_limits(None, 4.0)
+        assert "network/bandwidth_upload" not in values
+        assert values["network/bandwidth_download"] == 4.0
+
+
+class TestTunableBounds:
+    """Clamps and omissions that used to be literals next to the flag."""
+
+    def test_a_missing_stability_delay_emits_no_flag(self):
+        """Absent means the client default, not the dialog's ``DEFAULT_STABILITY_DELAY``."""
+        assert "--stability-delay" not in _build_args({})
+
+    def test_an_auto_stability_delay_emits_no_flag(self):
+        assert "--stability-delay" not in _build_args({"sync/stability_delay": 0})
+
+    def test_a_stored_stability_delay_is_clamped(self):
+        from hsync_desktop.config import STABILITY_DELAY_MAX
+
+        args = _build_args({"sync/stability_delay": 10_000})
+        assert _value_after(args, "--stability-delay") == str(STABILITY_DELAY_MAX)
+
+    def test_concurrent_transfers_are_capped_at_the_shared_maximum(self):
+        from hsync_common.defaults import MAX_CONCURRENT_TRANSFERS_MAX
+
+        args = _build_args({"advanced/max_concurrent_transfers": 500})
+        assert _value_after(args, "--max-concurrent-transfers") == str(MAX_CONCURRENT_TRANSFERS_MAX)
+        assert "--max-concurrent-transfers" not in _build_args({})
+
+    def test_the_rendezvous_timeout_is_clamped_to_the_spin_box_range(self):
+        from hsync_desktop.config import DEFAULT_RENDEZVOUS_TIMEOUT, RENDEZVOUS_TIMEOUT_MAX
+
+        assert _value_after(_build_args({}, p2p=True), "--peer-rendezvous-timeout") == str(
+            DEFAULT_RENDEZVOUS_TIMEOUT
+        )
+        args = _build_args({"p2p/rendezvous_timeout": 9999}, p2p=True)
+        assert _value_after(args, "--peer-rendezvous-timeout") == str(RENDEZVOUS_TIMEOUT_MAX)
+
+    def test_the_mass_delete_guard_values_are_clamped(self):
+        from hsync_desktop.config import MASS_DELETE_PERCENT_MAX, MASS_DELETE_THRESHOLD_MAX
+
+        args = _build_args(
+            {"advanced/mass_delete_threshold": 10**9, "advanced/mass_delete_percent": 400}
+        )
+        assert _value_after(args, "--mass-delete-threshold") == str(MASS_DELETE_THRESHOLD_MAX)
+        assert _value_after(args, "--mass-delete-percent") == str(MASS_DELETE_PERCENT_MAX)
+
+    def test_an_invalid_group_falls_back_to_the_default_group(self):
+        from hsync_desktop.config import DEFAULT_GROUP
+
+        args = _build_args({"p2p/group": "bad group"}, p2p=True)
+        assert _value_after(args, "--group") == DEFAULT_GROUP
 
 
 class TestSelectionInheritance:
@@ -244,7 +314,7 @@ class TestSelectionInheritance:
             "advanced/mass_delete_guard": False,
         }
         with (
-            patch.object(cli_args, "QSettings", lambda *a, **kw: _FakeQSettings(values)),
+            patch.object(cli_args, "app_settings", lambda *a, **kw: _FakeQSettings(values)),
             patch.object(cli_args, "get_bandwidth_limits", return_value=(None, None)),
             patch.object(cli_args, "build_hsync_args", wraps=cli_args.build_hsync_args) as _wrapped,
         ):

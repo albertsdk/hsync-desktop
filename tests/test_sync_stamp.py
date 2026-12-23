@@ -106,7 +106,7 @@ class TestPersistence:
     def test_a_stamp_survives_a_restart_for_the_same_share(self, settings, monkeypatch):
         import hsync_desktop.sync_stamp as module
 
-        monkeypatch.setattr(module, "QSettings", lambda *_a, **_k: settings)
+        monkeypatch.setattr(module, "app_settings", lambda: settings)
         stamp = SyncStamp(last_success_at=NOW, last_attempt_at=NOW, last_check_at=NOW)
 
         save_stamp(stamp, "/share")
@@ -117,7 +117,7 @@ class TestPersistence:
     def test_another_share_does_not_inherit_the_claim(self, settings, monkeypatch):
         import hsync_desktop.sync_stamp as module
 
-        monkeypatch.setattr(module, "QSettings", lambda *_a, **_k: settings)
+        monkeypatch.setattr(module, "app_settings", lambda: settings)
         save_stamp(SyncStamp(last_success_at=NOW), "/share")
 
         assert load_stamp("/elsewhere") == SyncStamp()
@@ -125,7 +125,7 @@ class TestPersistence:
     def test_the_engine_counters_survive_a_restart(self, settings, monkeypatch):
         import hsync_desktop.sync_stamp as module
 
-        monkeypatch.setattr(module, "QSettings", lambda *_a, **_k: settings)
+        monkeypatch.setattr(module, "app_settings", lambda: settings)
         stamp = SyncStamp()
         stamp.record_failure(when=NOW, failed=2, conflicts=1)
 

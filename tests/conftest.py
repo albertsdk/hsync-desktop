@@ -270,12 +270,7 @@ def dialog(qtbot, monkeypatch, settings):
 @pytest.fixture
 def preferences(qtbot, monkeypatch, settings):
     """A PreferencesDialog on the isolated store."""
-    import hsync_desktop.preferences.dialog as preferences_mod
-    import hsync_desktop.widgets.config_window as config_window_mod
-
     _patch_settings_qsettings(monkeypatch, settings)
-    monkeypatch.setattr(preferences_mod, "QSettings", lambda *a, **k: settings)
-    monkeypatch.setattr(config_window_mod, "QSettings", lambda *a, **k: settings)
     return make_preferences(qtbot)
 
 
@@ -300,7 +295,7 @@ def window(qtbot, monkeypatch, settings):
     # without this a cycle simulated by a test would write the host's own file.
     import hsync_desktop.sync_stamp as sync_stamp_module
 
-    monkeypatch.setattr(sync_stamp_module, "QSettings", lambda *a, **k: settings)
+    monkeypatch.setattr(sync_stamp_module, "app_settings", lambda: settings)
     _patch_all(monkeypatch, "find_hsync_binary", lambda: "/fake/hsync")
     # Recovery markers live in the user's real cache; a leftover session from a
     # manual run must not open a modal while a test builds the window.
@@ -376,7 +371,7 @@ def _restore_language(monkeypatch, tmp_path) -> Generator[None]:
 
     previous = i18n.get_language()
     store = QSettings(str(tmp_path / "language.ini"), QSettings.Format.IniFormat)
-    monkeypatch.setattr(i18n, "QSettings", lambda *a, **k: store)
+    monkeypatch.setattr(i18n, "app_settings", lambda *a, **k: store)
     yield
     i18n.set_language(previous)
 

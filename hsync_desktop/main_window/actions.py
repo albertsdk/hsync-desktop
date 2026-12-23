@@ -10,13 +10,13 @@ import os
 from typing import TYPE_CHECKING
 
 from hsync_common.format import bps_to_mbps
-from PySide6.QtCore import QSettings, Slot
+from PySide6.QtCore import Slot
 from PySide6.QtWidgets import (
     QCheckBox,
     QMessageBox,
 )
 
-from hsync_desktop.app_settings import is_p2p_enabled
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.bandwidth_dialog import BandwidthDialog
 from hsync_desktop.engine import (
     TrashListResult,
@@ -29,11 +29,10 @@ from hsync_desktop.engine import (
 )
 from hsync_desktop.file_panel.transfer_table import selection_subdir
 from hsync_desktop.foreground import app_in_foreground
-from hsync_desktop.i18n import tr
+from hsync_desktop.i18n import tr, trf
+from hsync_desktop.main_window._state import MainWindowState
 from hsync_desktop.preview_summary_dialog import PreviewStats, PreviewSummaryDialog
 from hsync_desktop.settings import (
-    SETTINGS_APP,
-    SETTINGS_ORG,
     build_selection_args,
     get_bandwidth_limits,
     get_sync_direction,
@@ -43,15 +42,15 @@ from hsync_desktop.settings import (
     mark_plan_confirmation_seen,
     trash_retention_days,
 )
-from hsync_desktop.sync_stamp import SyncStamp
 from hsync_desktop.trash_dialog import TrashDialog
-from hsync_desktop.widgets.dialogs import dialog_parent
+from hsync_desktop.widgets.dialogs import MessageButton, build_message_box, dialog_parent
+from hsync_desktop.widgets.open_path import open_local_path
 
 if TYPE_CHECKING:
     from hsync_desktop.engine.async_probe import AsyncCall, AsyncProbe
 
 
-class ActionsMixin:
+class ActionsMixin(MainWindowState):
     # Release update check (ADR-0048): the probe is created on first use, and
     # ``manual`` records whether the in-flight result answers a Help-menu click
     # or the opt-in startup check (the two render differently).
@@ -66,23 +65,8 @@ class ActionsMixin:
     # thread when the Sync menu opens (created on first use; None until then).
     _trash_call: AsyncCall | None
 
-    # Scoped Send/Receive target ``(subdir, direction)``; None when idle. Declared
-    # here so the composed ``MainWindow`` shares the optional type.
-    _pending_selection_sync: tuple[str, str] | None
     # Folder/row captured before the scoped op reloads the file panel.
     _selection_sync_view: tuple[str, str | None] | None
-    # p2p role state (unknown until the election event). Declared here so the
-    # composed ``MainWindow`` shares the optional type.
-    _role_known: bool
-    _is_master: bool | None
-    _connected: bool
-    # Comparison window and its outcome (see MainWindow.__init__).
-    _comparison_in_flight: bool
-    _comparison_errored: bool
-    # The engine reported a connection failure (see EventsMixin._link_down).
-    _link_down: bool
-    _sync_stamp: SyncStamp
-    _peers_total: int
 
     @Slot(object)
     def _on_file_selection_changed(self, _selection=None) -> None:
@@ -134,9 +118,7 @@ class ActionsMixin:
         self._act_file_send.setEnabled(selection_sync)
         self._act_file_receive.setEnabled(selection_sync)
         # Keep the temporary-share control lock after a selection change.
-        apply_temporary_lock = getattr(self, "_apply_temporary_lock", None)
-        if callable(apply_temporary_lock):
-            apply_temporary_lock()
+        self._apply_temporary_lock()
 
     # ── File menu action wrappers ─────────────────────────────────────────
     def _get_selected_transfers(self) -> list:
@@ -164,7 +146,7 @@ class ActionsMixin:
     def _menu_file_open_with(self) -> None:
         t = self._get_selected_transfer()
         if t and not t.filepath.endswith("/"):
-            self._file_panel._table._ctx_open_with(t)
+            self._file_panel._table.open_with(t)
 
     def _menu_file_copy_to(self) -> None:
         transfers = self._get_selected_transfers()
@@ -286,56 +268,20 @@ class ActionsMixin:
         ephemeral share name into the recent folder).
         """
         if persist_path:
-            QSettings(SETTINGS_ORG, SETTINGS_APP).setValue("path/local", local_path)
+            app_settings().setValue("path/local", local_path)
         # A new run clears stale run-scoped toasts but keeps persistent
         # error/warning toasts the user has not dismissed yet.
         self._clear_run_toast(across_runs=True)
         self._file_panel.load_local_files(local_path, restore_view=restore_view)
         self._user_stopped = False
-        self._ever_connected = False  # reset per engine process
-        self._link_lost_notified = False  # a new run has no lost link to report
         # No window from the previous run may announce a loss for this one.
         self._link_loss_timer.stop()
-        self._link_loss_pending = False
-        # A new run starts with no transport failure carried over.
-        self._conn_reason_code = ""
-        self._conn_reason_override = ""
-        self._link_down = False
         # The problems describe the run that reported them: a new one starts clean.
         self._problems.clear_all()
         self._p2p_enabled = is_p2p_enabled()
-        self._initial_reconcile_done = False
-        self._pending_initial_reconcile = False
-        self._dry_run_preview_reported = False
-        self._last_scan_preview_at = 0.0
-        # A fresh process starts with no comparison behind it and no presence yet.
-        self._comparison_in_flight = False
-        self._comparison_kind: str | None = None
-        self._comparison_seq = 0
-        self._plan_dialog_open = False
-        self._plan_in_flight = False
-        self._plan_id: str | None = None
-        self._comparison_errored = False
-        self._pending_verdicts: dict[str, tuple[str, int, int, int, int]] = {}
-        # Paths a terminal event settled while the current comparison ran: its
-        # stale plan must not downgrade them (see ``_flush_verdicts``).
-        self._settled_during_comparison: set[str] = set()
-        # No plan is pending application in a fresh process.
-        self._preview_run_to_stop = False
-        self._deferred_link_status: str | None = None
-        self._deferred_peers: tuple[int, int] | None = None
-        # No plan is being prepared: only _start_preview_run enters that state.
-        self._preparing_plan = False
-        # A new dry-run decides again whether anyone is watching it.
-        self._dry_run_unattended = False
-        self._sync_stamp = SyncStamp()
-        self._peers_total = 0
-        self._peers_connected = 0
-        # A fresh process runs a fresh p2p election: back to the neutral role.
-        self._role_known = False
-        self._is_master = None
-        self._connected = False
-        self._share_total_bytes = -1
+        # A fresh process starts with no comparison, no transport failure and no
+        # presence behind it, and runs a fresh p2p election.
+        self._reset_run_state()
         self._retranslate_role()
         self._render_share_size()
         if self._notifier:
@@ -481,11 +427,8 @@ class ActionsMixin:
                 # "Sent" alone would claim delivery to devices that ignore
                 # incoming files (they are upload-only themselves): name the
                 # split so the sender knows who really got the file.
-                message = (
-                    tr("sync.sel_sent_report_fmt")
-                    .replace("{count}", str(count))
-                    .replace("{accepted}", str(accepted))
-                    .replace("{ignored}", str(ignored))
+                message = trf(
+                    "sync.sel_sent_report_fmt", count=count, accepted=accepted, ignored=ignored
                 )
             self._report_result(message)
         # "cancelled" / "stopped": nothing to show.
@@ -493,11 +436,7 @@ class ActionsMixin:
     def _important_selection_outcome(self, title: str, message: str) -> None:
         """A modal dialog when the window is focused, otherwise a notification."""
         if self._is_window_foreground():
-            box = QMessageBox(self)
-            box.setIcon(QMessageBox.Icon.Warning)
-            box.setWindowTitle(title)
-            box.setText(title)
-            box.setInformativeText(message)
+            box, _ = build_message_box(self, title=title, text=title, informative_text=message)
             box.exec()
         elif self._notifier:
             self._notifier.warning(title, message, category="sync")
@@ -566,7 +505,7 @@ class ActionsMixin:
             else:
                 if args is None:
                     return
-                manual = build_manual_command(args, QSettings(SETTINGS_ORG, SETTINGS_APP))
+                manual = build_manual_command(args, app_settings())
         EngineCommandDialog(self._engine.last_launch, manual, self).exec()
 
     def _open_share_folder(self) -> None:
@@ -578,13 +517,10 @@ class ActionsMixin:
         vanished path leaves the entry disabled (see ``_update_menu_state``) and
         is a no-op if it is reached anyway.
         """
-        from PySide6.QtCore import QUrl
-        from PySide6.QtGui import QDesktopServices
-
         folder = self._local_path
         if not folder or not os.path.isdir(folder):
             return
-        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+        open_local_path(self, folder)
 
     # ── Release update check (ADR-0048) ──────────────────────────────────
 
@@ -704,31 +640,30 @@ class ActionsMixin:
         from hsync_desktop import __version__, release_assets, updates
         from hsync_desktop.docs_links import open_docs_link
 
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Information)
-        box.setWindowTitle(tr("updates.dialog_title"))
-        box.setText(
-            tr("updates.available_msg")
-            .replace("{latest}", latest)
-            .replace("{current}", __version__)
-        )
-        download = box.addButton(tr("updates.download"), QMessageBox.ButtonRole.AcceptRole)
-        later = box.addButton(tr("updates.later"), QMessageBox.ButtonRole.RejectRole)
-        box.setDefaultButton(later)
+        # A manual check is where the operator can turn the automatic one on; the
+        # startup check only reminds once per release.
         if manual:
-            # A manual check is where the operator can turn the automatic one on.
-            opt_in = QCheckBox(tr("updates.check_at_startup"), box)
+            opt_in = QCheckBox(tr("updates.check_at_startup"))
             opt_in.setChecked(updates.is_enabled())
-            box.setCheckBox(opt_in)
-            box.exec()
-            updates.set_enabled(opt_in.isChecked())
         else:
-            # The startup check only reminds once per release.
-            dismiss = QCheckBox(tr("updates.dont_remind"), box)
-            box.setCheckBox(dismiss)
-            box.exec()
-            if dismiss.isChecked():
-                updates.set_dismissed_version(latest)
+            opt_in = QCheckBox(tr("updates.dont_remind"))
+        box, (download, _later) = build_message_box(
+            self,
+            title=tr("updates.dialog_title"),
+            text=trf("updates.available_msg", latest=latest, current=__version__),
+            icon_name=QMessageBox.Icon.Information,
+            buttons=[
+                MessageButton(tr("updates.download"), QMessageBox.ButtonRole.AcceptRole),
+                MessageButton(tr("updates.later"), QMessageBox.ButtonRole.RejectRole),
+            ],
+            default_index=1,
+            checkbox=opt_in,
+        )
+        box.exec()
+        if manual:
+            updates.set_enabled(opt_in.isChecked())
+        elif opt_in.isChecked():
+            updates.set_dismissed_version(latest)
         if box.clickedButton() is download:
             open_docs_link(release_assets.package_url(latest))
 
@@ -736,14 +671,16 @@ class ActionsMixin:
         """Report that the running build is the newest release."""
         from hsync_desktop import updates
 
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Information)
-        box.setWindowTitle(tr("updates.dialog_title"))
-        box.setText(tr("updates.up_to_date_msg").replace("{current}", current))
-        box.addButton(QMessageBox.StandardButton.Ok)
-        opt_in = QCheckBox(tr("updates.check_at_startup"), box)
+        opt_in = QCheckBox(tr("updates.check_at_startup"))
         opt_in.setChecked(updates.is_enabled())
-        box.setCheckBox(opt_in)
+        box, _ = build_message_box(
+            self,
+            title=tr("updates.dialog_title"),
+            text=trf("updates.up_to_date_msg", current=current),
+            icon_name=QMessageBox.Icon.Information,
+            standard_buttons=QMessageBox.StandardButton.Ok,
+            checkbox=opt_in,
+        )
         box.exec()
         updates.set_enabled(opt_in.isChecked())
 
@@ -844,27 +781,6 @@ class ActionsMixin:
             # event does not finalize while this modal dialog is open.
             self._selection_sync_phase = "confirm"
 
-        upload_bps, download_bps = get_bandwidth_limits()
-        scope = ""
-        if selection and self._pending_selection_sync:
-            scope = self._preview_path(self._pending_selection_sync[0])
-        dlg = PreviewSummaryDialog(
-            self._preview_stats,
-            parent=self,
-            simulation=simulation,
-            download_bps=download_bps,
-            upload_bps=upload_bps,
-            # A scoped run has its own direction; reporting the persisted one
-            # would mislabel it (Send now is always upload-only).
-            direction=(
-                self._pending_selection_sync[1]
-                if self._pending_selection_sync
-                else get_sync_direction()
-            ),
-            scope=scope,
-            intent="preview" if preview_intent else "start",
-            trash_retention_days=trash_retention_days(),
-        )
         # The plan is on screen: *Apply changes that delete nothing* may skip the
         # next one. Any confirmation teaches, Preview included.
         mark_plan_confirmation_seen()
@@ -873,57 +789,84 @@ class ActionsMixin:
         # was built from may be applied. The app's own periodic refreshes are
         # suppressed for the same reason: they are not the user's decision.
         plan_seq = self._comparison_seq
+        accepted = self._run_plan_dialog(selection, simulation, preview_intent)
+        if not accepted:
+            self._cancel_plan(selection)
+        elif self._comparison_seq != plan_seq:
+            self._discard_stale_plan(selection)
+        else:
+            self._apply_confirmed_plan(selection, simulation)
+        self._is_dry_run_preview = False
+
+    def _run_plan_dialog(self, selection: bool, simulation: bool, preview_intent: bool) -> bool:
+        """Show the plan modally; True when the user confirmed it."""
+        upload_bps, download_bps = get_bandwidth_limits()
+        target = self._pending_selection_sync
+        dlg = PreviewSummaryDialog(
+            self._preview_stats,
+            parent=self,
+            simulation=simulation,
+            download_bps=download_bps,
+            upload_bps=upload_bps,
+            # A scoped run has its own direction; reporting the persisted one
+            # would mislabel it (Send now is always upload-only).
+            direction=target[1] if target else get_sync_direction(),
+            scope=self._preview_path(target[0]) if selection and target else "",
+            intent="preview" if preview_intent else "start",
+            trash_retention_days=trash_retention_days(),
+        )
         self._plan_dialog_open = True
         try:
             answer = dlg.exec()
         finally:
             self._plan_dialog_open = False
-        if answer == PreviewSummaryDialog.DialogCode.Accepted:
-            if self._comparison_seq != plan_seq:
-                message = tr("notif.engine_err_unknown")
-                self._append_desktop_log(
-                    "ERROR",
-                    "Discarding the confirmed plan: another comparison started while "
-                    f"its dialog was open ({message}).",
-                )
-                if selection:
-                    self._finish_selection_sync("failed")
-                elif self._is_dry_run_preview:
-                    self._stop_preview_run()
-                    self._report_result(message, success=False)
-                else:
-                    self._report_result(message, success=False)
-                self._is_dry_run_preview = False
-                return
-            if selection:
-                # Scoped Send/Receive: start the confirmed one-shot for real.
-                args = self._pending_selection_sync
-                if args:
-                    self._start_selection_run(*args)
-                else:
-                    self._finish_selection_sync("failed")
-            elif simulation:
-                # Preview-only run: report it and let the one-shot process exit.
-                self._append_desktop_log("INFO", tr("preview.simulation_no_changes"))
-                self._report_result(tr("preview.simulation_no_changes"), success=False)
+        return answer == PreviewSummaryDialog.DialogCode.Accepted
+
+    def _discard_stale_plan(self, selection: bool) -> None:
+        """Drop a confirmed plan another comparison invalidated while it was open."""
+        message = tr("notif.engine_err_unknown")
+        self._append_desktop_log(
+            "ERROR",
+            "Discarding the confirmed plan: another comparison started while "
+            f"its dialog was open ({message}).",
+        )
+        if selection:
+            self._finish_selection_sync("failed")
+            return
+        if self._is_dry_run_preview:
+            self._stop_preview_run()
+        self._report_result(message, success=False)
+
+    def _apply_confirmed_plan(self, selection: bool, simulation: bool) -> None:
+        """Carry out the plan the user confirmed."""
+        if selection:
+            # Scoped Send/Receive: start the confirmed one-shot for real.
+            args = self._pending_selection_sync
+            if args:
+                self._start_selection_run(*args)
             else:
-                # Send SYNC command — the running process will perform
-                # the actual sync without needing a restart.
-                self._engine.sync()
-                # A "Preview changes" run was started to answer a question, not
-                # to leave a daemon running: the plan it just applied ends the
-                # run (see ``_on_sync_completed``). An explicit Start keeps the
-                # documented continuous behaviour.
-                self._preview_run_to_stop = self._preview_intent == "preview"
-            self._is_dry_run_preview = False
+                self._finish_selection_sync("failed")
+        elif simulation:
+            # Preview-only run: report it and let the one-shot process exit.
+            self._append_desktop_log("INFO", tr("preview.simulation_no_changes"))
+            self._report_result(tr("preview.simulation_no_changes"), success=False)
         else:
-            if selection:
-                self._finish_selection_sync("cancelled")
-            elif self._is_dry_run_preview:
-                # Close/Cancel: the plan is not applied and the run ends.
-                self._stop_preview_run()
-            # If stdin preview, just close dialog - process keeps running
-            self._is_dry_run_preview = False
+            # Send SYNC command — the running process will perform
+            # the actual sync without needing a restart.
+            self._engine.sync()
+            # A "Preview changes" run was started to answer a question, not
+            # to leave a daemon running: the plan it just applied ends the
+            # run (see ``_on_sync_completed``). An explicit Start keeps the
+            # documented continuous behaviour.
+            self._preview_run_to_stop = self._preview_intent == "preview"
+
+    def _cancel_plan(self, selection: bool) -> None:
+        """The plan was declined: a scoped op is cancelled, a dry-run ends."""
+        if selection:
+            self._finish_selection_sync("cancelled")
+        elif self._is_dry_run_preview:
+            self._stop_preview_run()
+        # A stdin preview of a running session just closes: the process keeps running.
 
     def _stop_preview_run(self) -> None:
         """End a dry-run whose plan was not applied: nothing is changed."""
@@ -1013,9 +956,8 @@ class ActionsMixin:
         if dlg.exec() != BandwidthDialog.DialogCode.Accepted:
             return
         self._push_bandwidth_limits()
-        preferences = getattr(self, "_preferences_dialog", None)
-        if preferences is not None:
-            preferences.reload_bandwidth()
+        if self._preferences_dialog is not None:
+            self._preferences_dialog.reload_bandwidth()
 
     def _push_bandwidth_limits(self) -> None:
         """Hand the stored caps to a running sync, or log them for the next one."""

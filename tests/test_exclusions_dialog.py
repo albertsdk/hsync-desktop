@@ -19,7 +19,7 @@ from hsync_desktop.i18n import tr
 def _isolated_settings(tmp_path, monkeypatch):
     """Keep the Size-column width in a per-test store (no host QSettings leak)."""
     store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-    monkeypatch.setattr(exclusions_dialog_mod, "QSettings", lambda *a, **k: store)
+    monkeypatch.setattr(exclusions_dialog_mod, "app_settings", lambda *a, **k: store)
     return store
 
 

@@ -68,10 +68,8 @@ class TestSharedDefaultsAreAliases:
 
     def test_validation_bounds_are_the_shared_ones(self):
         """The GUI clamps to the same ranges the CLI validates against."""
-        assert config.RETRY_DELAY_MIN is defaults.RECONNECT_DELAY_MIN
         assert config.RETRY_DELAY_MAX is defaults.RECONNECT_DELAY_MAX
         assert config.STABILITY_DELAY_MAX is defaults.STABILITY_DELAY_MAX
-        assert config.MAX_WAIT_MIN is defaults.MAX_WAIT_TIMEOUT_MIN
         assert config.MAX_WAIT_MAX is defaults.MAX_WAIT_TIMEOUT_MAX
         assert config.RESYNC_MAX is defaults.RESYNC_MAX
         # The GUI bounds are the byte SSOT expressed in whole MB.
@@ -87,7 +85,8 @@ class TestUiResourceDefaults:
     _TIMING_SPINBOXES = {
         "maxWait": (config.GUI_MAX_WAIT_MIN, defaults.MAX_WAIT_TIMEOUT_MAX),
         "retryDelay": (config.GUI_RETRY_DELAY_MIN, defaults.RECONNECT_DELAY_MAX),
-        "stabilityDelay": (0, defaults.STABILITY_DELAY_MAX),
+        "stabilityDelay": (config.STABILITY_DELAY_AUTO, defaults.STABILITY_DELAY_MAX),
+        "rendezvousTimeout": (config.RENDEZVOUS_TIMEOUT_MIN, config.RENDEZVOUS_TIMEOUT_MAX),
     }
 
     def _spinbox(self, name: str) -> ET.Element:

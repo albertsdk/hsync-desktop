@@ -781,6 +781,26 @@ class TestCompletionEvidence:
         assert prompts == ["prompt"]
         window._temporary_session = None
 
+    def test_a_rename_alone_counts_as_content(self, window, tmp_path, monkeypatch):
+        """The same applied-action definition as a scoped run: renames move content too."""
+        self._prepare(window, tmp_path)
+        window._share_total_bytes = 0
+        window._temporary_last_counters = {"failed": 0, "renamed": 1}
+        prompts = []
+        monkeypatch.setattr(window, "_prompt_temporary_converged", lambda: prompts.append("prompt"))
+        window._maybe_prompt_temporary_completion()
+        assert prompts == ["prompt"]
+        window._temporary_session = None
+
+    def test_an_unconverged_remote_device_does_not_prompt(self, window, tmp_path, monkeypatch):
+        self._prepare(window, tmp_path)
+        window._group_devices["late"] = {"connection": "connected", "inventory": "published"}
+        prompts = []
+        monkeypatch.setattr(window, "_prompt_temporary_converged", lambda: prompts.append("prompt"))
+        window._maybe_prompt_temporary_completion()
+        assert prompts == []
+        window._temporary_session = None
+
     def test_empty_or_unknown_evidence_does_not_prompt(self, window, tmp_path, monkeypatch):
         self._prepare(window, tmp_path)
         prompts = []

@@ -12,13 +12,55 @@ window reopens at the size and on the page it was left on.
 
 from __future__ import annotations
 
+import contextlib
 import sys
+import weakref
+from typing import ClassVar
 
-from PySide6.QtCore import QByteArray, QSettings, Qt
+from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import QDialog, QWidget
 
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
+from hsync_desktop.i18n import register_language_callback
+
+
+class OpenWidgets:
+    """The widgets of one kind that are open right now, retranslated on a language change.
+
+    The set is weak, so a closed (or garbage-collected) widget drops out and a
+    per-widget i18n callback never keeps one alive. Members provide
+    ``_apply_translations``.
+    """
+
+    def __init__(self) -> None:
+        self._widgets: weakref.WeakSet[QWidget] = weakref.WeakSet()
+
+    def add(self, widget: QWidget) -> None:
+        """Track *widget* and (re-)arm the language hook.
+
+        ``register_language_callback`` ignores a callback it already holds, so
+        registering per widget is what re-arms the hook after a caller clears
+        the callback list (the tests do, between cases).
+        """
+        self._widgets.add(widget)
+        register_language_callback(self.retranslate)
+
+    def discard(self, widget: QWidget) -> None:
+        self._widgets.discard(widget)
+
+    def __contains__(self, widget: object) -> bool:
+        return widget in self._widgets
+
+    def retranslate(self) -> None:
+        """Retranslate every open widget (the language-change callback)."""
+        for widget in list(self._widgets):
+            try:
+                widget._apply_translations()  # type: ignore[attr-defined]
+            except RuntimeError:
+                # The C++ object is already gone (Qt tore it down without a
+                # close): the weak set drops it, the others still update.
+                continue
 
 
 def escape_closes(platform: str | None = None) -> bool:
@@ -32,8 +74,17 @@ class ConfigurationWindow(QDialog):
     ``state_key`` names the ``window/<state_key>_geometry`` and
     ``window/<state_key>_page`` entries. A subclass commits its pending values
     in ``commit_pending`` (called once, before the window closes) and reports
-    its page through ``current_page`` / ``restore_page``.
+    its page through ``current_page`` / ``restore_page``, and retranslates in
+    ``_apply_translations``: each subclass has its own ``open_windows`` registry,
+    which it joins once built (``open_windows.add(self)``) and which closing
+    leaves.
     """
+
+    open_windows: ClassVar[OpenWidgets]
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        cls.open_windows = OpenWidgets()
 
     def __init__(self, parent: QWidget | None, state_key: str) -> None:
         super().__init__(parent)
@@ -55,18 +106,16 @@ class ConfigurationWindow(QDialog):
 
     def restore_state(self) -> bool:
         """Restore the saved size and page; False when none was saved."""
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         page = s.value(self._settings_key("page"), None)
         if page is not None:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 self.restore_page(int(page))  # type: ignore[call-overload]
-            except (TypeError, ValueError):
-                pass
         geometry = s.value(self._settings_key("geometry"), None)
         return isinstance(geometry, QByteArray) and self.restoreGeometry(geometry)
 
     def _save_state(self) -> None:
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         s.setValue(self._settings_key("geometry"), self.saveGeometry())
         s.setValue(self._settings_key("page"), self.current_page())
         s.sync()
@@ -86,6 +135,7 @@ class ConfigurationWindow(QDialog):
         if self._committed:
             return
         self._committed = True
+        self.open_windows.discard(self)
         self.commit_pending()
         self._save_state()
 

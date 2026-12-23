@@ -14,7 +14,6 @@ is stored as it is made (``hsync_desktop/settings/instant_apply.py``).
 from __future__ import annotations
 
 import sys
-import weakref
 from functools import partial
 
 from hsync_common.format import bps_to_mbps
@@ -32,19 +31,17 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop import autostart, updates
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.config import (
     BANDWIDTH_MAX_MBPS,
     DEFAULT_FONT_SCALE,
     DEFAULT_NOTIFICATIONS,
-    DEFAULT_QUIET,
     DEFAULT_START_AT_LOGIN,
     DEFAULT_TOOLTIPS,
     DEFAULT_VERBOSE,
     FONT_SCALE_COMPACT,
     FONT_SCALE_STANDARD,
     NOTIFICATION_CATEGORIES,
-    SETTINGS_APP,
-    SETTINGS_ORG,
 )
 from hsync_desktop.deletion_risk import forget_acknowledgement
 from hsync_desktop.docs_links import PREFERENCES_GUIDES, open_docs_link
@@ -53,7 +50,6 @@ from hsync_desktop.i18n import (
     AUTO_LANGUAGE,
     SUPPORTED_LANGUAGES,
     auto_entry_label,
-    register_language_callback,
     set_language,
     tr,
 )
@@ -72,6 +68,8 @@ from hsync_desktop.settings.form_helpers import (
     _maybe_tip,
     _set_field_tooltip,
     _toggle_field,
+    apply_capability_gate,
+    refresh_capability_tooltips,
 )
 from hsync_desktop.settings.instant_apply import FieldSpec, SettingsApplier
 from hsync_desktop.settings.tab_builders import (
@@ -112,17 +110,6 @@ _PAGES = (
     ("settings.advanced", "preferences-other"),
 )
 
-_OPEN_WINDOWS: weakref.WeakSet[PreferencesDialog] = weakref.WeakSet()
-
-
-def _retranslate_open_windows() -> None:
-    """Retranslate every open Preferences window (a language-change callback)."""
-    for window in list(_OPEN_WINDOWS):
-        try:
-            window._apply_translations()
-        except RuntimeError:
-            continue
-
 
 class PreferencesDialog(ConfigurationWindow):
     """The application preferences, applied as they are edited."""
@@ -160,8 +147,7 @@ class PreferencesDialog(ConfigurationWindow):
         self._apply_translations()
         finalize_size(self)
         self.restore_state()
-        _OPEN_WINDOWS.add(self)
-        register_language_callback(_retranslate_open_windows)
+        self.open_windows.add(self)
 
     # ── build ───────────────────────────────────────────────────────────────
     def _build(self) -> None:
@@ -301,14 +287,9 @@ class PreferencesDialog(ConfigurationWindow):
     def _build_advanced(self, page: QWidget) -> None:
         vbox = self._page(page, ADVANCED_PAGE)
         self.verbose, self._lbl_verbose = _toggle_field(self, "verbose")
-        # Quiet mode stays hidden: the window parses the client's output for
-        # status updates, transfers and errors.
-        self.quiet, self._lbl_quiet = _toggle_field(self, "quiet")
         self._grp_logging = _group_box("settings.group.logging")
         form = QFormLayout(self._grp_logging)
         add_row(form, self._lbl_verbose, self.verbose)
-        add_row(form, self._lbl_quiet, self.quiet)
-        form.setRowVisible(self.quiet, False)
         vbox.addWidget(self._grp_logging)
         vbox.addStretch()
 
@@ -359,7 +340,6 @@ class PreferencesDialog(ConfigurationWindow):
         self.bandwidth_upload.setSpecialValueText(tr("settings.unlimited"))
         self.bandwidth_download.setSpecialValueText(tr("settings.unlimited"))
         self._lbl_verbose.setText(tr("settings.verbose"))
-        self._lbl_quiet.setText(tr("settings.quiet"))
         for link in self._help_links:
             set_help_link_text(link, "help.preferences")
         self._apply_tooltips()
@@ -384,14 +364,12 @@ class PreferencesDialog(ConfigurationWindow):
             (self.bandwidth_upload, "tip.bandwidth_upload"),
             (self.bandwidth_download, "tip.bandwidth_download"),
             (self.verbose, "tip.verbose"),
-            (self.quiet, "tip.quiet"),
         )
         for widget, key in rows:
             _maybe_tip(widget, key, tips)
         if not autostart.is_supported():
             _set_field_tooltip(self.start_at_login, tr("tip.start_at_login_unsupported"))
-        for unsupported in self._unsupported_widgets:
-            _set_field_tooltip(unsupported, tr("tip.capability_unsupported"))
+        refresh_capability_tooltips(self._unsupported_widgets)
 
     # ── navigation ──────────────────────────────────────────────────────────
     def current_page(self) -> int:
@@ -424,7 +402,7 @@ class PreferencesDialog(ConfigurationWindow):
 
     # ── load ────────────────────────────────────────────────────────────────
     def _load(self) -> None:
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         theme_index = self.theme_combo.findData(str(s.value("appearance/theme", THEME_SYSTEM, str)))
         self.theme_combo.setCurrentIndex(max(theme_index, 0))
         font_index = self.font_scale_combo.findData(
@@ -462,7 +440,6 @@ class PreferencesDialog(ConfigurationWindow):
         self.bandwidth_download.setValue(bps_to_mbps(download_bps))
 
         self.verbose.setChecked(bool(s.value("output/verbose", DEFAULT_VERBOSE, bool)))
-        self.quiet.setChecked(bool(s.value("output/quiet", DEFAULT_QUIET, bool)))
 
     def _apply_capabilities(self) -> None:
         """Disable a cap the binary cannot honour (union of the subcommands)."""
@@ -475,10 +452,7 @@ class PreferencesDialog(ConfigurationWindow):
         ):
             if supports_cli_option(doc, flag, subcommand=None):
                 continue
-            self._unsupported_widgets.add(widget)
-            widget.setEnabled(False)
-            label.setEnabled(False)
-            _set_field_tooltip(widget, tr("tip.capability_unsupported"))
+            apply_capability_gate(widget, label, self._unsupported_widgets)
 
     # ── gating, prompts, actions ────────────────────────────────────────────
     def _set_notification_categories_enabled(self, enabled: bool) -> None:
@@ -497,7 +471,7 @@ class PreferencesDialog(ConfigurationWindow):
         """
         if not checked or self.show_log_panel.isChecked():
             return
-        logfile = str(QSettings(SETTINGS_ORG, SETTINGS_APP).value("output/logfile", "", str))
+        logfile = str(app_settings().value("output/logfile", "", str))
         if logfile.strip():
             return
         if confirm(
@@ -515,7 +489,7 @@ class PreferencesDialog(ConfigurationWindow):
         Showing a warning again cannot destroy anything, so nothing is
         confirmed first.
         """
-        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        settings = app_settings()
         forget_acknowledgement(settings)
         settings.sync()
         QMessageBox.information(
@@ -525,7 +499,7 @@ class PreferencesDialog(ConfigurationWindow):
     # ── persistence ─────────────────────────────────────────────────────────
     def _persist(self, area: str) -> None:
         """Write one area's keys to the application settings."""
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         {
             "appearance": self._persist_appearance,
             "notifications": self._persist_notifications,
@@ -563,7 +537,6 @@ class PreferencesDialog(ConfigurationWindow):
 
     def _persist_output(self, s: QSettings) -> None:
         s.setValue("output/verbose", self.verbose.isChecked())
-        s.setValue("output/quiet", self.quiet.isChecked())
 
     def _commit_start_at_login(self) -> None:
         """Register/unregister the OS login item to match the switch.
@@ -596,31 +569,39 @@ class PreferencesDialog(ConfigurationWindow):
         self._persist("appearance")
 
     def _build_apply_table(self) -> list[FieldSpec]:
-        appearance = partial(self._persist, "appearance")
-        notifications = partial(self._persist, "notifications")
-        specs = [
-            FieldSpec((self.lang_combo,), "appearance", appearance),
-            FieldSpec((self.theme_combo,), "appearance", appearance),
-            FieldSpec((self.font_scale_combo,), "appearance", appearance),
-            FieldSpec((self.tooltips_enabled,), "appearance", appearance),
-            FieldSpec((self.show_log_panel,), "appearance", appearance),
-            FieldSpec((self.update_check,), "appearance", appearance),
+        # Plain switches and combos commit on their own signal, so one spec
+        # per area carries every control that persists through the same writer.
+        return [
+            FieldSpec(
+                (
+                    self.lang_combo,
+                    self.theme_combo,
+                    self.font_scale_combo,
+                    self.tooltips_enabled,
+                    self.show_log_panel,
+                    self.update_check,
+                ),
+                "appearance",
+                partial(self._persist, "appearance"),
+            ),
             # The OS login item is written first, so a refused write never
             # reaches the preferences.
             FieldSpec((self.start_at_login,), "appearance", self._commit_start_at_login),
-            FieldSpec((self.notifications_enabled,), "notifications", notifications),
+            FieldSpec(
+                (
+                    self.notifications_enabled,
+                    *(toggle for toggle, _label in self.notification_toggles.values()),
+                ),
+                "notifications",
+                partial(self._persist, "notifications"),
+            ),
             FieldSpec(
                 (self.bandwidth_upload, self.bandwidth_download),
                 "network",
                 partial(self._persist, "network"),
             ),
-            FieldSpec((self.verbose, self.quiet), "output", partial(self._persist, "output")),
+            FieldSpec((self.verbose,), "output", partial(self._persist, "output")),
         ]
-        specs.extend(
-            FieldSpec((toggle,), "notifications", notifications)
-            for toggle, _label in self.notification_toggles.values()
-        )
-        return specs
 
     @Slot(str)
     def _on_applied(self, area: str) -> None:
@@ -645,4 +626,3 @@ class PreferencesDialog(ConfigurationWindow):
 
     def commit_pending(self) -> None:
         self._applier.flush()
-        _OPEN_WINDOWS.discard(self)

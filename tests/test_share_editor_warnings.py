@@ -258,7 +258,7 @@ class TestPreferMasterLiveWarning:
         s = _settings(tmp_path)
         s.setValue("sync/direction", "upload-only")
         s.setValue("p2p/prefer_master", True)
-        monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: s)
+        monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: s)
 
         dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)

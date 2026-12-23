@@ -228,10 +228,7 @@ def _linux_registered() -> bool:
 
 
 def _linux_remove() -> None:
-    try:
-        _linux_entry_path().unlink()
-    except FileNotFoundError:
-        pass
+    _linux_entry_path().unlink(missing_ok=True)
 
 
 # ── macOS ────────────────────────────────────────────────────────────────────
@@ -256,10 +253,7 @@ def _macos_write() -> None:
 
 
 def _macos_remove() -> None:
-    try:
-        _macos_plist_path().unlink()
-    except FileNotFoundError:
-        pass
+    _macos_plist_path().unlink(missing_ok=True)
 
 
 def _macos_registered() -> bool:

@@ -11,11 +11,10 @@ import os
 import sys
 from typing import TYPE_CHECKING
 
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.config import (
     APP_DISPLAY_NAME,
     MINIMIZED_FLAG,
-    SETTINGS_APP,
-    SETTINGS_ORG,
 )
 
 if TYPE_CHECKING:
@@ -225,7 +224,6 @@ def main(argv: list[str] | None = None) -> int:
 
     _harden_linux_gsettings()
 
-    from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
     from hsync_desktop import __version__
@@ -350,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
     # activation signal above.
     if not start_minimized:
         activate_window()
-        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        settings = app_settings()
         if _should_show_splash(settings):
             settings.setValue("ui/splash_shown", True)
             settings.sync()

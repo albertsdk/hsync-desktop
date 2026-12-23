@@ -16,6 +16,7 @@ from pathlib import Path
 
 from hsync_common.constants import SERVER_DEFAULT_PORT
 from hsync_common.endpoint import normalize_endpoint_list, normalize_server_url
+from hsync_common.protocol.tls_trust import TrustPolicy
 from hsync_common.tls_context import unverified_ssl_context, verified_ssl_context
 
 __all__ = [
@@ -25,13 +26,10 @@ __all__ = [
     "normalize_server_endpoint",
 ]
 
-# The client's server-mode default port (hsync_common SSOT): the server field
-# carries only the address, so a bare host implies this port.
-
 # Trust policies that trust the fingerprint rather than the chain. A probe
 # cannot answer the client's terminal prompt, so it connects without chain
 # validation in these modes (the real client still enforces the pin).
-_FINGERPRINT_POLICIES = frozenset({"ask", "accept-new", "strict"})
+_FINGERPRINT_POLICIES = frozenset({TrustPolicy.ask, TrustPolicy.accept_new, TrustPolicy.strict})
 
 
 def normalize_server_endpoint(raw: str) -> str | None:
@@ -69,7 +67,7 @@ def build_probe_ssl_context(
     policy (``ask``/``accept-new``/``strict``) trusts the fingerprint rather
     than the chain, and ``chain`` uses the default CA.
     """
-    if insecure or trust_policy == "none":
+    if insecure or trust_policy == TrustPolicy.none:
         return unverified_ssl_context()
     if ca_cert and Path(ca_cert).exists():
         return verified_ssl_context(ca_cert)

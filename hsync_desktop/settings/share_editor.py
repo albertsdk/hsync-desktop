@@ -14,7 +14,6 @@ credential_dialogs.py and the .hsyncignore editor in hsyncignore_dialog.py.
 from __future__ import annotations
 
 import ssl
-import weakref
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -30,8 +29,9 @@ from hsync_common.protocol.rdv_tokens import (
     WeakGroupPassphrase,
     validate_group_passphrase,
 )
+from hsync_common.protocol.tls_trust import TrustPolicy
 from hsync_common.tls_context import unverified_ssl_context
-from PySide6.QtCore import QSettings, QTimer, Signal, SignalInstance, Slot
+from PySide6.QtCore import QTimer, Signal, SignalInstance, Slot
 from PySide6.QtGui import QAction, QKeySequence, QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -48,64 +48,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop.app_settings import is_p2p_enabled
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.config import (
-    DEFAULT_AUTO_APPLY,
-    DEFAULT_AUTO_SYNC,
-    DEFAULT_AUTOTUNE,
     DEFAULT_BUCKET,
-    DEFAULT_CA_CERT,
     DEFAULT_COMPRESSION_ENABLED,
-    DEFAULT_CONTINUOUS,
     DEFAULT_DELETION_POLICY,
-    DEFAULT_DELTA_ENABLED,
-    DEFAULT_DELTA_MIN_FILE_SIZE_KB,
-    DEFAULT_DELTA_MIN_FILE_SIZE_P2P_KB,
-    DEFAULT_DRY_RUN,
-    DEFAULT_FILTER_PATH,
-    DEFAULT_GROUP,
-    DEFAULT_HTTP_TIMEOUT,
-    DEFAULT_IGNORE_PATTERNS,
-    DEFAULT_INSECURE,
-    DEFAULT_LOGFILE,
-    DEFAULT_MASS_DELETE_GUARD,
-    DEFAULT_MASS_DELETE_PERCENT,
-    DEFAULT_MASS_DELETE_THRESHOLD,
-    DEFAULT_MAX_CONCURRENT_TRANSFERS,
-    DEFAULT_MAX_INBOUND_SIZE,
-    DEFAULT_MAX_WAIT,
-    DEFAULT_MIN_FREE_DISK_SPACE,
-    DEFAULT_NEVER_MASTER,
     DEFAULT_NO_COMPRESSION,
-    DEFAULT_NTP_HOSTS,
-    DEFAULT_P2P_FETCH_FROM_PEERS,
     DEFAULT_P2P_KEY,
-    DEFAULT_P2P_NO_MDNS,
-    DEFAULT_P2P_PEER_READ_CAP,
-    DEFAULT_P2P_PEER_SOURCES_MAX,
-    DEFAULT_P2P_PORT,
-    DEFAULT_P2P_PUBLISH_INVENTORY,
     DEFAULT_P2P_RENDEZVOUS,
-    DEFAULT_P2P_RENDEZVOUS_TRANSPORT,
-    DEFAULT_P2P_RENDEZVOUS_TRUST,
-    DEFAULT_P2P_SERVE_BLOCKS,
-    DEFAULT_P2P_TRUST,
-    DEFAULT_P2P_UPNP_ENABLED,
-    DEFAULT_PREFER_MASTER,
-    DEFAULT_RENDEZVOUS_TIMEOUT,
-    DEFAULT_RESYNC_INTERVAL,
-    DEFAULT_RETRY_DELAY,
-    DEFAULT_SERVER_TRUST,
-    DEFAULT_STABILITY_DELAY,
     DEFAULT_SYNC_DIRECTION,
-    DEFAULT_TRASH_ENABLED,
-    DEFAULT_TRASH_MAX_SIZE_GB,
     DEFAULT_TRASH_RETENTION_DAYS,
     DELETION_POLICIES,
     GUI_HTTP_TIMEOUT_MIN,
     MIN_RESYNC_INTERVAL,
-    SETTINGS_APP,
-    SETTINGS_ORG,
 )
 from hsync_desktop.credential_store_ui import warn_credential_store_unavailable
 from hsync_desktop.crypto import (
@@ -137,7 +92,7 @@ from hsync_desktop.engine.server_trust_probe import (
     REASON_TRUST_MISSING,
     REASON_TRUST_PIN_FAILED,
 )
-from hsync_desktop.i18n import register_language_callback, tr
+from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon
 from hsync_desktop.probe_messages import probe_reason_text
 from hsync_desktop.settings.cli_args import _relative_subdir, secure_config_file
@@ -145,6 +100,8 @@ from hsync_desktop.settings.credential_dialogs import GroupKeyDialog, resolve_gr
 from hsync_desktop.settings.form_helpers import (
     _maybe_tip,
     _set_field_tooltip,
+    apply_capability_gate,
+    refresh_capability_tooltips,
 )
 from hsync_desktop.settings.hsyncignore_dialog import HsyncIgnoreEditorDialog
 from hsync_desktop.settings.instant_apply import (
@@ -154,6 +111,7 @@ from hsync_desktop.settings.instant_apply import (
     SettingsApplier,
 )
 from hsync_desktop.settings.reset_state_dialog import ResetStateDialog
+from hsync_desktop.settings.share_bindings import Binding, load_bindings, store_bindings
 from hsync_desktop.settings.tab_builders import (
     align_toggles_trailing,
     build_advanced_tab,
@@ -172,10 +130,7 @@ from hsync_desktop.settings.tab_indices import (
 )
 from hsync_desktop.settings.tab_layout import (
     apply_label_column,
-    reorganize_advanced_tab,
-    reorganize_connection_tab,
     reorganize_deleted_files_tab,
-    reorganize_sync_tab,
 )
 from hsync_desktop.settings.tab_translations import apply_translations
 from hsync_desktop.settings.text_format import format_csv, format_csv_typing, format_text
@@ -183,6 +138,7 @@ from hsync_desktop.shares.target import ShareTarget
 from hsync_desktop.trusted_keys import TrustedKeysDialog
 from hsync_desktop.ui.loader import load_ui_widget
 from hsync_desktop.widgets.accessibility import label_icon_button
+from hsync_desktop.widgets.config_window import OpenWidgets
 from hsync_desktop.widgets.dialogs import confirm
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.rendezvous_suggestions import refresh_suggestions_tooltip
@@ -214,21 +170,10 @@ def _populate_combo(combo: QComboBox, options: tuple[tuple[str, str], ...]) -> N
         combo.blockSignals(previous)
 
 
-# Editors that are open right now. A language change retranslates them, and the
-# weak set forgets a closed (or garbage-collected) editor: a strong per-editor
-# i18n callback would keep every editor alive and retranslate it on each change.
-_OPEN_EDITORS: weakref.WeakSet[ShareEditor] = weakref.WeakSet()
-
-
-def _retranslate_open_editors() -> None:
-    """Retranslate every open share editor (an i18n language-change callback)."""
-    for editor in list(_OPEN_EDITORS):
-        try:
-            editor._apply_translations()
-        except RuntimeError:
-            # The C++ object is already gone (Qt tore it down without
-            # ``close_editor``): the weak set drops it, the others still update.
-            continue
+# Editors that are open right now: a language change retranslates them, and the
+# registry forgets a closed (or garbage-collected) editor, which a strong
+# per-editor i18n callback would keep alive.
+_OPEN_EDITORS = OpenWidgets()
 
 
 class ShareEditor(QWidget):
@@ -275,9 +220,7 @@ class ShareEditor(QWidget):
         self._engine_running = engine_running
         self._applied_ntp_hosts = applied_ntp_hosts
         # ``ui/show_advanced`` is app-wide: the Shares window owns its switch.
-        self._show_advanced = bool(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value("ui/show_advanced", False, bool)
-        )
+        self._show_advanced = bool(app_settings().value("ui/show_advanced", False, bool))
         # Controls gated off by the binary's capabilities; never re-enabled
         # by the p2p-mode or connection-active state machines.
         self._unsupported_widgets: set[QWidget] = set()
@@ -338,6 +281,7 @@ class ShareEditor(QWidget):
         self._running_changed: SignalInstance | None = None
 
         self._load_ui()
+        self._bindings = self._build_bindings()
         self.load()  # Load saved values BEFORE connecting signals
         self._connect_signals()  # Connect signals AFTER loading to avoid spurious events
         self._apply_capabilities()  # Gate controls the binary does not support
@@ -359,7 +303,7 @@ class ShareEditor(QWidget):
         # The loaded values are the baseline: the close-time flush skips them.
         self._applier.mark_applied()
         # A live language change retranslates this editor while it stays open.
-        self._join_language_callbacks()
+        _OPEN_EDITORS.add(self)
         # The active share's folder may be syncing: its connection-critical
         # fields follow the engine's run state live. Another share is never
         # locked by the active share's sync.
@@ -442,10 +386,10 @@ class ShareEditor(QWidget):
         _populate_combo(
             self.p2p_rendezvous_trust,
             (
-                ("auto", "trust_option.auto"),
-                ("ask", "settings.p2p_rendezvous_trust_ask"),
-                ("strict", "settings.p2p_rendezvous_trust_strict"),
-                ("none", "settings.p2p_rendezvous_trust_none"),
+                (TrustPolicy.auto.value, "trust_option.auto"),
+                (TrustPolicy.ask.value, "settings.p2p_rendezvous_trust_ask"),
+                (TrustPolicy.strict.value, "settings.p2p_rendezvous_trust_strict"),
+                (TrustPolicy.none.value, "settings.p2p_rendezvous_trust_none"),
             ),
         )
 
@@ -491,9 +435,9 @@ class ShareEditor(QWidget):
         _populate_combo(
             self.p2p_trust,
             (
-                ("auto", "trust_option.auto"),
-                ("ask", "settings.p2p_trust_ask"),
-                ("strict", "settings.p2p_trust_strict"),
+                (TrustPolicy.auto.value, "trust_option.auto"),
+                (TrustPolicy.ask.value, "settings.p2p_trust_ask"),
+                (TrustPolicy.strict.value, "settings.p2p_trust_strict"),
             ),
         )
 
@@ -514,24 +458,12 @@ class ShareEditor(QWidget):
         _populate_combo(
             self.server_trust,
             (
-                ("auto", "trust_option.auto"),
-                ("ask", "settings.server_trust_ask"),
-                ("strict", "settings.server_trust_strict"),
-                ("none", "settings.server_trust_none"),
+                (TrustPolicy.auto.value, "trust_option.auto"),
+                (TrustPolicy.ask.value, "settings.server_trust_ask"),
+                (TrustPolicy.strict.value, "settings.server_trust_strict"),
+                (TrustPolicy.none.value, "settings.server_trust_none"),
             ),
         )
-
-    def _reorganize_sync_tab(self) -> None:
-        """Regroup the Sync tab (implementation in ``tab_layout.py``)."""
-        reorganize_sync_tab(self)
-
-    def _reorganize_connection_tab(self) -> None:
-        """Regroup the connection tab (implementation in ``tab_layout.py``)."""
-        reorganize_connection_tab(self)
-
-    def _reorganize_advanced_tab(self) -> None:
-        """Regroup the Advanced tab (implementation in ``tab_layout.py``)."""
-        reorganize_advanced_tab(self)
 
     def _apply_translations(self) -> None:
         """Apply i18n strings (implementation in ``tab_translations.py``)."""
@@ -621,8 +553,7 @@ class ShareEditor(QWidget):
 
         # Capability-gated controls always explain why they are unavailable,
         # overriding any normal tooltip cleared above.
-        for widget in self._unsupported_widgets:
-            _set_field_tooltip(widget, tr("tip.capability_unsupported"))
+        refresh_capability_tooltips(self._unsupported_widgets)
 
         # The inline reveal actions are not form fields: their tooltip/label
         # depends on the toggle state, so re-apply it here after a language or
@@ -657,13 +588,11 @@ class ShareEditor(QWidget):
                 doc, flag, subcommand=subcommand
             ):
                 continue
-            self._unsupported_widgets.add(widget)
-            self._unsupported_labels.add(label)
             if uncheck_toggle and isinstance(widget, ToggleSwitch) and widget.isChecked():
                 widget.setChecked(False)
-            widget.setEnabled(False)
-            label.setEnabled(False)
-            _set_field_tooltip(widget, tr("tip.capability_unsupported"))
+            apply_capability_gate(
+                widget, label, self._unsupported_widgets, self._unsupported_labels
+            )
 
     def _apply_capabilities(self) -> None:
         """Gate p2p controls by the binary's advertised capabilities.
@@ -692,18 +621,17 @@ class ShareEditor(QWidget):
         if not (
             p2p_supported and supports_cli_option(doc, "--rendezvous-server", subcommand="p2p")
         ):
-            self._unsupported_widgets.add(self.p2p_rendezvous)
-            self._unsupported_labels.add(self._lbl_p2p_rendezvous)
-            self.p2p_rendezvous.setEnabled(False)
-            self._lbl_p2p_rendezvous.setEnabled(False)
-            _set_field_tooltip(self.p2p_rendezvous, tr("tip.capability_unsupported"))
+            apply_capability_gate(
+                self.p2p_rendezvous,
+                self._lbl_p2p_rendezvous,
+                self._unsupported_widgets,
+                self._unsupported_labels,
+            )
         if not p2p_supported:
             # The p2p subcommand itself is the master gate for the direct mode:
             # without it the option is unavailable and the server is the only
             # way to reach the other devices.
-            self._unsupported_widgets.add(self.mode_direct)
-            self.mode_direct.setEnabled(False)
-            _set_field_tooltip(self.mode_direct, tr("tip.capability_unsupported"))
+            apply_capability_gate(self.mode_direct, None, self._unsupported_widgets)
             self.mode_server.setChecked(True)
         # Refresh dependent enable-state with the new gates in effect.
         self._apply_connection_mode()
@@ -747,9 +675,7 @@ class ShareEditor(QWidget):
         # is introspected into the capabilities document, so an older bundled
         # binary simply hides the button).
         if not supports_subcommand(doc, "state"):
-            self._unsupported_widgets.add(self.btn_reset_state)
-            self.btn_reset_state.setEnabled(False)
-            _set_field_tooltip(self.btn_reset_state, tr("tip.capability_unsupported"))
+            apply_capability_gate(self.btn_reset_state, None, self._unsupported_widgets)
 
     def _connect_signals(self) -> None:
         """Connect widget signals."""
@@ -837,11 +763,7 @@ class ShareEditor(QWidget):
         """Open the .hsyncignore editor for the currently configured shared folder."""
         shared = self.shared_path.text().strip()
         if not shared:
-            QMessageBox.warning(
-                self,
-                tr("hsyncignore.title"),
-                tr("hsyncignore.no_path_warning"),
-            )
+            self._notify(tr("hsyncignore.no_path_warning"), title=tr("hsyncignore.title"))
             return
         dlg = HsyncIgnoreEditorDialog(Path(shared), self)
         dlg.exec()
@@ -855,10 +777,8 @@ class ShareEditor(QWidget):
         """
         shared = self.shared_path.text().strip()
         if not shared:
-            QMessageBox.warning(
-                self,
-                tr("settings.reset_state.title"),
-                tr("settings.reset_state.no_folder"),
+            self._notify(
+                tr("settings.reset_state.no_folder"), title=tr("settings.reset_state.title")
             )
             return
         dialog = ResetStateDialog(self)
@@ -875,16 +795,16 @@ class ShareEditor(QWidget):
         policy = self.deletion_policy.currentData()
         if policy not in DELETION_POLICIES:
             return
-        if policy == "propagate" and self._deletion_policy_loaded == "keep":
-            if not confirm(
-                self,
-                title=tr("warn.deletion_policy_title"),
-                text=tr("warn.deletion_policy_msg"),
-                icon_name=QMessageBox.Icon.Warning,
-            ):
-                index = self.deletion_policy.findData("keep")
-                self.deletion_policy.setCurrentIndex(max(index, 0))
-                return
+        leaving_keep = policy == "propagate" and self._deletion_policy_loaded == "keep"
+        if leaving_keep and not confirm(
+            self,
+            title=tr("warn.deletion_policy_title"),
+            text=tr("warn.deletion_policy_msg"),
+            icon_name=QMessageBox.Icon.Warning,
+        ):
+            index = self.deletion_policy.findData("keep")
+            self.deletion_policy.setCurrentIndex(max(index, 0))
+            return
         self._deletion_policy_loaded = str(policy)
         self._refresh_dependent_controls()
 
@@ -1251,11 +1171,7 @@ class ShareEditor(QWidget):
             return  # a probe is already running
         url = self.server_url.text().strip()
         if not url:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.test_connection_no_url"),
-            )
+            self._notify(tr("settings.test_connection_no_url"))
             return
 
         # Validate + normalize through the shared endpoint grammar to prevent
@@ -1265,11 +1181,7 @@ class ShareEditor(QWidget):
             assert normalized is not None  # url was non-empty above
             base = normalized.rstrip("/")
         except ValueError:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.invalid_server_endpoint"),
-            )
+            self._notify(tr("settings.invalid_server_endpoint"))
             return
         ssl_context = self._test_connection_ssl_context()
         trust_policy = self.server_trust.currentData()
@@ -1287,29 +1199,17 @@ class ShareEditor(QWidget):
             return  # a probe is already running
         raw = self.p2p_rendezvous.text().strip()
         if not raw:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.test_rendezvous_no_host"),
-            )
+            self._notify(tr("settings.test_rendezvous_no_host"))
             return
         try:
             endpoints = parse_endpoint_list(raw, strict=True, default_port=RDV_DEFAULT_PORT)
         except ValueError:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.invalid_rendezvous_endpoint"),
-            )
+            self._notify(tr("settings.invalid_rendezvous_endpoint"))
             return
 
         binary = find_hsync_binary()
         if not binary:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.test_rendezvous_no_binary"),
-            )
+            self._notify(tr("settings.test_rendezvous_no_binary"))
             return
 
         # Contacting each server reads its certificate fingerprint (no pin is
@@ -1324,10 +1224,8 @@ class ShareEditor(QWidget):
     def _on_show_group_key(self) -> None:
         """Reveal/copy the group key a protected discovery server expects."""
         if not self.p2p_key.text().strip():
-            QMessageBox.warning(
-                self,
-                tr("settings.show_group_key_title"),
-                tr("settings.show_group_key_no_password"),
+            self._notify(
+                tr("settings.show_group_key_no_password"), title=tr("settings.show_group_key_title")
             )
             return
         self._open_group_key_dialog()
@@ -1498,7 +1396,7 @@ class ShareEditor(QWidget):
         accept-new (TOFU) when the CA chain is not trusted, so a self-signed
         server is reachable here and pinned by the real sync.
         """
-        tofu_context = unverified_ssl_context() if trust_policy == "auto" else None
+        tofu_context = unverified_ssl_context() if trust_policy == TrustPolicy.auto else None
 
         def probe(url: str) -> ServerProbeResult:
             result = probe_server_health(url, ssl_context=ssl_context, timeout=timeout)
@@ -1720,37 +1618,30 @@ class ShareEditor(QWidget):
         if target == "share":
             self._on_share_check_done(outcome)
             return
+        # Keyed on the outcome, not on the text: the multi-server rendezvous
+        # report is always non-empty, so a failed probe must still be a warning,
+        # never a modal "success".
         if target == "rendezvous":
-            # Keyed on the outcome, not on the text: the multi-server report is
-            # always non-empty, so a failed probe must still take the failure
-            # branch (and its warning, never a modal "success").
-            if outcome.ok:
-                QMessageBox.information(
-                    self,
-                    tr("settings.test_connection_title"),
-                    tr("settings.test_rendezvous_success").replace(
-                        "{fingerprint}", outcome.fingerprint
-                    ),
-                )
-            else:
-                QMessageBox.warning(
-                    self,
-                    tr("settings.test_connection_title"),
-                    tr("settings.test_rendezvous_failure"),
-                )
-            return
-        if outcome.ok:
-            QMessageBox.information(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.test_connection_success"),
-            )
+            message = tr(
+                "settings.test_rendezvous_success"
+                if outcome.ok
+                else "settings.test_rendezvous_failure"
+            ).replace("{fingerprint}", outcome.fingerprint)
         else:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.test_connection_failure"),
+            message = tr(
+                "settings.test_connection_success"
+                if outcome.ok
+                else "settings.test_connection_failure"
             )
+        self._notify(message, ok=outcome.ok)
+
+    def _notify(self, message: str, *, title: str | None = None, ok: bool = False) -> None:
+        """Show a modal message: a warning, or an information box when *ok*.
+
+        The title defaults to the connection-test one, which most callers share.
+        """
+        show = QMessageBox.information if ok else QMessageBox.warning
+        show(self, title or tr("settings.test_connection_title"), message)
 
     def _end_probe(self) -> str | None:
         """Leave the busy state; return the target whose result is still wanted."""
@@ -1820,7 +1711,7 @@ class ShareEditor(QWidget):
         )
 
     def _tips_enabled(self) -> bool:
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         return bool(s.value("appearance/tooltips", True, bool))
 
     # ── Save / Load ──────────────────────────────────────────────────────
@@ -1856,6 +1747,72 @@ class ShareEditor(QWidget):
         )
 
     # ── Persistence (one writer per area) ────────────────────────────────
+
+    def _build_bindings(self) -> dict[str, list[Binding]]:
+        """The plain controls of each area, keyed by their ``SHARE_KEYS`` key.
+
+        Everything else (the folder, the share name, the server and discovery
+        endpoints, the secrets, the clamped trash window, the legacy compression
+        key) is read and written by hand next to the validation it needs.
+        """
+        return {
+            "connection": [
+                Binding("connection/insecure", self.insecure),
+                Binding("connection/ca_cert", self.ca_cert),
+                Binding("connection/server_trust", self.server_trust),
+                Binding("connection/http_timeout", self.http_timeout),
+            ],
+            "sync": [
+                Binding("sync/continuous", self.continuous),
+                Binding("sync/resync", self.resync),
+                Binding("sync/retry_delay", self.retry_delay),
+                Binding("sync/stability_delay", self.stability_delay),
+                Binding("sync/max_wait", self.max_wait),
+                Binding("sync/deletion_policy", self.deletion_policy),
+                Binding("sync/direction", self.sync_direction_combo),
+                Binding("sync/min_free_disk_space", self.min_free_disk_space),
+                Binding("sync/max_inbound_size", self.max_inbound_size),
+                Binding("sync/filter_path", self.filter_path),
+                Binding("sync/dry_run", self.dry_run),
+                Binding("sync/auto_sync", self.auto_sync),
+                Binding("sync/auto_apply", self.auto_apply),
+                # From the first commit on, the key exists and the GUI's
+                # switch/window win over the environment (``get_trash_enabled``
+                # checks ``contains``).
+                Binding("sync/trash_enabled", self.trash_enabled),
+                Binding("sync/trash_max_size_gb", self.trash_max_size),
+                Binding("sync/ignore_patterns", self.ignore_patterns, store=format_csv),
+            ],
+            "advanced": [
+                Binding("advanced/autotune", self.autotune),
+                Binding("advanced/max_concurrent_transfers", self.max_concurrent_transfers),
+                Binding("advanced/delta_enabled", self.delta_enabled),
+                Binding("advanced/delta_min_file_size_kb", self.delta_min_file_size),
+                Binding("advanced/delta_min_file_size_p2p_kb", self.delta_min_file_size_p2p),
+                Binding("advanced/mass_delete_guard", self.mass_delete_guard),
+                Binding("advanced/mass_delete_threshold", self.mass_delete_threshold),
+                Binding("advanced/mass_delete_percent", self.mass_delete_percent),
+            ],
+            "p2p": [
+                Binding("p2p/group", self.p2p_group, store=str.strip),
+                Binding("p2p/rendezvous_server_trust", self.p2p_rendezvous_trust),
+                Binding("p2p/rendezvous_transport", self.p2p_rendezvous_transport),
+                Binding("p2p/upnp_enabled", self.p2p_upnp),
+                Binding("p2p/no_mdns", self.no_mdns),
+                Binding("p2p/port", self.p2p_port),
+                Binding("p2p/rendezvous_timeout", self.rendezvous_timeout),
+                Binding("p2p/ntp_hosts", self.ntp_hosts, store=format_csv),
+                Binding("p2p/prefer_master", self.prefer_master),
+                Binding("p2p/never_master", self.never_master),
+                Binding("p2p/trust", self.p2p_trust),
+                Binding("p2p/serve_blocks", self.serve_blocks),
+                Binding("p2p/fetch_from_peers", self.fetch_from_peers),
+                Binding("p2p/publish_inventory", self.publish_inventory),
+                Binding("p2p/peer_read_cap", self.peer_read_cap),
+                Binding("p2p/peer_sources_max", self.peer_sources_max),
+            ],
+            "output": [Binding("output/logfile", self.logfile)],
+        }
 
     def _persist(self, area: str) -> None:
         """Write one area's keys and flush them to disk.
@@ -1931,81 +1888,30 @@ class ShareEditor(QWidget):
         self._folder_loaded = self._shared_path_applied.strip()
         s.setValue("sync/bucket", self._share_name_applied)
         s.setValue("connection/server_url", self._server_url_applied)
-        s.setValue("connection/insecure", self.insecure.isChecked())
-        s.setValue("connection/ca_cert", self.ca_cert.text())
-        s.setValue("connection/server_trust", self.server_trust.currentData())
-        s.setValue("connection/http_timeout", self.http_timeout.value())
+        store_bindings(self._bindings["connection"], s)
         self._store_api_key(s)
 
     def _persist_sync(self, s: SettingsLike) -> None:
         """Write the Sync tab (the share name belongs to the connection)."""
         self._normalize_resync()
-        s.setValue("sync/continuous", self.continuous.isChecked())
-        s.setValue("sync/resync", self.resync.value())
-        s.setValue("sync/retry_delay", self.retry_delay.value())
-        s.setValue("sync/stability_delay", self.stability_delay.value())
-        s.setValue("sync/max_wait", self.max_wait.value())
-        s.setValue(
-            "sync/deletion_policy",
-            self.deletion_policy.currentData() or DEFAULT_DELETION_POLICY,
-        )
-        s.setValue("sync/direction", self.sync_direction_combo.currentData() or "bidirectional")
-        s.setValue("sync/min_free_disk_space", self.min_free_disk_space.value())
-        s.setValue("sync/max_inbound_size", self.max_inbound_size.value())
-        s.setValue("sync/filter_path", self.filter_path.text())
+        store_bindings(self._bindings["sync"], s)
         s.setValue("sync/compression_enabled", self.compression_enabled.isChecked())
-        s.setValue("sync/dry_run", self.dry_run.isChecked())
-        s.setValue("sync/auto_sync", self.auto_sync.isChecked())
-        s.setValue("sync/auto_apply", self.auto_apply.isChecked())
-        # From the first commit on, the key exists and the GUI's switch/window
-        # win over the environment (``get_trash_enabled`` checks ``contains``).
-        s.setValue("sync/trash_enabled", self.trash_enabled.isChecked())
         s.setValue("sync/trash_retention", self.trash_retention.value())
-        s.setValue("sync/trash_max_size_gb", self.trash_max_size.value())
-        s.setValue("sync/ignore_patterns", format_csv(self.ignore_patterns.text()))
 
     def _persist_advanced(self, s: SettingsLike) -> None:
         """Write the Advanced tab (engine tuning)."""
-        s.setValue("advanced/autotune", self.autotune.isChecked())
-        s.setValue("advanced/max_concurrent_transfers", self.max_concurrent_transfers.value())
-        s.setValue("advanced/delta_enabled", self.delta_enabled.isChecked())
-        s.setValue("advanced/delta_min_file_size_kb", self.delta_min_file_size.value())
-        s.setValue("advanced/delta_min_file_size_p2p_kb", self.delta_min_file_size_p2p.value())
-        s.setValue("advanced/mass_delete_guard", self.mass_delete_guard.isChecked())
-        s.setValue("advanced/mass_delete_threshold", self.mass_delete_threshold.value())
-        s.setValue("advanced/mass_delete_percent", self.mass_delete_percent.value())
+        store_bindings(self._bindings["advanced"], s)
 
     def _persist_p2p(self, s: SettingsLike) -> None:
         """Write the connection mode and the direct-mode fields."""
         s.setValue("p2p/enabled", self.mode_direct.isChecked())
-        s.setValue("p2p/group", self.p2p_group.text().strip())
         s.setValue("p2p/rendezvous_server_endpoints", self._rendezvous_applied)
-        s.setValue(
-            "p2p/rendezvous_server_trust",
-            self.p2p_rendezvous_trust.currentData() or DEFAULT_P2P_RENDEZVOUS_TRUST,
-        )
-        s.setValue(
-            "p2p/rendezvous_transport",
-            self.p2p_rendezvous_transport.currentData() or DEFAULT_P2P_RENDEZVOUS_TRANSPORT,
-        )
-        s.setValue("p2p/upnp_enabled", self.p2p_upnp.isChecked())
-        s.setValue("p2p/no_mdns", self.no_mdns.isChecked())
-        s.setValue("p2p/port", self.p2p_port.value())
-        s.setValue("p2p/rendezvous_timeout", self.rendezvous_timeout.value())
-        s.setValue("p2p/ntp_hosts", format_csv(self.ntp_hosts.text()))
-        s.setValue("p2p/prefer_master", self.prefer_master.isChecked())
-        s.setValue("p2p/never_master", self.never_master.isChecked())
-        s.setValue("p2p/trust", self.p2p_trust.currentData() or DEFAULT_P2P_TRUST)
-        s.setValue("p2p/serve_blocks", self.serve_blocks.isChecked())
-        s.setValue("p2p/fetch_from_peers", self.fetch_from_peers.isChecked())
-        s.setValue("p2p/publish_inventory", self.publish_inventory.isChecked())
-        s.setValue("p2p/peer_read_cap", self.peer_read_cap.value())
-        s.setValue("p2p/peer_sources_max", self.peer_sources_max.value())
+        store_bindings(self._bindings["p2p"], s)
         self._store_p2p_key(s)
 
     def _persist_output(self, s: SettingsLike) -> None:
         """Write the share's log file (detailed output is an app preference)."""
-        s.setValue("output/logfile", self.logfile.text())
+        store_bindings(self._bindings["output"], s)
 
     @Slot(str)
     def _on_applied(self, area: str) -> None:
@@ -2066,10 +1972,13 @@ class ShareEditor(QWidget):
             return
         if secret == self._rdv_key_declined:
             return
-        if self._rdv_key_mismatch() and not self._rdv_key_reminder_ack:
-            if not self._confirm_rdv_key_update():
-                self._rdv_key_declined = secret
-                return  # the user kept the stored password
+        if (
+            self._rdv_key_mismatch()
+            and not self._rdv_key_reminder_ack
+            and not self._confirm_rdv_key_update()
+        ):
+            self._rdv_key_declined = secret
+            return  # the user kept the stored password
         self._persist("p2p")
 
     def _validate_shared_path(self) -> str | None:
@@ -2209,15 +2118,30 @@ class ShareEditor(QWidget):
                 current=lambda: self.bucket.text().strip(),
                 normalize=format_text,
             ),
-            FieldSpec((self.sync_direction_combo,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.continuous,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.resync,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.retry_delay,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.stability_delay,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.max_wait,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.deletion_policy,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.min_free_disk_space,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.max_inbound_size,), "sync", partial(self._persist, "sync")),
+            # Switches, combos and spin boxes: one spec per writer, since each
+            # control commits on its own signal.
+            FieldSpec(
+                (
+                    self.sync_direction_combo,
+                    self.continuous,
+                    self.resync,
+                    self.retry_delay,
+                    self.stability_delay,
+                    self.max_wait,
+                    self.deletion_policy,
+                    self.min_free_disk_space,
+                    self.max_inbound_size,
+                    self.compression_enabled,
+                    self.dry_run,
+                    self.auto_sync,
+                    self.auto_apply,
+                    self.trash_enabled,
+                    self.trash_retention,
+                    self.trash_max_size,
+                ),
+                "sync",
+                partial(self._persist, "sync"),
+            ),
             FieldSpec(
                 (self.filter_path,),
                 "sync",
@@ -2228,13 +2152,6 @@ class ShareEditor(QWidget):
                 current=self.filter_path.text,
                 normalize=format_text,
             ),
-            FieldSpec((self.compression_enabled,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.dry_run,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.auto_sync,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.auto_apply,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.trash_enabled,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.trash_retention,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.trash_max_size,), "sync", partial(self._persist, "sync")),
             FieldSpec(
                 (self.ignore_patterns,),
                 "sync",
@@ -2262,7 +2179,11 @@ class ShareEditor(QWidget):
                 current=self.api_key.text,
                 normalize=format_text,
             ),
-            FieldSpec((self.insecure,), "connection", self._commit_connection),
+            FieldSpec(
+                (self.insecure, self.server_trust, self.http_timeout),
+                "connection",
+                self._commit_connection,
+            ),
             FieldSpec(
                 (self.ca_cert,),
                 "connection",
@@ -2271,8 +2192,6 @@ class ShareEditor(QWidget):
                 current=lambda: self.ca_cert.text().strip(),
                 normalize=format_text,
             ),
-            FieldSpec((self.server_trust,), "connection", self._commit_connection),
-            FieldSpec((self.http_timeout,), "connection", self._commit_connection),
             *self._direct_mode_specs(),
             *self._advanced_specs(),
         ]
@@ -2316,10 +2235,26 @@ class ShareEditor(QWidget):
                 current=self.p2p_rendezvous.text,
                 normalize=format_text,
             ),
-            FieldSpec((self.p2p_rendezvous_trust,), "p2p", persist),
-            FieldSpec((self.p2p_rendezvous_transport,), "p2p", persist),
-            FieldSpec((self.p2p_upnp, self.no_mdns), "p2p", persist),
-            FieldSpec((self.p2p_port, self.rendezvous_timeout), "p2p", persist),
+            FieldSpec(
+                (
+                    self.p2p_rendezvous_trust,
+                    self.p2p_rendezvous_transport,
+                    self.p2p_upnp,
+                    self.no_mdns,
+                    self.p2p_port,
+                    self.rendezvous_timeout,
+                    self.prefer_master,
+                    self.never_master,
+                    self.p2p_trust,
+                    self.serve_blocks,
+                    self.fetch_from_peers,
+                    self.publish_inventory,
+                    self.peer_read_cap,
+                    self.peer_sources_max,
+                ),
+                "p2p",
+                persist,
+            ),
             FieldSpec(
                 (self.ntp_hosts,),
                 "p2p",
@@ -2328,12 +2263,6 @@ class ShareEditor(QWidget):
                 current=self.ntp_hosts.text,
                 normalize=format_csv_typing,
             ),
-            FieldSpec((self.prefer_master, self.never_master), "p2p", persist),
-            FieldSpec((self.p2p_trust,), "p2p", persist),
-            FieldSpec(
-                (self.serve_blocks, self.fetch_from_peers, self.publish_inventory), "p2p", persist
-            ),
-            FieldSpec((self.peer_read_cap, self.peer_sources_max), "p2p", persist),
         ]
 
     def _advanced_specs(self) -> list[FieldSpec]:
@@ -2341,12 +2270,20 @@ class ShareEditor(QWidget):
         engine = partial(self._persist, "advanced")
         output = partial(self._persist, "output")
         return [
-            FieldSpec((self.autotune,), "advanced", engine),
-            FieldSpec((self.max_concurrent_transfers,), "advanced", engine),
-            FieldSpec((self.delta_enabled,), "advanced", engine),
-            FieldSpec((self.delta_min_file_size, self.delta_min_file_size_p2p), "advanced", engine),
-            FieldSpec((self.mass_delete_guard,), "advanced", engine),
-            FieldSpec((self.mass_delete_threshold, self.mass_delete_percent), "advanced", engine),
+            FieldSpec(
+                (
+                    self.autotune,
+                    self.max_concurrent_transfers,
+                    self.delta_enabled,
+                    self.delta_min_file_size,
+                    self.delta_min_file_size_p2p,
+                    self.mass_delete_guard,
+                    self.mass_delete_threshold,
+                    self.mass_delete_percent,
+                ),
+                "advanced",
+                engine,
+            ),
             FieldSpec(
                 (self.logfile,),
                 "output",
@@ -2414,16 +2351,6 @@ class ShareEditor(QWidget):
                 layout.insertRow(index + 1, row)
                 return
 
-    def _join_language_callbacks(self) -> None:
-        """Take part in live language changes without keeping this window alive.
-
-        ``register_language_callback`` ignores a callback it already holds, so
-        registering per window is what re-arms the hook after a caller clears
-        the list (the tests do, between cases).
-        """
-        _OPEN_EDITORS.add(self)
-        register_language_callback(_retranslate_open_editors)
-
     def load(self) -> None:
         """Restore the edited share's values."""
         s = self._target.settings
@@ -2456,42 +2383,14 @@ class ShareEditor(QWidget):
         self._server_url_applied = self.server_url.text().strip()
         self.api_key.setText(load_secret("connection/api_key", settings=s))
         self._api_key_loaded = self.api_key.text()
-        self.insecure.setChecked(bool(s.value("connection/insecure", DEFAULT_INSECURE, bool)))
-        self.ca_cert.setText(str(s.value("connection/ca_cert", DEFAULT_CA_CERT, str)))
-        trust_index = self.server_trust.findData(
-            s.value("connection/server_trust", DEFAULT_SERVER_TRUST, str)
-        )
-        self.server_trust.setCurrentIndex(max(trust_index, 0))
-        self.http_timeout.setValue(
-            cast(int, s.value("connection/http_timeout", DEFAULT_HTTP_TIMEOUT, int))
-        )
+        load_bindings(self._bindings["connection"], s)
 
     def _load_sync(self, s: SettingsLike) -> None:
         """Restore the Sync tab fields (the share name is a connection field)."""
-        self.continuous.setChecked(bool(s.value("sync/continuous", DEFAULT_CONTINUOUS, bool)))
-        self.resync.setValue(cast(int, s.value("sync/resync", DEFAULT_RESYNC_INTERVAL, int)))
-        self.retry_delay.setValue(cast(int, s.value("sync/retry_delay", DEFAULT_RETRY_DELAY, int)))
-        self.stability_delay.setValue(
-            cast(int, s.value("sync/stability_delay", DEFAULT_STABILITY_DELAY, int))
-        )
-        self.max_wait.setValue(cast(int, s.value("sync/max_wait", DEFAULT_MAX_WAIT, int)))
+        load_bindings(self._bindings["sync"], s)
         self._deletion_policy_loaded = str(
             s.value("sync/deletion_policy", DEFAULT_DELETION_POLICY, str)
         )
-        index = self.deletion_policy.findData(self._deletion_policy_loaded)
-        self.deletion_policy.setCurrentIndex(max(index, 0))
-        saved_dir = s.value("sync/direction", DEFAULT_SYNC_DIRECTION, str)
-        for i in range(self.sync_direction_combo.count()):
-            if self.sync_direction_combo.itemData(i) == saved_dir:
-                self.sync_direction_combo.setCurrentIndex(i)
-                break
-        self.min_free_disk_space.setValue(
-            cast(int, s.value("sync/min_free_disk_space", DEFAULT_MIN_FREE_DISK_SPACE, int))
-        )
-        self.max_inbound_size.setValue(
-            cast(int, s.value("sync/max_inbound_size", DEFAULT_MAX_INBOUND_SIZE, int))
-        )
-        self.filter_path.setText(str(s.value("sync/filter_path", DEFAULT_FILTER_PATH, str)))
         # Read new key; fall back to inverted legacy key for migration
         if s.contains("sync/compression_enabled"):
             self.compression_enabled.setChecked(
@@ -2501,69 +2400,20 @@ class ShareEditor(QWidget):
             # Migrate from legacy no_compression (inverted logic)
             legacy = bool(s.value("sync/no_compression", DEFAULT_NO_COMPRESSION, bool))
             self.compression_enabled.setChecked(not legacy)
-        self.dry_run.setChecked(bool(s.value("sync/dry_run", DEFAULT_DRY_RUN, bool)))
-        self.auto_sync.setChecked(bool(s.value("sync/auto_sync", DEFAULT_AUTO_SYNC, bool)))
-        self.auto_apply.setChecked(bool(s.value("sync/auto_apply", DEFAULT_AUTO_APPLY, bool)))
-        self.trash_enabled.setChecked(
-            bool(s.value("sync/trash_enabled", DEFAULT_TRASH_ENABLED, bool))
-        )
         self._set_trash_controls_enabled(self.trash_enabled.isChecked())
+        # A window below one day would be "off" spelled as a number; the switch
+        # owns that choice, so a stored 0 (an older build) clamps up.
         self.trash_retention.setValue(
-            # A window below one day would be "off" spelled as a number; the
-            # switch owns that choice, so a stored 0 (an older build) clamps up.
             max(
                 cast(int, s.value("sync/trash_retention", DEFAULT_TRASH_RETENTION_DAYS, int)),
                 1,
             )
         )
-        self.trash_max_size.setValue(
-            cast(int, s.value("sync/trash_max_size_gb", DEFAULT_TRASH_MAX_SIZE_GB, int))
-        )
-        self.ignore_patterns.setText(
-            str(s.value("sync/ignore_patterns", DEFAULT_IGNORE_PATTERNS, str))
-        )
 
     def _load_advanced(self, s: SettingsLike) -> None:
         """Restore the Advanced tab (engine tuning) fields."""
-        self.autotune.setChecked(bool(s.value("advanced/autotune", DEFAULT_AUTOTUNE, bool)))
-        self.max_concurrent_transfers.setValue(
-            cast(
-                int,
-                s.value("advanced/max_concurrent_transfers", DEFAULT_MAX_CONCURRENT_TRANSFERS, int),
-            )
-        )
-        self.delta_enabled.setChecked(
-            bool(s.value("advanced/delta_enabled", DEFAULT_DELTA_ENABLED, bool))
-        )
-        self.delta_min_file_size.setValue(
-            cast(
-                int,
-                s.value("advanced/delta_min_file_size_kb", DEFAULT_DELTA_MIN_FILE_SIZE_KB, int),
-            )
-        )
-        self.delta_min_file_size_p2p.setValue(
-            cast(
-                int,
-                s.value(
-                    "advanced/delta_min_file_size_p2p_kb",
-                    DEFAULT_DELTA_MIN_FILE_SIZE_P2P_KB,
-                    int,
-                ),
-            )
-        )
-        self.mass_delete_guard.setChecked(
-            bool(s.value("advanced/mass_delete_guard", DEFAULT_MASS_DELETE_GUARD, bool))
-        )
+        load_bindings(self._bindings["advanced"], s)
         self._set_guard_controls_enabled(self.mass_delete_guard.isChecked())
-        self.mass_delete_threshold.setValue(
-            cast(
-                int,
-                s.value("advanced/mass_delete_threshold", DEFAULT_MASS_DELETE_THRESHOLD, int),
-            )
-        )
-        self.mass_delete_percent.setValue(
-            cast(int, s.value("advanced/mass_delete_percent", DEFAULT_MASS_DELETE_PERCENT, int))
-        )
         # A dialog opened with Simulation Mode already on starts with the inert
         # controls greyed out.
         self._refresh_dependent_controls()
@@ -2573,21 +2423,11 @@ class ShareEditor(QWidget):
         direct = is_p2p_enabled(s)
         self.mode_direct.setChecked(direct)
         self.mode_server.setChecked(not direct)
-        self.p2p_group.setText(str(s.value("p2p/group", DEFAULT_GROUP, str)))
         self.p2p_rendezvous.setText(
             str(s.value("p2p/rendezvous_server_endpoints", DEFAULT_P2P_RENDEZVOUS, str))
         )
         self._rendezvous_applied = self.p2p_rendezvous.text().strip()
-        index = self.p2p_rendezvous_trust.findData(
-            str(s.value("p2p/rendezvous_server_trust", DEFAULT_P2P_RENDEZVOUS_TRUST, str))
-        )
-        self.p2p_rendezvous_trust.setCurrentIndex(max(index, 0))
-        index = self.p2p_rendezvous_transport.findData(
-            str(s.value("p2p/rendezvous_transport", DEFAULT_P2P_RENDEZVOUS_TRANSPORT, str))
-        )
-        self.p2p_rendezvous_transport.setCurrentIndex(max(index, 0))
-        self.p2p_upnp.setChecked(bool(s.value("p2p/upnp_enabled", DEFAULT_P2P_UPNP_ENABLED, bool)))
-        self.no_mdns.setChecked(bool(s.value("p2p/no_mdns", DEFAULT_P2P_NO_MDNS, bool)))
+        load_bindings(self._bindings["p2p"], s)
         self.p2p_key.setText(load_secret("p2p/key", DEFAULT_P2P_KEY, settings=s))
         self._p2p_key_loaded = self.p2p_key.text().strip()
         self._p2p_key_mode_loaded = str(s.value("p2p/key_mode", "raw", str)) or "raw"
@@ -2598,38 +2438,12 @@ class ShareEditor(QWidget):
             if self._p2p_key_loaded
             else ""
         )
-        self.p2p_port.setValue(cast(int, s.value("p2p/port", DEFAULT_P2P_PORT, int)))
-        self.rendezvous_timeout.setValue(
-            cast(int, s.value("p2p/rendezvous_timeout", DEFAULT_RENDEZVOUS_TIMEOUT, int))
-        )
-        self.ntp_hosts.setText(str(s.value("p2p/ntp_hosts", DEFAULT_NTP_HOSTS, str)))
         self._refresh_clock_group()
         self._refresh_ntp_restart_note()
-        self.prefer_master.setChecked(
-            bool(s.value("p2p/prefer_master", DEFAULT_PREFER_MASTER, bool))
-        )
-        self.never_master.setChecked(bool(s.value("p2p/never_master", DEFAULT_NEVER_MASTER, bool)))
-        index = self.p2p_trust.findData(str(s.value("p2p/trust", DEFAULT_P2P_TRUST, str)))
-        self.p2p_trust.setCurrentIndex(max(index, 0))
-        self.serve_blocks.setChecked(
-            bool(s.value("p2p/serve_blocks", DEFAULT_P2P_SERVE_BLOCKS, bool))
-        )
-        self.fetch_from_peers.setChecked(
-            bool(s.value("p2p/fetch_from_peers", DEFAULT_P2P_FETCH_FROM_PEERS, bool))
-        )
-        self.publish_inventory.setChecked(
-            bool(s.value("p2p/publish_inventory", DEFAULT_P2P_PUBLISH_INVENTORY, bool))
-        )
-        self.peer_read_cap.setValue(
-            cast(int, s.value("p2p/peer_read_cap", DEFAULT_P2P_PEER_READ_CAP, int))
-        )
-        self.peer_sources_max.setValue(
-            cast(int, s.value("p2p/peer_sources_max", DEFAULT_P2P_PEER_SOURCES_MAX, int))
-        )
 
     def _load_output(self, s: SettingsLike) -> None:
         """Restore the share's log file."""
-        self.logfile.setText(str(s.value("output/logfile", DEFAULT_LOGFILE, str)))
+        load_bindings(self._bindings["output"], s)
 
     # ── Connection-active state management ────────────────────────────────
 

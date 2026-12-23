@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from hsync_common.path_validation import is_valid_bucket_name, is_valid_group_name
 from hsync_common.protocol.rdv_tokens import (
     WeakGroupPassphrase,
     passphrase_warning,
@@ -20,11 +21,7 @@ from hsync_common.protocol.rdv_tokens import (
 )
 
 from hsync_desktop.engine import normalize_rendezvous_server_endpoints, normalize_server_endpoint
-from hsync_desktop.settings.validators import (
-    _validate_bucket,
-    _validate_group_name,
-    validate_sync_folder,
-)
+from hsync_desktop.settings.validators import validate_sync_folder
 from hsync_desktop.wizard.model import WizardDraft, profile_for
 
 __all__ = [
@@ -88,7 +85,7 @@ def _check_share(draft: WizardDraft) -> Issue | None:
     name = draft.bucket.strip()
     if not name:
         return Issue("error", "share_required", "bucket")
-    if _validate_bucket(name) is None:
+    if not is_valid_bucket_name(name):
         return Issue("error", "share_invalid", "bucket")
     return None
 
@@ -109,7 +106,7 @@ def _check_server(draft: WizardDraft) -> list[Issue]:
 
 def _check_p2p(draft: WizardDraft, requires_rendezvous_server: bool) -> list[Issue]:
     issues: list[Issue] = []
-    if _validate_group_name(draft.p2p_group.strip()) is None:
+    if not is_valid_group_name(draft.p2p_group.strip()):
         issues.append(Issue("error", "group_invalid", "p2p_group"))
     password = draft.p2p_key.strip()
     if not password:

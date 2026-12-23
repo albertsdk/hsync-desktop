@@ -33,7 +33,7 @@ ALL_MODULES = [en, it, de, fr, es, pt, zh, ru, nl, pl, ja]
 def dialog(qtbot, monkeypatch, tmp_path):
     """A ShareEditor backed by an isolated settings store."""
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-    monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: settings)
+    monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: settings)
     dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg
@@ -58,7 +58,7 @@ def seeded_dialog(qtbot, monkeypatch, tmp_path):
     settings.setValue("p2p/key_mode", "passphrase")
     settings.setValue("p2p/rendezvous_server_endpoints", "rdv.example.net")
     settings.setValue("sync/bucket", "photos")
-    monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: settings)
+    monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: settings)
     dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg
@@ -313,7 +313,7 @@ class TestP2PKeyDialogRendezvousReminder:
         settings.setValue("p2p/rendezvous_server_endpoints", "rdv.example.net")
         settings.setValue("sync/bucket", "photos")
         _with_active_share(settings, tmp_path)
-        monkeypatch.setattr(cred_mod, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(cred_mod, "app_settings", lambda *a, **k: settings)
 
         dlg = P2PKeyDialog()
         qtbot.addWidget(dlg)
@@ -343,7 +343,7 @@ class TestP2PKeyDialogRendezvousReminder:
 
         settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
         _with_active_share(settings, tmp_path)
-        monkeypatch.setattr(cred_mod, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(cred_mod, "app_settings", lambda *a, **k: settings)
 
         dlg = P2PKeyDialog()
         qtbot.addWidget(dlg)
@@ -366,7 +366,7 @@ class TestCredentialPromptWithoutAStore:
 
         settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
         _with_active_share(settings, tmp_path)
-        monkeypatch.setattr(cred_mod, "QSettings", lambda *a, **k: settings)
+        monkeypatch.setattr(cred_mod, "app_settings", lambda *a, **k: settings)
         crypto._keyring.fail_on_write = True
         warned: list[str] = []
         monkeypatch.setattr(

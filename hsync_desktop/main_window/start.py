@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QPushButton,
 )
 
-from hsync_desktop.app_settings import is_p2p_enabled
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_GROUP,
     DEFAULT_SYNC_DIRECTION,
@@ -42,12 +42,11 @@ from hsync_desktop.fonts import (
     reset_widget_fonts,
     ui_font,
 )
-from hsync_desktop.i18n import tr
+from hsync_desktop.i18n import tr, trf
 from hsync_desktop.icons import HEADER_ICON_PX, icon
+from hsync_desktop.main_window._state import MainWindowState
 from hsync_desktop.preferences import PreferencesDialog
 from hsync_desktop.settings import (
-    SETTINGS_APP,
-    SETTINGS_ORG,
     InvalidSubdirFilter,
     are_notifications_enabled,
     build_hsync_args,
@@ -63,7 +62,9 @@ from hsync_desktop.themes import (
     apply_theme,
 )
 from hsync_desktop.widgets.dialogs import (
+    MessageButton,
     build_confirm_box,
+    build_message_box,
     build_optout_confirm_box,
     confirm,
     dialog_parent,
@@ -110,17 +111,7 @@ def _accepted_disclaimer_version(settings: QSettings) -> int:
     return version
 
 
-class StartMixin:
-    # Open Preferences window, if any (re-declared so the mixin typing agrees
-    # with MainWindow.__init__).
-    _preferences_dialog: PreferencesDialog | None
-    # Open setup wizard, if any (re-declared so the mixin typing agrees with
-    # MainWindow.__init__).
-    _setup_wizard: SetupWizard | None
-    # Scoped Send/Receive target, cleared by a normal start (re-declared so the
-    # mixin typing agrees with MainWindow.__init__).
-    _pending_selection_sync: tuple[str, str] | None
-
+class StartMixin(MainWindowState):
     def _reset_ui_stopped(self) -> None:
         """Reset UI buttons to the stopped state."""
         self._stop_requested = False
@@ -158,7 +149,7 @@ class StartMixin:
             return share.name.strip()
         if self._bucket:
             return self._bucket
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         bucket = str(s.value("sync/bucket", "", str)).strip()
         if bucket:
             return bucket
@@ -178,7 +169,7 @@ class StartMixin:
 
     def _update_path_display(self) -> None:
         """Update the path label, sync direction icon, and remote endpoint."""
-        temporary = getattr(self, "_temporary_session", None) is not None
+        temporary = self._temporary_session is not None
         # No folder yet (the first-run wizard was put off): the list offers it.
         self._file_panel.set_setup_prompt_visible(not self._local_path and not temporary)
         if temporary:
@@ -222,7 +213,7 @@ class StartMixin:
                 self._path_label.setCursor(Qt.CursorShape.PointingHandCursor)
 
             # ── Sync direction icon ───────────────────────────────────
-            s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+            s = app_settings()
             direction = str(s.value("sync/direction", DEFAULT_SYNC_DIRECTION, str))
             self._apply_sync_direction_indicator(direction)
 
@@ -285,21 +276,24 @@ class StartMixin:
         self,
     ) -> tuple[QMessageBox, QPushButton, QPushButton, QCheckBox]:
         """Disclaimer with explicit acknowledge/defer labels and the app's icons."""
-        msg = QMessageBox(self)
-        msg.setIcon(QMessageBox.Icon.Warning)
-        msg.setWindowTitle(tr("disclaimer.title"))
-        msg.setText(tr("disclaimer.message"))
-
-        acknowledge = msg.addButton(tr("disclaimer.acknowledge"), QMessageBox.ButtonRole.AcceptRole)
-        acknowledge.setIcon(icon("dialog-ok"))
-        not_now = msg.addButton(tr("disclaimer.not_now"), QMessageBox.ButtonRole.RejectRole)
-        not_now.setIcon(icon("dialog-cancel"))
-        msg.setDefaultButton(acknowledge)
-        # Closing the window or pressing Esc defers; it never acknowledges.
-        msg.setEscapeButton(not_now)
-
         dont_show = QCheckBox(tr("disclaimer.dont_show"))
-        msg.setCheckBox(dont_show)
+        msg, (acknowledge, not_now) = build_message_box(
+            self,
+            title=tr("disclaimer.title"),
+            text=tr("disclaimer.message"),
+            buttons=[
+                MessageButton(
+                    tr("disclaimer.acknowledge"), QMessageBox.ButtonRole.AcceptRole, "dialog-ok"
+                ),
+                MessageButton(
+                    tr("disclaimer.not_now"), QMessageBox.ButtonRole.RejectRole, "dialog-cancel"
+                ),
+            ],
+            default_index=0,
+            # Closing the window or pressing Esc defers; it never acknowledges.
+            escape_index=1,
+            checkbox=dont_show,
+        )
         return msg, acknowledge, not_now, dont_show
 
     def _show_disclaimer(self, *, interactive: bool = True) -> bool:
@@ -309,7 +303,7 @@ class StartMixin:
         notice must not appear on a window nobody opened (a tray-only
         ``--minimized`` start), so the run is dropped and the caller surfaces it.
         """
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if _accepted_disclaimer_version(s) >= DISCLAIMER_VERSION:
             return True
         if not interactive:
@@ -382,7 +376,7 @@ class StartMixin:
         # Only Receive only can wipe the local-only files of a non-empty folder;
         # every other posture uploads them instead of deleting (this mirrors the
         # client's ``_check_deletion_risk``, the guard it has to agree with).
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if s.value("sync/direction", DEFAULT_SYNC_DIRECTION, str) != "download-only":
             return True
 
@@ -433,7 +427,7 @@ class StartMixin:
         reads are open and peers cannot be verified. Returns True when a key is
         set or the operator accepts the risk.
         """
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if not is_p2p_enabled(s):
             return True
         p2p_key = load_secret("p2p/key", settings=s)
@@ -452,7 +446,7 @@ class StartMixin:
         """Check if sufficient disk space is available. Returns False if insufficient."""
         from hsync_common.disk import BYTES_PER_MB, check_free_space
 
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         min_free_mb = cast(int, s.value("sync/min_free_disk_space", 500, int))
 
         if min_free_mb <= 0:
@@ -503,11 +497,7 @@ class StartMixin:
         """
         # A temporary share owns the engine: its own End action is the only way
         # to finish the run, so a stray Start/Preview cannot replace it.
-        temporary_blocked = getattr(self, "_temporary_start_blocked", None)
-        if callable(temporary_blocked) and temporary_blocked(preview=preview):
-            return
-        orphan_blocked = getattr(self, "_temporary_orphan_start_blocked", None)
-        if callable(orphan_blocked) and orphan_blocked():
+        if self._temporary_start_blocked(preview=preview) or self._temporary_orphan_start_blocked():
             return
         # Consume the queued origin first: a manual Start clears it, an automatic
         # one keeps it for the whole run (delayed continue + startup failures).
@@ -687,7 +677,7 @@ class StartMixin:
         detail = (detail or self._last_engine_error).strip()
         text = tr("notif.engine_start_failed")
         if code:
-            text = f"{text}\n\n{tr('notif.engine_startup_failed').replace('{code}', str(code))}"
+            text = f"{text}\n\n{trf('notif.engine_startup_failed', code=code)}"
         self._report_engine_failure(text=text, detail=detail, automatic=automatic)
 
     def _report_engine_stop_failure(self, *, code: int, detail: str, automatic: bool) -> None:
@@ -698,7 +688,7 @@ class StartMixin:
         presentation matches the start failure.
         """
         self._report_engine_failure(
-            text=tr("notif.engine_stopped").replace("{code}", str(code)),
+            text=trf("notif.engine_stopped", code=code),
             detail=detail.strip(),
             automatic=automatic,
         )
@@ -715,14 +705,17 @@ class StartMixin:
             self._append_desktop_log("ERROR", message.replace("\n", " "))
             self._notify_error(tr("notif.error"), message)
             return
-        msg = QMessageBox(self)
-        msg.setIcon(QMessageBox.Icon.Critical)
-        msg.setWindowTitle(tr("notif.error"))
-        msg.setText(text)
-        if detail:
-            msg.setInformativeText(detail)
-        msg.setStandardButtons(QMessageBox.StandardButton.Ok)
-        show_log = msg.addButton(tr("settings.show_log_panel"), QMessageBox.ButtonRole.ActionRole)
+        msg, (show_log,) = build_message_box(
+            self,
+            title=tr("notif.error"),
+            text=text,
+            icon_name=QMessageBox.Icon.Critical,
+            informative_text=detail,
+            standard_buttons=QMessageBox.StandardButton.Ok,
+            buttons=[
+                MessageButton(tr("settings.show_log_panel"), QMessageBox.ButtonRole.ActionRole)
+            ],
+        )
         msg.exec()
         if msg.clickedButton() is show_log:
             self._show_log_panel()
@@ -744,10 +737,8 @@ class StartMixin:
 
     def _on_stop(self) -> None:
         # A temporary share ends through its typed end flow, never a bare stop.
-        if getattr(self, "_temporary_session", None) is not None:
-            end = getattr(self, "_on_temporary_end", None)
-            if callable(end):
-                end()
+        if self._temporary_session is not None:
+            self._on_temporary_end()
             return
         # The Stop action is disabled once stopping, so a second request can only
         # come from a click queued before the repaint: ignore it.
@@ -989,7 +980,7 @@ class StartMixin:
         self._refresh_simulation_state()
         self._refresh_deletion_badge()
         # Reload path in case it changed in settings
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         new_path = str(s.value("path/local", "", str))
         if new_path != self._local_path:
             self._set_path(new_path)
@@ -1060,8 +1051,7 @@ class StartMixin:
         # The wizard writes the active share's flat keys: an open editor stores
         # its pending values first and is rebuilt from what the wizard leaves.
         self._commit_shares_editor()
-        capability_problem = getattr(self, "_temporary_capability_problem", None)
-        reason = capability_problem() if callable(capability_problem) else ""
+        reason = self._temporary_capability_problem()
         dlg = SetupWizard(
             self,
             folder_in_use=self._folder_is_taken,
@@ -1101,7 +1091,7 @@ class StartMixin:
         """Auto-open the wizard once on a first run (no folder configured)."""
         if self._setup_wizard is not None:
             return
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if not should_auto_open(s):
             return
         mark_auto_shown(s)

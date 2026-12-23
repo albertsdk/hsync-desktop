@@ -28,6 +28,7 @@ Consumers: ``main_window/{actions,events,lifecycle,start,trust,ui,window}``,
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import NamedTuple
 
 from PySide6.QtWidgets import QApplication, QCheckBox, QMessageBox, QPushButton, QWidget
 
@@ -35,9 +36,11 @@ from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon
 
 __all__ = [
+    "MessageButton",
     "build_choice_box",
     "build_confirm_box",
     "build_destructive_confirm_box",
+    "build_message_box",
     "build_optout_confirm_box",
     "build_warning_box",
     "confirm",
@@ -62,6 +65,59 @@ def dialog_parent(fallback: QWidget | None = None) -> QWidget | None:
     return QApplication.activeModalWidget() or fallback
 
 
+class MessageButton(NamedTuple):
+    """A button of :func:`build_message_box`: its label, role and optional app icon."""
+
+    label: str
+    role: QMessageBox.ButtonRole
+    icon_name: str | None = None
+
+
+def build_message_box(
+    parent: QWidget | None,
+    *,
+    title: str,
+    text: str,
+    icon_name: QMessageBox.Icon = QMessageBox.Icon.Warning,
+    informative_text: str = "",
+    standard_buttons: QMessageBox.StandardButton = QMessageBox.StandardButton.NoButton,
+    buttons: Sequence[MessageButton] = (),
+    default_index: int | None = None,
+    escape_index: int | None = None,
+    checkbox: QCheckBox | None = None,
+) -> tuple[QMessageBox, list[QPushButton]]:
+    """Build a message box from explicit buttons; the generic form of the helpers here.
+
+    *buttons* are added after any *standard_buttons*, in order, and returned in the
+    same order so a caller identifies the answer with ``clickedButton()``.
+    ``default_index`` / ``escape_index`` pick the Enter and Esc answers among the
+    custom buttons (left to Qt when ``None``): a destructive choice must never be
+    either. A box with no buttons at all keeps Qt's single ``Ok``.
+    """
+    box = QMessageBox(parent)
+    box.setIcon(icon_name)
+    box.setWindowTitle(title)
+    box.setText(text)
+    if informative_text:
+        box.setInformativeText(informative_text)
+    box.setMinimumWidth(_MESSAGE_BOX_MIN_WIDTH)
+    if standard_buttons != QMessageBox.StandardButton.NoButton:
+        box.setStandardButtons(standard_buttons)
+    added: list[QPushButton] = []
+    for spec in buttons:
+        button = box.addButton(spec.label, spec.role)
+        if spec.icon_name is not None:
+            button.setIcon(icon(spec.icon_name))
+        added.append(button)
+    if default_index is not None:
+        box.setDefaultButton(added[default_index])
+    if escape_index is not None:
+        box.setEscapeButton(added[escape_index])
+    if checkbox is not None:
+        box.setCheckBox(checkbox)
+    return box, added
+
+
 def build_choice_box(
     parent: QWidget | None,
     *,
@@ -78,25 +134,27 @@ def build_choice_box(
     button is ``default_index`` (the safe answer), so a stray Enter never picks a
     destructive one.
     """
-    box = QMessageBox(parent)
-    box.setIcon(QMessageBox.Icon.Question)
-    box.setWindowTitle(title)
-    box.setText(text)
-    box.setMinimumWidth(_MESSAGE_BOX_MIN_WIDTH)
-    buttons: list[QPushButton] = []
-    for index, (label, icon_name) in enumerate(choices):
-        if index == 0:
-            role = QMessageBox.ButtonRole.AcceptRole
-        elif index == len(choices) - 1:
-            role = QMessageBox.ButtonRole.RejectRole
-        else:
-            role = QMessageBox.ButtonRole.ActionRole
-        button = box.addButton(label, role)
-        button.setIcon(icon(icon_name))
-        buttons.append(button)
-    if buttons:
-        box.setDefaultButton(buttons[min(max(default_index, 0), len(buttons) - 1)])
-    return box, buttons
+    last = len(choices) - 1
+    specs = [
+        MessageButton(
+            label,
+            QMessageBox.ButtonRole.AcceptRole
+            if index == 0
+            else QMessageBox.ButtonRole.RejectRole
+            if index == last
+            else QMessageBox.ButtonRole.ActionRole,
+            icon_name,
+        )
+        for index, (label, icon_name) in enumerate(choices)
+    ]
+    return build_message_box(
+        parent,
+        title=title,
+        text=text,
+        icon_name=QMessageBox.Icon.Question,
+        buttons=specs,
+        default_index=min(max(default_index, 0), last) if specs else None,
+    )
 
 
 def build_confirm_box(

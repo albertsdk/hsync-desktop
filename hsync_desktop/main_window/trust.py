@@ -12,13 +12,13 @@ from urllib.parse import urlsplit
 
 from hsync_common.constants import SERVER_DEFAULT_PORT
 from hsync_common.endpoint import parse_host_port
-from PySide6.QtCore import QSettings, Qt, Slot
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
 )
 
-from hsync_desktop.app_settings import is_p2p_enabled
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_P2P_RENDEZVOUS_TRUST,
     DEFAULT_SERVER_TRUST,
@@ -41,8 +41,6 @@ from hsync_desktop.engine import (
 )
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings import (
-    SETTINGS_APP,
-    SETTINGS_ORG,
     ApiKeyDialog,
     P2PKeyDialog,
 )
@@ -149,7 +147,7 @@ class TrustMixin:
                 self, tr("dialogs.pairing_needed_title"), tr("dialogs.trust_failed")
             )
             return
-        bucket = str(QSettings(SETTINGS_ORG, SETTINGS_APP).value("sync/bucket", "", str))
+        bucket = str(app_settings().value("sync/bucket", "", str))
         if add_peer_pin(binary, cid, bucket, fingerprint):
             self._append_desktop_log("INFO", f"Peer {cid} pinned.")
         else:
@@ -256,7 +254,7 @@ class TrustMixin:
         if not binary:
             return
         if scope == "master":
-            bucket = str(QSettings(SETTINGS_ORG, SETTINGS_APP).value("sync/bucket", "", str))
+            bucket = str(app_settings().value("sync/bucket", "", str))
             if choice is QMessageBox.ButtonRole.AcceptRole:
                 add_peer_pin(binary, cid, bucket, fingerprint)
             else:
@@ -298,14 +296,11 @@ class TrustMixin:
         try:
             # An authentication failure aborts a scoped Send/Receive: close its
             # state silently before the re-prompt so the retry does not fight it.
-            if self._selection_sync_active and (
-                not comparison_id
-                or (self._comparison_in_flight and comparison_id == self._comparison_id)
-            ):
+            if self._selection_sync_active and self._comparison_is_current(comparison_id):
                 self._finish_selection_sync("cancelled")
             self._engine.stop_and_wait()
 
-            s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+            s = app_settings()
             p2p_enabled = is_p2p_enabled(s)
 
             if p2p_enabled:
@@ -397,7 +392,7 @@ class TrustMixin:
 
     def _rendezvous_trust_check(self, binary: str) -> _TrustCheck | None:
         """Rendezvous pre-flight (ADR-0035), or ``None`` when nothing to ask."""
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if not is_p2p_enabled(s):
             return None
         host = str(s.value("p2p/rendezvous_server_endpoints", "", str)).strip()
@@ -424,7 +419,7 @@ class TrustMixin:
 
     def _server_trust_check(self, binary: str) -> _TrustCheck | None:
         """Sync-server pre-flight (ADR-0036), or ``None`` in p2p mode."""
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if is_p2p_enabled(s):
             return None  # server trust applies to server mode only
         if str(s.value("connection/server_trust", DEFAULT_SERVER_TRUST, str)) != "ask":

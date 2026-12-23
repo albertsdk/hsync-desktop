@@ -490,9 +490,9 @@ def _isolated_dialog(qtbot, monkeypatch, tmp_path):
     import hsync_desktop.settings.share_editor as dialog_mod
 
     store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-    monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: store)
+    monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: store)
     # ``set_language`` (called by ``save``) reads its own QSettings instance.
-    monkeypatch.setattr(i18n_mod, "QSettings", lambda *a, **k: store)
+    monkeypatch.setattr(i18n_mod, "app_settings", lambda *a, **k: store)
     dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg, store

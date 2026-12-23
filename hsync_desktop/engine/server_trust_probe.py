@@ -30,12 +30,15 @@ from hsync_common.protocol.tls_trust import (
     evaluate_tls_trust,
     resolve_auto_policy,
 )
-from hsync_common.tls_context import unverified_ssl_context, verified_ssl_context
+from hsync_common.tls_context import (
+    pinned_ssl_context,
+    unverified_ssl_context,
+    verified_ssl_context,
+)
 
 from hsync_desktop.engine.cli import add_server_trust, list_server_trust
 from hsync_desktop.engine.probes import (
     REASON_UNREACHABLE,
-    certificate_ssl_context,
     fetch_server_certificate,
     probe_server_health,
 )
@@ -119,10 +122,10 @@ def resolve_bucket_trust(
     action = evaluate_tls_trust(resolved, stored, observed)
 
     if action is TrustAction.proceed:
-        context = verified if chain_trusted else certificate_ssl_context(pem)
+        context = verified if chain_trusted else pinned_ssl_context(pem)
         return BucketTrust(context, fingerprint=observed)
     if action is TrustAction.pin_and_proceed:
-        return BucketTrust(certificate_ssl_context(pem), fingerprint=observed, needs_pin=True)
+        return BucketTrust(pinned_ssl_context(pem), fingerprint=observed, needs_pin=True)
     if action is TrustAction.prompt:
         return BucketTrust(None, reason=REASON_TRUST_MISSING, fingerprint=observed)
     reason = REASON_TRUST_CHANGED if stored else REASON_TRUST_MISSING

@@ -20,44 +20,7 @@ This module provides the file transfer panel functionality, split into:
 - utils: Utility functions (formatting, classification)
 """
 
-from hsync_desktop.file_panel.models import (
-    _NO_PROGRESS_STATUSES,
-    STATUS_COLORS,
-    STATUS_COLORS_DARK,
-    FileTransfer,
-    TransferStatus,
-)
+from hsync_desktop.file_panel.models import FileTransfer, TransferStatus
 from hsync_desktop.file_panel.panel import FilePanel
-from hsync_desktop.file_panel.transfer_table import FileTransferTable
-from hsync_desktop.file_panel.utils import (
-    _FILE_TYPE_MAP,
-    COL_ETA,
-    COL_MODIFIED,
-    COL_NAME,
-    COL_PROGRESS,
-    COL_SIZE,
-    COL_STATUS,
-    COL_TYPE,
-    _classify_file,
-)
-from hsync_desktop.file_panel.workers import DirectoryScanWorker
 
-__all__ = [
-    "COL_ETA",
-    "COL_MODIFIED",
-    "COL_NAME",
-    "COL_PROGRESS",
-    "COL_SIZE",
-    "COL_STATUS",
-    "COL_TYPE",
-    "STATUS_COLORS",
-    "STATUS_COLORS_DARK",
-    "_FILE_TYPE_MAP",
-    "_NO_PROGRESS_STATUSES",
-    "DirectoryScanWorker",
-    "FilePanel",
-    "FileTransfer",
-    "FileTransferTable",
-    "TransferStatus",
-    "_classify_file",
-]
+__all__ = ["FilePanel", "FileTransfer", "TransferStatus"]

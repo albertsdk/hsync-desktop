@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import html
 import os
 import shutil
@@ -12,11 +13,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 from time import time
+from typing import Any
 
 from hsync_common.ignore import IgnoreMatcher, literal_pattern
-from PySide6.QtCore import QObject, QSize, Qt, QThread, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QSignalBlocker, QSize, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import (
-    QDesktopServices,
     QFont,
     QGuiApplication,
     QKeySequence,
@@ -66,6 +67,7 @@ from hsync_desktop.icons import icon as get_icon
 from hsync_desktop.settings.ignore_rules import RuleEdit, extra_ignore_patterns, update_rules
 from hsync_desktop.ui.loader import load_ui_widget
 from hsync_desktop.widgets.accessibility import label_icon_button, label_line_edit
+from hsync_desktop.widgets.open_path import open_local_path
 from hsync_desktop.widgets.style import set_style_property
 
 # Explorer's breadcrumb separates segments with ">", while GNOME Files and
@@ -152,7 +154,6 @@ class FilePanel(QWidget):
         # Worker threads a stop could not join in time, parked until they end
         # (see ``_join_thread``/``_detach_thread``).
         self._detached_threads: list[QThread] = []
-        self._share_size_bytes: int = -1
         # True while the window runs a comparison: the filtered-empty state then
         # says "comparing" instead of "not compared yet".
         self._comparing: bool = False
@@ -519,22 +520,7 @@ class FilePanel(QWidget):
     def _hand_over_to_file_manager(self, path: str) -> None:
         if not self._table.base_directory:
             return
-        try:
-            opened = QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-        except Exception as exc:
-            opened = False
-            message = str(exc)
-        else:
-            message = ""
-        if not opened:
-            # ``openUrl`` reports a missing handler by returning False instead of
-            # raising, so both paths must surface the failure: a click that does
-            # nothing reads as a broken menu entry.
-            QMessageBox.warning(
-                self,
-                tr("ctx.error_title"),
-                tr("ctx.error_open").format(error=message or path),
-            )
+        open_local_path(self, path)
 
     def _copy_folder_path(self, rel_path: str) -> None:
         """Copy the absolute path of a folder of the share to the clipboard."""
@@ -616,7 +602,6 @@ class FilePanel(QWidget):
         self.clear()
         self._status_snapshot = snapshot
         # A new scan invalidates the previous size until the first batch arrives.
-        self._share_size_bytes = -1
         self.share_size_changed.emit(-1)
         if not directory or not os.path.isdir(directory):
             self._current_directory = ""
@@ -688,10 +673,8 @@ class FilePanel(QWidget):
         worker = self._scan_worker
         if worker is not None:
             for signal_name in ("files_found", "progress", "size_progress", "finished"):
-                try:
+                with contextlib.suppress(RuntimeError):
                     getattr(worker, signal_name).disconnect()
-                except RuntimeError:
-                    pass
             worker.cancel()
             worker.deleteLater()
         self._join_thread(self._scan_thread)
@@ -766,7 +749,6 @@ class FilePanel(QWidget):
     @Slot(object)
     def _on_scan_size(self, total_bytes: int) -> None:
         """Forward the accumulated local size from the scan worker."""
-        self._share_size_bytes = total_bytes
         self.share_size_changed.emit(total_bytes)
 
     @Slot()
@@ -987,10 +969,8 @@ class FilePanel(QWidget):
         worker = self._import_worker
         if worker is not None:
             worker.cancel()
-            try:
+            with contextlib.suppress(RuntimeError):
                 worker.finished.disconnect()
-            except RuntimeError:
-                pass
             worker.deleteLater()
         self._join_thread(self._import_thread)
         self._import_thread = None
@@ -1348,28 +1328,9 @@ class FilePanel(QWidget):
         self._stall_asked_at = now
         self.scan_found_new_files.emit()
 
-    def update_file_status(
-        self,
-        filepath: str,
-        status: str,
-        size: int = 0,
-        mtime: float = 0.0,
-        *,
-        holders: int = -1,
-        devices: int = -1,
-        synced_at: int = 0,
-        preview: bool = False,
-    ) -> None:
-        self._table.update_file_status(
-            filepath,
-            status,
-            size,
-            mtime,
-            holders=holders,
-            devices=devices,
-            synced_at=synced_at,
-            preview=preview,
-        )
+    def update_file_status(self, *args: Any, **kwargs: Any) -> None:
+        """Forward to ``FileTransferTable.update_file_status`` (same arguments)."""
+        self._table.update_file_status(*args, **kwargs)
 
     def retain_blocked(self, paths: set[str]) -> None:
         """Forget the direction-blocked rows a comparison no longer reports."""
@@ -1431,9 +1392,8 @@ class FilePanel(QWidget):
         # A navigation from inside the list leaves the scope: keep the button in
         # step without bouncing the toggle back into the table.
         if self._btn_pending.isChecked() != active:
-            self._btn_pending.blockSignals(True)
-            self._btn_pending.setChecked(active)
-            self._btn_pending.blockSignals(False)
+            with QSignalBlocker(self._btn_pending):
+                self._btn_pending.setChecked(active)
         self._btn_back.setEnabled(self._table.can_go_back())
         self._btn_forward.setEnabled(self._table.can_go_forward())
         self._btn_up.setEnabled(bool(self._table.current_path) and not active)
@@ -1458,9 +1418,8 @@ class FilePanel(QWidget):
 
     def _clear_search(self) -> None:
         """Clear the filter and apply it now, without waiting for the debounce."""
-        self._search.blockSignals(True)
-        self._search.clear()
-        self._search.blockSignals(False)
+        with QSignalBlocker(self._search):
+            self._search.clear()
         self._sync_clear_button()
         self._search_timer.stop()
         self._apply_text_filter()

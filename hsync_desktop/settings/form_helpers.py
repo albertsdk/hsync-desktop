@@ -80,6 +80,32 @@ def _maybe_tip(widget: QWidget, key: str, enabled: bool) -> None:
     _set_field_tooltip(widget, tr(key) if enabled else "")
 
 
+def apply_capability_gate(
+    widget: QWidget,
+    label: QLabel | None,
+    unsupported_widgets: set[QWidget],
+    unsupported_labels: set[QLabel] | None = None,
+) -> None:
+    """Disable a control the engine binary cannot honour and say why.
+
+    The widget (and its label) are recorded so later enable-state refreshes and
+    tooltip passes keep honouring the gate (``refresh_capability_tooltips``).
+    """
+    unsupported_widgets.add(widget)
+    widget.setEnabled(False)
+    if label is not None:
+        if unsupported_labels is not None:
+            unsupported_labels.add(label)
+        label.setEnabled(False)
+    _set_field_tooltip(widget, tr("tip.capability_unsupported"))
+
+
+def refresh_capability_tooltips(unsupported_widgets: set[QWidget]) -> None:
+    """Re-apply the "unsupported" tooltip after a pass that cleared the tooltips."""
+    for widget in unsupported_widgets:
+        _set_field_tooltip(widget, tr("tip.capability_unsupported"))
+
+
 class _ActionRow(QWidget):
     """A row of action buttons that stacks when one row cannot show the labels.
 

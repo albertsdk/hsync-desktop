@@ -9,8 +9,7 @@ import html
 import os
 
 from hsync_common.format import format_bytes
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QLabel, QToolButton
 
 from hsync_desktop.date_format import format_mtime
@@ -19,6 +18,7 @@ from hsync_desktop.file_panel.utils import folder_count_text
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import icon as get_icon
 from hsync_desktop.widgets.accessibility import label_icon_button
+from hsync_desktop.widgets.open_path import open_local_path
 
 
 class FileDetailPanel:
@@ -166,7 +166,7 @@ class FileDetailPanel:
         """Open the file's directory in the system file manager."""
         abs_dir = getattr(self, "_current_abs_dir", "")
         if abs_dir and os.path.isdir(abs_dir):
-            QDesktopServices.openUrl(QUrl.fromLocalFile(abs_dir))
+            open_local_path(self._frame, abs_dir)
 
     def clear(self) -> None:
         """Clear and hide the panel."""

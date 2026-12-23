@@ -19,7 +19,7 @@ from tests._helpers import make_share_editor
 def dialog(qtbot, monkeypatch, tmp_path):
     """A ShareEditor backed by an isolated settings store."""
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-    monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: settings)
+    monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: settings)
     dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg

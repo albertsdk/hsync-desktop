@@ -67,6 +67,23 @@ def _engine_running(window):
         window._engine._running = False
 
 
+def _badge_replaces_icon(window) -> bool:
+    """True when the endpoint badge shows a warning glyph instead of the mode icon."""
+    from hsync_desktop.icons import HEADER_ICON_PX
+    from hsync_desktop.icons import icon as get_icon
+    from hsync_desktop.main_window.ui import UiBuildMixin
+
+    label = window._remote_icon
+    dpr = label.devicePixelRatioF() or 1.0
+    side = round(HEADER_ICON_PX * dpr)
+    base = get_icon(window._endpoint_icon_name()).pixmap(side, side)
+    base.setDevicePixelRatio(dpr)
+    replaced = UiBuildMixin._compose_status_badge(
+        base, window._conn_state, dpr, HEADER_ICON_PX, replace_base=True
+    )
+    return label.pixmap().toImage() == replaced.toImage()
+
+
 def _pending_text(downloads: int, uploads: int) -> str:
     """The bar's pending wording: only the directions that have work."""
     parts = [
@@ -267,10 +284,7 @@ class TestRemoteIcon:
         _patch_all(monkeypatch, "QSettings", lambda *a, **k: s)
         window._local_path = str(tmp_path)
         self._run_and_record(window, monkeypatch)
-        if expected_label == "no-group":
-            label = tr("label.remote_p2p_no_group")
-        else:
-            label = expected_label
+        label = tr("label.remote_p2p_no_group") if expected_label == "no-group" else expected_label
         assert window._remote_label.text() == label
         assert window._remote_label.toolTip() == tr(expected_tip_key)
 
@@ -289,10 +303,7 @@ class TestRemoteIcon:
         s = _settings(tmp_path)
         _patch_all(monkeypatch, "QSettings", lambda *a, **k: s)
         window._on_group_detected(detected)
-        if expected == "no-group":
-            label = tr("label.remote_p2p_no_group")
-        else:
-            label = expected
+        label = tr("label.remote_p2p_no_group") if expected == "no-group" else expected
         assert window._remote_label.text() == label
 
 
@@ -1958,7 +1969,7 @@ class TestBreadcrumbMenu:
     @staticmethod
     def _file_manager(monkeypatch, *, accepts: bool = True):
         """Stub ``QDesktopServices`` and record the folders handed over."""
-        from hsync_desktop.file_panel import panel as panel_mod
+        from hsync_desktop.widgets import open_path as open_path_mod
 
         handed_over: list[str] = []
 
@@ -1967,7 +1978,7 @@ class TestBreadcrumbMenu:
                 handed_over.append(url.toLocalFile())
                 return accepts
 
-        monkeypatch.setattr(panel_mod, "QDesktopServices", _FileManager())
+        monkeypatch.setattr(open_path_mod, "QDesktopServices", _FileManager())
         return handed_over
 
     @staticmethod
@@ -2101,7 +2112,7 @@ class TestBreadcrumbMenu:
         assert handed_over == []
 
     def test_a_refused_hand_over_is_reported(self, window, tmp_path, monkeypatch):
-        from hsync_desktop.file_panel import panel as panel_mod
+        from hsync_desktop.widgets import open_path as open_path_mod
 
         panel = window._file_panel
         self._share(panel, tmp_path, "docs")
@@ -2113,7 +2124,7 @@ class TestBreadcrumbMenu:
             def warning(_parent, _title, message) -> None:
                 reported.append(message)
 
-        monkeypatch.setattr(panel_mod, "QMessageBox", _Warning)
+        monkeypatch.setattr(open_path_mod, "QMessageBox", _Warning)
         panel.open_current_folder()
 
         assert reported == [tr("ctx.error_open").format(error=str(tmp_path / "docs"))]
@@ -3711,6 +3722,7 @@ class TestInitialReconcile:
         stub._end_comparison = EventsMixin._end_comparison.__get__(stub)
         stub._flush_verdicts = EventsMixin._flush_verdicts.__get__(stub)
         stub._set_comparison_in_flight = EventsMixin._set_comparison_in_flight.__get__(stub)
+        stub._clear_comparison_identity = EventsMixin._clear_comparison_identity.__get__(stub)
         # ``_end_comparison`` re-renders the state after clearing the flag; this
         # stub has no label/tooltip machinery, and the assertions here are about
         # the catch-up credit, so the render is a no-op.
@@ -3771,13 +3783,33 @@ class TestOpenShareFolder:
 
         opened: list[str] = []
         monkeypatch.setattr(
-            QDesktopServices, "openUrl", staticmethod(lambda url: opened.append(url.toLocalFile()))
+            QDesktopServices,
+            "openUrl",
+            staticmethod(lambda url: opened.append(url.toLocalFile()) or True),
         )
         window._local_path = str(tmp_path)
 
         window._open_share_folder()
 
         assert opened == [tmp_path.as_posix()]
+
+    def test_a_refused_hand_over_is_reported(self, window, tmp_path, monkeypatch):
+        from PySide6.QtGui import QDesktopServices
+
+        from hsync_desktop.widgets import open_path as open_path_mod
+
+        reported: list[str] = []
+        monkeypatch.setattr(QDesktopServices, "openUrl", staticmethod(lambda url: False))
+        monkeypatch.setattr(
+            open_path_mod.QMessageBox,
+            "warning",
+            staticmethod(lambda _parent, _title, message: reported.append(message)),
+        )
+        window._local_path = str(tmp_path)
+
+        window._open_share_folder()
+
+        assert reported == [tr("ctx.error_open").format(error=str(tmp_path))]
 
     def test_it_stays_silent_without_a_reachable_folder(self, window, monkeypatch):
         from PySide6.QtGui import QDesktopServices
@@ -4764,6 +4796,7 @@ class TestPreviewChanges:
             _report_result=lambda *_a, **_k: None,
             _mark_files_verified=lambda *_a, **_k: None,
         )
+        stub._finish_preview_run = EventsMixin._finish_preview_run.__get__(stub)
         EventsMixin._on_sync_completed(stub, {"uploaded": 2})
 
         assert stops == ["stop"]
@@ -8229,11 +8262,11 @@ class TestConnectionBadge:
             window._link_status = "waiting"
             window._render_connection_badge()
             assert window._conn_state == "lost"
-            assert window._conn_badge_replaces_icon is True
+            assert _badge_replaces_icon(window)
 
             window._on_engine_error("Sync failed", "connection", "refused")
             assert window._conn_state == "problem"
-            assert window._conn_badge_replaces_icon is True
+            assert _badge_replaces_icon(window)
 
     def test_a_stopped_run_replaces_the_mode_icon(self, window, settings, tmp_path):
         """A stopped/finished run shows the grey badge alone, not over the mode icon."""
@@ -8244,7 +8277,7 @@ class TestConnectionBadge:
         window._update_path_display()
 
         assert window._conn_state == "stopped"
-        assert window._conn_badge_replaces_icon is True
+        assert _badge_replaces_icon(window)
 
     def test_the_mode_icon_returns_after_a_stopped_run(
         self, window, settings, tmp_path, monkeypatch
@@ -8256,13 +8289,13 @@ class TestConnectionBadge:
             window._link_status = "stopping"
             window._render_connection_badge()
             assert window._conn_state == "stopped"
-            assert window._conn_badge_replaces_icon is True
+            assert _badge_replaces_icon(window)
 
             window._user_stopped = False
             window._link_status = "connected"
             window._render_connection_badge()
             assert window._conn_state == "healthy"
-            assert window._conn_badge_replaces_icon is False
+            assert not _badge_replaces_icon(window)
 
     def test_the_mode_icon_returns_when_the_problem_clears(
         self, window, settings, tmp_path, monkeypatch
@@ -8272,12 +8305,12 @@ class TestConnectionBadge:
 
             window._link_status = "waiting"
             window._on_engine_error("Sync failed", "connection", "refused")
-            assert window._conn_badge_replaces_icon is True
+            assert _badge_replaces_icon(window)
 
             window._link_status = "connected"
             window._render_connection_badge()
             assert window._conn_state == "healthy"
-            assert window._conn_badge_replaces_icon is False
+            assert not _badge_replaces_icon(window)
             assert window._remote_icon.toolTip() == tr("label.remote_server_tip")
 
     def test_connecting_keeps_the_mode_icon(self, window, settings, tmp_path, monkeypatch):
@@ -8289,7 +8322,7 @@ class TestConnectionBadge:
             window._link_status = "waiting"
             window._render_connection_badge()
             assert window._conn_state == "connecting"
-            assert window._conn_badge_replaces_icon is False
+            assert not _badge_replaces_icon(window)
 
     def test_the_overlay_dot_is_smaller_and_out_of_the_way(self, qapp):
         """The in-progress dot annotates the icon; a warning replaces it fully."""
@@ -8833,3 +8866,75 @@ class TestRunControlSlot:
         window._update_menu_state()
         height = window._btn_preview_changes.sizeHint().height()
         assert window._btn_start.height() == window._btn_stop.height() == height
+
+
+class TestComparisonStateOwnership:
+    """One owner resets the comparison, plan and per-run defaults."""
+
+    def test_a_fresh_window_has_no_comparison_identity(self, window):
+        assert window._comparison_id is None
+        assert window._comparison_generation is None
+        assert window._comparison_authority_instance is None
+        assert window._comparison_kind is None
+        assert window._comparison_in_flight is False
+
+    def test_a_new_run_clears_what_the_last_one_left(self, window, tmp_path):
+        window._begin_comparison("pass", {"comparison_id": "c1", "authority_instance": "i1"})
+        window._peers_total = 3
+        window._role_known = True
+        window._plan_in_flight = True
+        window._preview_run_to_stop = True
+
+        window._prepare_engine_run(str(tmp_path))
+
+        assert window._comparison_in_flight is False
+        assert window._comparison_id is None
+        assert window._comparison_authority_instance is None
+        assert window._comparison_seq == 0
+        assert window._plan_in_flight is False
+        assert window._preview_run_to_stop is False
+        assert window._peers_total == 0
+        assert window._role_known is False
+
+    def test_a_finished_process_closes_its_comparison(self, window):
+        window._begin_comparison("preview", {"comparison_id": "c2"})
+        window._comparison_errored = True
+        window._pending_verdicts["a.txt"] = ("synced", 1, -1, -1, 0)
+
+        window._on_process_finished(1, "crashed")
+
+        assert window._comparison_in_flight is False
+        assert window._comparison_id is None
+        assert window._comparison_errored is False
+        assert window._pending_verdicts == {}
+
+    def test_an_event_of_another_comparison_is_not_current(self, window):
+        window._begin_comparison("preview", {"comparison_id": "mine"})
+
+        assert window._comparison_is_current("")
+        assert window._comparison_is_current("mine")
+        assert not window._comparison_is_current("other")
+
+        window._end_comparison()
+
+        assert not window._comparison_is_current("mine")
+        assert window._comparison_is_current("")
+
+    def test_a_plan_event_needs_the_applied_queue(self, window):
+        assert window._plan_is_current("")
+        assert not window._plan_is_current("p1")
+
+        window._on_sync_plan_started("p1")
+
+        assert window._plan_is_current("p1")
+        assert not window._plan_is_current("p2")
+
+    def test_a_skipped_preview_row_of_another_comparison_is_ignored(self, window):
+        window._begin_comparison("preview", {"comparison_id": "mine"})
+        window._preview_stats.skipped_deletes = 0
+
+        window._on_preview_skipped("policy", 4, 0, "other")
+        assert window._preview_stats.skipped_deletes == 0
+
+        window._on_preview_skipped("policy", 4, 0, "mine")
+        assert window._preview_stats.skipped_deletes == 4

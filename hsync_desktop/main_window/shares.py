@@ -13,15 +13,15 @@ and the operations it delegates back (so the engine is only ever touched here).
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QAction, QDesktopServices
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QFileDialog,
     QMenu,
     QMessageBox,
     QToolButton,
+    QWidget,
 )
 
 from hsync_desktop.config import (
@@ -40,8 +40,9 @@ from hsync_desktop.engine import (
     normalize_server_endpoint,
     provision_share_bucket,
 )
-from hsync_desktop.i18n import tr
+from hsync_desktop.i18n import tr, trf
 from hsync_desktop.icons import icon
+from hsync_desktop.main_window._state import MainWindowState
 from hsync_desktop.probe_messages import probe_reason_text
 from hsync_desktop.settings.tab_indices import _SYNC_TAB_INDEX
 from hsync_desktop.shares import Share, ShareStore
@@ -54,6 +55,7 @@ from hsync_desktop.widgets.dialogs import (
     show_warning,
 )
 from hsync_desktop.widgets.name_dialog import ask_name
+from hsync_desktop.widgets.open_path import open_local_path
 
 _DIRECTION_KEYS = {
     "bidirectional": "settings.sync_direction.bidirectional",
@@ -75,17 +77,14 @@ class _ShareTarget(NamedTuple):
 _PendingShare = tuple[str, str, str | None, Callable[[str], None] | None, _ShareTarget]
 
 
-class SharesMixin:
+class SharesMixin(MainWindowState):
     # Declared so the composed MainWindow shares the types (see window.py).
-    _share_store: ShareStore
     _shares_button: QToolButton
     _shares_menu: QMenu
-    _local_path: str
     _bucket: str
     _log_active_share: str
     _share_probe: AsyncProbe
     _pending_share: _PendingShare | None
-    _shares_dialog: SharesDialog | None
 
     # ── setup ──────────────────────────────────────────────────────────────
     def _init_shares_ui(self) -> None:
@@ -190,7 +189,6 @@ class SharesMixin:
         self._bucket = ""
         self._conn_state = "stopped"
         self._conn_reason = ""
-        self._conn_badge_replaces_icon = False
         self._link_status = ""
         self._ever_connected = False
         self._user_stopped = False
@@ -220,7 +218,7 @@ class SharesMixin:
     def _open_active_folder(self) -> None:
         """Open the active share's folder (or the wizard when unconfigured)."""
         if self._local_path:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(self._local_path))
+            open_local_path(cast(QWidget, self), self._local_path)
         else:
             self._open_setup_wizard()
 
@@ -455,7 +453,7 @@ class SharesMixin:
             show_warning(
                 dialog_parent(self),
                 title=tr("settings.bucket_probe.title"),
-                text=tr("settings.bucket_probe.quota").replace("{max}", str(outcome.limit or "")),
+                text=trf("settings.bucket_probe.quota", max=outcome.limit or ""),
             )
         elif outcome.reason == "create_failed":
             show_warning(
@@ -559,9 +557,8 @@ class SharesMixin:
         was_active = share_id == store.active_id()
         # Deleting the active share stops its sync; another share's folder is
         # never the one syncing, so its state can be cleared meanwhile.
-        if self._engine.is_running and was_active:
-            if not self._confirm_stop_for_switch():
-                return False
+        if self._engine.is_running and was_active and not self._confirm_stop_for_switch():
+            return False
         if clear_state and folder:
             self._reset_sync_state(folder)
         new_active = store.delete(share_id, next_active=next_active)
