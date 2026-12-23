@@ -97,7 +97,7 @@ launch environment. The settings → CLI flag / `HSYNC_*` mapping lives in code
 ### Secrets (`hsync_desktop/crypto.py`)
 - The OS credential store (`keyring`) is **mandatory**; `QSettings` keeps only a `keyring::` reference. `store_secret` writes through `hsync_desktop/crypto.py::put_credential`, which reads the entry back; with no working store it raises `CredentialStoreUnavailable`, the previous value is kept and every saving surface (share editor, credential prompts, wizard finish) shows `hsync_desktop/credential_store_ui.py::warn_credential_store_unavailable`. Area writers store their secret last, so the area's other keys still save; `apply_draft` stores it first, so a refusal never half-applies a setup.
 - `load_secret`/`resolve_secret` resolve only a reference; any other value, a dangling reference or an unreadable store yields the default, so the field is offered for re-entry instead of failing to load.
-- The p2p secret is a password or a raw group key (`p2p/key_mode`); `hsync_desktop/engine/process.py::p2p_secret_mode` normalises it (shorter than `MIN_GROUP_KEY_CHARS` cannot be raw) the same way at save and at engine start.
+- The p2p secret is always a shared password (`hsync_common` strength rules via `ShareEditor._validate_p2p_key`); the group key is derived from it (`hsync_desktop/settings/credential_dialogs.py::resolve_group_key`), never stored or typed.
 - A protected search server derives bucket tokens from the group key (`hsync_desktop/settings/credential_dialogs.py::resolve_group_key`); **Show group key…** exists only while a search server is set and shows the line as one masked secret. Changing the password while a search server is set triggers a one-per-session reminder (`_confirm_rdv_key_update`).
 
 ### Autostart

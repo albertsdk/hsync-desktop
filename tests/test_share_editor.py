@@ -529,39 +529,8 @@ class TestP2PGroupPersistence:
         assert dlg.p2p_group.text() == ""
 
 
-class TestP2PSecretModeRepair:
-    """A stored secret below the raw-key floor is saved as a shared password.
-
-    The client rejects a raw group key shorter than 32 characters, so a legacy
-    ``p2p/key_mode=raw`` install with a short secret could never start (the
-    engine aborted at startup and the log panel showed only its first lines).
-    The editor must repair the stored mode instead of leaving the engine to
-    fail.
-    """
-
-    def test_a_short_legacy_raw_secret_is_saved_as_a_passphrase(self, qtbot, monkeypatch, tmp_path):
-        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        store_secret("p2p/key", "shortkey15chars", settings=store, account=_P2P_ACCOUNT)
-        store.setValue("p2p/key_mode", "raw")
-        store.sync()
-        dlg.load()
-
-        dlg._persist("p2p")
-
-        assert store.value("p2p/key_mode", "", str) == "passphrase"
-
-    def test_a_raw_key_at_the_floor_keeps_its_mode(self, qtbot, monkeypatch, tmp_path):
-        from hsync_common.protocol.rdv_tokens import MIN_GROUP_KEY_CHARS
-
-        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        store_secret("p2p/key", "k" * MIN_GROUP_KEY_CHARS, settings=store, account=_P2P_ACCOUNT)
-        store.setValue("p2p/key_mode", "raw")
-        store.sync()
-        dlg.load()
-
-        dlg._persist("p2p")
-
-        assert store.value("p2p/key_mode", "", str) == "raw"
+class TestP2PSecretStorage:
+    """The Shared password is written to the credential store only when edited."""
 
     def test_an_unavailable_store_warns_and_keeps_the_previous_secret(
         self, qtbot, monkeypatch, tmp_path
@@ -571,7 +540,6 @@ class TestP2PSecretModeRepair:
 
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
         store_secret("p2p/key", "k" * 64, settings=store, account=_P2P_ACCOUNT)
-        store.setValue("p2p/key_mode", "raw")
         store.sync()
         dlg.load()
         warned: list[str] = []
@@ -587,7 +555,6 @@ class TestP2PSecretModeRepair:
         assert warned == [tr("credential_store.unavailable_msg")]
         assert store.value("p2p/key") == f"keyring::{_P2P_ACCOUNT}"
         assert crypto.load_secret("p2p/key", settings=store) == "k" * 64
-        assert store.value("p2p/key_mode", "", str) == "raw"
         assert store.value("p2p/port", 0, int) == 40123
 
     def test_a_refused_secret_does_not_block_the_rest_of_its_area(
@@ -608,17 +575,18 @@ class TestP2PSecretModeRepair:
         assert store.value("p2p/port", 0, int) == 40124
         assert store.value("p2p/key", "") == ""
 
-    def test_an_edited_field_is_a_passphrase(self, qtbot, monkeypatch, tmp_path):
+    def test_an_edited_field_is_stored(self, qtbot, monkeypatch, tmp_path):
+        import hsync_desktop.crypto as crypto
+
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
         store_secret("p2p/key", "k" * 64, settings=store, account=_P2P_ACCOUNT)
-        store.setValue("p2p/key_mode", "raw")
         store.sync()
         dlg.load()
 
         dlg.p2p_key.setText("k" * 64 + "-changed")
         dlg._commit_p2p_key()
 
-        assert store.value("p2p/key_mode", "", str) == "passphrase"
+        assert crypto.load_secret("p2p/key", settings=store) == "k" * 64 + "-changed"
 
 
 class TestPreferMasterDirectionGuard:

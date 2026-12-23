@@ -38,7 +38,6 @@ from hsync_common.protocol.events import (
     UiEventName,
     parse_event_line,
 )
-from hsync_common.protocol.rdv_tokens import MIN_GROUP_KEY_CHARS
 from PySide6.QtCore import (
     QObject,
     QProcess,
@@ -72,7 +71,6 @@ from hsync_desktop.engine.secret_env import (
 from hsync_desktop.engine.transport import (
     API_KEY_FD_OPTION,
     EVENTS_JSON_FD_OPTION,
-    P2P_KEY_FD_OPTION,
     P2P_PASSPHRASE_FD_OPTION,
 )
 from hsync_desktop.i18n import tr
@@ -255,7 +253,7 @@ def write_secret_pipe(secret: str) -> int:
     parent must close the returned fd after the child has started.
 
     Consumers: ``HsyncEngine.start`` (``API_KEY_FD_OPTION`` /
-    ``P2P_KEY_FD_OPTION``).
+    ``P2P_PASSPHRASE_FD_OPTION``).
     """
     read_fd, write_fd = os.pipe()
     os.set_inheritable(read_fd, True)
@@ -357,47 +355,6 @@ class TransferStats:
         self.bytes_sent = self.bytes_received = 0
         self.sent_paths.clear()
         self.received_paths.clear()
-
-
-def p2p_secret_mode(secret: str, stored_mode: str) -> str:
-    """Return the input mode to use for *secret*: ``"passphrase"`` or ``"raw"``.
-
-    A raw group key must reach the client's floor
-    (``hsync_common.protocol.rdv_tokens::MIN_GROUP_KEY_CHARS``, enforced on
-    ``--p2p-key-fd``/``HSYNC_P2P_KEY``), so a secret shorter than that cannot be
-    one: it is a shared password and must travel as ``--p2p-passphrase-fd`` so
-    the client derives the group key from it. Legacy installs that stored a short
-    secret with ``key_mode=raw`` (written before passphrases existed) therefore
-    keep working instead of aborting at startup with the engine's
-    "group key must be at least 32 characters" error.
-
-    A secret that is neither long enough for a raw key nor an acceptable
-    passphrase (``MIN_GROUP_PASSPHRASE_CHARS``, plus the weak-value rules) is
-    still reported by the client, whose message is the actionable one.
-    """
-    if stored_mode == "passphrase":
-        return "passphrase"
-    return "raw" if len(secret) >= MIN_GROUP_KEY_CHARS else "passphrase"
-
-
-def p2p_secret_option(key_mode: str) -> str:
-    """Return the CLI fd flag matching the resolved secret input mode.
-
-    ``passphrase`` sends the user password (the client derives the group key);
-    ``raw`` sends the group key itself. Use
-    :func:`p2p_secret_mode` to resolve the mode from the stored value.
-    """
-    return P2P_PASSPHRASE_FD_OPTION if key_mode == "passphrase" else P2P_KEY_FD_OPTION
-
-
-def p2p_secret_env_var(key_mode: str) -> str:
-    """Return the environment variable matching the resolved secret input mode.
-
-    The Windows transport delivers the p2p secret through the environment
-    instead of an fd; this mirrors :func:`p2p_secret_option` so the two
-    transport mappings stay in lockstep.
-    """
-    return P2P_PASSPHRASE_ENV_VAR if key_mode == "passphrase" else P2P_KEY_ENV_VAR
 
 
 # The client's explicit acknowledgement for a p2p run without a shared
@@ -738,8 +695,8 @@ class HsyncEngine(QObject):
         """Inject the API/p2p secret through an inherited pipe fd (POSIX) or env.
 
         The secret transport is subcommand-specific: the server reads the API key
-        and the p2p subcommand the p2p key. On POSIX the values travel through an
-        inherited pipe fd (never in argv or the environment); Windows cannot
+        and the p2p subcommand the shared password. On POSIX the values travel
+        through an inherited pipe fd (never in argv or the environment); Windows cannot
         inherit those fds, so the value goes through the environment instead.
         """
         if mode == "server":
@@ -760,12 +717,10 @@ class HsyncEngine(QObject):
                 # dialog, so acknowledge the posture for the CLI subprocess.
                 pipe_args.append(KEYLESS_P2P_FLAG)
                 return
-            p2p_key_mode = str(settings.value("p2p/key_mode", "raw", str)) or "raw"
-            secret_mode = p2p_secret_mode(p2p_key, p2p_key_mode)
             _forward_secret(
                 p2p_key,
-                env_var=p2p_secret_env_var(secret_mode),
-                option=p2p_secret_option(secret_mode),
+                env_var=P2P_PASSPHRASE_ENV_VAR,
+                option=P2P_PASSPHRASE_FD_OPTION,
                 env=env,
                 pipe_args=pipe_args,
                 pipe_fds=pipe_fds,
@@ -804,7 +759,7 @@ class HsyncEngine(QObject):
         proc.errorOccurred.connect(self._on_error)
 
         # The secret transport is subcommand-specific: the server subcommand
-        # reads the API key and the p2p subcommand the p2p key.
+        # reads the API key and the p2p subcommand the shared password.
         mode = args[0] if args else ""
 
         pipe_fds: list[int] = []
@@ -817,8 +772,8 @@ class HsyncEngine(QObject):
             s = app_settings()
             apply_settings_env(env, s)
             self.ntp_hosts_applied = env.value("HSYNC_NTP_HOSTS", "")
-            # The GUI value wins: never let an exported variable conflict with
-            # the selected mode (the client rejects both forms being set).
+            # The GUI value wins: an exported group key or password must never
+            # reach the client next to it (the client rejects both forms set).
             env.remove(P2P_KEY_ENV_VAR)
             env.remove(P2P_PASSPHRASE_ENV_VAR)
             # See ``_inject_secrets``.

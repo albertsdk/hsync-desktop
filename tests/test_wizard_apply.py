@@ -94,7 +94,6 @@ class TestP2pModeMapping:
         assert store.value("p2p/group") == "grp"
         share_id = ShareStore(store).active_id()
         assert store.value("p2p/key") == f"keyring::shares/{share_id}/p2p/key"
-        assert store.value("p2p/key_mode") == "passphrase"
         assert store.value("p2p/rendezvous_server_endpoints", "x", str) == ""
         assert store.value("p2p/rendezvous_server_trust") == "ask"
 

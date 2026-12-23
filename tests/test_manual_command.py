@@ -24,7 +24,7 @@ class _Settings:
 
 SERVER_ARGS = ["server", "-b", "shared", "-p", "/data/shared"]
 P2P_ARGS = ["p2p", "-b", "shared", "-p", "/data/shared"]
-LONG_RAW_KEY = "0123456789abcdef0123456789abcdef01234567"
+LONG_SECRET = "0123456789abcdef0123456789abcdef01234567"
 
 
 @pytest.fixture(autouse=True)
@@ -57,12 +57,12 @@ class TestBuildManualCommand:
         assert manual.secret_var == "HSYNC_API_KEY"
         assert not manual.keyless
 
-    def test_p2p_passphrase_mode_uses_the_passphrase_placeholder(self, stored_secret):
+    def test_p2p_uses_the_shared_password_placeholder(self, stored_secret):
         stored_secret["value"] = "correct horse battery staple"
 
         manual = build_manual_command(
             P2P_ARGS,
-            _Settings({"p2p/enabled": True, "p2p/key_mode": "passphrase"}),
+            _Settings({"p2p/enabled": True}),
             windows=False,
         )
 
@@ -70,36 +70,18 @@ class TestBuildManualCommand:
         assert "HSYNC_P2P_KEY=" not in manual.env_file
         assert manual.secret_var == "HSYNC_P2P_PASSPHRASE"
 
-    def test_p2p_raw_mode_uses_the_group_key_placeholder(self, stored_secret):
-        stored_secret["value"] = LONG_RAW_KEY
+    def test_a_long_secret_is_still_a_shared_password(self, stored_secret):
+        stored_secret["value"] = LONG_SECRET
 
-        manual = build_manual_command(
-            P2P_ARGS,
-            _Settings({"p2p/enabled": True, "p2p/key_mode": "raw"}),
-            windows=False,
-        )
-
-        assert 'HSYNC_P2P_KEY="YOUR_GROUP_KEY"' in manual.env_file
-        assert "HSYNC_P2P_PASSPHRASE=" not in manual.env_file
-        assert manual.secret_var == "HSYNC_P2P_KEY"
-
-    def test_a_short_legacy_raw_secret_is_sent_as_a_passphrase(self, stored_secret):
-        stored_secret["value"] = "short but valid"
-
-        manual = build_manual_command(
-            P2P_ARGS,
-            _Settings({"p2p/enabled": True, "p2p/key_mode": "raw"}),
-            windows=False,
-        )
+        manual = build_manual_command(P2P_ARGS, _Settings({"p2p/enabled": True}), windows=False)
 
         assert manual.secret_var == "HSYNC_P2P_PASSPHRASE"
-        assert 'HSYNC_P2P_PASSPHRASE="YOUR_SHARED_PASSWORD"' in manual.env_file
         assert "HSYNC_P2P_KEY=" not in manual.env_file
 
     def test_an_unreadable_secret_is_keyless(self):
         manual = build_manual_command(
             P2P_ARGS,
-            _Settings({"p2p/enabled": True, "p2p/key_mode": "passphrase"}),
+            _Settings({"p2p/enabled": True}),
             windows=False,
         )
 
@@ -112,7 +94,7 @@ class TestBuildManualCommand:
     def test_never_carries_the_desktop_transport_options(self):
         manual = build_manual_command(
             P2P_ARGS,
-            _Settings({"p2p/enabled": True, "p2p/key_mode": "passphrase"}),
+            _Settings({"p2p/enabled": True}),
             windows=False,
         )
 
@@ -124,7 +106,7 @@ class TestBuildManualCommand:
     def test_quotes_a_path_with_spaces(self):
         manual = build_manual_command(
             ["p2p", "-b", "shared", "-p", "/home/me/My Files"],
-            _Settings({"p2p/enabled": True, "p2p/key_mode": "passphrase"}),
+            _Settings({"p2p/enabled": True}),
             windows=False,
         )
 
@@ -133,7 +115,7 @@ class TestBuildManualCommand:
     def test_uses_the_windows_quoting_rules_when_asked(self):
         manual = build_manual_command(
             ["p2p", "-b", "shared", "-p", "C:\\Users\\me\\R&D"],
-            _Settings({"p2p/enabled": True, "p2p/key_mode": "passphrase"}),
+            _Settings({"p2p/enabled": True}),
             windows=True,
         )
 

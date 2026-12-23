@@ -11,7 +11,6 @@ from hsync_desktop.engine.launch_snapshot import (
     SECRET_ENV_NAMES,
     LaunchSnapshot,
 )
-from hsync_desktop.engine.process import p2p_secret_env_var
 from hsync_desktop.engine.transport import FD_VALUE_OPTIONS
 
 
@@ -50,11 +49,7 @@ class TestCapture:
     def test_every_secret_env_name_is_covered(self):
         from hsync_desktop.engine.secret_env import SECRET_PLACEHOLDERS
 
-        assert {
-            "HSYNC_API_KEY",
-            p2p_secret_env_var("passphrase"),
-            p2p_secret_env_var("raw"),
-        } == SECRET_ENV_NAMES
+        assert {"HSYNC_API_KEY", "HSYNC_P2P_PASSPHRASE"} == SECRET_ENV_NAMES
         assert set(SECRET_PLACEHOLDERS) == SECRET_ENV_NAMES
 
 
@@ -126,8 +121,6 @@ class TestVisibleArgs:
         "/data",
         "--p2p-passphrase-fd",
         "7",
-        "--p2p-key-fd",
-        "9",
         "--api-key-fd",
         "11",
         "--events-json-fd",
@@ -146,7 +139,7 @@ class TestVisibleArgs:
         for text in (snapshot.command_line(), snapshot.to_text(), snapshot.one_line()):
             for option in FD_VALUE_OPTIONS:
                 assert option not in text
-            for descriptor in ("7", "9", "11", "13"):
+            for descriptor in ("7", "11", "13"):
                 assert descriptor not in text
 
     def test_a_public_flag_stays_visible(self):

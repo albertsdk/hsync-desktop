@@ -163,7 +163,6 @@ def apply_draft(
     else:
         s.setValue("p2p/enabled", True)
         s.setValue("p2p/group", draft.p2p_group.strip())
-        s.setValue("p2p/key_mode", "passphrase")
         s.setValue("p2p/rendezvous_server_trust", "ask")
         rendezvous_server = (
             normalize_rendezvous_server_endpoints(draft.rendezvous_server)

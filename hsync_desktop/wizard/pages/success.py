@@ -138,5 +138,5 @@ class SuccessPage(WizardPage):
         draft = self._draft
         if draft is None or not draft.p2p_key:
             return
-        group_key = resolve_group_key(draft.p2p_key.strip(), "passphrase")
+        group_key = resolve_group_key(draft.p2p_key.strip())
         GroupKeyDialog(group_key, draft.bucket, self).exec()

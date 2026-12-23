@@ -55,7 +55,6 @@ def seeded_dialog(qtbot, monkeypatch, tmp_path):
         settings=settings,
         account=f"shares/{TEST_SHARE_ID}/p2p/key",
     )
-    settings.setValue("p2p/key_mode", "passphrase")
     settings.setValue("p2p/rendezvous_server_endpoints", "rdv.example.net")
     settings.setValue("sync/bucket", "photos")
     monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: settings)
@@ -114,12 +113,12 @@ class _FakeMessageBox:
 
 class TestResolveGroupKey:
     def test_a_shared_password_is_derived(self):
-        key = resolve_group_key("a-shared-password-1234", "passphrase")
+        key = resolve_group_key("a-shared-password-1234")
         assert len(key) == 64
 
-    def test_a_raw_legacy_key_is_used_as_is(self):
+    def test_a_long_secret_is_derived_too(self):
         secret = "0123456789abcdef0123456789abcdef"
-        assert resolve_group_key(secret, "raw") == secret
+        assert resolve_group_key(secret) != secret
 
 
 class TestGroupKeyDialog:

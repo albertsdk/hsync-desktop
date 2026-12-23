@@ -97,7 +97,6 @@ SHARE_KEYS: dict[str, tuple[object, type]] = {
     "p2p/enabled": (DEFAULT_P2P_ENABLED, bool),
     "p2p/group": (DEFAULT_GROUP, str),
     "p2p/key": (DEFAULT_P2P_KEY, str),
-    "p2p/key_mode": ("raw", str),
     "p2p/port": (DEFAULT_P2P_PORT, int),
     "p2p/rendezvous_timeout": (DEFAULT_RENDEZVOUS_TIMEOUT, int),
     "p2p/prefer_master": (DEFAULT_PREFER_MASTER, bool),

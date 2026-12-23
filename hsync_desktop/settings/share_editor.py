@@ -82,7 +82,6 @@ from hsync_desktop.engine import (
     get_binary_capabilities_cached,
     normalize_rendezvous_server_endpoints,
     normalize_server_endpoint,
-    p2p_secret_mode,
     probe_server_health,
     provision_share_bucket,
     rendezvous_probe_outcome,
@@ -228,10 +227,8 @@ class ShareEditor(QWidget):
         # Folder the dialog opened with: the uniqueness check vetoes an edit
         # only, so a claim that predates the dialog cannot block a save.
         self._folder_loaded = ""
-        # Snapshot of the stored p2p secret + its input mode, so save() can tell
-        # an edited user password from an untouched legacy raw key.
+        # The stored Shared password, so a commit only writes an edited one.
         self._p2p_key_loaded = ""
-        self._p2p_key_mode_loaded = "raw"
         # The stored API key: ``store_secret`` is a credential-store write, so a
         # commit only writes it when the field's value actually changed.
         self._api_key_loaded = ""
@@ -1240,7 +1237,7 @@ class ShareEditor(QWidget):
         secret = self.p2p_key.text().strip()
         if not secret:
             return
-        group_key = resolve_group_key(secret, self._effective_p2p_key_mode())
+        group_key = resolve_group_key(secret)
         GroupKeyDialog(group_key, self.bucket.text().strip(), self).exec()
 
     def _group_key_from_field(self) -> str:
@@ -1248,7 +1245,7 @@ class ShareEditor(QWidget):
         secret = self.p2p_key.text().strip()
         if not secret:
             return ""
-        return resolve_group_key(secret, self._effective_p2p_key_mode())
+        return resolve_group_key(secret)
 
     def _rdv_key_mismatch(self) -> bool:
         """True while a discovery server is set and the Shared password no
@@ -1841,23 +1838,6 @@ class ShareEditor(QWidget):
         s.sync()
         secure_config_file()
 
-    def _effective_p2p_key_mode(self) -> str:
-        """Persist the input mode the current field value needs.
-
-        An edited field is a user password (the existing contract). An untouched
-        one keeps its stored mode, normalised by
-        `engine.process.p2p_secret_mode`: a secret below the client's raw-key
-        floor cannot be a group key, so it is a shared password. That also
-        repairs legacy installs whose short secret was stored as ``raw`` before
-        passphrases existed, instead of leaving them to the engine's startup
-        error.
-        """
-        secret = self.p2p_key.text().strip()
-        if not secret:
-            return self._p2p_key_mode_loaded
-        stored = "passphrase" if secret != self._p2p_key_loaded else self._p2p_key_mode_loaded
-        return p2p_secret_mode(secret, stored)
-
     def _store_secret(self, s: SettingsLike, key: str, value: str) -> None:
         """Write *value* into the edited share's own account for *key*."""
         store_secret(key, value, settings=s, account=self._target.secret_account(key))
@@ -1871,15 +1851,12 @@ class ShareEditor(QWidget):
         self._api_key_loaded = value
 
     def _store_p2p_key(self, s: SettingsLike) -> None:
-        """Write the Shared password and its input mode when they changed."""
+        """Write the Shared password when it changed."""
         secret = self.p2p_key.text().strip()
-        mode = self._effective_p2p_key_mode()
-        if secret == self._p2p_key_loaded and mode == self._p2p_key_mode_loaded:
+        if secret == self._p2p_key_loaded:
             return
         self._store_secret(s, "p2p/key", secret)
-        s.setValue("p2p/key_mode", mode)
         self._p2p_key_loaded = secret
-        self._p2p_key_mode_loaded = mode
         self._group_key_loaded = self._group_key_from_field()
 
     def _persist_connection(self, s: SettingsLike) -> None:
@@ -1967,8 +1944,7 @@ class ShareEditor(QWidget):
         repeat the question.
         """
         secret = self.p2p_key.text().strip()
-        mode = self._effective_p2p_key_mode()
-        if secret == self._p2p_key_loaded and mode == self._p2p_key_mode_loaded:
+        if secret == self._p2p_key_loaded:
             return
         if secret == self._rdv_key_declined:
             return
@@ -2056,11 +2032,11 @@ class ShareEditor(QWidget):
         return None
 
     def _validate_p2p_key(self) -> str | None:
-        """A user-typed Shared password must meet the client's strength rule."""
+        """A Shared password must meet the client's strength rule."""
         if not self.mode_direct.isChecked():
             return None
         password = self.p2p_key.text().strip()
-        if not password or self._effective_p2p_key_mode() != "passphrase":
+        if not password:
             return None
         try:
             validate_group_passphrase(password)
@@ -2222,7 +2198,7 @@ class ShareEditor(QWidget):
                 validate=self._validate_p2p_key,
                 error_label=self._err_p2p_key,
                 mode=EDITING,
-                current=lambda: (self.p2p_key.text().strip(), self._effective_p2p_key_mode()),
+                current=lambda: self.p2p_key.text().strip(),
                 normalize=format_text,
             ),
             FieldSpec(
@@ -2430,13 +2406,10 @@ class ShareEditor(QWidget):
         load_bindings(self._bindings["p2p"], s)
         self.p2p_key.setText(load_secret("p2p/key", DEFAULT_P2P_KEY, settings=s))
         self._p2p_key_loaded = self.p2p_key.text().strip()
-        self._p2p_key_mode_loaded = str(s.value("p2p/key_mode", "raw", str)) or "raw"
         # Snapshot of the derived discovery-server key: the inline warning and
         # the apply-time reminder compare the current field against it.
         self._group_key_loaded = (
-            resolve_group_key(self._p2p_key_loaded, self._p2p_key_mode_loaded)
-            if self._p2p_key_loaded
-            else ""
+            resolve_group_key(self._p2p_key_loaded) if self._p2p_key_loaded else ""
         )
         self._refresh_clock_group()
         self._refresh_ntp_restart_note()

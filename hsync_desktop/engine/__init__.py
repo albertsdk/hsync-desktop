@@ -65,9 +65,6 @@ from hsync_desktop.engine.process import (
     HsyncEngine,
     TransferStats,
     apply_settings_env,
-    p2p_secret_env_var,
-    p2p_secret_mode,
-    p2p_secret_option,
     write_secret_pipe,
 )
 from hsync_desktop.engine.share_access import (
@@ -120,9 +117,6 @@ __all__ = [
     "list_trash",
     "normalize_rendezvous_server_endpoints",
     "normalize_server_endpoint",
-    "p2p_secret_env_var",
-    "p2p_secret_mode",
-    "p2p_secret_option",
     "probe_server_bucket",
     "probe_server_bucket_access",
     "probe_server_health",

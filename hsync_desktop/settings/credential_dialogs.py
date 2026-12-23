@@ -54,8 +54,6 @@ class _SecretDialog(QDialog):
     _SECRET_SETTING: str = ""
     #: ``objectName`` of the secret ``QLineEdit`` inside the ``.ui`` resource.
     _FIELD_NAME: str = ""
-    #: ``QSettings`` key recording how the secret was entered (subclass-specific).
-    _MODE_SETTING: str | None = None
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -165,7 +163,6 @@ class P2PKeyDialog(_SecretDialog):
     _TR_PREFIX = "p2pauth"
     _SECRET_SETTING = "p2p/key"
     _FIELD_NAME = "editP2PKey"
-    _MODE_SETTING = "p2p/key_mode"
 
     def _validate_secret(self, secret: str) -> str | None:
         """Reject an empty value and a password below the client's strength floor."""
@@ -178,7 +175,7 @@ class P2PKeyDialog(_SecretDialog):
         return None
 
     def _store_secret(self, secret: str) -> None:
-        """Save the password, remember it is a passphrase and remind about the key."""
+        """Save the password and remind about the discovery-server key."""
         settings = app_settings()
         store_secret(
             self._SECRET_SETTING,
@@ -186,7 +183,6 @@ class P2PKeyDialog(_SecretDialog):
             settings=settings,
             account=_active_share_account(settings, self._SECRET_SETTING),
         )
-        settings.setValue(self._MODE_SETTING or "p2p/key_mode", "passphrase")
         # A changed password invalidates the key a configured discovery server
         # was provisioned with; point the user at the new line before closing.
         if secret != self._loaded_secret:
@@ -215,23 +211,18 @@ class P2PKeyDialog(_SecretDialog):
         box.exec()
         if box.clickedButton() is show_btn:
             bucket = str(s.value("sync/bucket", "", str)).strip()
-            GroupKeyDialog(resolve_group_key(p2p_key, "passphrase"), bucket, self).exec()
+            GroupKeyDialog(resolve_group_key(p2p_key), bucket, self).exec()
 
 
-def resolve_group_key(secret: str, key_mode: str) -> str:
-    """Return the group key a discovery server expects for this shared secret.
+def resolve_group_key(password: str) -> str:
+    """Return the group key a discovery server expects for this shared password.
 
-    The desktop field always accepts a *shared password* (the group key is
-    derived with scrypt) except for legacy installs that stored a raw 32+
-    character key (``key_mode == "raw"``), which is already the key itself.
-    The server derives its bucket tokens from this same 64-hex key, so this is
+    The key is derived from the password with scrypt. The server derives its bucket tokens from this same 64-hex key, so this is
     the exact value an operator needs in the ``bucket=<key>`` line of a
     protected or private discovery server — see
     ``hsync_common.protocol.rdv_tokens::derive_group_key``.
     """
-    if key_mode == "raw":
-        return secret
-    return derive_group_key(secret)
+    return derive_group_key(password)
 
 
 class GroupKeyDialog(QDialog):
