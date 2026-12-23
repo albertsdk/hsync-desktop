@@ -139,6 +139,21 @@ class TestOutcome:
         )
         assert server_dialog.btn_create_share.isHidden()
 
+    def test_a_name_another_account_holds_asks_for_another_name(self, server_dialog):
+        server_dialog._on_share_check_done(ProbeOutcome(False, 409, reason="create_name_taken"))
+
+        assert server_dialog._lbl_share_error.text() == tr("settings.bucket_probe.name_taken")
+        assert server_dialog.btn_create_share.isHidden()
+
+    def test_the_server_wait_is_named_in_minutes(self, server_dialog):
+        server_dialog._on_share_check_done(
+            ProbeOutcome(False, 429, reason="create_try_later", retry_after_s=61)
+        )
+
+        assert server_dialog._lbl_share_error.text() == tr(
+            "settings.bucket_probe.try_later_minutes"
+        ).replace("{minutes}", "2")
+
     def test_a_failed_creation_is_reported(self, server_dialog):
         server_dialog._on_share_check_done(ProbeOutcome(False, 403, reason="create_failed"))
 

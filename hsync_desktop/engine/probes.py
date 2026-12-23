@@ -33,7 +33,9 @@ from hsync_common.tls_context import fetch_peer_certificate, unverified_ssl_cont
 from hsync_desktop.engine.async_probe import ProbeOutcome
 
 __all__ = [
+    "REASON_NAME_TAKEN",
     "REASON_QUOTA",
+    "REASON_TRY_LATER",
     "REASON_UNREACHABLE",
     "ServerProbeResult",
     "certificate_ssl_context",
@@ -53,6 +55,14 @@ REASON_BAD_SHARE = "bad_share"
 REASON_UNAUTHORIZED = "unauthorized"
 REASON_SERVER_ERROR = "server_error"
 REASON_QUOTA = "quota"
+#: A bucket creation refused because another account holds the name.
+REASON_NAME_TAKEN = "name_taken"
+#: The server's budget of refused bucket names is spent (429): wait, then retry.
+REASON_TRY_LATER = "try_later"
+
+# The 409 body's ``reason`` when another account holds the requested name;
+# ``bucket_exists`` (the caller may use the bucket) is the success case.
+_BUCKET_UNAVAILABLE = "bucket_unavailable"
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +74,8 @@ class ServerProbeResult:
     True when an API key was exercised (the bucket probe), so the caller can
     distinguish "reachable but unauthenticated" from "reachable and authorized".
     ``limit`` carries the server's per-account bucket cap when it refused a
-    creation for that reason.
+    creation for that reason; ``retry_after_s`` the server's ``Retry-After``
+    when it asked the caller to wait.
     """
 
     ok: bool
@@ -73,6 +84,7 @@ class ServerProbeResult:
     authenticated: bool
     reason: str = ""
     limit: int | None = None
+    retry_after_s: int | None = None
 
 
 def fetch_server_certificate(host: str, port: int, timeout: float) -> tuple[str, str] | None:
@@ -160,10 +172,13 @@ def create_server_bucket(
     """Create *bucket* on the server (``POST /api/v1/buckets?bucket=<name>``).
 
     The name travels as a query parameter (the create route has no path
-    placeholder) and the creator becomes the owner. ``ok`` is True on 201 **and**
-    on 409: a bucket that already exists is the outcome the caller wanted. A 403
-    is the per-account quota when the body names it (``REASON_QUOTA`` with the
-    cap in ``limit``), otherwise a rejected key.
+    placeholder) and the creator becomes the owner. ``ok`` is True on 201 and on
+    a 409 ``bucket_exists``: a bucket the account may already use is the outcome
+    the caller wanted. A 409 ``bucket_unavailable`` means another account holds
+    the name (``REASON_NAME_TAKEN``). A 429 means the server's budget of such
+    refusals is spent (``REASON_TRY_LATER``, the wait in ``retry_after_s``). A
+    403 is the per-account quota when the body names it (``REASON_QUOTA`` with
+    the cap in ``limit``), otherwise a rejected key.
     """
     url = f"{base_url.rstrip('/')}{REST_BUCKETS_PREFIX}?bucket={quote(bucket, safe='')}"
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
@@ -177,7 +192,18 @@ def create_server_bucket(
     except HTTPError as exc:
         latency = int((time.monotonic() - started) * 1000)
         if exc.code == 409:
+            if _json_body(exc).get("reason") == _BUCKET_UNAVAILABLE:
+                return ServerProbeResult(False, 409, latency, bool(api_key), REASON_NAME_TAKEN)
             return ServerProbeResult(True, 409, latency, bool(api_key))
+        if exc.code == 429:
+            return ServerProbeResult(
+                False,
+                429,
+                latency,
+                bool(api_key),
+                REASON_TRY_LATER,
+                retry_after_s=_retry_after_s(exc),
+            )
         if exc.code == 403:
             limit = _quota_limit(exc)
             if limit is not None:
@@ -198,14 +224,27 @@ def _quota_limit(exc: HTTPError) -> int | None:
     "max_buckets_per_account": N}``; any other 403 (a rejected key) has no such
     field and must not be reported as a quota.
     """
+    limit = _json_body(exc).get("max_buckets_per_account")
+    return limit if isinstance(limit, int) and limit > 0 else None
+
+
+def _json_body(exc: HTTPError) -> dict:
+    """The refusal's JSON object body, or ``{}`` when it is absent or not an object."""
     try:
         payload = json.loads(exc.read() or b"{}")
     except (ValueError, OSError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _retry_after_s(exc: HTTPError) -> int | None:
+    """The refusal's ``Retry-After`` in seconds (the server sends delta-seconds)."""
+    value = exc.headers.get("Retry-After") if exc.headers is not None else None
+    try:
+        seconds = int(value) if value is not None else None
+    except ValueError:
         return None
-    if not isinstance(payload, dict):
-        return None
-    limit = payload.get("max_buckets_per_account")
-    return limit if isinstance(limit, int) and limit > 0 else None
+    return seconds if seconds is not None and seconds > 0 else None
 
 
 def server_failure_reason(result: ServerProbeResult) -> str:

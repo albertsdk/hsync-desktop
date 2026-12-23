@@ -42,7 +42,7 @@ from hsync_desktop.engine import (
 )
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon
-from hsync_desktop.probe_messages import probe_reason_text
+from hsync_desktop.probe_messages import creation_refusal_text, probe_reason_text
 from hsync_desktop.shares import Share, ShareStore
 from hsync_desktop.shares.keys import direct_mode
 from hsync_desktop.widgets.dialogs import (
@@ -409,18 +409,9 @@ class SharesMixin:
             else:
                 self._drop_pending_share()
             return
-        if outcome.reason == "create_quota":
-            show_warning(
-                dialog_parent(self),
-                title=tr("settings.bucket_probe.title"),
-                text=tr("settings.bucket_probe.quota").replace("{max}", str(outcome.limit or "")),
-            )
-        elif outcome.reason == "create_failed":
-            show_warning(
-                dialog_parent(self),
-                title=tr("settings.bucket_probe.title"),
-                text=tr("settings.bucket_probe.create_failed"),
-            )
+        refusal = creation_refusal_text(outcome)
+        if refusal is not None:
+            show_warning(dialog_parent(self), title=tr("settings.bucket_probe.title"), text=refusal)
         else:
             show_warning(
                 dialog_parent(self),

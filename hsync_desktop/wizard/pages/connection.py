@@ -43,7 +43,7 @@ from hsync_desktop.engine.server_trust_probe import (
     resolve_bucket_trust,
 )
 from hsync_desktop.i18n import tr
-from hsync_desktop.probe_messages import probe_reason_text
+from hsync_desktop.probe_messages import creation_refusal_text, probe_reason_text
 from hsync_desktop.widgets.forms import add_row
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.links import help_link
@@ -649,16 +649,9 @@ class ConnectionPage(WizardPage):
             )
             self.changed.emit()
             return
-        if outcome.reason == "create_quota":
-            self._set_status(
-                self.server_status,
-                "error",
-                tr("settings.bucket_probe.quota").replace("{max}", str(outcome.limit or "")),
-            )
-            self.changed.emit()
-            return
-        if outcome.reason == "create_failed":
-            self._set_status(self.server_status, "error", tr("settings.bucket_probe.create_failed"))
+        refusal = creation_refusal_text(outcome)
+        if refusal is not None:
+            self._set_status(self.server_status, "error", refusal)
             self.changed.emit()
             return
         self._share_missing = outcome.reason == "share_missing"

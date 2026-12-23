@@ -145,7 +145,7 @@ from hsync_desktop.i18n import (
     tr,
 )
 from hsync_desktop.icons import icon
-from hsync_desktop.probe_messages import probe_reason_text
+from hsync_desktop.probe_messages import creation_refusal_text, probe_reason_text
 from hsync_desktop.settings.cli_args import (
     _relative_subdir,
     get_bandwidth_limits,
@@ -1702,15 +1702,11 @@ class SettingsDialog(QDialog):
             # creation stays an explicit action.
             self._show_share_error(tr("settings.bucket_probe.missing"), offer_create=True)
             return
-        if outcome.reason == "create_quota":
-            # The account owns as many shares as the server allows: only deleting
-            # one (or raising the cap) can help, so name the limit.
-            self._show_share_error(
-                tr("settings.bucket_probe.quota").replace("{max}", str(outcome.limit or ""))
-            )
-            return
-        if outcome.reason == "create_failed":
-            self._show_share_error(tr("settings.bucket_probe.create_failed"))
+        refusal = creation_refusal_text(outcome)
+        if refusal is not None:
+            # A quota, a name another account holds, the server's "wait", or
+            # a plain failure: each sentence says what the user can do.
+            self._show_share_error(refusal)
             return
         # A rejected key, a malformed name or an unreachable host: the same
         # sentence the setup wizard shows for that reason.

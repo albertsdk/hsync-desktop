@@ -12,8 +12,15 @@ from __future__ import annotations
 
 import ssl
 
+import pytest
+
 import hsync_desktop.engine.share_access as share_access
-from hsync_desktop.engine.probes import REASON_QUOTA, ServerProbeResult
+from hsync_desktop.engine.probes import (
+    REASON_NAME_TAKEN,
+    REASON_QUOTA,
+    REASON_TRY_LATER,
+    ServerProbeResult,
+)
 from hsync_desktop.engine.server_trust_probe import (
     REASON_TRUST_PIN_FAILED,
     BucketTrust,
@@ -199,6 +206,33 @@ def test_a_quota_refusal_keeps_the_limit(monkeypatch):
     assert outcome.ok is False
     assert outcome.reason == "create_quota"
     assert outcome.limit == 3
+
+
+@pytest.mark.parametrize(
+    ("probe_reason", "status", "expected"),
+    [
+        (REASON_NAME_TAKEN, 409, "create_name_taken"),
+        (REASON_TRY_LATER, 429, "create_try_later"),
+        ("server_error", 500, "create_failed"),
+    ],
+)
+def test_a_refused_creation_keeps_what_the_user_can_do(monkeypatch, probe_reason, status, expected):
+    _resolves_to(monkeypatch)
+    monkeypatch.setattr(
+        share_access,
+        "create_server_bucket",
+        lambda *_a, **_k: ServerProbeResult(
+            False, status, 0, True, reason=probe_reason, retry_after_s=90
+        ),
+    )
+
+    outcome = share_access.provision_share_bucket(
+        "https://host", "team", "key", trust=TRUST, timeout=5
+    )
+
+    assert outcome.ok is False
+    assert outcome.reason == expected
+    assert outcome.retry_after_s == 90
 
 
 def test_a_probe_failure_passes_its_reason(monkeypatch):

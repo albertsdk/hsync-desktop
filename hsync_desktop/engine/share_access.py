@@ -21,7 +21,9 @@ from dataclasses import dataclass
 
 from hsync_desktop.engine.async_probe import ProbeOutcome
 from hsync_desktop.engine.probes import (
+    REASON_NAME_TAKEN,
     REASON_QUOTA,
+    REASON_TRY_LATER,
     REASON_UNREACHABLE,
     create_server_bucket,
     probe_server_bucket_access,
@@ -34,6 +36,14 @@ from hsync_desktop.engine.server_trust_probe import (
 )
 
 __all__ = ["ShareTrust", "check_share_access", "provision_share_bucket"]
+
+# A refused creation's reason, as the share dialog distinguishes it; any other
+# refusal is "create_failed".
+_CREATE_REASONS = {
+    REASON_QUOTA: "create_quota",
+    REASON_NAME_TAKEN: "create_name_taken",
+    REASON_TRY_LATER: "create_try_later",
+}
 
 
 @dataclass(frozen=True)
@@ -120,9 +130,11 @@ def provision_share_bucket(
 ) -> ProbeOutcome:
     """Create *bucket* on the server, then confirm the account can use it.
 
-    A 409 is a success (the bucket is there, which is what the caller wanted).
-    A quota refusal keeps its own reason and the server's limit, because only
-    deleting a share or raising the cap can help.
+    A 409 for a bucket the account may use is a success (the bucket is there,
+    which is what the caller wanted). A name another account holds, a quota
+    refusal and the server's "wait" each keep their own reason (with the limit
+    or the wait), because each asks the user for something different: another
+    name, deleting a share, or patience.
     """
     resolved = _resolve(base_url, trust, timeout)
     if resolved.reason or resolved.ssl_context is None:
@@ -131,8 +143,13 @@ def provision_share_bucket(
         base_url, bucket, api_key, ssl_context=resolved.ssl_context, timeout=timeout
     )
     if not created.ok:
-        reason = "create_quota" if created.reason == REASON_QUOTA else "create_failed"
-        return ProbeOutcome(False, created.status, reason=reason, limit=created.limit)
+        return ProbeOutcome(
+            False,
+            created.status,
+            reason=_CREATE_REASONS.get(created.reason, "create_failed"),
+            limit=created.limit,
+            retry_after_s=created.retry_after_s,
+        )
     return check_share_access(
         base_url,
         bucket,
