@@ -8,7 +8,7 @@ next sync reconcile the folder from scratch; it never touches your files,
 settings, saved keys, device identity or trusted fingerprints.
 
 The procedure and what to expect on the next cycle are in
-[Reset the sync state](reset-sync-state.md).
+[Reset the sync history](reset-sync-state.md).
 
 For a headless or service installation, the same operation is available from the
 client CLI — see the

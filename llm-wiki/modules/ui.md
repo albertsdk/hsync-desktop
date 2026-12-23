@@ -282,7 +282,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   and anything already reported via `error_occurred`; both delegate to
   `_report_engine_failure` so the modal-vs-banner policy lives in one place.
 - Menu conventions are locked by `tests/test_main_window.py::TestMenuConventions`: File ·
-  Sync · (Settings on KDE) · Help; **New share…** then **Shares…** (`_act_shares`, no shortcut) open File;
+  Sync · (Settings on KDE) · Help; **New share…** then **Manage shares…** (`_act_shares`, no shortcut) open File;
   the preferences entry and **Quit**/**Exit** close File;
   **Trash…** closes Sync; Setup wizard and About live in Help; sync direction has **no menu
   entry** (a share's Sync tab only; the `settings.sync_direction.*` labels are the only
@@ -628,8 +628,8 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 - Qt's own dialog buttons come from `qtbase_<locale>.qm`, installed by `_install_qt_translator`
   on every language change; a dialog already on screen keeps its labels.
 - **Ampersands**: `QGroupBox`, `QAbstractButton` and tab bars read `&` as a mnemonic, so those sinks
-  must receive `hsync_desktop/widgets/text.py::escape_mnemonics` output ("Share & path" would
-  render "Share_path"); menus keep the single `&` (it *is* the Alt shortcut)
+  must receive `hsync_desktop/widgets/text.py::escape_mnemonics` output (otherwise a literal "&" in a title
+  disappears and underlines the next letter); menus keep the single `&` (it *is* the Alt shortcut)
   (`tests/test_mnemonic_escaping.py`).
 - **Fonts follow the host** (`fonts.py`): the frozen Linux build forces `QT_QPA_PLATFORMTHEME=generic` (the GTK3
   plugin crashes against the bundled GLib), so fonts are read from `gsettings`/`kdeglobals`;

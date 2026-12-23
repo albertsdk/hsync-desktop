@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.icons import style_ok_cancel_button_box
+from hsync_desktop.widgets.labels import muted_label
 
 # Wide enough for the longest title in the supported languages without the window
 # manager eliding it; the file rename dialog shares this floor.
@@ -33,6 +34,7 @@ def ask_name(
     label: str,
     accept_text_key: str,
     initial: str = "",
+    hint: str = "",
     accept_icon_key: str = "dialog-ok",
     selection: tuple[int, int] | None = None,
 ) -> str | None:
@@ -42,7 +44,8 @@ def ask_name(
     "Duplicate"): a generic OK would not say what is about to happen.
     ``selection`` is a ``(start, length)`` range of ``initial`` to pre-select (the
     file rename dialog selects the stem); by default the whole text is selected,
-    so typing replaces it.
+    so typing replaces it. ``hint`` is a muted line under the field that keeps the
+    caption short while still explaining what the name affects.
     """
     dialog = QDialog(parent)
     dialog.setWindowTitle(title)
@@ -56,6 +59,8 @@ def ask_name(
 
     field = QLineEdit(initial, dialog)
     layout.addWidget(field)
+    if hint:
+        layout.addWidget(muted_label(hint))
 
     buttons = QDialogButtonBox(
         QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,

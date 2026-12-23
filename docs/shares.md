@@ -50,7 +50,7 @@ when the setup wizard finishes.
 
 ## The Shares window
 
-**File → Shares…** (or **Shares…** in the tray menu, or **Manage shares…**)
+**File → Manage shares…** (also in the tray menu and in the header's share menu)
 opens the Shares window: the list of shares on the left, and the selected
 share's **Sync**, **Connection** and **Advanced** tabs on the right. The list
 marks the active share with ✓ and shows each share's mode icon; above the tabs
@@ -111,9 +111,9 @@ stopped**. Press **Start** to sync the new active share.
   share exists.
 
 Deleting a share **never touches your files**. A checked box also offers to
-*clear the local sync state* of its folder: no data is lost, but the next sync
-may re-download everything. Keeping the state lets a later re-add of the same
-folder resume quickly. Another share's state can be cleared while the active
+*forget its sync history* on this computer: no data is lost, but the next sync
+may re-download everything. Keeping the history lets a later re-add of the same
+folder resume quickly. Another share's history can be forgotten while the active
 share syncs.
 
 After a deletion the list selects the neighbouring row. Deleting the active
@@ -139,4 +139,4 @@ temporary state, never your chosen folders or files.
 - [Choose how your devices connect](choose-connection.md)
 - [Set up with the wizard](setup-wizard.md)
 - [The Sync settings](settings-sync.md) — the Share ID, the folder and the direction.
-- [Reset sync state](reset-sync-state.md) — reconciling a folder from scratch.
+- [Reset sync history](reset-sync-state.md) — reconciling a folder from scratch.

@@ -5,16 +5,16 @@ device to device with no server (**Direct mode**) or through a central **HSYNC
 server** (**Server mode**). A setup uses one of them; switching later keeps every
 value of the other, so nothing has to be typed again.
 
-Open it with **Shares → <share> → Connection** (**File → Shares…**, select the
+Open it with **Shares → <share> → Connection** (**File → Manage shares…**, select the
 share, then the **Connection** tab). The tab shows the groups of the selected
 mode only. On the active share, the controls that change the connection are
 disabled while its sync runs — except **Time servers**, which apply at the next
 start. Another share stays editable meanwhile.
 
 The groups appear in this order: **Connection mode**, then the Direct mode
-groups — **Group**, **Clock**, **Finding devices**, **Role & security** and
+groups — **Group**, **Clock**, **Finding devices**, **Role and security** and
 **Sharing with devices** — or the Server mode groups — **Server** and
-**Certificates**. Role & security, Sharing with devices and Certificates appear
+**Certificates**. Role and security, Sharing with devices and Certificates appear
 only when **Show advanced options** is on (in the Shares window footer); a few
 extra rows appear *inside* Group, Finding devices and Server when it is on.
 
@@ -125,7 +125,7 @@ When **Show advanced options** is on, these rows appear here too:
   ignoring the local network (mDNS). Useful on a shared network or when the local
   interface is a VPN; it requires a search server.
 
-### Direct mode · Role & security
+### Direct mode · Role and security
 
 This group appears only when **Show advanced options** is on (in the Shares window).
 

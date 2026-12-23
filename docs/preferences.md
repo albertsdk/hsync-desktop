@@ -42,7 +42,7 @@ A sidebar lists four pages: **General**, **Notifications**, **Network** and
 The interface follows the desktop's fonts and text scaling; a change there is
 picked up on the next launch.
 
-### Window & startup
+### Window and startup
 
 <img src="assets/screens/08c-general-window-startup.png" alt="Preferences, General page: Window & startup" width="616" style="background: #f0f0f0;">
 

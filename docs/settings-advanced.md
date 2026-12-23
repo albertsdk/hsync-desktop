@@ -74,9 +74,9 @@ The action labels the log panel can show are listed in
 
 <img src="assets/screens/09f-advanced-maintenance.png" alt="Shares window, Advanced tab: Maintenance" width="616" style="background: #f0f0f0;">
 
-- **Reset sync state…** — forget this share's folder sync history so the next
+- **Reset sync history…** — forget this share's folder sync history so the next
   cycle rebuilds it. Your files are never touched, and the Shares window stays
-  open; see [Reset the sync state](reset-sync-state.md).
+  open; see [Reset the sync history](reset-sync-state.md).
 
 The deletion-risk warning silenced from its own dialog comes back with
 [Preferences → General → Reset dismissed warnings](preferences.md#general).

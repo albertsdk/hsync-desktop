@@ -90,7 +90,7 @@ servers & devices**.
 ## Changing things later
 
 Reopen the wizard any time (it pre-fills your current configuration) or use
-**File → Shares…** for every advanced option of the share. If you close the wizard before finishing,
+**File → Manage shares…** for every advanced option of the share. If you close the wizard before finishing,
 it reopens at the step you had reached. **Do this later** is offered only on the
 first step, while no folder is configured.
 

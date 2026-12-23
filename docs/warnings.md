@@ -199,7 +199,7 @@ what to do:
   history lost its hidden marker file, so the app stops synchronising it rather
   than writing the marker into what may be an empty mount point (which would be
   read as "every file was deleted"). Reconnect the drive or share, and it resumes
-  by itself. If the folder was replaced on purpose, use **Reset sync state**
+  by itself. If the folder was replaced on purpose, use **Reset sync history**
   (**Shares → Advanced → Maintenance**; it also records the marker again).
 - **No shared password** — with an empty shared password the app confirms before
   starting, because reads are open to anyone who can reach this device. Set the

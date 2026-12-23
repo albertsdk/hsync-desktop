@@ -39,4 +39,4 @@ deleted. See
 ## Related
 
 - [Choose your sync direction](choose-sync-direction.md) — who sends and who receives.
-- [Reset the sync state](reset-sync-state.md) if a folder keeps re-syncing.
+- [Reset the sync history](reset-sync-state.md) if a folder keeps re-syncing.

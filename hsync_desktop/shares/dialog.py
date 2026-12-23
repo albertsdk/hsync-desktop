@@ -96,8 +96,8 @@ class SharesDialog(ConfigurationWindow):
         self._list.setObjectName("shareList")
         self._list.currentItemChanged.connect(self._on_current_changed)
         left.addWidget(self._list, 1)
-        # The labels carry no ellipsis: a row of trailing "…" reads as noise,
-        # and the icon already says the click asks for more.
+        # New, Duplicate and Rename open a prompt, so their labels end in "…";
+        # Delete asks only for a confirmation and carries none.
         self._btn_new = QPushButton(icon("list-add"), "", self)
         self._btn_duplicate = QPushButton(icon("edit-copy"), "", self)
         self._btn_rename = QPushButton(icon("edit-rename"), "", self)
@@ -167,14 +167,14 @@ class SharesDialog(ConfigurationWindow):
 
     def _apply_translations(self) -> None:
         self.setWindowTitle(tr("shares.manage.title"))
-        self._btn_new.setText(tr("shares.manage.new"))
-        self._btn_duplicate.setText(tr("shares.manage.duplicate"))
-        self._btn_rename.setText(tr("shares.manage.rename"))
+        self._btn_new.setText(tr("shares.action.new"))
+        self._btn_duplicate.setText(tr("shares.action.duplicate"))
+        self._btn_rename.setText(tr("shares.action.rename"))
         self._btn_delete.setText(tr("shares.manage.delete"))
         self._lbl_show_advanced.setText(tr("settings.show_advanced"))
         self._empty_text.setText(tr("shares.empty"))
         self._btn_wizard.setText(tr("shares.empty.wizard"))
-        self._btn_empty_new.setText(tr("shares.manage.new"))
+        self._btn_empty_new.setText(tr("shares.menu.new"))
         set_help_link_text(self._help_link, "help.open_guide")
         self._refresh_rows()
         self._refresh_header()
@@ -488,7 +488,8 @@ class SharesDialog(ConfigurationWindow):
         name = ask_name(
             self,
             title=tr("shares.rename.title"),
-            label=tr("shares.rename.label"),
+            label=tr("shares.new.name"),
+            hint=tr("shares.rename.hint"),
             accept_text_key="shares.manage.rename",
             initial=self._current_name(),
         )

@@ -506,7 +506,10 @@ class TestSelectorChrome:
 class TestManageDialogChrome:
     """The Shares window labels its actions with app icons, not Qt's defaults."""
 
-    def test_the_action_buttons_carry_icons_and_no_ellipsis(self, window, tmp_path, qtbot):
+    def test_the_action_buttons_carry_icons_and_an_ellipsis_when_they_prompt(
+        self, window, tmp_path, qtbot
+    ):
+        """New, Duplicate and Rename open a prompt; Delete only confirms."""
         from hsync_desktop.shares.dialog import SharesDialog
 
         _configure(window, tmp_path, bucket="team")
@@ -514,15 +517,17 @@ class TestManageDialogChrome:
         qtbot.addWidget(dialog)
 
         expected = {
-            dialog._btn_new: tr("shares.manage.new"),
-            dialog._btn_duplicate: tr("shares.manage.duplicate"),
-            dialog._btn_rename: tr("shares.manage.rename"),
-            dialog._btn_delete: tr("shares.manage.delete"),
+            dialog._btn_new: tr("shares.action.new"),
+            dialog._btn_duplicate: tr("shares.action.duplicate"),
+            dialog._btn_rename: tr("shares.action.rename"),
         }
         for button, label in expected.items():
             assert button.text() == label
-            assert "…" not in button.text()
+            assert button.text().endswith("…")
             assert not button.icon().isNull()
+        assert dialog._btn_delete.text() == tr("shares.manage.delete")
+        assert "…" not in dialog._btn_delete.text()
+        assert not dialog._btn_delete.icon().isNull()
 
     def test_the_window_has_no_commit_or_close_button(self, window, tmp_path, qtbot):
         """Every change is stored as made: the window closes from its title bar."""
@@ -635,7 +640,7 @@ class TestTheBusyState:
         dlg._after_creation("")
 
         assert dlg._btn_new.isEnabled() is True
-        assert dlg._btn_new.text() == tr("shares.manage.new")
+        assert dlg._btn_new.text() == tr("shares.action.new")
 
     def test_a_refused_creation_releases_the_actions(self, qtbot, window, monkeypatch):
         from hsync_desktop.shares.dialog import SharesDialog
@@ -648,4 +653,4 @@ class TestTheBusyState:
         dlg._on_new()
 
         assert dlg._btn_new.isEnabled() is True
-        assert dlg._btn_new.text() == tr("shares.manage.new")
+        assert dlg._btn_new.text() == tr("shares.action.new")

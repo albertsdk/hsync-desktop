@@ -10,9 +10,9 @@ using the app — it is here to answer "what is that icon?".
 
 <img src="assets/screens/03-menu-bar.png" alt="The menu bar: File, Sync, Help" width="720">
 
-- **File** — **New share…** and **Shares…**, then the actions on the selected
+- **File** — **New share…** and **Manage shares…**, then the actions on the selected
   file or folder (open, copy, rename, …), the application preferences and
-  **Quit** (**Exit** on Windows). **Shares…** opens the window where every share
+  **Quit** (**Exit** on Windows). **Manage shares…** opens the Shares window where every share
   is edited; the [sync direction](choose-sync-direction.md) is set there, on a
   share's **Sync** tab. The preferences entry is **Preferences** (`Ctrl+,`),
   **Settings** on Windows; see [Configuration](configuration.md).
@@ -118,8 +118,8 @@ Closing the window **does not stop a running sync**: the app keeps working from
 the system-tray icon. The icon shows the state: the app icon while the devices
 are linked, a yellow dot while connecting or waiting, a red dot on an error, and
 grey while no sync runs (on macOS the menu-bar icon is monochrome). The menu
-shows the current state and offers **Show**, **Open synced folder…**, the run
-controls, **Notifications** (to pause them for a while), **Shares…**, the
+shows the current state and offers **Show**, **Open synced folder**, the run
+controls, **Notifications** (to pause them for a while), **Manage shares…**, the
 preferences entry (**Preferences**, **Settings** on Windows and macOS,
 **Configure HSYNC…** on KDE Plasma), **Setup wizard…**, **About**, and **Quit** (which asks for confirmation while a sync
 runs). On a desktop without a system tray, closing the window really closes the

@@ -23,8 +23,8 @@ account ids, keys or passwords).
 | ---- | ------------- |
 | `01-main-window.png` | The main window during a sync (log panel hidden, its default): toolbar, path bar, file list, status bar. Rendered by `scripts/dev/capture_main_window.py`. |
 | `02-status-bar.png` | Close-up of the status bar during a transfer: `Transferring…`, the pending counts (a direction with nothing to do is left out) with the amount left, **Details ▾**. |
-| `03-menu-bar.png` | The menu bar on GNOME: **File** (New share…, Shares…, the file actions, Preferences, Quit), **Sync**, **Help**. |
-| `04-tray-menu.png` | The tray icon menu (Show, Open synced folder, Start, Stop, Compare, Notifications, Shares…, Preferences, Setup wizard, About, Quit). |
+| `03-menu-bar.png` | The menu bar on GNOME: **File** (New share…, Manage shares…, the file actions, Preferences, Quit), **Sync**, **Help**. |
+| `04-tray-menu.png` | The tray icon menu (Show, Open synced folder, Start, Stop, Compare, Notifications, Manage shares…, Preferences, Setup wizard, About, Quit). |
 | `05-settings-sync.png` | **Shares → my-share → Sync**, the whole Shares window with two shares (`my-share` active, `photos`). |
 | `06-settings-p2p.png` | **Shares → my-share → Connection → Direct mode**, the whole Shares window. |
 | `07-settings-server.png` | **Shares → photos → Connection → Server mode**, the whole Shares window. |
@@ -48,7 +48,7 @@ share `my-share`, group `my-group`, server `my-nas:9753`, search server
 
 | File | What it shows |
 | ---- | ------------- |
-| `05a-sync-share-path.png` | **Sync → Share & path**. |
+| `05a-sync-share-path.png` | **Sync → Folder and Share ID**. |
 | `05b-sync-mode.png` | **Sync → Sync mode**. |
 | `05c-sync-timing.png` | **Sync → Timing & intervals** (needs *Show advanced options*). |
 | `05d-sync-advanced.png` | **Sync → Transfers** (needs *Show advanced options*). |
@@ -69,7 +69,7 @@ share `my-share`, group `my-group`, server `my-nas:9753`, search server
 | `09b-advanced-changed-parts.png` | **Advanced → Changed parts only**. |
 | `09c-advanced-deletion-protection.png` | **Advanced → Deletion protection**. |
 | `09e-advanced-logging.png` | **Advanced → Logging** (the log file). |
-| `09f-advanced-maintenance.png` | **Advanced → Maintenance** (Reset sync state). |
+| `09f-advanced-maintenance.png` | **Advanced → Maintenance** (Reset sync history). |
 
 These are `QWidget.grab()` renders of the real windows on `QT_QPA_PLATFORM=offscreen`,
 with `appearance/language = en`, `appearance/theme = light` and the sample values

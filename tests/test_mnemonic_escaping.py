@@ -95,25 +95,25 @@ class TestSettingsWidgets:
             assert not has_unescaped_ampersand(dialog._tabs.tabText(index)), language
 
 
-class TestKnownProseTitles:
-    """The two locales whose prose uses a real ampersand show it verbatim."""
+class TestProseTitles:
+    """A translation whose prose uses a real ampersand shows it verbatim."""
 
     @pytest.mark.parametrize(
-        ("code", "attribute", "expected"),
+        ("key", "attribute"),
         [
-            ("en", "_grp_path", "Share && path"),
-            ("en", "_grp_timing", "Timing && intervals"),
-            ("en", "_grp_p2p_role", "Role && security"),
-            ("de", "_grp_timing", "Zeiten && Intervalle"),
+            ("settings.group.path_bucket", "_grp_path"),
+            ("settings.group.timing", "_grp_timing"),
+            ("settings.group.p2p_role", "_grp_p2p_role"),
         ],
     )
-    def test_ampersand_is_displayed(self, qtbot, code, attribute, expected):
+    def test_ampersand_is_displayed(self, qtbot, monkeypatch, key, attribute):
         previous = i18n.get_language()
-        i18n.set_language(code)
+        i18n.set_language("en")
+        monkeypatch.setitem(i18n._translations["en"], key, "Alpha & beta")
         try:
             dialog = make_share_editor(qtbot)
             qtbot.addWidget(dialog)
-            assert getattr(dialog, attribute).title() == expected
+            assert getattr(dialog, attribute).title() == "Alpha && beta"
         finally:
             i18n.set_language(previous)
 

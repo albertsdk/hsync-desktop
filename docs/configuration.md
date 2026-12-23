@@ -18,8 +18,8 @@ Deciding rather than filling? The dedicated guides explain the choice:
 
 ## Opening the windows
 
-- **Shares** — **File → Shares…**, **Shares…** in the tray menu, or **Manage
-  shares…** in the header's share menu. It opens on the active share. The
+- **Shares** — **File → Manage shares…**, **Manage shares…** in the tray menu,
+  or in the header's share menu. It opens on the active share. The
   connection badge's **Server settings** entry opens the active share's **Connection**
   tab.
 - **Preferences** — its entry follows the platform:

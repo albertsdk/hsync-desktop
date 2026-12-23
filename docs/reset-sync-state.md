@@ -1,11 +1,11 @@
-# Reset the sync state
+# Reset the sync history
 
 When a folder keeps re-syncing, reports conflicts on files nobody edited, or the
-log shows a database error, the folder's local **sync state** is inconsistent.
+log shows a database error, the folder's local **sync history** is inconsistent.
 Resetting it makes the next sync reconcile the folder from scratch.
 
-Open **File → Shares…**, select the share, turn on **Show advanced options** in
-the window footer, then press **Advanced → Maintenance → Reset sync state…**
+Open **File → Manage shares…**, select the share, turn on **Show advanced options** in
+the window footer, then press **Advanced → Maintenance → Reset sync history…**
 (**Shares → <share> → Advanced → Maintenance**). The Shares window stays open.
 
 The reset is refused only while that folder syncs: on the active share, stop
@@ -22,8 +22,8 @@ syncs.
   history is forgotten.
 
 Your files, `.hsyncignore`, settings, saved keys, device identity and trusted
-fingerprints are not touched. If the state file is unreadable, the app reports
-the error.
+fingerprints are not touched. If the history is unreadable, it is set aside and
+the next sync starts from scratch.
 
 > **Advanced / command line.** From a headless installation, `hsync state reset
 > --folder DIR --quarantine` does the same: it moves the unreadable state aside

@@ -111,5 +111,5 @@ is matched by its name, not by its contents.
 
 - [The Sync settings](settings-sync.md) — the group the editor is opened from.
 - [The file list](file-list.md) — what the window shows, and hidden files.
-- [Reset the sync state](reset-sync-state.md) — when the history, not the rules,
+- [Reset the sync history](reset-sync-state.md) — when the history, not the rules,
   is what needs rebuilding.

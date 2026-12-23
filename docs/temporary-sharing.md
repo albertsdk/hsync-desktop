@@ -19,7 +19,7 @@ or you can point the wizard at an existing folder.
   discovery server in the **Reach** step.
 - Decide what the other side may do: **Share your files**, **Receive files from
   others** or **Exchange**.
-- While a session runs, **Shares…** and the setup wizard are locked, and
+- While a session runs, **Manage shares…** and the setup wizard are locked, and
   starting a session closes an open Shares window. The preferences stay
   available: nothing in them affects the session.
 

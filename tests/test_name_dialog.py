@@ -119,3 +119,38 @@ def test_everything_is_selected_by_default(qtbot):
     _ask(qtbot, initial="report.txt")
 
     assert seen["selected"] == "report.txt"
+
+
+def test_the_hint_sits_muted_under_the_field(qtbot):
+    from PySide6.QtWidgets import QLabel
+
+    seen: dict[str, object] = {}
+
+    def inspect(dialog: QDialog) -> None:
+        layout = dialog.layout()
+        widgets = [layout.itemAt(i).widget() for i in range(layout.count())]
+        field = dialog.findChild(QLineEdit)
+        hint = next(w for w in widgets if isinstance(w, QLabel) and w.objectName() == "mutedHint")
+        seen["text"] = hint.text()
+        seen["below_field"] = widgets.index(hint) == widgets.index(field) + 1
+        dialog.reject()
+
+    _on_open(inspect)
+    _ask(qtbot, hint=tr("shares.rename.hint"))
+
+    assert seen == {"text": tr("shares.rename.hint"), "below_field": True}
+
+
+def test_no_hint_adds_no_muted_label(qtbot):
+    from PySide6.QtWidgets import QLabel
+
+    seen: list[QLabel] = []
+
+    def inspect(dialog: QDialog) -> None:
+        seen.extend(w for w in dialog.findChildren(QLabel) if w.objectName() == "mutedHint")
+        dialog.reject()
+
+    _on_open(inspect)
+    _ask(qtbot)
+
+    assert seen == []

@@ -66,7 +66,7 @@ other is kept next to it as `_conflicted_copy_`, so nothing is lost. See
 For each folder, outside the synced directory, the app keeps a small database
 used to merge changes and track deletions. When it becomes inconsistent the
 folder keeps re-syncing or reports phantom conflicts; see
-[Reset the sync state](reset-sync-state.md).
+[Reset the sync history](reset-sync-state.md).
 
 ## Simulation mode
 

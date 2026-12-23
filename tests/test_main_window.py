@@ -4485,10 +4485,9 @@ class TestResetSyncState:
         window._reset_sync_state("/data/photos")
 
         assert calls == [(window._engine.binary_path, "/data/photos")]
-        assert info == [
-            tr("settings.reset_state.done").replace("{versions}", "7").replace("{tombstones}", "2")
-        ]
+        assert info == [tr("settings.reset_state.done")]
         assert "[STATE RESET]" in window._log_view.toPlainText()
+        assert "versions=7, tombstones=2" in window._log_view.toPlainText()
 
     def test_reports_an_empty_folder_as_a_noop(self, window, monkeypatch):
         from hsync_desktop.engine import ResetStateResult

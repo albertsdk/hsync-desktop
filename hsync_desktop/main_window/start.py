@@ -955,12 +955,14 @@ class StartMixin:
         elif result.quarantined:
             message = tr("settings.reset_state.quarantined")
         else:
-            message = (
-                tr("settings.reset_state.done")
-                .replace("{versions}", str(result.versions))
-                .replace("{tombstones}", str(result.tombstones))
-            )
-        self._append_desktop_log("INFO", f"[STATE RESET] {message}")
+            message = tr("settings.reset_state.done")
+        # The counts help a support request; the dialog keeps to plain words.
+        detail = (
+            f" (versions={result.versions}, tombstones={result.tombstones})"
+            if result.found and not result.quarantined
+            else ""
+        )
+        self._append_desktop_log("INFO", f"[STATE RESET] {message}{detail}")
         QMessageBox.information(dialog_parent(self), tr("settings.reset_state.title"), message)
 
     def _refresh_menu_fonts(self) -> None:

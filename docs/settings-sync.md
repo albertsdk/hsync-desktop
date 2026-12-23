@@ -3,23 +3,23 @@
 The **Sync** page holds the shared folder and how it is synchronized. It is the
 same in Direct mode and in Server mode, so you fill it once.
 
-Open it with **File → Shares…** (or **Shares…** in the tray menu), select the
+Open it with **File → Manage shares…** (or **Manage shares…** in the tray menu), select the
 share and pick the **Sync** tab: **Shares → <share> → Sync**. Any share can be
 edited, active or not. Every change is stored as you make it; a run already in
 progress keeps the values it started with. Every field also has a tooltip — if
 you see none, turn **Show tooltips** on in
 [Preferences → General](preferences.md#general).
 
-The groups appear in this order: **Share & path**,
-**Sync mode**, **What to sync** and **Trash**. Two more groups — **Timing &
+The groups appear in this order: **Folder and Share ID**,
+**Sync mode**, **What to sync** and **Trash**. Two more groups — **Timing and
 intervals** and **Transfers** — appear only when **Show advanced options** is on
 in the Shares window footer.
 
 <img src="assets/screens/05-settings-sync.png" alt="Shares window, Sync tab" width="640">
 
-## Share & path
+## Folder and Share ID
 
-<img src="assets/screens/05a-sync-share-path.png" alt="Shares window, Sync tab: Share & path" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/05a-sync-share-path.png" alt="Shares window, Sync tab: Folder and Share ID" width="616" style="background: #f0f0f0;">
 
 - **Share ID** — the identifier of the folder as the other devices and the
   server see it. Devices that sync the same folder must use the **same Share
@@ -95,7 +95,7 @@ the saved values are kept.
 - **Trash size limit** — how much disk the trash may use in total, in GB. `Auto`
   (the default) lets the client choose a share of the disk.
 
-## Timing & intervals
+## Timing and intervals
 
 This group appears only when **Show advanced options** is on (in the Shares window).
 
