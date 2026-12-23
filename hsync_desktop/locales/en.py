@@ -949,7 +949,7 @@ translations: dict[str, str] = {
     "wizard.connection.server_cert_check": "Trust this server's identity",
     "wizard.connection.test_rendezvous_server_ok": "Search server reachable\nFingerprint: {fingerprint}",
     "wizard.connection.test_server_ok": "Server reachable — connection OK\nFingerprint: {fingerprint}",
-    "wizard.connection.backup_share_hint": "The share is created on the first upload.",
+    "wizard.connection.backup_share_hint": "Test the connection: if the share does not exist on the server yet, you can create it here.",
     "wizard.connection.lan_no_test": "No network test before starting: the connection is verified on first start.",
     "wizard.automation.title": "When should it run?",
     "wizard.review.behaviour": "Behaviour",

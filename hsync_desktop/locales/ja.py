@@ -907,7 +907,7 @@ translations: dict[str, str] = {
     "wizard.connection.server_cert_check": "このサーバーの本人確認を信頼する",
     "wizard.connection.test_rendezvous_server_ok": "検索サーバーに到達可能\nフィンガープリント：{fingerprint}",
     "wizard.connection.test_server_ok": "サーバーに到達可能 — 接続 OK\nフィンガープリント：{fingerprint}",
-    "wizard.connection.backup_share_hint": "共有は最初のアップロード時に作成されます。",
+    "wizard.connection.backup_share_hint": "接続をテストしてください。サーバーに共有がまだない場合は、ここで作成できます。",
     "wizard.connection.lan_no_test": "開始前のネットワークテストはありません。接続は初回起動時に確認されます。",
     "wizard.automation.title": "いつ実行しますか？",
     "wizard.review.behaviour": "動作",

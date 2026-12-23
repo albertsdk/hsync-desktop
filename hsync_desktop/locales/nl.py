@@ -936,7 +936,7 @@ translations: dict[str, str] = {
     "wizard.connection.server_cert_check": "Vertrouw de identiteit van deze server",
     "wizard.connection.test_rendezvous_server_ok": "Zoekserver bereikbaar\nVingerafdruk: {fingerprint}",
     "wizard.connection.test_server_ok": "Server bereikbaar — verbinding OK\nVingerafdruk: {fingerprint}",
-    "wizard.connection.backup_share_hint": "De share wordt bij de eerste upload aangemaakt.",
+    "wizard.connection.backup_share_hint": "Test de verbinding: bestaat de share nog niet op de server, dan kun je hem hier aanmaken.",
     "wizard.connection.lan_no_test": "Geen netwerktest vooraf: de verbinding wordt bij de eerste start gecontroleerd.",
     "wizard.automation.title": "Wanneer moet het draaien?",
     "wizard.review.behaviour": "Gedrag",

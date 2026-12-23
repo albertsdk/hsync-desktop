@@ -907,7 +907,7 @@ translations: dict[str, str] = {
     "wizard.connection.server_cert_check": "信任此服务器的身份",
     "wizard.connection.test_rendezvous_server_ok": "搜索服务器可访问\n指纹：{fingerprint}",
     "wizard.connection.test_server_ok": "服务器可访问 — 连接正常\n指纹：{fingerprint}",
-    "wizard.connection.backup_share_hint": "共享将在首次上传时创建。",
+    "wizard.connection.backup_share_hint": "请测试连接：如果服务器上还没有该共享，可以在这里创建。",
     "wizard.connection.lan_no_test": "开始前不进行网络测试：连接将在首次启动时验证。",
     "wizard.automation.title": "何时运行？",
     "wizard.review.behaviour": "行为",

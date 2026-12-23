@@ -961,7 +961,7 @@ translations: dict[str, str] = {
     "wizard.connection.server_cert_check": "Доверять подлинности этого сервера",
     "wizard.connection.test_rendezvous_server_ok": "Сервер поиска доступен\nОтпечаток: {fingerprint}",
     "wizard.connection.test_server_ok": "Сервер доступен — соединение в порядке\nОтпечаток: {fingerprint}",
-    "wizard.connection.backup_share_hint": "Общий ресурс создаётся при первой загрузке.",
+    "wizard.connection.backup_share_hint": "Проверьте подключение: если общего ресурса ещё нет на сервере, его можно создать здесь.",
     "wizard.connection.lan_no_test": "Перед запуском сеть не проверяется: соединение проверяется при первом запуске.",
     "wizard.automation.title": "Когда запускать?",
     "wizard.review.behaviour": "Поведение",

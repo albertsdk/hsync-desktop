@@ -946,7 +946,7 @@ translations: dict[str, str] = {
     "wizard.connection.server_cert_check": "Faire confiance à l'identité de ce serveur",
     "wizard.connection.test_rendezvous_server_ok": "Serveur de recherche joignable\nEmpreinte : {fingerprint}",
     "wizard.connection.test_server_ok": "Serveur accessible — connexion OK\nEmpreinte : {fingerprint}",
-    "wizard.connection.backup_share_hint": "Le partage est créé lors du premier envoi.",
+    "wizard.connection.backup_share_hint": "Testez la connexion : si le partage n'existe pas encore sur le serveur, vous pouvez le créer ici.",
     "wizard.connection.lan_no_test": "Aucun test réseau avant de démarrer : la connexion est vérifiée au premier lancement.",
     "wizard.automation.title": "Quand doit-il s'exécuter ?",
     "wizard.review.behaviour": "Comportement",

@@ -971,7 +971,7 @@ translations: dict[str, str] = {
     "wizard.connection.server_cert_check": "Zaufaj tożsamości tego serwera",
     "wizard.connection.test_rendezvous_server_ok": "Serwer wyszukiwania osiągalny\nOdcisk: {fingerprint}",
     "wizard.connection.test_server_ok": "Serwer osiągalny — połączenie OK\nOdcisk: {fingerprint}",
-    "wizard.connection.backup_share_hint": "Udział jest tworzony przy pierwszym wysłaniu.",
+    "wizard.connection.backup_share_hint": "Przetestuj połączenie: jeśli udział nie istnieje jeszcze na serwerze, możesz go utworzyć tutaj.",
     "wizard.connection.lan_no_test": "Brak testu sieci przed startem: połączenie jest weryfikowane przy pierwszym uruchomieniu.",
     "wizard.automation.title": "Kiedy ma działać?",
     "wizard.review.behaviour": "Zachowanie",

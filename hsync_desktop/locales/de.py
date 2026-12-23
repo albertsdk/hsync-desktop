@@ -945,7 +945,7 @@ translations: dict[str, str] = {
     "wizard.connection.server_cert_check": "Der Identität dieses Servers vertrauen",
     "wizard.connection.test_rendezvous_server_ok": "Suchserver erreichbar\nFingerabdruck: {fingerprint}",
     "wizard.connection.test_server_ok": "Server erreichbar — Verbindung OK\nFingerabdruck: {fingerprint}",
-    "wizard.connection.backup_share_hint": "Die Freigabe wird beim ersten Hochladen erstellt.",
+    "wizard.connection.backup_share_hint": "Testen Sie die Verbindung: Gibt es die Freigabe auf dem Server noch nicht, können Sie sie hier erstellen.",
     "wizard.connection.lan_no_test": "Kein Netzwerktest vorab: Die Verbindung wird beim ersten Start geprüft.",
     "wizard.automation.title": "Wann soll es laufen?",
     "wizard.review.behaviour": "Verhalten",

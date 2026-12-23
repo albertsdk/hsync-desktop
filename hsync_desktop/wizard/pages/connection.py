@@ -663,7 +663,6 @@ class ConnectionPage(WizardPage):
             return
         self._share_missing = outcome.reason == "share_missing"
         self.create_server_share.setVisible(self._share_missing)
-        # Backup mode tolerates a missing bucket (the first upload creates it).
         self._set_status(
             self.server_status,
             "error",
@@ -792,8 +791,8 @@ class ConnectionPage(WizardPage):
         return {name: (field, error) for name, (_c, field, error, _l) in self._rows.items()}
 
     def blocks_progress(self) -> bool:
-        """A team-share 404 must block Finish (no private-empty-share surprise)."""
-        return self._share_missing and self._mode == WizardMode.TEAM_SHARE
+        """A missing share blocks Finish: the client never creates one."""
+        return self._share_missing and self._mode in (WizardMode.BACKUP, WizardMode.TEAM_SHARE)
 
     def focus_first(self) -> None:
         name = "server_url" if self._stack.currentWidget() is self._server_page else "p2p_group"
