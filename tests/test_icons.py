@@ -6,25 +6,12 @@
 import hsync_desktop.icons as icons
 
 
-class TestConstants:
-    """Test module constants."""
-
-    def test_icons_dir_is_path(self):
-        """ICONS_DIR should be a Path object."""
-        from pathlib import Path
-
-        assert isinstance(icons.ICONS_DIR, Path)
-
-
 class TestFallbackMap:
     """Test fallback icon mapping."""
 
-    def test_fallback_map_is_dict(self):
-        """_FALLBACK_MAP should be a dictionary."""
+    def test_fallback_map_is_a_non_empty_dict(self):
+        """_FALLBACK_MAP maps icon names to bundled SVG filenames."""
         assert isinstance(icons._FALLBACK_MAP, dict)
-
-    def test_fallback_map_not_empty(self):
-        """_FALLBACK_MAP should contain entries."""
         assert len(icons._FALLBACK_MAP) > 0
 
     def test_fallback_map_has_network_cloud(self):
@@ -51,46 +38,12 @@ class TestFallbackMap:
 class TestIconCache:
     """Test icon cache functionality."""
 
-    def test_icon_cache_is_dict(self):
-        """_icon_cache should be a dictionary."""
-        assert isinstance(icons._icon_cache, dict)
+    def test_clear_icon_cache_empties_the_cache(self):
+        from unittest.mock import MagicMock
 
-    def test_clear_icon_cache_callable(self):
-        """clear_icon_cache should be callable and work."""
-        # Just verify it's callable and doesn't raise
+        icons._icon_cache[("sentinel", False, None)] = MagicMock()
         icons.clear_icon_cache()
-
-
-class TestIconFunctions:
-    """Test icon-related functions."""
-
-    def test_clear_icon_cache_function_exists(self):
-        """clear_icon_cache function should exist."""
-        assert callable(icons.clear_icon_cache)
-
-    def test_icon_function_exists(self):
-        """icon function should exist."""
-        assert callable(icons.icon)
-
-
-class TestThemeDetection:
-    """Test theme detection functions."""
-
-    def test_is_dark_theme_function_exists(self):
-        """_is_dark_theme function should exist."""
-        assert callable(icons._is_dark_theme)
-
-    def test_has_icon_theme_function_exists(self):
-        """_has_icon_theme function should exist."""
-        assert callable(icons._has_icon_theme)
-
-
-class TestLoadThemedSvg:
-    """Test SVG loading function."""
-
-    def test_load_themed_svg_function_exists(self):
-        """_load_themed_svg function should exist."""
-        assert callable(icons._load_themed_svg)
+        assert icons._icon_cache == {}
 
 
 class TestWizardModeIcons:

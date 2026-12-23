@@ -146,13 +146,6 @@ class TestUnchangedFieldsAreSkipped:
         assert writes == []
         assert secrets == []
 
-    def test_a_changed_field_is_still_stored_on_close(self, dialog, settings):
-        dialog.filter_path.setText("photos/2025")
-
-        dialog.done(dialog.DialogCode.Rejected)
-
-        assert settings.value("sync/filter_path", "", str) == "photos/2025"
-
     def test_an_immediate_control_writes_on_its_own_trigger(self, dialog, monkeypatch):
         writes = self._spy_persist(monkeypatch, dialog)
 

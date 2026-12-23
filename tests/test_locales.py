@@ -42,13 +42,9 @@ def _plural_forms(module):
 class TestTranslationsPresent:
     """Every locale module exposes a non-empty string-to-string map."""
 
-    def test_translations_dict_exists(self):
-        for module in ALL_MODULES:
-            assert hasattr(module, "translations"), module.__name__
-            assert isinstance(module.translations, dict), module.__name__
-
     def test_translations_not_empty(self):
         for module in ALL_MODULES:
+            assert isinstance(module.translations, dict), module.__name__
             assert len(module.translations) > 0, module.__name__
 
     def test_all_values_are_strings(self):
