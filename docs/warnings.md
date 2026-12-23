@@ -103,6 +103,9 @@ A **warning** is something the sync keeps running through, for example:
 - free disk space fell below the configured reserve;
 - the shared folder is no longer accessible (drive unplugged, network mount
   dropped);
+- two names differ only by upper/lower case (`Report.txt` and `report.txt`) and
+  cannot both exist on this device, which ignores case: rename one of them on
+  the device that has both;
 - the group clock has no usable basis, or this device's clock is not aligned
   with the serving device (see below).
 
@@ -117,7 +120,7 @@ occurrence.
 The most recent edit keeps the original name only when the group's clock has a
 basis this device can use. When it has none, conflicting edits are resolved by
 content and nothing is lost: the losing version is kept as a
-`_conflicted_copy_`. The app raises two clock warnings:
+`_conflicted_copy_`. Two warnings tell you why:
 
 - **`clock_unanchored`** — no basis is reachable at all. The log shows
   `[CLOCK DEGRADED]`.

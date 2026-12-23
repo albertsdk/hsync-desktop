@@ -4,9 +4,10 @@ The **Sync** page holds the shared folder and how it is synchronized. It is the
 same in Direct mode and in Server mode, so you fill it once.
 
 Open it with **File → Manage shares…** (or **Manage shares…** in the tray menu), select the
-share and pick the **Sync** tab: **Shares → <share> → Sync**. Any share can be
-edited, active or not. Every change is stored as you make it; a run already in
-progress keeps the values it started with. Every field also has a tooltip — if
+share and pick the **Sync** tab: **Shares → <share> → Sync**. Every change is
+stored as you make it. While a share syncs its fields are greyed out: stop its
+sync to change them (another share stays editable meanwhile). Every field also
+has a tooltip — if
 you see none, turn **Show tooltips** on in
 [Preferences → General](preferences.md#general).
 
@@ -60,8 +61,8 @@ When **Show advanced options** is on, two more rows appear here:
 - **Simulation mode** — every run only shows the preview: nothing is transferred
   or deleted, and the window shows a **Simulation — no changes** badge. While it
   is on, the options that only matter when a plan is applied — **Apply changes
-  that delete nothing**, the **Trash** section and the mass-deletion guard on the
-  Advanced tab — are greyed out; their saved values apply again when it is off.
+  that delete nothing** and, on the **Deleted files** tab, the trash and the
+  mass-deletion guard — are greyed out; their saved values apply again when it is off.
 
 ## What to sync
 

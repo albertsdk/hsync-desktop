@@ -68,6 +68,21 @@ Without a shared password the app asks for confirmation before every start:
 devices are not authenticated and reads are open to anyone who can reach this
 one.
 
+### Direct mode · Clock
+
+The operating system's time service is the normal clock source; this section is
+an override for a device that must use a specific server (an internal NTP, an
+air-gapped network).
+
+- **Time servers** — comma-separated SNTP servers used to measure the clock offset
+  between devices; an entry may carry a port (`ntp.local:123`). Empty uses **no
+  public time servers**: the serving device's own clock is the group basis.
+  Configure this only when you need an externally measured source. An edit made
+  while a sync runs applies at the next start, and a note under the field says so.
+
+The section is always visible while **no search server** is configured;
+otherwise it is behind **Show advanced options**.
+
 ### Direct mode · Finding devices
 
 <img src="assets/screens/06c-connection-finding-devices.png" alt="Shares window, Connection tab: the Finding devices section" width="616" style="background: #f0f0f0;">
@@ -86,29 +101,14 @@ This is where devices on **different networks** are told how to find each other.
   a certificate the system trusts, else remembers the first one it sees),
   `Ask on first use`, `Require the saved identity`, or `Don't verify
   (insecure)`. See [Trust, fingerprints and identity checks](choose-trust.md).
-- **Manage trusted servers & devices** — list, add and remove the search servers,
+- **Manage trusted servers & devices…** — list, add and remove the search servers,
   the server and the device fingerprints the app trusts. The `hsync` command line
   uses the same store.
 - **Test connection** — contacts the configured search servers and shows the
   certificate fingerprint they present. It proves the address is reachable and
   saves nothing.
 
-### Direct mode · Clock
-
-The operating system's time service is the normal clock source; this section is
-an override for a device that must use a specific server (an internal NTP, an
-air-gapped network).
-
-- **Time servers** — comma-separated SNTP servers used to measure the clock offset
-  between devices; an entry may carry a port (`ntp.local:123`). Empty uses **no
-  public time servers**: the serving device's own clock is the group basis.
-  Configure this only when you need an externally measured source. An edit made
-  while a sync runs applies at the next start, and a note under the field says so.
-
-The section is always visible while **no search server** is configured;
-otherwise it is behind **Show advanced options**.
-
-When **Show advanced options** is on, these rows appear here too:
+When **Show advanced options** is on, this group also shows:
 
 - **Device search timeout** — how long to wait for device discovery.
 - **Connection to the search server** — `Automatic (recommended)` races the fast
@@ -144,7 +144,7 @@ In a group, one device is the **primary** (it serves the files) and the others a
   the first one it sees), `Ask on first use` (confirm the fingerprint on first
   contact) or `Require the saved identity` (refuse until you pin it). There is
   no "don't verify" option here, and a changed fingerprint is always refused.
-  Pins are reviewed under **Manage trusted servers & devices**.
+  Pins are reviewed under **Manage trusted servers & devices…**.
 
 ### Direct mode · Sharing with devices
 
@@ -180,7 +180,7 @@ through the primary.
   trusts, else remembers the first one it sees), `Ask on first use`, `Require the
   saved identity` or `Don't check (not recommended)`. See
   [Trust, fingerprints and identity checks](choose-trust.md).
-- **Manage trusted servers & devices** — the **HSYNC servers** store: the
+- **Manage trusted servers & devices…** — the **HSYNC servers** store: the
   fingerprints this device trusts.
 - **Test connection** — checks that the server answers. It saves nothing and
   sends no credentials.

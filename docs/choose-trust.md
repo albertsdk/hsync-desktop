@@ -77,9 +77,10 @@ the sync from starting.
 <img src="assets/screens/15-trusted-keys.png" alt="Manage trusted servers and devices dialog with tabs per mode" width="640">
 
 Open **Shares → Connection** and press **Manage trusted servers &
-devices…** (in both Direct mode and Server mode). It lists the search servers,
-sync servers and devices whose fingerprints are stored, with the date they were
-added, and lets you add or remove entries.
+devices…** (in both Direct mode and Server mode). It lists the fingerprints
+stored for the current mode — **Search servers** and **Devices** in Direct mode,
+**HSYNC servers** in Server mode — with the date they were added, and lets you
+add or remove entries.
 
 ## Related
 

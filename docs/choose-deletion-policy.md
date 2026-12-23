@@ -22,18 +22,18 @@ delete requests.
 ## Deletion protection (a separate safety net)
 
 Independently of this choice, the app can **pause a cycle that would delete too
-many local files at once**. Set the thresholds in **Shares → Deleted files →
-Deletion protection** (**Stop after this many deletions** and **Max deletions
-percent**; `0` disables a rule); see
+many local files at once**. Turn on **Hold back mass deletions** in **Shares →
+Deleted files → Deletion protection** and set its limits (**Stop after this many
+deletions** and **Max deletions percent**; `0` disables a limit); see
 [The Deleted files settings](settings-deleted-files.md#deletion-protection). When the guard trips, the
 deletions are skipped, a warning appears, and the sync keeps running; a later
 cycle retries them. See [Warnings and notifications](warnings.md).
 
 ## Why you may be asked before starting
 
-If the sync direction is **Receive only** and the folder is not empty, the app
-asks before starting, because files that exist only on this device can be
-deleted. See
+If the sync direction is **Receive only**, deletions are applied and the folder
+is not empty, the app asks before starting, because files that exist only on
+this device can be deleted. You can tell it not to ask again for that folder. See
 [Warnings and notifications → Warnings before a sync](warnings.md#warnings-before-a-sync).
 
 ## Related

@@ -18,7 +18,7 @@ reopen it later:
 
 ## The four steps
 
-### 1. Purpose — what do you want to do?
+### 1. Purpose — What do you want to do?
 
 <img src="assets/screens/10-wizard-purpose.png" alt="Purpose step with the four choices and the Not sure? Help me choose button" width="640">
 
@@ -29,42 +29,59 @@ reopen it later:
 | Sync devices from anywhere | The devices are on different networks (needs a search server address). |
 | Share a folder with my team | Several people edit the same folder on a server. |
 
-Nothing is selected at first: choose one to continue. **Not sure? Help me
+The choice also sets how the share behaves; you can change it later on the
+share's **Sync** tab:
+
+- **Back up my files** only sends: files go to the server (**Send only**),
+  nothing is ever deleted on this computer (**Never delete files on this
+  device**), and the app starts when you log in.
+- The other three keep every device the same (**Keep aligned**), deletions
+  included.
+
+Nothing is selected at first: choose one, then **Continue**. **Not sure? Help me
 choose** asks a few short questions and selects the right option; questions that
 do not apply stay visible but disabled. The two families are compared in
 [Choose how your devices connect](choose-connection.md).
 
-### 2. Folder — what do you want to protect or share?
+### 2. Folder — Which folder do you want to sync?
 
 <img src="assets/screens/11-wizard-folder.png" alt="Folder step with suggested locations and free space" width="640">
 
 Pick the folder. The suggestions use your own system folders (Documents,
-Pictures, Music, Videos) and show the free space. A folder that does not exist,
-a file, or a system root is refused.
+Pictures, Music, Videos) and show the free space; **Create an HSYNC folder in my
+home** makes a new, empty `HSYNC` folder for you. A folder that does not exist, a
+file, a system root or a folder another share already uses is refused; your
+whole home folder or a system folder is accepted with a warning.
 
-### 3. Connection — how does this device reach the others?
+### 3. Connection — How should it connect?
 
 <img src="assets/screens/12-wizard-connection.png" alt="Connection step with address, API key and Test connection" width="640">
 
 The fields depend on the purpose:
 
 - *Back up* / *Share* — server address, API key, **Share ID**. *Share* also has a
-  **Sync direction** choice, and a missing share can be created with **Create the
-  share on the server**. **Test connection** becomes available once the address
-  and key are entered; its result appears below the button.
+  **Sync direction** choice. **Test connection** becomes available once the
+  address and key are entered; its result appears below the button. If the test
+  finds that the share does not exist on the server yet, **Create the share on
+  the server** appears: the share must exist before you can finish. Turn on
+  **Trust this server's identity** when your server uses its own certificate
+  instead of one from a known authority; the app then remembers that
+  certificate.
 - *Same network* — a group name and a generated shared password.
 - *From anywhere* — the group and password plus a search server address.
   **Test connection** becomes available once the address is entered and shows the
-  server's fingerprint. See
+  server's fingerprint; you then choose whether the app should **Require the
+  saved identity** from now on (the default) or **Ask on first use**. See
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
 
 For the two device-to-device setups, **Receive only (from other devices)** turns
 this device into a receiver; it is the same **Sync direction** as on a share's **Sync** tab in **Shares**.
 
-An optional block sets real-time sync, start with the app and launch at login;
-**Skip** keeps the defaults.
+The **When should it run?** block has three switches: **Watch for changes
+(continuous)**, **Auto-sync on startup** and **Launch at login**. **Skip** keeps
+the recommended values and moves on.
 
-### 4. Review — check and finish
+### 4. Review — Check and confirm
 
 <img src="assets/screens/13-wizard-review.png" alt="Review step and the Use these details panel with share, group and password" width="640">
 
@@ -76,7 +93,8 @@ to change any step, then **Finish setup**.
 For Direct mode setups the success screen shows the Share ID, group name and
 shared password under *Use these details on another device to connect it to this
 one*. Enter the same values in the Connection step of your other devices; the
-invite can be copied with one click.
+invite can be copied with one click. **Start syncing** starts the first sync
+right away; **Go to the main window** closes the wizard without starting.
 
 <img src="assets/screens/20-wizard-invite.png" alt="The wizard success screen with the invite details and the copy action" width="640">
 
@@ -89,14 +107,18 @@ servers & devices**.
 
 ## Changing things later
 
-Reopen the wizard any time (it pre-fills your current configuration) or use
-**File → Manage shares…** for every advanced option of the share. If you close the wizard before finishing,
+Reopen the wizard any time to set up the active share again: it fills in your
+folder and connection details, and the purpose you confirm sets the sync
+direction, deletions and **Launch at login** again as described in
+[step 1](#1-purpose--what-do-you-want-to-do). A running sync must be stopped
+first; the app asks. For every advanced option of the share use **File → Manage
+shares…**. If you close the wizard before finishing,
 it reopens at the step you had reached. **Do this later** is offered only on the
 first step, while no folder is configured.
 
 ## Temporary sharing card
 
-Above the four permanent modes (under **Permanent sync**), the **Temporary
-sharing** card opens the one-off share wizard instead of saving a mode. It never
-appears selected; pick a mode to enable **Continue**. If the installed client
-does not support temporary sharing, the card is disabled and explains why.
+The **Temporary sharing** card sits above the four permanent modes (listed
+under **Permanent sync**). It opens the one-off share wizard instead of saving a
+mode, so it never appears selected. If the installed client does not support
+temporary sharing, the card is disabled and explains why.

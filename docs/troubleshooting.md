@@ -45,8 +45,8 @@ is UTC. Attach the whole panel (or the log file) to a bug report.
 
 ## A control is greyed out
 
-Your sync engine does not support that feature; the tooltip names the option it
-is missing. Update the app (every package ships a matching engine).
+The installed sync engine does not support that option, and its tooltip says
+so. Update the app (every package ships a matching engine).
 
 ## The file watcher degrades to polling (inotify limits)
 
@@ -260,9 +260,9 @@ These are trust prompts for a new or changed certificate. What to do is in
 
 ## TLS errors in Server mode
 
-Verify the server address and its certificate. Enable **Skip certificate check**
-only on a trusted network, for a self-signed server; for a permanent setup use the
-**Certificate authority file** setting instead.
+Verify the server address and its certificate. Enable **Skip certificate check
+(insecure)** only on a trusted network, for a self-signed server; for a
+permanent setup use the **Certificate authority file** setting instead.
 
 ## What command does the app run?
 

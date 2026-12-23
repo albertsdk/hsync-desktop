@@ -27,15 +27,16 @@ Pick **one** installation method below, from the simplest to the most involved.
   **10 (version 1809 or later) or 11, x64**
 - The `hsync` engine is bundled by every method: no separate `hsync-client`
   install is needed
-- **Server mode** needs an HSYNC Server with an API key (the share itself is
-  created on the first upload); **Direct mode** needs no server — see the
+- **Server mode** needs an HSYNC Server with an API key and a share created on
+  it (the setup wizard can create it for you); **Direct mode** needs no server —
+  see the
   [server getting started](https://github.com/albertsdk/hsync-server/blob/main/docs/getting-started.md)
 - Cross-network **Direct mode** uses a search server; a network that filters UDP
   can pin **Compatible only (TCP)** — see
   [Choose how your devices connect](choose-connection.md)
 - The folder this device keeps in sync is **Shares → Sync → Local folder**
-- Raspberry Pi OS: **64-bit (arm64) only** — PySide6 publishes no 32-bit (armhf)
-  Linux wheels
+- Raspberry Pi OS: **64-bit (arm64) only**, built
+  [from source](getting-started-source.md) — there is no 32-bit version
 - The **AppImage** is **Linux x86_64 only**
 - The **Snap** needs `snapd` with `core24` support and is installed with
   `--classic`

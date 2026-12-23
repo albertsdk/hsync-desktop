@@ -189,9 +189,9 @@ DEFAULT_P2P_UPNP_ENABLED = True
 # discovery server configured (the toggle is disabled otherwise).
 DEFAULT_P2P_NO_MDNS = False
 # Comma-separated SNTP servers (ADR-0023) passed to hsync-client via the
-# HSYNC_NTP_HOSTS environment variable. Empty = client defaults
-# (pool.ntp.org, time.cloudflare.com, time.google.com); entries may carry a
-# port override (host:port).
+# HSYNC_NTP_HOSTS environment variable. Empty = no time servers (the client
+# does not fall back to public ones); entries may carry a port override
+# (host:port).
 DEFAULT_NTP_HOSTS = ""
 # Peer-mesh roles in p2p mode, one default per capability (the --no-<role>
 # flags when off); the read/source caps are env-only (HSYNC_P2P_PEER_READ_CAP,

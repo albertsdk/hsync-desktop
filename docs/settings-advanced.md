@@ -6,7 +6,8 @@ hidden until **Show advanced options** is on (in the Shares window footer); the
 same switch reveals the advanced rows and groups of the other tabs.
 
 Open it with **Shares → <share> → Advanced**. Every value belongs to that share.
-Changes apply at the next sync start. The groups appear in this order:
+While that share syncs, its fields are greyed out: stop its sync to change
+them. The groups appear in this order:
 **Performance**, **Changed parts only**, **Logging** and **Maintenance**.
 
 The bandwidth limits and **Detailed log output** apply to the whole application:

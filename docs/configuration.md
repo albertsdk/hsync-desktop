@@ -77,8 +77,9 @@ the first time you open its window.
 
 The request needs no account, carries no identifier and is the only outbound
 request the app makes to a host other than your own sync server or peers. The app
-never downloads or installs the update itself: **Download** opens the release
-page, and you upgrade the way you installed — `snap refresh`, the Windows
+never installs the update itself: **Download** fetches the package that matches
+this installation (or opens the release page when there is no single match),
+and you upgrade the way you installed — `snap refresh`, the Windows
 installer, `apt`/`dnf`, or a manual replace of the portable bundle. The startup
 reminder appears once per release.
 
@@ -88,7 +89,7 @@ The secrets live in the OS credential store (see [Secrets](secrets.md)); the
 rest of the settings are in a per-user location:
 
 - Linux: `~/.config/HSYNC/HSYNCDesktop.conf`
-- macOS: `~/Library/Preferences/com.HSYNC.HSYNCDesktop.plist`
+- macOS: `~/Library/Preferences/com.hsync.HSYNCDesktop.plist`
 - Windows: the `HSYNC\HSYNCDesktop` key under the current user in the registry
 
 To start from scratch, quit the app and remove that entry: the next launch opens

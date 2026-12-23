@@ -26,7 +26,7 @@ A share has two names:
 
 - the **Share label** — the name shown in the share list and in the header. It
   is local to this device, free text (spaces and capital letters are fine), and
-  **Rename** changes it.
+  **Rename…** changes it.
 - the **Share ID** — the identifier the server and the other devices use, the
   first field of the share's **Sync** tab. It is the same on every device that
   syncs the share.
@@ -75,17 +75,17 @@ The guides of the tabs are [The Sync settings](settings-sync.md),
 [The Advanced settings](settings-advanced.md).
 
 With no share yet (a fresh install), the window offers **Run setup wizard** and
-**New**.
+**New share…**.
 
 ## Create a share
 
-1. Press **New** in the Shares window (or **New share…** in the header menu).
+1. Press **New…** in the Shares window (or **New share…** in the header menu).
 2. Give it a **share label** and pick a **folder**.
 3. The share starts as a copy of the active one and is selected in the Shares
    window, so you can adjust it.
 
 Creating a share does not change the active share, and a running sync goes on.
-**Duplicate** does the same from the selected share.
+**Duplicate…** does the same from the selected share.
 
 Two shares in **Direct mode** cannot use the same Share ID on one computer: they
 would see each other as the same peer. The app refuses it when you create or
@@ -93,7 +93,8 @@ duplicate a share, change the Share ID, switch a share to Direct mode, or use
 the wizard; pick a different label.
 
 In Server mode, when the share's Share ID does not exist on the server yet, the
-app offers to **create it on the server** before the share is saved.
+app offers to **create it on the server** before the share is saved, or to save
+it anyway and create it later.
 
 ## Switch share
 
@@ -106,7 +107,7 @@ stopped**. Press **Start** to sync the new active share.
 
 ## Rename and delete
 
-- **Rename** changes the share label only; the Share ID is untouched.
+- **Rename…** changes the share label only; the Share ID is untouched.
 - **Delete** removes the share's configuration. It is disabled while only one
   share exists.
 

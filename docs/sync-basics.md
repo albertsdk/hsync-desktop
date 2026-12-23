@@ -69,8 +69,9 @@ The dialog opens while a sync runs, and files are kept for 30 days by default.
 A row marked **no stored copy** is a record without its file (for example after
 a crash): it is listed so you know it existed, and Restore stays disabled.
 
-Above the list the dialog states what the trash holds and the limit it counts
-against (*Store: 120 MB of 4 GB, 8 files*); the limit is shared by every share.
+Above the list the dialog shows how many files the share's trash holds. Its
+size limit and how long files are kept are set in
+[Shares → Deleted files](settings-deleted-files.md).
 
 **Simulation mode** (Shares → Sync) turns the run into a preview: it stops at
 the summary and transfers or deletes nothing. While it is on, the main window

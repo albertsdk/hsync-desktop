@@ -44,7 +44,7 @@ engine**: you do not need to install the CLI, Python, or any runtime separately.
 | macOS (Apple silicon or Intel) | [macOS disk image](docs/getting-started-macos.md) (`.dmg`) |
 | Debian / Ubuntu (amd64, arm64) | [Debian package](docs/getting-started-deb.md) (`.deb`) |
 | Fedora / RHEL / Rocky / Alma (x86_64; aarch64 on EL10+) | [RPM package](docs/getting-started-rpm.md) (`.rpm`) |
-| Other Linux (x86_64) | [AppImage](docs/getting-started-appimage.md) or [installer script](docs/getting-started-script.md) |
+| Other Linux | [AppImage](docs/getting-started-appimage.md) (x86_64) or [installer script](docs/getting-started-script.md) (x86_64, aarch64) |
 | Linux with `snapd` | [Snap package](docs/getting-started-snap.md) — store review pending; the release `.snap` is available |
 | Portable / advanced | [Standalone binary](docs/getting-started-binary.md) (`.tar.gz`) |
 

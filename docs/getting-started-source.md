@@ -102,7 +102,8 @@ git pull
 ./run.sh
 ```
 
-Settings and secrets are kept separately by Qt `QSettings`.
+Your settings and saved passwords are stored outside the checkout and are
+kept.
 
 ## Next
 

@@ -37,6 +37,7 @@ does not work, go to [Troubleshooting](troubleshooting.md).
 
 | Document | What it covers |
 | -------- | -------------- |
+| [getting-started.md](getting-started.md) | Choosing an installation method; each method has its own guide (script, binary, `.deb`, `.rpm`, AppImage, Snap, macOS, Windows, source). |
 | [tour.md](tour.md) | A tour of the window, part by part. |
 | [first-sync.md](first-sync.md) | The guided path to a first sync. |
 | [setup-wizard.md](setup-wizard.md) | The guided four-step setup and its fields. |

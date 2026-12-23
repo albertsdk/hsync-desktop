@@ -21,9 +21,8 @@ sudo dnf install ./hsync-desktop-x86_64.rpm
 ```
 
 Use `aarch64` instead of `x86_64` on ARM. The URL always points to the **latest
-stable** release. `dnf` resolves the Qt/X runtime libraries (`libglvnd`,
-`libxkbcommon*`, `xcb-util-*`, `fontconfig`, `dbus-libs`) from the distribution
-repositories.
+stable** release. `dnf` installs the few system libraries the app needs
+(graphics and windowing) from the distribution repositories.
 
 ### Build from the checkout (alternative)
 
