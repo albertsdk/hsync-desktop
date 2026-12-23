@@ -96,6 +96,7 @@ from hsync_desktop.widgets.links import set_help_link_text
 from hsync_desktop.widgets.sidebar_pages import SidebarPages
 from hsync_desktop.widgets.text import escape_mnemonics
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
+from hsync_desktop.widgets.wheel_guard import guard_wheel
 
 GENERAL_PAGE = 0
 NOTIFICATIONS_PAGE = 1
@@ -146,6 +147,8 @@ class PreferencesDialog(ConfigurationWindow):
             self.setWindowFlag(Qt.WindowType.WindowMinimizeButtonHint, False)
             self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, False)
         self._build()
+        # Scrolling a page must never change the combo or spin box it passes over.
+        guard_wheel(self)
         self._load()
         self._apply_capabilities()
         self._applier = SettingsApplier(self._build_apply_table(), self)

@@ -190,6 +190,7 @@ from hsync_desktop.widgets.secret_reveal import refresh_reveal_tooltip
 from hsync_desktop.widgets.text import escape_mnemonics
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 from hsync_desktop.widgets.validation import InlineError, set_field_error
+from hsync_desktop.widgets.wheel_guard import guard_wheel
 
 
 def _populate_combo(combo: QComboBox, options: tuple[tuple[str, str], ...]) -> None:
@@ -419,6 +420,8 @@ class ShareEditor(QWidget):
         reorganize_deleted_files_tab(self)
         set_tab_icons(self)
         align_toggles_trailing(self)
+        # Scrolling a tab must never change the combo or spin box it passes over.
+        guard_wheel(self)
 
         self._apply_translations()
         self._apply_tooltips()
