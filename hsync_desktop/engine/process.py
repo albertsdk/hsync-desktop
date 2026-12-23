@@ -632,6 +632,9 @@ class HsyncEngine(QObject):
         # window from the selected local path (empty in unit tests, where event
         # paths are already treated as keys).
         self.local_root = ""
+        # ``_relative_key`` normalizes ``local_root`` once per value, not once
+        # per event: (raw value, normalized root, normalized root + "/").
+        self._root_norm: tuple[str, str, str] = ("", "", "/")
         # The Time-servers list this run was launched with (empty when none): the
         # settings dialog compares against it to say a change needs a restart.
         self.ntp_hosts_applied = ""
@@ -1256,6 +1259,11 @@ class HsyncEngine(QObject):
         non-JSON output (crash tracebacks, pre-logging fatal prints), which must
         not vanish from the panel.
         """
+        if "\n" not in chunk:
+            # No record completes: re-splitting the whole pending buffer would
+            # only hand it back (and grows quadratic with a long partial line).
+            self._events_buf += chunk
+            return
         self._events_buf += chunk
         *lines, self._events_buf = self._events_buf.split("\n")
         for line in lines:
@@ -1647,8 +1655,13 @@ class HsyncEngine(QObject):
         which is what unit tests rely on.
         """
         key = path.replace("\\", "/")
-        root = self.local_root.replace("\\", "/").rstrip("/")
-        if root and (key == root or key.startswith(root + "/")):
+        raw_root, root, root_dir = self._root_norm
+        if raw_root != self.local_root:
+            raw_root = self.local_root
+            root = raw_root.replace("\\", "/").rstrip("/")
+            root_dir = root + "/"
+            self._root_norm = (raw_root, root, root_dir)
+        if root and (key == root or key.startswith(root_dir)):
             key = key[len(root) :]
         while key.startswith("./"):
             key = key[2:]

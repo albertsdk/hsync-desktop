@@ -1483,8 +1483,12 @@ class UiBuildMixin:
         text_document = self._log_view.document()
         theme = self._log_theme
         cursor.beginEditBlock()
+        # Once the document holds anything it cannot become empty again while
+        # lines are inserted, so the two Qt queries stop after the first hit.
+        has_content = False
         for line in lines:
-            if text_document.blockCount() > 1 or not text_document.isEmpty():
+            if has_content or text_document.blockCount() > 1 or not text_document.isEmpty():
+                has_content = True
                 cursor.insertBlock()
             _insert_log_line(cursor, line, theme)
         cursor.endEditBlock()

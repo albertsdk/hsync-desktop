@@ -65,7 +65,6 @@ from hsync_desktop.engine import AsyncCall, TrashAddResult, find_hsync_binary, t
 from hsync_desktop.file_panel.delegates import ProgressBarDelegate, progress_text
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
 from hsync_desktop.file_panel.exclusions import rule_label
-from hsync_desktop.file_panel.filter import has_dot_segment
 from hsync_desktop.file_panel.import_ops import target_rel_dir, validate_sources
 from hsync_desktop.file_panel.models import (
     _NO_PROGRESS_STATUSES,
@@ -290,6 +289,23 @@ _OP_GLYPH_PX = 12
 # Cache key for the share-wide pending list (a NUL never appears in a path).
 _PENDING_SCOPE_CACHE_KEY = "\x00pending"
 
+# ``data()`` runs for every visible cell and role on each repaint: the roles are
+# bound once instead of two attribute lookups per comparison, and the numeric
+# alignment is computed once instead of a Python-level ``Flag.__or__`` per cell.
+_DISPLAY_ROLE = Qt.ItemDataRole.DisplayRole
+_DECORATION_ROLE = Qt.ItemDataRole.DecorationRole
+_TEXT_ALIGNMENT_ROLE = Qt.ItemDataRole.TextAlignmentRole
+_USER_ROLE = Qt.ItemDataRole.UserRole
+_ACCESSIBLE_TEXT_ROLE = Qt.ItemDataRole.AccessibleTextRole
+_FOREGROUND_ROLE = Qt.ItemDataRole.ForegroundRole
+_FONT_ROLE = Qt.ItemDataRole.FontRole
+_TOOLTIP_ROLE = Qt.ItemDataRole.ToolTipRole
+_RIGHT_ALIGNMENT = int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+_LEFT_ALIGNMENT = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+_CENTER_ALIGNMENT = int(Qt.AlignmentFlag.AlignCenter)
+# Miss marker for a status palette lookup (a palette value may be anything).
+_NO_COLOUR = object()
+
 
 def _folder_status_key(status_priority: int, sending: int, receiving: int) -> str:
     """Status label for a folder, naming the direction when it is unambiguous.
@@ -464,10 +480,8 @@ class FileTransferModel(QAbstractTableModel):
             # cell, so its title is centred, which also keeps it apart from
             # the right-aligned Modified next to it.
             if section == COL_PROGRESS:
-                return int(Qt.AlignmentFlag.AlignCenter)
-            return self._alignment(section) or int(
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-            )
+                return _CENTER_ALIGNMENT
+            return self._alignment(section) or _LEFT_ALIGNMENT
         return None
 
     def data(self, index: QModelIndex | QPersistentModelIndex, role=Qt.ItemDataRole.DisplayRole):
@@ -477,27 +491,27 @@ class FileTransferModel(QAbstractTableModel):
         display_name, transfer, folder_data = self._rows[row]
         is_folder = transfer is None or transfer.filepath.endswith("/")
 
-        if role == Qt.ItemDataRole.DisplayRole:
+        if role == _DISPLAY_ROLE:
             return self._display_value(display_name, transfer, folder_data, is_folder, col)
-        if role == Qt.ItemDataRole.DecorationRole:
+        if role == _DECORATION_ROLE:
             return self._row_icon(transfer, folder_data, is_folder) if col == COL_NAME else None
-        if role == Qt.ItemDataRole.TextAlignmentRole:
+        if role == _TEXT_ALIGNMENT_ROLE:
             return self._alignment(col)
-        if role == Qt.ItemDataRole.UserRole:
+        if role == _USER_ROLE:
             return (
                 self._row_progress(transfer, folder_data, is_folder)
                 if col == COL_PROGRESS
                 else None
             )
-        if role == Qt.ItemDataRole.AccessibleTextRole and col == COL_PROGRESS:
+        if role == _ACCESSIBLE_TEXT_ROLE and col == COL_PROGRESS:
             # The bar is painted, not displayed: give a screen reader the number.
             progress = self._row_progress(transfer, folder_data, is_folder)
             return progress_text(progress) if progress >= 0 else ""
-        if role == Qt.ItemDataRole.ForegroundRole:
+        if role == _FOREGROUND_ROLE:
             return self._foreground(transfer, folder_data, is_folder, col)
-        if role == Qt.ItemDataRole.FontRole:
+        if role == _FONT_ROLE:
             return None
-        if role == Qt.ItemDataRole.ToolTipRole:
+        if role == _TOOLTIP_ROLE:
             return self._tooltip(transfer, folder_data, is_folder, col)
         return None
 
@@ -676,9 +690,8 @@ class FileTransferModel(QAbstractTableModel):
 
     @staticmethod
     def _alignment(col: int) -> int | None:
-        right = int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         if col in (COL_SIZE, COL_MODIFIED, COL_ETA, COL_SPEED):
-            return right
+            return _RIGHT_ALIGNMENT
         return None
 
     def _foreground(
@@ -698,7 +711,7 @@ class FileTransferModel(QAbstractTableModel):
             return self._status_colour(transfer, folder_data, is_folder)
         _, status = self._row_status(transfer, folder_data, is_folder)
         if status in _MUTED_ROW_STATUSES:
-            return self._status_palette.get(status, QColor(128, 128, 128))
+            return self._palette_colour(status)
         return self._default_text_color
 
     def _status_colour(
@@ -710,8 +723,18 @@ class FileTransferModel(QAbstractTableModel):
         if status is TransferStatus.LOCAL and not self._connected:
             return self._default_text_color
         if self._synced_is_stale(status):
-            return self._status_palette.get(TransferStatus.LOCAL, QColor(128, 128, 128))
-        return self._status_palette.get(status, QColor(128, 128, 128))
+            return self._palette_colour(TransferStatus.LOCAL)
+        return self._palette_colour(status)
+
+    def _palette_colour(self, status: TransferStatus) -> QColor:
+        """The palette colour of *status*, grey when the palette has none.
+
+        The fallback is built only on a miss (``dict.get``'s default argument
+        allocated a ``QColor`` on every cell paint) and is a fresh object each
+        time, as before.
+        """
+        colour = self._status_palette.get(status, _NO_COLOUR)
+        return QColor(128, 128, 128) if colour is _NO_COLOUR else colour
 
     def _tooltip(
         self,
@@ -2158,6 +2181,7 @@ class FileTransferTable(QTableView):
         items: dict[str, tuple[FileTransfer | None, dict]] = {}
         folder_files: dict[str, list[FileTransfer]] = {}
         nested_dirs: set[str] = set()
+        show_hidden = self._show_hidden
 
         for filepath, transfer in self._transfers.items():
             if prefix and not filepath.startswith(prefix):
@@ -2167,20 +2191,29 @@ class FileTransferTable(QTableView):
             if not remainder_clean:
                 continue
             head, sep, _rest = remainder_clean.partition("/")
-            if not self._show_hidden and head.startswith("."):
+            if not show_hidden and head.startswith("."):
                 # Dot-prefixed item: hidden by name, together with its subtree.
                 continue
             # Every ancestor of this row holds it (the row itself is a parent
-            # only when something lives below it).
-            parent, parent_sep, _tail = remainder_clean.rpartition("/")
-            while parent_sep:
-                nested_dirs.add(f"{prefix}{parent}")
-                parent, parent_sep, _tail = parent.rpartition("/")
+            # only when something lives below it). A directory enters the set
+            # only together with all of its ancestors, so the walk stops at the
+            # first one already recorded: each directory is visited once
+            # instead of once per descendant. ``filepath[:prefix_len + end]`` is
+            # ``prefix + remainder_clean[:end]`` without building two strings.
+            end = remainder_clean.rfind("/")
+            while end != -1:
+                ancestor = filepath[: prefix_len + end]
+                if ancestor in nested_dirs:
+                    break
+                nested_dirs.add(ancestor)
+                end = remainder_clean.rfind("/", 0, end)
             if sep:
                 # The folder row exists even when every child is view-hidden;
                 # only visible children contribute to its counts and size.
                 children = folder_files.setdefault(head, [])
-                if self._show_hidden or not has_dot_segment(remainder_clean):
+                # ``head`` passed the dot test above, so ``has_dot_segment``
+                # reduces to a dot after a separator.
+                if show_hidden or "/." not in remainder_clean:
                     children.append(transfer)
             else:
                 items[head] = (transfer, {})
@@ -2299,29 +2332,41 @@ class FileTransferTable(QTableView):
             TransferStatus.TO_RENAME: 0,
         }
 
+        # Runs once per child on every refresh: plain comparisons instead of the
+        # ``max``/``min`` builtins (same result, ties and int/float included) and
+        # one read of ``f.status``.
+        priority_of = _STATUS_PRIORITY.get
+        add_work = work.add
         for f in files:
-            is_folder = f.filepath.endswith("/")
-            max_mtime = max(max_mtime, f.mtime)
-            if is_folder and f.filepath.rstrip("/") in nested_dirs:
+            filepath = f.filepath
+            is_folder = filepath.endswith("/")
+            mtime = f.mtime
+            if mtime > max_mtime:  # noqa: PLR1730 - see the loop comment
+                max_mtime = mtime
+            if is_folder and filepath.rstrip("/") in nested_dirs:
                 continue
             if not is_folder:
-                size_bytes += max(0, f.size)
-                work.add(f)
-            p = _STATUS_PRIORITY.get(f.status, _PRIORITY_NONE)
-            status_priority = min(status_priority, p)
-            if f.status is TransferStatus.UPLOADING:
+                size = f.size
+                if size > 0:
+                    size_bytes += size
+                add_work(f)
+            status = f.status
+            p = priority_of(status, _PRIORITY_NONE)
+            if p < status_priority:  # noqa: PLR1730 - see the loop comment
+                status_priority = p
+            if status is TransferStatus.UPLOADING:
                 uploading = True
-            if f.status in ops:
-                ops[f.status] += 1
-            if f.status in IN_FLIGHT_STATUSES:
+            if status in ops:
+                ops[status] += 1
+            if status in IN_FLIGHT_STATUSES:
                 # Direction of the activity in progress: the arrow the row carries,
                 # or the status when the row was built without one. A row with
                 # neither (a queued entry with no direction yet) is not counted.
                 direction = f.direction
                 if direction not in (DIR_UP, DIR_DOWN):
-                    if f.status is TransferStatus.UPLOADING:
+                    if status is TransferStatus.UPLOADING:
                         direction = DIR_UP
-                    elif f.status is TransferStatus.DOWNLOADING:
+                    elif status is TransferStatus.DOWNLOADING:
                         direction = DIR_DOWN
                 if direction == DIR_UP:
                     sending += 1
@@ -2440,11 +2485,17 @@ class FileTransferTable(QTableView):
 
         # The share-wide count feeds the panel's "Pending (n)" label even while
         # the browser is showing a folder.
-        self._pending_count = sum(
-            1
-            for path, transfer in self._transfers.items()
-            if not path.endswith("/") and row_is_change(transfer)
-        )
+        # ``row_is_change`` inlined: this walks every row of the share on each
+        # refresh, and a call per row costs more than the test itself.
+        pending = 0
+        for path, transfer in self._transfers.items():
+            if (
+                not path.endswith("/")
+                and transfer is not None
+                and transfer.status not in RESTING_STATUSES
+            ):
+                pending += 1
+        self._pending_count = pending
         self._release_finished_plan()
         cache_key = (
             _PENDING_SCOPE_CACHE_KEY

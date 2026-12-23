@@ -47,6 +47,10 @@ class AnsiRun:
 def parse_sgr(line: str) -> list[AnsiRun]:
     """Split *line* into runs, tracking the SGR state in effect for each."""
 
+    if "\x1b" not in line:
+        # No escape, no SGR sequence: most lines of a plain feed take this path
+        # without starting the regex scanner.
+        return [AnsiRun(line)] if line else []
     runs: list[AnsiRun] = []
     color: int | None = None
     bold = False

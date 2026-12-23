@@ -50,7 +50,10 @@ def entry_is_dir(entry: os.DirEntry[str]) -> bool | None:
 
 def has_dot_segment(rel_path: str) -> bool:
     """Return True when any path segment of *rel_path* starts with a dot."""
-    return any(part.startswith(".") for part in rel_path.rstrip("/").split("/"))
+    # A segment starts with a dot exactly when it is the first one and the path
+    # does, or when a dot follows a separator: no split, no generator.
+    path = rel_path.rstrip("/")
+    return path.startswith(".") or "/." in path
 
 
 def ignore_file_stamp(directory: str) -> tuple[int, int] | None:
