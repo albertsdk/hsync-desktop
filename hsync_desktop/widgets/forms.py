@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Form-row helpers shared by the Settings dialog and the setup wizard.
+"""Form-row helpers shared by the share editor and the setup wizard.
 
 Consumers: ``settings/tab_layout.py``, ``settings/tab_builders.py`` and
 ``wizard/pages/connection.py``.

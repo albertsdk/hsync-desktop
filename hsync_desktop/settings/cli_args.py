@@ -569,7 +569,7 @@ def mark_plan_confirmation_seen() -> None:
 def get_trash_enabled() -> bool:
     """Return whether applied deletions keep their bytes (default: on).
 
-    ``sync/trash_enabled`` is written by the Settings dialog's switch; an
+    ``sync/trash_enabled`` is written by the share editor's switch; an
     installation that never saved it keeps honouring ``HSYNC_TRASH_ENABLED``.
     """
     s = QSettings(SETTINGS_ORG, SETTINGS_APP)
@@ -582,7 +582,7 @@ def get_trash_enabled() -> bool:
 def get_trash_retention_days() -> int:
     """Return the stored trash window in days (default: the shared 30).
 
-    ``sync/trash_retention`` is written by the Settings dialog; the window is
+    ``sync/trash_retention`` is written by the share editor; the window is
     always at least one day, because "off" is the switch's job (ADR-0056).
     """
     s = QSettings(SETTINGS_ORG, SETTINGS_APP)
@@ -596,7 +596,7 @@ def get_trash_retention_days() -> int:
 def get_trash_max_size_gb() -> int:
     """Return the stored trash budget in whole GB (``0`` = derive it).
 
-    ``sync/trash_max_size_gb`` is written by the Settings dialog; the client's
+    ``sync/trash_max_size_gb`` is written by the share editor; the client's
     ``--trash-max-size`` takes a size string, so this is emitted as ``NGB``.
     """
     s = QSettings(SETTINGS_ORG, SETTINGS_APP)
@@ -662,6 +662,13 @@ def get_deletion_policy() -> str:
     return policy if policy in DELETION_POLICIES else DEFAULT_DELETION_POLICY
 
 
+# The caps belong to the device's link, not to a share: they are app-wide keys,
+# outside ``shares/keys.py::SHARE_KEYS``, and these two functions are their only
+# reader and writer.
+BANDWIDTH_UPLOAD_KEY = "network/bandwidth_upload"
+BANDWIDTH_DOWNLOAD_KEY = "network/bandwidth_download"
+
+
 def get_bandwidth_limits() -> tuple[int | None, int | None]:
     """Return the saved bandwidth limits (upload, download) in bytes/sec.
 
@@ -669,8 +676,8 @@ def get_bandwidth_limits() -> tuple[int | None, int | None]:
         Tuple of (upload_bps, download_bps) where None means unlimited.
     """
     s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-    upload_raw = s.value("sync/bandwidth_upload", None)
-    download_raw = s.value("sync/bandwidth_download", None)
+    upload_raw = s.value(BANDWIDTH_UPLOAD_KEY, None)
+    download_raw = s.value(BANDWIDTH_DOWNLOAD_KEY, None)
 
     upload: int | None = None
     download: int | None = None
@@ -684,7 +691,7 @@ def get_bandwidth_limits() -> tuple[int | None, int | None]:
             upload = mbps_to_bps(upload_val)
         except (ValueError, TypeError):
             # Invalid stored value - remove and treat as unlimited
-            s.remove("sync/bandwidth_upload")
+            s.remove(BANDWIDTH_UPLOAD_KEY)
 
     if download_raw is not None:
         try:
@@ -694,7 +701,7 @@ def get_bandwidth_limits() -> tuple[int | None, int | None]:
             download = mbps_to_bps(download_val)
         except (ValueError, TypeError):
             # Invalid stored value - remove and treat as unlimited
-            s.remove("sync/bandwidth_download")
+            s.remove(BANDWIDTH_DOWNLOAD_KEY)
 
     return upload, download
 
@@ -709,12 +716,12 @@ def save_bandwidth_limits(upload_mbps: float | None, download_mbps: float | None
     s = QSettings(SETTINGS_ORG, SETTINGS_APP)
     upload_bps = mbps_to_bps(upload_mbps)
     if upload_bps is not None:
-        s.setValue("sync/bandwidth_upload", bps_to_mbps(upload_bps))
+        s.setValue(BANDWIDTH_UPLOAD_KEY, bps_to_mbps(upload_bps))
     else:
-        s.remove("sync/bandwidth_upload")
+        s.remove(BANDWIDTH_UPLOAD_KEY)
 
     download_bps = mbps_to_bps(download_mbps)
     if download_bps is not None:
-        s.setValue("sync/bandwidth_download", bps_to_mbps(download_bps))
+        s.setValue(BANDWIDTH_DOWNLOAD_KEY, bps_to_mbps(download_bps))
     else:
-        s.remove("sync/bandwidth_download")
+        s.remove(BANDWIDTH_DOWNLOAD_KEY)

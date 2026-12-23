@@ -4,9 +4,13 @@ When a folder keeps re-syncing, reports conflicts on files nobody edited, or the
 log shows a database error, the folder's local **sync state** is inconsistent.
 Resetting it makes the next sync reconcile the folder from scratch.
 
-Turn on **Show advanced options** under the Settings page list, then open
-**Settings → Advanced → Maintenance → Reset sync state…**. The control is
-disabled while a sync runs, so stop the sync first.
+Open **File → Shares…**, select the share, turn on **Show advanced options** in
+the window footer, then press **Advanced → Maintenance → Reset sync state…**
+(**Shares → <share> → Advanced → Maintenance**). The Shares window stays open.
+
+The reset is refused only while that folder syncs: on the active share, stop
+its sync first. Another share's folder can be reset while the active share
+syncs.
 
 ## What to expect on the next sync
 

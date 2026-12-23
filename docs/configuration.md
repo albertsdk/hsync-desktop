@@ -1,16 +1,14 @@
 # Configuration
 
-Every HSYNC Desktop setting lives in the **Settings** dialog. This page is the
-map of that dialog: which pages exist, how a change is applied, and where the
-values are kept. **The fields themselves are documented once, in the guide of
-their page:**
+HSYNC Desktop has two configuration windows, split by what a setting belongs
+to. This page is the map: what each window holds, how a change is applied, and
+where the values are kept. **The fields themselves are documented once, in the
+guide of their tab or page.**
 
-| Page | The guide |
-| --- | --------- |
-| **Sync** | [The Sync settings](settings-sync.md) — share and folder, direction, deletions, timings, limits |
-| **Connection** | [The Connection settings](settings-connection.md) — Direct mode and Server mode, identity checks, certificates |
-| **General** | [The General settings](settings-general.md) — language, theme, notifications, startup |
-| **Advanced** | [The Advanced settings](settings-advanced.md) — performance, changed parts, deletion guard, bandwidth, logs |
+| Window | Holds | The guides |
+| --- | --- | --- |
+| **Shares** | the saved shares, and the selected share's **Sync**, **Connection** and **Advanced** tabs | [Managing multiple shares](shares.md), [The Sync settings](settings-sync.md), [The Connection settings](settings-connection.md), [The Advanced settings](settings-advanced.md) |
+| **Preferences** | the application as a whole: **General**, **Notifications**, **Network** (bandwidth), **Advanced** (detailed logging) | [Preferences](preferences.md) |
 
 Deciding rather than filling? The dedicated guides explain the choice:
 [Choose how your devices connect](choose-connection.md),
@@ -18,29 +16,47 @@ Deciding rather than filling? The dedicated guides explain the choice:
 [Choose what happens to deleted files](choose-deletion-policy.md) and
 [Trust, fingerprints and identity checks](choose-trust.md).
 
-## How the dialog works
+## Opening the windows
 
-Open **File → Settings…** (`Ctrl+,`) or **Settings** in the tray menu (on macOS,
-the application menu, `⌘,`). A sidebar lists the pages under two headings:
-**Share** holds **Sync**, **Connection** and **Advanced** and changes with the
-share being edited; **Application** holds **General**, which applies to the whole
-app. **Direct mode** and **Server mode** are the two halves of **Connection**,
-one selected at the top of the page.
+- **Shares** — **File → Shares…**, **Shares…** in the tray menu, or **Manage
+  shares…** in the header's share menu. It opens on the active share. The
+  connection badge's **Server settings** entry opens the active share's **Connection**
+  tab.
+- **Preferences** — its entry follows the platform:
 
-- **Show advanced options** (under the Settings page list) reveals the
-  **Advanced** page and the advanced rows and groups of the other pages, in
-  place.
-- **There is no Apply or Cancel.** Every change is stored as soon as its value is
-  complete and valid. Close the dialog with the window's close button (or Esc)
-  when you are done.
+  | Platform | Menu entry | Shortcut |
+  | --- | --- | --- |
+  | macOS | application menu → **Settings…** | `⌘,` |
+  | Windows | **File → Settings** | `Ctrl+,` |
+  | KDE Plasma | **Settings → Configure HSYNC…** | `Ctrl+Shift+,` |
+  | GNOME and other desktops | **File → Preferences** | `Ctrl+,` |
+
+  The tray menu has the same entry.
+
+## How the windows work
+
+- **Both windows stay open beside the main window.** Opening one that is
+  already open brings it to the front. Both close when the main window hides to
+  the tray.
+- **There is no OK, Apply or Cancel.** Every change is stored as soon as its
+  value is complete and valid. Close a window from its title bar or with `⌘W`
+  / `Ctrl+W` (`Ctrl+F4` on Windows); `Esc` closes it too, except on macOS.
 - A value the app cannot use is never stored: the field is outlined and the
-  reason appears right under it.
-- Settings are read when a sync starts. While a run is in progress the
-  connection-critical controls are disabled, and a change takes effect at the
-  next start.
+  reason appears right under it. Closing the window, or selecting another
+  share, keeps every valid value and drops the invalid one.
+- Each window reopens at the size and on the page or tab it was left on.
+- **Show advanced options** (in the Shares window footer) reveals a share's
+  **Advanced** tab and the advanced rows and groups of the other tabs, in
+  place. It applies to every share.
+- A share's settings are read when its sync starts. While the active share
+  syncs, its connection-critical controls are disabled, and a change takes
+  effect at the next start; every other share stays editable.
 - Controls for a feature the installed sync engine does not support are
   disabled, with a tooltip saying why.
-- Every field has a tooltip; **Show tooltips** in **General** turns them off.
+- Every field has a tooltip; **Show tooltips** in **Preferences → General**
+  turns them off.
+- While a [temporary share](temporary-sharing.md) runs, the Shares window and the
+  setup wizard are locked; Preferences stays available.
 
 On a fresh install the app starts in **Direct mode**.
 
@@ -55,8 +71,8 @@ never put on the command line. See [Secrets](secrets.md).
 
 **Help → Check for updates…** asks the release page for the newest published
 version and answers with either the version you are running or the release you
-can download. **Check for updates at startup** (in **General**) does the same
-once a day, and is off by default. An app started minimized to the tray checks
+can download. **Check for updates at startup** (in **Preferences → General**)
+does the same once a day, and is off by default. An app started minimized to the tray checks
 the first time you open its window.
 
 The request needs no account, carries no identifier and is the only outbound

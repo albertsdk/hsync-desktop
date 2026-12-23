@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""The Settings window applies every change as it is made.
+"""The share editor and Preferences apply every change as it is made.
 
 There is no OK/Apply pair, so these are the guarantees that replace it: a change
 is stored on its own trigger, a value still waiting for its typing pause is
@@ -12,7 +12,7 @@ reported inline instead of blocking the form.
 
 from __future__ import annotations
 
-import hsync_desktop.settings.dialog as dialog_mod
+import hsync_desktop.settings.share_editor as dialog_mod
 from hsync_desktop.i18n import tr
 from hsync_desktop.settings.tab_indices import _ADVANCED_TAB_INDEX
 
@@ -22,40 +22,60 @@ class TestEachChangeCommits:
         dialog.auto_sync.setChecked(not settings.value("sync/auto_sync", True, bool))
 
         assert settings.value("sync/auto_sync", None, bool) is dialog.auto_sync.isChecked()
-        assert dialog.result() == 0  # nothing closed the window
+        assert not dialog._closing  # nothing closed the editor
 
     def test_a_spin_box_is_stored_without_any_button(self, dialog, settings):
         dialog.retry_delay.setValue(42)
 
         assert settings.value("sync/retry_delay", 0, int) == 42
 
-    def test_showing_the_advanced_options_keeps_the_window_open(self, dialog, settings):
-        """The reported problem: applying the disclosure must not close it."""
+    def test_showing_the_advanced_options_keeps_the_editor_open(self, dialog):
+        """Applying the disclosure must not close the editor."""
         assert not dialog._tabs.isTabVisible(_ADVANCED_TAB_INDEX)
 
-        dialog.show_advanced.setChecked(True)
+        dialog.set_show_advanced(True)
 
-        assert settings.value("ui/show_advanced", False, bool) is True
         assert dialog._tabs.isTabVisible(_ADVANCED_TAB_INDEX)
-        # Every newly revealed control stays usable: the user is here to set them.
+        # Every revealed control stays usable: the user is here to set them.
         assert dialog.autotune.isEnabled()
-        assert dialog.result() == 0
+        assert not dialog._closing
 
     def test_each_commit_names_its_area(self, dialog, qtbot):
         seen: list[str] = []
         dialog.settings_applied.connect(seen.append)
 
-        dialog.theme_combo.setCurrentIndex(dialog.theme_combo.findData("dark"))
+        dialog.retry_delay.setValue(dialog.retry_delay.value() + 1)
         dialog.mass_delete_guard.setChecked(not dialog.mass_delete_guard.isChecked())
 
-        assert seen == ["appearance", "advanced"]
+        assert seen == ["sync", "advanced"]
+
+    def test_each_preference_commit_names_its_area(self, preferences):
+        seen: list[str] = []
+        preferences.preferences_applied.connect(seen.append)
+
+        preferences.theme_combo.setCurrentIndex(preferences.theme_combo.findData("dark"))
+        preferences.notifications_enabled.setChecked(
+            not preferences.notifications_enabled.isChecked()
+        )
+
+        assert seen == ["appearance", "notifications"]
+
+    def test_each_commit_reports_the_edited_share(self, dialog):
+        from tests._helpers import TEST_SHARE_ID
+
+        changed: list[str] = []
+        dialog.share_changed.connect(changed.append)
+
+        dialog.retry_delay.setValue(dialog.retry_delay.value() + 1)
+
+        assert changed == [TEST_SHARE_ID]
 
 
 class TestClosingFinishesTheTyping:
     def test_a_pending_text_value_is_stored_when_the_window_closes(self, dialog, settings):
         dialog.filter_path.setText("photos/2025")
 
-        dialog.done(dialog.DialogCode.Rejected)  # the title-bar X / Esc path
+        dialog.close_editor()  # the window closes or another share is selected
 
         assert settings.value("sync/filter_path", "", str) == "photos/2025"
 
@@ -141,7 +161,7 @@ class TestUnchangedFieldsAreSkipped:
         secrets: list[str] = []
         monkeypatch.setattr(dialog_mod, "store_secret", lambda key, value, **k: secrets.append(key))
 
-        dialog.done(dialog.DialogCode.Rejected)
+        dialog.close_editor()
 
         assert writes == []
         assert secrets == []
@@ -161,9 +181,9 @@ class TestSecrets:
         calls: list[str] = []
         real = dialog_mod.store_secret
 
-        def spy(key, value, settings=None):
+        def spy(key, value, settings, *, account):
             calls.append(value)
-            return real(key, value, settings=settings)
+            return real(key, value, settings, account=account)
 
         monkeypatch.setattr(dialog_mod, "store_secret", spy)
         for text in ("s", "se", "sec", "secret"):
@@ -206,12 +226,12 @@ class TestActionsFillAndApply:
 class TestLanguageChangeIsScoped:
     """Retranslating the open window must not store anything but its own area."""
 
-    def test_only_the_appearance_area_is_written(self, dialog, settings):
+    def test_only_the_appearance_area_is_written(self, preferences, settings):
         from hsync_desktop.i18n import set_language
 
         before = set(settings.allKeys())
 
-        dialog.lang_combo.setCurrentIndex(dialog.lang_combo.findData("de"))
+        preferences.lang_combo.setCurrentIndex(preferences.lang_combo.findData("de"))
         set_language("en")  # the language is global: leave the suite as it was
 
         written = set(settings.allKeys()) - before
@@ -236,18 +256,27 @@ class TestOpenWindowsFollowTheLanguage:
         finally:
             set_language("en")
 
-    def test_a_closed_window_leaves_the_registry(self, dialog):
-        assert dialog in dialog_mod._OPEN_DIALOGS
+    def test_a_closed_editor_leaves_the_registry(self, dialog):
+        assert dialog in dialog_mod._OPEN_EDITORS
 
-        dialog.done(dialog.DialogCode.Rejected)
+        dialog.close_editor()
 
-        assert dialog not in dialog_mod._OPEN_DIALOGS
+        assert dialog not in dialog_mod._OPEN_EDITORS
+
+    def test_a_closed_preferences_window_leaves_the_registry(self, preferences):
+        import hsync_desktop.preferences.dialog as preferences_mod
+
+        assert preferences in preferences_mod._OPEN_WINDOWS
+
+        preferences.close()
+
+        assert preferences not in preferences_mod._OPEN_WINDOWS
 
 
 class TestClosingDoesNotRepeatItself:
     """The close-time flush re-commits every field; it must not re-ask or poke the OS.
 
-    ``SettingsDialog.done`` flushes the pending values, so a field that was
+    ``ShareEditor.close_editor`` flushes the pending values, so a field that was
     already handled on its own trigger is visited again: an unchanged one must
     be a no-op, or every close would repeat a confirmation or an OS write.
     """
@@ -260,7 +289,7 @@ class TestClosingDoesNotRepeatItself:
         dialog.api_key.setText("secret")
 
         dialog.api_key.editingFinished.emit()
-        dialog.done(dialog.DialogCode.Rejected)
+        dialog.close_editor()
 
         assert asks == [True]  # asked once, on the edit
 
@@ -275,12 +304,12 @@ class TestClosingDoesNotRepeatItself:
         dialog.p2p_key.setText("a-different-password-5678")
 
         dialog.p2p_key.editingFinished.emit()
-        dialog.done(dialog.DialogCode.Rejected)
+        dialog.close_editor()
 
         assert asks == [True]
 
-    def test_an_unchanged_autostart_switch_writes_nothing(self, dialog, fake_autostart):
-        dialog.done(dialog.DialogCode.Rejected)
+    def test_an_unchanged_autostart_switch_writes_nothing(self, preferences, fake_autostart):
+        preferences.close()
 
         assert fake_autostart.calls == []
 
@@ -312,11 +341,11 @@ class TestSharedInlineErrors:
 class TestAppearanceRefitsThePage:
     """A theme/font/language change can make the text larger: the page re-fits."""
 
-    def test_an_appearance_commit_schedules_a_refit(self, dialog, qtbot, monkeypatch):
+    def test_an_appearance_commit_schedules_a_refit(self, preferences, qtbot, monkeypatch):
         calls: list[bool] = []
-        monkeypatch.setattr(dialog, "_fit_current_tab", lambda: calls.append(True))
+        monkeypatch.setattr(preferences, "_fit_current_page", lambda: calls.append(True))
 
-        dialog.theme_combo.setCurrentIndex(dialog.theme_combo.findData("dark"))
+        preferences.theme_combo.setCurrentIndex(preferences.theme_combo.findData("dark"))
         qtbot.wait(50)
 
         assert calls

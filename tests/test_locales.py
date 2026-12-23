@@ -212,23 +212,11 @@ class TestTerminologyConsistency:
                 assert label in module.translations[key], f"{module.__name__}:{key}"
 
     def test_settings_paths_name_real_tabs(self):
-        """A "Settings → X" path names one of the dialog's tabs, in every locale.
-
-        The settings once had a "Direct mode" tab; strings that still pointed
-        there sent users to a tab that no longer exists.
-        """
+        """A "Shares → X" path names one of the share editor's tabs, in every locale."""
         for module in self.ALL:
             t = module.translations
-            tabs = {
-                t[key]
-                for key in (
-                    "settings.sync",
-                    "settings.connection",
-                    "settings.general",
-                    "settings.advanced",
-                )
-            }
-            prefix = f"{t['settings.title']} → "
+            tabs = {t[key] for key in ("settings.sync", "settings.connection", "settings.advanced")}
+            prefix = f"{t['shares.manage.title']} → "
             for key, value in t.items():
                 start = value.find(prefix)
                 while start != -1:
@@ -783,7 +771,7 @@ class TestEllipsisPolicy:
 
     def test_tray_labels_have_ellipsis(self):
         for module in ALL_MODULES:
-            assert module.translations["tray.settings"].endswith("…"), module.__name__
+            assert module.translations["tray.shares"].endswith("…"), module.__name__
             assert module.translations["tray.setup_wizard"].endswith("…"), module.__name__
 
     def test_menu_bar_labels_have_no_ellipsis(self):

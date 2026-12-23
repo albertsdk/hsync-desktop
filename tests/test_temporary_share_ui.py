@@ -639,7 +639,9 @@ class TestMainWindowLock:
         assert not window._btn_start.isEnabled()
         assert window._btn_stop.isEnabled()
         assert not window._act_preview_changes.isEnabled()
-        assert not window._act_settings.isEnabled()
+        assert not window._act_shares.isEnabled()
+        # Nothing in the preferences affects the session.
+        assert window._act_preferences.isEnabled()
         window._temporary_session = None
 
     def test_end_flow_keeps_files_and_unlocks(self, window, tmp_path):
@@ -1546,7 +1548,7 @@ class TestTemporaryMenuPlacement:
 
 
 class TestLockRestoration:
-    def test_help_wizard_and_settings_return_after_the_session(self, window, tmp_path):
+    def test_help_wizard_and_shares_return_after_the_session(self, window, tmp_path):
         session = _session(
             TemporarySharePlan(role="host", direction="download-only", password=PASSWORD),
             tmp_path,
@@ -1555,13 +1557,14 @@ class TestLockRestoration:
         window._temporary_state = "running"
         window._apply_temporary_lock()
         assert not window._act_setup_wizard.isEnabled()
-        assert not window._act_settings.isEnabled()
+        assert not window._act_shares.isEnabled()
+        assert window._act_preferences.isEnabled()
 
         window._temporary_session = None
         window._temporary_state = "idle"
         window._apply_temporary_lock()
         assert window._act_setup_wizard.isEnabled()
-        assert window._act_settings.isEnabled()
+        assert window._act_shares.isEnabled()
         assert window._act_start.isVisible()
 
     def test_back_is_hidden_on_the_first_page(self, qtbot, tmp_path):

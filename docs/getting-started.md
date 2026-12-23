@@ -33,7 +33,7 @@ Pick **one** installation method below, from the simplest to the most involved.
 - Cross-network **Direct mode** uses a search server; a network that filters UDP
   can pin **Compatible only (TCP)** — see
   [Choose how your devices connect](choose-connection.md)
-- The folder this device keeps in sync is **Settings → Sync → Local folder**
+- The folder this device keeps in sync is **Shares → Sync → Local folder**
 - Raspberry Pi OS: **64-bit (arm64) only** — PySide6 publishes no 32-bit (armhf)
   Linux wheels
 - The **AppImage** is **Linux x86_64 only**

@@ -3,9 +3,9 @@
 Sync can either **delete files on the other devices** when you delete them here,
 or **never delete anything**. This choice is worth a moment.
 
-<img src="assets/screens/05-settings-sync.png" alt="Settings, Sync page, with the Deletions choice highlighted" width="640">
+<img src="assets/screens/05-settings-sync.png" alt="Shares window, Sync tab, with the Deletions choice highlighted" width="640">
 
-Open it from **Settings → Sync → Deletions**.
+Open it from **Shares → Sync → Deletions**.
 
 ## The two choices
 
@@ -22,10 +22,10 @@ delete requests.
 ## Deletion protection (a separate safety net)
 
 Independently of this choice, the app can **pause a cycle that would delete too
-many local files at once**. Set the thresholds in **Settings → Advanced →
+many local files at once**. Set the thresholds in **Shares → Advanced →
 Deletion protection** (**Stop after this many deletions** and **Max deletions
-percent**; `0` disables a rule). The Advanced page appears once you turn on
-**Show advanced options** under the Settings page list. When the guard trips, the
+percent**; `0` disables a rule). The Advanced tab appears once you turn on
+**Show advanced options** in the Shares window. When the guard trips, the
 deletions are skipped, a warning appears, and the sync keeps running; a later
 cycle retries them. See [Warnings and notifications](warnings.md).
 

@@ -13,12 +13,9 @@ from hsync_desktop.widgets.sidebar_pages import SidebarPages
 def _pages(qtbot) -> tuple[SidebarPages, list[QWidget]]:
     sidebar = SidebarPages()
     qtbot.addWidget(sidebar)
-    sidebar.add_section("first", "First")
-    sidebar.add_section("second", "Second")
     pages = [QWidget() for _ in range(3)]
-    sidebar.add_page(pages[0], "A", section="first")
-    sidebar.add_page(pages[1], "B", section="second")
-    sidebar.add_page(pages[2], "C", section="first")
+    for page, text in zip(pages, ("A", "B", "C"), strict=True):
+        sidebar.add_page(page, text)
     return sidebar, pages
 
 
@@ -27,9 +24,9 @@ def _list_texts(sidebar: SidebarPages) -> list[str]:
     return [entries.item(row).text() for row in range(entries.count())]
 
 
-def test_entries_follow_their_section_and_keep_their_page_index(qtbot):
+def test_entries_follow_the_page_order(qtbot):
     sidebar, pages = _pages(qtbot)
-    assert _list_texts(sidebar) == ["First", "A", "C", "Second", "B"]
+    assert _list_texts(sidebar) == ["A", "B", "C"]
     assert [sidebar.indexOf(page) for page in pages] == [0, 1, 2]
     assert sidebar.count() == 3
 
@@ -39,17 +36,9 @@ def test_first_page_is_current_and_clicking_an_entry_switches_page(qtbot):
     assert sidebar.currentIndex() == 0
     changes: list[int] = []
     sidebar.currentChanged.connect(changes.append)
-    sidebar.sidebar().setCurrentRow(2)  # "C"
+    sidebar.sidebar().setCurrentRow(2)
     assert sidebar.currentWidget() is pages[2]
     assert changes == [2]
-
-
-def test_section_headings_are_not_selectable(qtbot):
-    sidebar, _ = _pages(qtbot)
-    heading = sidebar.sidebar().item(0)
-    assert not heading.flags()
-    sidebar.sidebar().setCurrentRow(0)
-    assert sidebar.currentIndex() == 0
 
 
 def test_tab_api_sets_text_and_visibility(qtbot):
@@ -60,5 +49,11 @@ def test_tab_api_sets_text_and_visibility(qtbot):
     assert not sidebar.isTabVisible(2)
     sidebar.setCurrentIndex(1)
     assert sidebar.currentIndex() == 1
-    sidebar.set_section_text("second", "Later")
-    assert "Later" in _list_texts(sidebar)
+
+
+def test_the_pane_fits_the_longest_entry(qtbot):
+    sidebar, _ = _pages(qtbot)
+    narrow = sidebar.navigation_width()
+    sidebar.setTabText(0, "A much longer page name")
+    sidebar.show()
+    assert sidebar.navigation_width() > narrow

@@ -26,14 +26,14 @@ from hsync_desktop.widgets.forms import add_row
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 
 if TYPE_CHECKING:
-    from hsync_desktop.settings.dialog import SettingsDialog
+    from hsync_desktop.settings.share_editor import ShareEditor
 
 
-def add_advanced_row(dlg: SettingsDialog, form: QFormLayout, label: QLabel, field: QWidget) -> None:
+def add_advanced_row(dlg: ShareEditor, form: QFormLayout, label: QLabel, field: QWidget) -> None:
     """Add a form row revealed only while the advanced options are shown.
 
     The row is a normal form row (label + field); it is registered on the dialog
-    so ``SettingsDialog._apply_advanced_visibility`` can hide/show the pair in
+    so ``ShareEditor._apply_advanced_visibility`` can hide/show the pair in
     place, inside the group it belongs to, instead of a separate "advanced" box.
     """
     add_row(form, label, field)

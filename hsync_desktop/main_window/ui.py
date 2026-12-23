@@ -55,7 +55,8 @@ from hsync_desktop.fonts import log_monospace_font
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import TEMPORARY_SHARE_ICON
 from hsync_desktop.log_style import styled_runs
-from hsync_desktop.platform_ui import uses_native_menu_bar
+from hsync_desktop.platform_ui import preferences_entry, uses_native_menu_bar
+from hsync_desktop.platform_ui import quit_entry as platform_quit_entry
 from hsync_desktop.problems import FAILURE, WARNING, Problem
 from hsync_desktop.settings import (
     SETTINGS_APP,
@@ -850,7 +851,7 @@ class UiBuildMixin:
             # like the labels above. The preview wording is state-dependent and
             # owned by ``_update_preview_changes_tooltip``.
             self._act_start.setToolTip(tr("tip.start"))
-            self._act_quit.setText(tr("menu.sync.quit"))
+            self._act_quit.setText(tr(platform_quit_entry().label_key))
             self._menu_file.setTitle(tr("menu.file"))
             self._act_file_new_share.setText(tr("shares.menu.new"))
             self._act_file_open.setText(tr("menu.file.open"))
@@ -865,7 +866,10 @@ class UiBuildMixin:
             self._act_file_receive.setText(tr("action.receive_now"))
             self._act_file_trash.setText(tr("menu.file.trash"))
             self._act_file_properties.setText(tr("menu.file.properties"))
-            self._act_settings.setText(tr("menu.file.settings"))
+            self._act_shares.setText(tr("menu.file.shares"))
+            self._act_preferences.setText(tr(preferences_entry().label_key))
+            if self._menu_settings is not None:
+                self._menu_settings.setTitle(tr("menu.settings"))
             self._act_setup_wizard.setText(tr("menu.setup_wizard"))
             self._menu_help.setTitle(tr("menu.help"))
             self._act_help_docs.setText(tr("menu.help.docs"))
@@ -1158,6 +1162,10 @@ class UiBuildMixin:
         self._act_file_new_share = QAction(tr("shares.menu.new"), self)
         self._act_file_new_share.triggered.connect(self._on_new_share)
         self._menu_file.addAction(self._act_file_new_share)
+        # The per-share settings: on macOS, File holds per-document settings.
+        self._act_shares = QAction(tr("menu.file.shares"), self)
+        self._act_shares.triggered.connect(lambda _checked=False: self._open_shares())
+        self._menu_file.addAction(self._act_shares)
 
         self._menu_file.addSeparator()
 
@@ -1230,23 +1238,29 @@ class UiBuildMixin:
 
         self._menu_file.addSeparator()
 
-        # Settings sits above Quit, where Windows and Linux applications keep
-        # it (a bare action on the bar opens no menu and reads as one). On
-        # macOS the role moves it to the application menu instead.
-        self._act_settings = QAction(tr("menu.file.settings"), self)
-        self._act_settings.setShortcuts(
-            _standard_shortcuts(QKeySequence.StandardKey.Preferences, "Ctrl+,")
+        # The application preferences sit where each platform keeps them
+        # (``platform_ui.preferences_entry``): above Quit in File, in a KDE
+        # Settings menu, or in the macOS application menu through the role.
+        entry = preferences_entry()
+        self._act_preferences = QAction(tr(entry.label_key), self)
+        self._act_preferences.setShortcuts(
+            _standard_shortcuts(QKeySequence.StandardKey.Preferences, entry.shortcut)
         )
-        self._act_settings.triggered.connect(self._open_settings)
-        self._act_settings.setMenuRole(QAction.MenuRole.PreferencesRole)
-        self._menu_file.addAction(self._act_settings)
+        self._act_preferences.triggered.connect(lambda _checked=False: self._open_preferences())
+        self._act_preferences.setMenuRole(QAction.MenuRole.PreferencesRole)
+        self._menu_settings: QMenu | None = None
+        if entry.menu != "settings":
+            self._menu_file.addAction(self._act_preferences)
+            self._menu_file.addSeparator()
 
-        self._menu_file.addSeparator()
-
-        # Leaving the app is a File-menu command everywhere else, never a sync
-        # control: a stray click on the run menu must not close the window.
-        self._act_quit = QAction(tr("menu.sync.quit"), self)
-        self._act_quit.setShortcuts(_standard_shortcuts(QKeySequence.StandardKey.Quit, "Ctrl+Q"))
+        # Leaving the app is the last File command, never a sync control: a
+        # stray click on the run menu must not close the window.
+        quit_entry = platform_quit_entry()
+        self._act_quit = QAction(tr(quit_entry.label_key), self)
+        if quit_entry.has_shortcut:
+            self._act_quit.setShortcuts(
+                _standard_shortcuts(QKeySequence.StandardKey.Quit, "Ctrl+Q")
+            )
         self._act_quit.setMenuRole(QAction.MenuRole.QuitRole)
         self._act_quit.triggered.connect(self._quit)
         self._menu_file.addAction(self._act_quit)
@@ -1260,6 +1274,11 @@ class UiBuildMixin:
 
         self._act_setup_wizard = QAction(tr("menu.setup_wizard"), self)
         self._act_setup_wizard.triggered.connect(self._open_setup_wizard)
+
+        # ── Settings menu (KDE Plasma) ────────────────────────────────
+        if entry.menu == "settings":
+            self._menu_settings = menubar.addMenu(tr("menu.settings"))
+            self._menu_settings.addAction(self._act_preferences)
 
         # ── Help menu ─────────────────────────────────────────────────
         # External links first, then a separator and the local app-info
@@ -1907,7 +1926,7 @@ class UiBuildMixin:
         elif act_settings is not None and chosen is act_settings:
             from hsync_desktop.settings.tab_indices import _CONNECTION_TAB_INDEX
 
-            self._open_settings(initial_tab=_CONNECTION_TAB_INDEX)
+            self._open_shares(page=_CONNECTION_TAB_INDEX)
 
     def _connection_badge_menu_available(self) -> bool:
         """Whether the badge menu has something to offer.

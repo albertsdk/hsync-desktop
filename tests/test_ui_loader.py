@@ -17,7 +17,7 @@ REQUIRED_UI_FILES = (
     "main_window.ui",
     "p2p_key_dialog.ui",
     "preview_summary_dialog.ui",
-    "settings_dialog.ui",
+    "share_editor.ui",
     "splash_screen.ui",
 )
 

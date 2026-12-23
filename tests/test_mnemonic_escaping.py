@@ -4,8 +4,8 @@
 """Literal ampersands in widgets that parse ``&`` as a mnemonic.
 
 ``QGroupBox``, ``QAbstractButton`` and the tab bar underline the character after
-an ampersand, so a translated "Share & Path" used to render as "Share_Path" (the
-space was underlined). Every locale is scanned, so a new translation cannot
+an ampersand, so an unescaped "Share & Path" renders as "Share_Path" (the
+space is underlined). Every locale is scanned, so a new translation cannot
 reintroduce the artefact.
 """
 
@@ -17,8 +17,8 @@ from PySide6.QtWidgets import QAbstractButton, QGroupBox
 from hsync_desktop import i18n
 from hsync_desktop.i18n import SUPPORTED_LANGUAGES
 from hsync_desktop.settings.credential_dialogs import ApiKeyDialog, P2PKeyDialog
-from hsync_desktop.settings.dialog import SettingsDialog
 from hsync_desktop.widgets.text import escape_mnemonics
+from tests._helpers import make_share_editor
 
 
 def has_unescaped_ampersand(text: str) -> bool:
@@ -73,7 +73,7 @@ class TestSettingsWidgets:
     """No mnemonic-aware widget in the dialog renders a bare ``&``."""
 
     def test_group_titles_are_escaped(self, language, qtbot):
-        dialog = SettingsDialog()
+        dialog = make_share_editor(qtbot)
         qtbot.addWidget(dialog)
         titles = [group.title() for group in dialog.findChildren(QGroupBox)]
         assert titles
@@ -81,7 +81,7 @@ class TestSettingsWidgets:
             assert not has_unescaped_ampersand(title), f"{language}: {title!r}"
 
     def test_button_texts_are_escaped(self, language, qtbot):
-        dialog = SettingsDialog()
+        dialog = make_share_editor(qtbot)
         qtbot.addWidget(dialog)
         buttons = [button.text() for button in dialog.findChildren(QAbstractButton)]
         assert buttons
@@ -89,7 +89,7 @@ class TestSettingsWidgets:
             assert not has_unescaped_ampersand(text), f"{language}: {text!r}"
 
     def test_tab_titles_are_escaped(self, language, qtbot):
-        dialog = SettingsDialog()
+        dialog = make_share_editor(qtbot)
         qtbot.addWidget(dialog)
         for index in range(dialog._tabs.count()):
             assert not has_unescaped_ampersand(dialog._tabs.tabText(index)), language
@@ -111,7 +111,7 @@ class TestKnownProseTitles:
         previous = i18n.get_language()
         i18n.set_language(code)
         try:
-            dialog = SettingsDialog()
+            dialog = make_share_editor(qtbot)
             qtbot.addWidget(dialog)
             assert getattr(dialog, attribute).title() == expected
         finally:

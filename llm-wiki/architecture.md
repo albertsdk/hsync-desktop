@@ -11,7 +11,7 @@ A thin Qt (PySide6) front-end over the `hsync` client binary. The GUI owns
 | Window | `hsync_desktop/main_window/window.py::MainWindow` | menus, log view, file panel; wires engine signals → slots (`MainWindow._connect_signals`) |
 | File panel | `hsync_desktop/file_panel/panel.py::FilePanel`, `hsync_desktop/file_panel/transfer_table.py::FileTransferTable` | live transfer table (model/view), detail pane, file actions |
 | Engine | `hsync_desktop/engine/process.py::HsyncEngine` | spawn/stop the binary, bridge its event stream to Qt signals (see [engine.md](modules/engine.md)) |
-| Settings | `hsync_desktop/settings/dialog.py::SettingsDialog`, `hsync_desktop/settings/cli_args.py::build_hsync_args` | edit/persist config (QSettings), translate it to CLI flags (see [settings.md](modules/settings.md)) |
+| Settings | `hsync_desktop/settings/share_editor.py::ShareEditor`, `hsync_desktop/preferences/dialog.py::PreferencesDialog`, `hsync_desktop/settings/cli_args.py::build_hsync_args` | edit/persist per-share and app-wide config (QSettings), translate it to CLI flags (see [settings.md](modules/settings.md)) |
 | Presentation | `themes.py`, `fonts.py`, `icons.py`, `i18n.py`, `system_tray.py`, `notifications.py` | look, localization, tray, OS notifications |
 | Host tools | `hsync_desktop/host_env.py::host_env` | environment for spawned *host* binaries: process env minus the bundled-library overrides |
 | Startup | `hsync_desktop/autostart.py` | launch-at-login entry per OS |
@@ -19,14 +19,14 @@ A thin Qt (PySide6) front-end over the `hsync` client binary. The GUI owns
 ## Runtime flow
 
 ```
-SettingsDialog ─save─► QSettings (secrets → OS credential store)
+ShareEditor / PreferencesDialog ─save─► QSettings (secrets → OS credential store)
 MainWindow ─start─► build_hsync_args ─► HsyncEngine.start ─► QProcess(hsync)
                                           secrets: pipe FDs   events: --events-json-fd
 Qt slots ◄── Signals ◄── HsyncEngine._handle_event ◄── JSON Lines
 ```
 
 Binary discovery, version/capability probes and their cache are in
-`hsync_desktop/engine/cli.py`; the Settings dialog gates controls from the
+`hsync_desktop/engine/cli.py`; the share editor and Preferences gate controls from the
 capability document at first paint.
 
 ## Boundaries

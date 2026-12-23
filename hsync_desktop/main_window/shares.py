@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""SharesMixin: the header share selector and the switch/manage flows.
+"""SharesMixin: the header share selector, the Shares window and the switch flow.
 
 The store keeps every saved share and writes the active one into the flat
 ``QSettings`` keys. This mixin owns the header selector, the switch flow
-(confirm → stop → snapshot → apply → stay stopped) and the manage operations the
-``SharesDialog`` delegates back to (so the engine is only ever touched here).
+(confirm → stop → snapshot → apply → stay stopped), the single Shares window
+and the operations it delegates back (so the engine is only ever touched here).
 """
 
 from __future__ import annotations
@@ -43,7 +43,9 @@ from hsync_desktop.engine import (
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon
 from hsync_desktop.probe_messages import probe_reason_text
+from hsync_desktop.settings.tab_indices import _SYNC_TAB_INDEX
 from hsync_desktop.shares import Share, ShareStore
+from hsync_desktop.shares.dialog import SharesDialog
 from hsync_desktop.shares.keys import direct_mode
 from hsync_desktop.widgets.dialogs import (
     build_choice_box,
@@ -70,7 +72,7 @@ class _ShareTarget(NamedTuple):
     timeout: float
 
 
-_PendingShare = tuple[str, str, str | None, Callable[[bool], None] | None, _ShareTarget]
+_PendingShare = tuple[str, str, str | None, Callable[[str], None] | None, _ShareTarget]
 
 
 class SharesMixin:
@@ -83,6 +85,7 @@ class SharesMixin:
     _log_active_share: str
     _share_probe: AsyncProbe
     _pending_share: _PendingShare | None
+    _shares_dialog: SharesDialog | None
 
     # ── setup ──────────────────────────────────────────────────────────────
     def _init_shares_ui(self) -> None:
@@ -153,7 +156,7 @@ class SharesMixin:
         open_action = self._shares_menu.addAction(tr("shares.menu.open_folder"))
         open_action.triggered.connect(self._open_active_folder)
         manage_action = self._shares_menu.addAction(tr("shares.menu.manage"))
-        manage_action.triggered.connect(self._on_manage_shares)
+        manage_action.triggered.connect(lambda _checked=False: self._open_shares())
 
     # ── switch ─────────────────────────────────────────────────────────────
     def _confirm_stop_for_switch(self) -> bool:
@@ -176,6 +179,7 @@ class SharesMixin:
             return
         if not self._confirm_stop_for_switch():
             return
+        self._commit_shares_editor()
         store.snapshot_active()
         store.apply(share_id)
         self._reset_for_share_switch()
@@ -196,6 +200,7 @@ class SharesMixin:
         self._set_log_share(self._share_store.active_id())
         self._apply_settings_changes()
         self._sync_shares_button()
+        self._rebuild_shares_editor()
 
     def _adopt_log_share(self) -> None:
         """Bind the log identity to the active share when it is not set yet.
@@ -224,28 +229,71 @@ class SharesMixin:
         if self._share_store.has_shares():
             self._shares_button.showMenu()
         elif self._local_path:
-            self._open_settings(initial_tab=0)
+            self._open_shares(page=_SYNC_TAB_INDEX)
         else:
             self._open_setup_wizard()
 
-    # ── create / manage (also called by SharesDialog) ──────────────────────
-    def _folder_is_taken(self, folder: str) -> bool:
-        """True when another share already uses *folder* (Settings validator)."""
-        active = self._share_store.active()
-        return (
-            self._share_store.folder_in_use(
-                folder, exclude_id=active.id if active is not None else None
+    # ── Shares window ──────────────────────────────────────────────────────
+    def _open_shares(self, share_id: str | None = None, page: int | None = None) -> None:
+        """Show the Shares window on *share_id* (default: the active share).
+
+        Single instance: an open window is raised and moved to the request.
+        *page* is the editor tab to bring to the front (``tab_indices``).
+        """
+        if getattr(self, "_temporary_session", None) is not None:
+            self._show_info_banner(
+                tr("temporary.locked.settings"),
+                kind="warning",
+                title=tr("temporary.menu.title"),
             )
+            return
+        dlg = self._shares_dialog
+        if dlg is None:
+            dlg = SharesDialog(self, self)
+            dlg.settings_applied.connect(self._on_settings_applied)
+            dlg.finished.connect(lambda _result, d=dlg: self._forget_shares_dialog(d))
+            self._shares_dialog = dlg
+        if isinstance(page, int) and not isinstance(page, bool):
+            dlg.set_current_tab(page)
+        dlg.select_share(share_id or self._share_store.active_id())
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+
+    def _forget_shares_dialog(self, dlg: SharesDialog) -> None:
+        if self._shares_dialog is dlg:
+            self._shares_dialog = None
+        dlg.deleteLater()
+
+    def _commit_shares_editor(self) -> None:
+        """Store the Shares editor's pending values before the projection moves."""
+        if self._shares_dialog is not None:
+            self._shares_dialog.commit_editor()
+
+    def _rebuild_shares_editor(self) -> None:
+        """Reload the Shares window from the store once the projection moved."""
+        if self._shares_dialog is not None:
+            self._shares_dialog.rebuild_editor()
+
+    # ── create / manage (also called by SharesDialog) ──────────────────────
+    def _exclude(self, exclude_id: str | None) -> str | None:
+        return exclude_id if exclude_id is not None else (self._share_store.active_id() or None)
+
+    def _folder_is_taken(self, folder: str, exclude_id: str | None = None) -> bool:
+        """True when a share other than *exclude_id* uses *folder*.
+
+        *exclude_id* is the edited share (the active one by default, for the
+        setup wizard, which edits the active share).
+        """
+        return (
+            self._share_store.folder_in_use(folder, exclude_id=self._exclude(exclude_id))
             is not None
         )
 
-    def _p2p_bucket_is_taken(self, bucket: str) -> bool:
-        """True when another Direct-mode share syncs *bucket* (Settings/wizard validator)."""
-        active = self._share_store.active()
+    def _p2p_bucket_is_taken(self, bucket: str, exclude_id: str | None = None) -> bool:
+        """True when a Direct-mode share other than *exclude_id* syncs *bucket*."""
         return (
-            self._share_store.p2p_bucket_in_use(
-                bucket, exclude_id=active.id if active is not None else None
-            )
+            self._share_store.p2p_bucket_in_use(bucket, exclude_id=self._exclude(exclude_id))
             is not None
         )
 
@@ -261,7 +309,7 @@ class SharesMixin:
         QMessageBox.warning(dialog_parent(self), tr("shares.manage.title"), message)
 
     def _create_share(
-        self, name: str, folder: str, *, on_done: Callable[[bool], None] | None = None
+        self, name: str, folder: str, *, on_done: Callable[[str], None] | None = None
     ) -> bool:
         store = self._share_store
         name = name.strip()
@@ -281,10 +329,6 @@ class SharesMixin:
         values = dict(active.values) if active is not None else {}
         if self._new_share_bucket_taken(name, folder, values):
             return False
-        # Stop a running sync before mutating the book, so a declined prompt
-        # never leaves a share that was created but never activated.
-        if not self._confirm_stop_for_switch():
-            return False
         return self._create_with_access_check(name, folder, values, None, on_done)
 
     def _duplicate_share(
@@ -293,7 +337,7 @@ class SharesMixin:
         name: str,
         folder: str,
         *,
-        on_done: Callable[[bool], None] | None = None,
+        on_done: Callable[[str], None] | None = None,
     ) -> bool:
         store = self._share_store
         name = name.strip()
@@ -313,8 +357,6 @@ class SharesMixin:
         values = dict(source.values) if source is not None else {}
         if self._new_share_bucket_taken(name, folder, values):
             return False
-        if not self._confirm_stop_for_switch():
-            return False
         return self._create_with_access_check(name, folder, values, share_id, on_done)
 
     # ── creation with the share-access check ───────────────────────────────
@@ -324,7 +366,7 @@ class SharesMixin:
         folder: str,
         values: dict,
         source_id: str | None,
-        on_done: Callable[[bool], None] | None,
+        on_done: Callable[[str], None] | None,
     ) -> bool:
         """Create the share now, or once the server confirmed its new bucket.
 
@@ -458,9 +500,13 @@ class SharesMixin:
         name: str,
         folder: str,
         source_id: str | None,
-        on_done: Callable[[bool], None] | None,
+        on_done: Callable[[str], None] | None,
     ) -> bool:
-        """Write the record, activate the share and report the outcome."""
+        """Write the record and report its id.
+
+        The active share stays as it is (a running sync goes on): only an
+        installation with no active share activates the share it creates.
+        """
         self._pending_share = None
         store = self._share_store
         share = (
@@ -468,10 +514,12 @@ class SharesMixin:
             if source_id is not None
             else store.create_from_active(name, folder)
         )
-        self._switch_to_share(share.id)
+        if not store.active_id():
+            store.apply(share.id)
+            self._reset_for_share_switch()
         self._sync_shares_button()
         if on_done is not None:
-            on_done(True)
+            on_done(share.id)
         return True
 
     def _drop_pending_share(self) -> None:
@@ -479,7 +527,7 @@ class SharesMixin:
         pending = self._pending_share
         self._pending_share = None
         if pending is not None and pending[3] is not None:
-            pending[3](False)
+            pending[3]("")
 
     def _rename_share(self, share_id: str, name: str) -> bool:
         store = self._share_store
@@ -509,9 +557,9 @@ class SharesMixin:
         share = store.get(share_id)
         folder = str(share.values.get("path/local", "")) if share else ""
         was_active = share_id == store.active_id()
-        # Clearing the client state needs the engine stopped: its reset is
-        # refused while any sync runs.
-        if self._engine.is_running and (was_active or clear_state):
+        # Deleting the active share stops its sync; another share's folder is
+        # never the one syncing, so its state can be cleared meanwhile.
+        if self._engine.is_running and was_active:
             if not self._confirm_stop_for_switch():
                 return False
         if clear_state and folder:
@@ -526,7 +574,7 @@ class SharesMixin:
 
     # ── header actions ─────────────────────────────────────────────────────
     def _on_new_share(self) -> None:
-        """Create a share from the active one, then open Settings to refine it."""
+        """Create a share from the active one, then show it in the Shares window."""
         name = ask_name(
             self,
             title=tr("shares.new.title"),
@@ -538,11 +586,10 @@ class SharesMixin:
         folder = QFileDialog.getExistingDirectory(self, tr("shares.new.folder"))
         if not folder:
             return
-        if self._create_share(name, folder):
-            self._open_settings(initial_tab=0)
-
-    def _on_manage_shares(self) -> None:
-        from hsync_desktop.shares.dialog import SharesDialog
-
-        SharesDialog(self, self).exec()
-        self._sync_shares_button()
+        self._create_share(
+            name,
+            folder,
+            on_done=lambda share_id: (
+                self._open_shares(share_id, page=_SYNC_TAB_INDEX) if share_id else None
+            ),
+        )

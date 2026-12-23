@@ -3,7 +3,7 @@
 
 """Inline show/hide toggle for masked secret fields.
 
-Used by the Settings dialog (the p2p shared password and the server API key) so
+Used by the share editor (the p2p shared password and the server API key) so
 the user can read a secret they must transcribe to another device. The action
 sits inside the line edit, so the field keeps its form-row placement and its
 buddy label. The revealed state is never persisted: a new dialog builds a new

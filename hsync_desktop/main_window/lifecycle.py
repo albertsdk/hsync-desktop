@@ -27,9 +27,11 @@ from hsync_desktop.widgets.dialogs import confirm
 
 
 class LifecycleMixin:
-    # Modal flows the window owns; ``_dismiss_owned_modals`` closes them when the
-    # window hides, so a dialog never outlives it with the input grab.
-    _settings_dialog: QWidget | None = None
+    # The modeless configuration windows and the modal wizard the window owns;
+    # ``_dismiss_owned_modals`` closes them when the window hides, so none
+    # outlives it (a modal would keep the input grab).
+    _preferences_dialog: QWidget | None = None
+    _shares_dialog: QWidget | None = None
     _setup_wizard: QWidget | None = None
 
     def eventFilter(self, obj, event) -> bool:  # type: ignore[no-untyped-def]
@@ -96,21 +98,19 @@ class LifecycleMixin:
         return None
 
     def _dismiss_owned_modals(self) -> None:
-        """Close the modal flows this window owns, before hiding behind the tray.
+        """Close the windows this window owns, before hiding behind the tray.
 
         Hiding a window while one of its dialogs runs ``exec()`` leaves that
         dialog alive and modal: the window cannot be typed or clicked when it
         comes back. Closing the flows first makes the later show a plain window
-        again. The settings dialog applies every change as it is made, so
-        rejecting its loop loses nothing.
+        again. The Shares and Preferences windows store every change as it is
+        made, and commit the pending ones as they close.
         """
-        settings_dialog = getattr(self, "_settings_dialog", None)
-        if settings_dialog is not None:
-            settings_dialog.reject()
-            self._settings_dialog = None
         modal = self._owned_modal()
         if modal is not None:
             modal.close()
+        for window in self._configuration_windows():
+            window.close()
 
     def _bring_to_front(self) -> None:
         """Show, restore and focus the window (a notification or tray click).
@@ -130,27 +130,28 @@ class LifecycleMixin:
             if self._tray:
                 self._tray.set_window_visible(True)
             return
-        # A dialog this window opened may be alive with its loop stopped (the
-        # hide dismissed it, or it survived a failed offer): it still holds the
-        # input grab until closed, so re-raise it instead of a deaf window.
-        if getattr(self, "_settings_dialog", None) is not None:
-            pending = self._settings_dialog
-            if not self.isVisible():
-                self.show()
-            pending.raise_()
-            pending.activateWindow()
-            self._settings_dialog = None
-            if self._tray:
-                self._tray.set_window_visible(True)
-            return
         if self.isMinimized():
             self.showNormal()
         elif not self.isVisible():
             self.show()
         self.raise_()
         self.activateWindow()
+        # An open configuration window stays above the window it belongs to.
+        for window in self._configuration_windows():
+            window.raise_()
         if self._tray:
             self._tray.set_window_visible(True)
+
+    def _configuration_windows(self) -> list[QWidget]:
+        """The open Shares and Preferences windows."""
+        return [
+            window
+            for window in (
+                getattr(self, "_shares_dialog", None),
+                getattr(self, "_preferences_dialog", None),
+            )
+            if window is not None
+        ]
 
     def _on_notification_clicked(self) -> None:
         """A system notification was clicked: bring the app forward.

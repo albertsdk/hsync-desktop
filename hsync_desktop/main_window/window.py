@@ -42,12 +42,12 @@ from hsync_desktop.main_window.ui import UiBuildMixin
 from hsync_desktop.notifications import NotificationManager
 from hsync_desktop.platform_ui import uses_desktop_portal
 from hsync_desktop.portal_appearance import AppearanceWatcher
+from hsync_desktop.preferences import PreferencesDialog
 from hsync_desktop.preview_summary_dialog import PreviewStats
 from hsync_desktop.problems import ProblemRegistry
 from hsync_desktop.settings import (
     SETTINGS_APP,
     SETTINGS_ORG,
-    SettingsDialog,
     are_notifications_enabled,
     get_enabled_notification_categories,
     get_saved_theme,
@@ -55,6 +55,7 @@ from hsync_desktop.settings import (
     is_auto_sync_enabled,
 )
 from hsync_desktop.shares import ShareStore
+from hsync_desktop.shares.dialog import SharesDialog
 from hsync_desktop.sync_stamp import SyncStamp
 from hsync_desktop.system_tray import SystemTray
 from hsync_desktop.themes import (
@@ -276,16 +277,17 @@ class MainWindow(
         self._startup_error_message = ""
         self._startup_failure_tail = ""
 
-        # Open settings dialog, if any (tray/menu re-clicks raise it instead).
-        self._settings_dialog: SettingsDialog | None = None
+        # The two modeless configuration windows, if open (menu/tray re-clicks
+        # raise them instead).
+        self._preferences_dialog: PreferencesDialog | None = None
+        self._shares_dialog: SharesDialog | None = None
         # Open setup wizard, if any (menu/tray re-clicks raise it instead).
         self._setup_wizard: SetupWizard | None = None
 
         # Named shares: the store keeps every saved share and writes the active
-        # one into the flat keys. Migration runs before the UI reads them (it
-        # never touches the flat keys, so every reader behaves as before).
+        # one into the flat keys. Configured flat keys always have a share.
         self._share_store = ShareStore(QSettings(SETTINGS_ORG, SETTINGS_APP))
-        self._share_store.migrate_if_needed()
+        self._share_store.ensure_first_share()
 
         self._load_ui()
         self._connect_signals()

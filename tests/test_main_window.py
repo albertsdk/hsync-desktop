@@ -17,7 +17,6 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QFont, QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -30,7 +29,7 @@ from hsync_desktop.busy import SPINNER_FRAMES
 from hsync_desktop.docs_links import TROUBLESHOOTING, UPNP_PORT_MAPPING, WATCHER_LIMITS
 from hsync_desktop.fonts import ui_font
 from hsync_desktop.i18n import tr
-from hsync_desktop.settings import InvalidSubdirFilter, SettingsDialog
+from hsync_desktop.settings import InvalidSubdirFilter
 from hsync_desktop.sync_stamp import SyncStamp
 from tests._helpers import _isolate_startup_sweep, _patch_all, _resolve_dialog, _settings
 
@@ -91,37 +90,57 @@ def _spy_connection_notices(monkeypatch, window) -> list[tuple]:
     return calls
 
 
-class TestOpenSettings:
-    def test_second_open_raises_existing_dialog(self, window, monkeypatch, qtbot):
-        """A tray re-click raises the open dialog instead of stacking a new one."""
+@pytest.fixture(autouse=True)
+def _gnome_desktop(monkeypatch):
+    """Build every window under one desktop family, whatever the host runs."""
+    from hsync_desktop import platform_ui
 
-        created: list[object] = []
-        real_dialog = SettingsDialog
+    monkeypatch.setattr(platform_ui, "desktop", lambda: platform_ui.GNOME)
 
-        class _SpyDialog(real_dialog):  # type: ignore[misc]
-            def __init__(self, *args, **kwargs):
-                super().__init__(*args, **kwargs)
-                created.append(self)
 
+class TestConfigurationWindows:
+    def test_preferences_is_single_instance(self, window, monkeypatch):
+        window._open_preferences()
+        first = window._preferences_dialog
         raised: list[str] = []
-        _patch_all(monkeypatch, "SettingsDialog", _SpyDialog)
-        monkeypatch.setattr(_SpyDialog, "raise_", lambda self: raised.append("raise"))
-        monkeypatch.setattr(_SpyDialog, "activateWindow", lambda self: raised.append("activate"))
-        monkeypatch.setattr(_SpyDialog, "exec", lambda self: 0)
+        monkeypatch.setattr(first, "raise_", lambda: raised.append("raise"))
 
-        # Simulate a dialog already open (non-blocking show instead of exec).
-        window._settings_dialog = _SpyDialog(window)
-        qtbot.addWidget(window._settings_dialog)
-        window._open_settings()
-        assert len(created) == 1
-        assert raised == ["raise", "activate"]
+        window._open_preferences()
 
-    def test_reference_cleared_after_exec(self, window, monkeypatch):
-        """The guard resets once the modal dialog closes."""
+        assert window._preferences_dialog is first
+        assert raised == ["raise"]
 
-        monkeypatch.setattr(SettingsDialog, "exec", lambda self: 0)
-        window._open_settings()
-        assert window._settings_dialog is None
+    def test_closing_preferences_forgets_the_instance(self, window):
+        window._open_preferences()
+        window._preferences_dialog.close()
+        assert window._preferences_dialog is None
+
+    def test_preferences_stays_available_during_a_temporary_session(self, window):
+        window._temporary_session = object()
+        try:
+            window._open_preferences()
+        finally:
+            window._temporary_session = None
+        assert window._preferences_dialog is not None
+
+    def test_a_preferences_change_reaches_the_window(self, window, monkeypatch):
+        """A preference re-applies the app look, never the active share's state."""
+        applied: list[str] = []
+        monkeypatch.setattr(window, "_apply_app_preferences", lambda: applied.append("app"))
+        monkeypatch.setattr(window, "_apply_settings_changes", lambda: applied.append("share"))
+        window._open_preferences()
+
+        window._preferences_dialog.preferences_applied.emit("appearance")
+
+        assert applied == ["app"]
+
+    def test_a_network_change_reaches_a_running_sync(self, window, monkeypatch):
+        sent: list[tuple] = []
+        monkeypatch.setattr(window._engine, "set_bandwidth", lambda *a: sent.append(a))
+        with _engine_running(window):
+            window._open_preferences()
+            window._preferences_dialog.preferences_applied.emit("network")
+        assert len(sent) == 1
 
 
 class TestRemoteIcon:
@@ -1852,15 +1871,18 @@ class TestModalSurvivesTheTrayRoundTrip:
         window._tray = tray
         return window, tray
 
-    def test_hiding_closes_the_owned_settings_flow(self, window_with_tray):
+    def test_hiding_closes_the_configuration_windows(self, window_with_tray):
         window, _tray = window_with_tray
-        dialog = _TrackingDialog(window)
-        window._settings_dialog = dialog
+        window.show()
+        window._open_preferences()
+        window._open_shares()
+        preferences = window._preferences_dialog
 
         window.close()
 
-        assert dialog.rejected is True
-        assert window._settings_dialog is None
+        assert not preferences.isVisible()
+        assert window._preferences_dialog is None
+        assert window._shares_dialog is None
         assert window.isHidden()
 
     def test_no_tray_host_means_closing_quits_instead_of_hiding(
@@ -1881,32 +1903,32 @@ class TestModalSurvivesTheTrayRoundTrip:
         # Declined here (the stub does not quit): the window must stay on screen.
         assert window.isVisible()
 
-    def test_bring_to_front_dismisses_the_owned_modal_on_hide(self, window_with_tray):
-        # Hiding closes the owned flow; showing afterwards reaches the window.
+    def test_bring_to_front_after_a_hide_reaches_the_window(self, window_with_tray):
+        # Hiding closes the configuration windows; showing reaches the window.
         window, tray = window_with_tray
-        dialog = _TrackingDialog(window)
-        window._settings_dialog = dialog
+        window.show()
+        window._open_preferences()
 
         # Hiding through the tray path is what runs the dismiss (a bare
         # ``QWidget.hide`` bypasses ``closeEvent`` by design).
         window.close()
         window._bring_to_front()
 
-        assert dialog.rejected is True
-        assert window._settings_dialog is None
+        assert window._preferences_dialog is None
+        assert window.isVisible()
         assert tray.visible is True
 
-    def test_bring_to_front_resurfaces_a_surviving_flow(self, window_with_tray):
-        # A flow that survived the hide (its dialog still open) is brought back
-        # instead of leaving the window visible but deaf.
+    def test_bring_to_front_keeps_an_open_configuration_window_on_top(
+        self, window_with_tray, monkeypatch
+    ):
         window, tray = window_with_tray
-        dialog = _TrackingDialog(window)
-        window._settings_dialog = dialog
+        window._open_preferences()
+        raised: list[str] = []
+        monkeypatch.setattr(window._preferences_dialog, "raise_", lambda: raised.append("raise"))
 
         window._bring_to_front()
 
-        assert dialog.rejected is False
-        assert window._settings_dialog is None
+        assert raised == ["raise"]
         assert tray.visible is True
 
     def test_no_settings_flow_is_an_ordinary_show(self, window_with_tray):
@@ -1917,17 +1939,6 @@ class TestModalSurvivesTheTrayRoundTrip:
 
         assert window.isVisible()
         assert tray.visible is True
-
-
-class _TrackingDialog(QDialog):
-    """A modal that records ``reject`` without needing an event loop."""
-
-    def __init__(self, parent) -> None:
-        super().__init__(parent)
-        self.rejected = False
-
-    def reject(self) -> None:
-        self.rejected = True
 
 
 class TestBreadcrumbMenu:
@@ -4434,17 +4445,17 @@ class TestSetupWizardIntegration:
         window._local_path = ""
         opened: list[str] = []
         monkeypatch.setattr(window, "_open_setup_wizard", lambda: opened.append("wizard"))
-        monkeypatch.setattr(window, "_open_settings", lambda *a, **k: opened.append("settings"))
+        monkeypatch.setattr(window, "_open_shares", lambda *a, **k: opened.append("shares"))
         window._on_share_name_clicked()
         assert opened == ["wizard"]
 
-    def test_placeholder_opens_settings_when_configured(self, window, monkeypatch, tmp_path):
+    def test_placeholder_opens_shares_when_configured(self, window, monkeypatch, tmp_path):
         window._local_path = str(tmp_path)
         opened: list[str] = []
         monkeypatch.setattr(window, "_open_setup_wizard", lambda: opened.append("wizard"))
-        monkeypatch.setattr(window, "_open_settings", lambda *a, **k: opened.append("settings"))
+        monkeypatch.setattr(window, "_open_shares", lambda *a, **k: opened.append("shares"))
         window._on_share_name_clicked()
-        assert opened == ["settings"]
+        assert opened == ["shares"]
 
 
 class TestResetSyncState:
@@ -4524,7 +4535,7 @@ class TestResetSyncState:
         assert warnings == ["Another hsync process is already syncing '/data/photos'"]
         assert "[STATE RESET]" in window._log_view.toPlainText()
 
-    def test_refuses_while_a_sync_is_running(self, window, monkeypatch):
+    def test_refuses_while_that_folder_syncs(self, window, monkeypatch):
         called: list[str] = []
         warnings: list[str] = []
         monkeypatch.setattr(
@@ -4532,6 +4543,7 @@ class TestResetSyncState:
             lambda binary, folder: called.append(folder),
         )
         self._patch_dialogs(monkeypatch, warning=lambda *a: warnings.append(a[2]))
+        window._local_path = "/data/photos"
         monkeypatch.setattr(type(window._engine), "is_running", property(lambda self: True))
         try:
             window._reset_sync_state("/data/photos")
@@ -6425,15 +6437,20 @@ class TestMenuConventions:
         assert self._bar_texts(window) == [tr("menu.file"), tr("menu.sync"), tr("menu.help")]
         assert all(action.menu() for action in window.menuBar().actions())
 
-    def test_settings_sits_above_quit_in_the_file_menu(self, window):
+    def test_preferences_sits_above_quit_in_the_file_menu(self, window):
         texts = self._texts(window._menu_file)
-        assert texts[-2:] == [tr("menu.file.settings"), tr("menu.sync.quit")]
+        assert texts[-2:] == [tr("menu.preferences.gnome"), tr("menu.file.quit")]
         # Its own group: neither a file action nor the way out.
         actions = window._menu_file.actions()
         assert actions[-2].isSeparator()
         assert actions[-4].isSeparator()
 
-    def test_the_settings_entry_follows_the_language(self, window):
+    def test_shares_follows_new_share_at_the_top_of_the_file_menu(self, window):
+        texts = self._texts(window._menu_file)
+        assert texts[:2] == [tr("shares.menu.new"), tr("menu.file.shares")]
+        assert window._act_shares.shortcuts() == []
+
+    def test_the_preferences_entry_follows_the_language(self, window):
         import hsync_desktop.i18n as i18n
         from hsync_desktop.locales import de
 
@@ -6441,15 +6458,41 @@ class TestMenuConventions:
         try:
             i18n.set_language("de")
             window._apply_translations()
-            assert window._act_settings.text() == de.translations["menu.file.settings"]
+            assert window._act_preferences.text() == de.translations["menu.preferences.gnome"]
+            assert window._act_shares.text() == de.translations["menu.file.shares"]
+            assert window._act_quit.text() == de.translations["menu.file.quit"]
         finally:
             i18n.set_language(previous)
             window._apply_translations()
 
     def test_quit_lives_in_the_file_menu(self, window):
         """A run menu must not be able to close the window."""
-        assert tr("menu.sync.quit") in self._texts(window._menu_file)
-        assert tr("menu.sync.quit") not in self._texts(window._menu_sync)
+        assert tr("menu.file.quit") in self._texts(window._menu_file)
+        assert tr("menu.file.quit") not in self._texts(window._menu_sync)
+
+    def test_kde_has_a_settings_menu_before_help(self, request, monkeypatch):
+        from hsync_desktop import platform_ui
+
+        monkeypatch.setattr(platform_ui, "desktop", lambda: platform_ui.KDE)
+        window = request.getfixturevalue("window")
+
+        assert self._bar_texts(window) == [
+            tr("menu.file"),
+            tr("menu.sync"),
+            tr("menu.settings"),
+            tr("menu.help"),
+        ]
+        assert self._texts(window._menu_settings) == [tr("menu.preferences.kde")]
+        assert tr("menu.preferences.kde") not in self._texts(window._menu_file)
+
+    def test_every_menu_shortcut_is_unique(self, window):
+        seen: dict[str, str] = {}
+        for menu in window.menuBar().findChildren(QMenu):
+            for action in menu.actions():
+                for shortcut in action.shortcuts():
+                    key = shortcut.toString()
+                    assert key not in seen or seen[key] == action.text(), (key, action.text())
+                    seen[key] = action.text()
 
     def test_the_scoped_runs_live_with_the_run_controls(self, window):
         """Send/Receive now act on the selection but are one-shot runs."""
@@ -6549,9 +6592,11 @@ class TestFileMenuCopyPath:
         assert texts.index(tr("menu.file.open_containing")) + 1 == texts.index(
             tr("ctx.open_folder")
         )
-        assert texts.index(tr("menu.file.properties")) + 1 == texts.index(tr("menu.file.settings"))
-        assert texts.index(tr("menu.file.settings")) + 1 == texts.index(tr("menu.sync.quit"))
-        assert texts[-1] == tr("menu.sync.quit")
+        assert texts.index(tr("menu.file.properties")) + 1 == texts.index(
+            tr("menu.preferences.gnome")
+        )
+        assert texts.index(tr("menu.preferences.gnome")) + 1 == texts.index(tr("menu.file.quit"))
+        assert texts[-1] == tr("menu.file.quit")
 
     def test_macos_uses_the_finder_keys(self):
         from hsync_desktop.main_window.ui import _file_action_shortcuts
@@ -6580,7 +6625,7 @@ class TestFileMenuCopyPath:
 
         # Platform-native chords: Qt maps them to Cmd on macOS and keeps the
         # conventional Ctrl chord when the platform theme reports no binding.
-        assert {s.toString() for s in window._act_settings.shortcuts()} == {"Ctrl+,"}
+        assert {s.toString() for s in window._act_preferences.shortcuts()} == {"Ctrl+,"}
         assert {s.toString() for s in window._act_quit.shortcuts()} == {"Ctrl+Q"}
 
     def test_copy_path_writes_the_selected_row(self, window):
@@ -8469,13 +8514,12 @@ class TestSettingsAppliedRefresh:
     def test_a_theme_change_keeps_the_settings_section_titles_bold(self, window, qtbot):
         """The font reset re-polishes, so the stylesheet bold on the sections stays.
 
-        The dialog is a child of the window, so the window's font reset reaches
-        it: clearing the fonts without re-polishing left every section title in
-        the open Settings tabs at normal weight as soon as the theme changed.
+        The Preferences window is a child of the window, so the window's font
+        reset reaches it: clearing the fonts without re-polishing would leave
+        every section title at normal weight as soon as the theme changed.
         """
-        dlg = SettingsDialog(window)
-        qtbot.addWidget(dlg)
-        dlg.show()
+        window._open_preferences()
+        dlg = window._preferences_dialog
         QApplication.instance().processEvents()
         groups = dlg.findChildren(QGroupBox)
         assert groups
@@ -8673,7 +8717,15 @@ class TestMenuRoles:
     def test_application_menu_roles(self, window):
         from PySide6.QtGui import QAction
 
-        assert window._act_settings.menuRole() == QAction.MenuRole.PreferencesRole
+        assert window._act_preferences.menuRole() == QAction.MenuRole.PreferencesRole
+        assert window._act_shares.menuRole() == QAction.MenuRole.NoRole
+        roles = [
+            action
+            for menu in window.menuBar().findChildren(QMenu)
+            for action in menu.actions()
+            if action.menuRole() == QAction.MenuRole.PreferencesRole
+        ]
+        assert roles == [window._act_preferences]
         assert window._act_quit.menuRole() == QAction.MenuRole.QuitRole
         assert window._act_help_about.menuRole() == QAction.MenuRole.AboutRole
 

@@ -1,19 +1,24 @@
 # The Advanced settings
 
-The **Advanced** page collects the engine-level tuning: performance, changed parts
-only, deletion protection, bandwidth, logging and the maintenance actions. It is
-hidden until **Show advanced options** is on (under the Settings page list);
-the same switch reveals the advanced rows and groups of the other pages.
+A share's **Advanced** tab collects its engine-level tuning: performance, changed
+parts only, deletion protection, its log file and the maintenance actions. It is
+hidden until **Show advanced options** is on (in the Shares window footer); the
+same switch reveals the advanced rows and groups of the other tabs.
 
-Open it with **Settings → Advanced**. Changes apply at the next sync start. The
-groups appear in this order: **Performance**, **Changed parts only**, **Deletion protection**,
-**Network**, **Logging** and **Maintenance**.
+Open it with **Shares → <share> → Advanced**. Every value belongs to that share.
+Changes apply at the next sync start. The groups appear in this order:
+**Performance**, **Changed parts only**, **Deletion protection**, **Logging** and
+**Maintenance**.
 
-<img src="assets/screens/09-settings-advanced.png" alt="Settings, Advanced page" width="640">
+The bandwidth limits and **Detailed log output** apply to the whole application:
+they are in [Preferences → Network](preferences.md#network) and
+[Preferences → Advanced](preferences.md#advanced).
+
+<img src="assets/screens/09-settings-advanced.png" alt="Shares window, Advanced tab" width="640">
 
 ## Performance
 
-<img src="assets/screens/09a-advanced-performance.png" alt="Settings, Advanced page: Performance" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/09a-advanced-performance.png" alt="Shares window, Advanced tab: Performance" width="616" style="background: #f0f0f0;">
 
 - **Auto-tune performance** — tune transfer concurrency, timeouts and retries to
   the environment. Keep it on unless you are diagnosing a specific problem.
@@ -23,7 +28,7 @@ groups appear in this order: **Performance**, **Changed parts only**, **Deletion
 
 ## Changed parts only
 
-<img src="assets/screens/09b-advanced-changed-parts.png" alt="Settings, Advanced page: Changed parts only" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/09b-advanced-changed-parts.png" alt="Shares window, Advanced tab: Changed parts only" width="616" style="background: #f0f0f0;">
 
 - **Send only the parts that changed** — transfer only the changed blocks of
   large files (rsync-style) instead of the whole file. On by default; it saves
@@ -36,7 +41,7 @@ groups appear in this order: **Performance**, **Changed parts only**, **Deletion
 
 ## Deletion protection
 
-<img src="assets/screens/09c-advanced-deletion-protection.png" alt="Settings, Advanced page: Deletion protection" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/09c-advanced-deletion-protection.png" alt="Shares window, Advanced tab: Deletion protection" width="616" style="background: #f0f0f0;">
 
 When a cycle would delete more local files than the thresholds below, those
 deletions are skipped and the main window shows a warning, so a stray delete on
@@ -54,22 +59,10 @@ rules say, until you confirm; the window's ⚠ problems badge carries it (see
 The guard is greyed out while **Simulation mode** is on or **Deletions** is
 *Never delete files on this device*; the saved values are kept.
 
-## Network
-
-<img src="assets/screens/09d-advanced-network.png" alt="Settings, Advanced page: Network" width="616"  style="background: #f0f0f0;">
-
-- **Upload limit** and **Download limit** — bandwidth caps shared by every
-  transfer of that direction. `0` (**Unlimited**) uses all the bandwidth
-  available; the unit is MB/s, counted as MiB/s.
-- The same values are in the status bar: open **Details ▾** in the bottom-right
-  corner of the main window.
-
 ## Logging
 
-<img src="assets/screens/09e-advanced-logging.png" alt="Settings, Advanced page: Logging" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/09e-advanced-logging.png" alt="Shares window, Advanced tab: Logging" width="616" style="background: #f0f0f0;">
 
-- **Detailed log output** — verbose (debug-level) logging. If the log panel is
-  hidden and no log file is set, enabling it offers to show the panel.
 - **Log file** — mirror the log to a file; type the path or pick it with the
   folder button beside the field. The panel also shows the application's own
   lines (marked `[desktop]`), which the file does not contain.
@@ -79,24 +72,22 @@ The action labels the log panel can show are listed in
 
 ## Maintenance
 
-<img src="assets/screens/09f-advanced-maintenance.png" alt="Settings, Advanced page: Maintenance" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/09f-advanced-maintenance.png" alt="Shares window, Advanced tab: Maintenance" width="616" style="background: #f0f0f0;">
 
-Rare "undo/forget" operations, each with a sentence saying what it does.
+- **Reset sync state…** — forget this share's folder sync history so the next
+  cycle rebuilds it. Your files are never touched, and the Shares window stays
+  open; see [Reset the sync state](reset-sync-state.md).
 
-- **Show the deletion-risk warning again** — the pre-flight notice about
-  **Receive only** can be silenced from its own dialog. This button clears that
-  acknowledgement, so the warning shows again from the next sync. See
-  [Warnings before a sync](warnings.md#warnings-before-a-sync).
-- **Reset sync state…** — forget this folder's sync history so the next cycle
-  rebuilds it. Your files are never touched; see
-  [Reset the sync state](reset-sync-state.md).
+The deletion-risk warning silenced from its own dialog comes back with
+[Preferences → General → Reset dismissed warnings](preferences.md#general).
 
 ## Where to go next
 
-- [The General settings](settings-general.md) —
-  [Show advanced options](settings-general.md#show-advanced-options) and the
-  preferences.
+- [Managing multiple shares](shares.md) — the Shares window and its
+  **Show advanced options** switch.
+- [Preferences](preferences.md) — bandwidth, detailed logging and the other
+  application preferences.
 - [Warnings and notifications](warnings.md) — what the deletion warnings look
   like.
 - [Troubleshooting](troubleshooting.md) — when a limit or a guard trips.
-- [Configuration](configuration.md) — the four pages and where settings are kept.
+- [Configuration](configuration.md) — the Shares and Preferences windows, and where settings are kept.

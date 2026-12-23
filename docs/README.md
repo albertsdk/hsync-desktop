@@ -45,18 +45,18 @@ does not work, go to [Troubleshooting](troubleshooting.md).
 | [choose-sync-direction.md](choose-sync-direction.md) | Send-only, receive-only, or both. |
 | [choose-deletion-policy.md](choose-deletion-policy.md) | Apply deletions (mirror) vs never deleting files here. |
 | [choose-trust.md](choose-trust.md) | Trust, fingerprints and identity checks. |
-| [configuration.md](configuration.md) | The Settings dialog: the four pages, how a change is applied, where the values are stored. |
-| [settings-sync.md](settings-sync.md) | The **Sync** page, group by group. |
-| [settings-connection.md](settings-connection.md) | The **Connection** page: Direct mode, Server mode, certificates. |
-| [settings-general.md](settings-general.md) | The **General** page: appearance, notifications, startup. |
-| [settings-advanced.md](settings-advanced.md) | The **Advanced** page: performance, changed parts, deletion guard, bandwidth, logs, maintenance. |
+| [configuration.md](configuration.md) | The Shares and Preferences windows: what each holds, how a change is applied, where the values are stored. |
+| [settings-sync.md](settings-sync.md) | A share's **Sync** tab, group by group. |
+| [settings-connection.md](settings-connection.md) | A share's **Connection** tab: Direct mode, Server mode, certificates. |
+| [settings-advanced.md](settings-advanced.md) | A share's **Advanced** tab: performance, changed parts, deletion guard, log file, maintenance. |
+| [preferences.md](preferences.md) | The **Preferences** window: appearance, startup, warnings, notifications, bandwidth, detailed logging. |
 | [ignore-rules.md](ignore-rules.md) | Keeping files out of the sync: the `.hsyncignore` patterns, and checking what they exclude. |
 | [sync-basics.md](sync-basics.md) | Starting, watching and stopping a sync; shortcuts. |
 | [file-list.md](file-list.md) | The file table: columns, actions, hidden and excluded entries. |
 | [warnings.md](warnings.md) | Toasts, banners, notifications, badges and the "in sync?" states. |
 | [secrets.md](secrets.md) | Account keys and shared passwords. |
 | [reset-sync-state.md](reset-sync-state.md) | Reconciling a folder from scratch. |
-| [shares.md](shares.md) | Saving and switching between several named shares. |
+| [shares.md](shares.md) | The Shares window: saving, editing and switching between several named shares. |
 | [temporary-sharing.md](temporary-sharing.md) | One-off shares with a nearby device: create, invite, join, end. |
 | [troubleshooting.md](troubleshooting.md) | Symptoms, what to check, where the logs are, how to get help. |
 | [faq.md](faq.md) | Common questions. |

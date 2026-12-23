@@ -239,10 +239,10 @@ def _save_secret(s: QSettings, key: str, value: str) -> None:
     (``wizard/apply.py::apply_draft``) reports the unusable store to the user.
     """
     try:
-        store_secret(key, value, settings=s)
+        store_secret(key, value, settings=s, account=key)
     except CredentialStoreUnavailable as exc:
         log.warning(f"Wizard draft saved without {key}: {exc}")
-        store_secret(key, "", settings=s)
+        store_secret(key, "", settings=s, account=key)
 
 
 def _load_secret(s: QSettings, key: str) -> str:

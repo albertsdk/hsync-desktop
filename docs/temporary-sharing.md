@@ -5,7 +5,7 @@ is not a saved share: it has its own identity and a session key carried only by
 the invite, and the app removes the session state when you end it. By default
 devices find each other over mDNS on the local network only; the wizard's
 **Reach** step can instead use a discovery server (the helper called *search
-server* in Settings) so they find each other across networks.
+server* on a share's **Connection** tab) so they find each other across networks.
 
 You can share an existing folder **in place** — nothing is copied — or, when you
 only send, select individual files that the app copies into a temporary session
@@ -19,6 +19,9 @@ or you can point the wizard at an existing folder.
   discovery server in the **Reach** step.
 - Decide what the other side may do: **Share your files**, **Receive files from
   others** or **Exchange**.
+- While a session runs, **Shares…** and the setup wizard are locked, and
+  starting a session closes an open Shares window. The preferences stay
+  available: nothing in them affects the session.
 
 ## Create a share
 

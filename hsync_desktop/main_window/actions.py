@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from hsync_common.format import mbps_to_bps
+from hsync_common.format import bps_to_mbps
 from PySide6.QtCore import QSettings, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -1008,35 +1008,24 @@ class ActionsMixin:
             self._act_trash.setText(tr("menu.sync.trash"))
 
     def _show_bandwidth_dialog(self) -> None:
-        """Show the bandwidth settings dialog."""
-        # Check if sync is active
-        sync_active = self._engine.is_running
+        """Show the bandwidth dialog (the status-bar shortcut to the caps)."""
+        dlg = BandwidthDialog(self, sync_active=self._engine.is_running)
+        if dlg.exec() != BandwidthDialog.DialogCode.Accepted:
+            return
+        self._push_bandwidth_limits()
+        preferences = getattr(self, "_preferences_dialog", None)
+        if preferences is not None:
+            preferences.reload_bandwidth()
 
-        # Show bandwidth dialog
-        dlg = BandwidthDialog(self, sync_active=sync_active)
-        if dlg.exec() == BandwidthDialog.DialogCode.Accepted:
-            upload_mbps, download_mbps = dlg.get_bandwidth_values()
-
-            # Convert MB/s to bytes/s
-            upload_bps = mbps_to_bps(upload_mbps)
-            download_bps = mbps_to_bps(download_mbps)
-
-            # Format human-readable values for log
-            upload_display = f"{upload_mbps}" if upload_mbps else "∞"
-            download_display = f"{download_mbps}" if download_mbps else "∞"
-
-            # If sync is running, send the new limits via stdin command
-            if self._engine.is_running:
-                self._engine.set_bandwidth(upload_bps, download_bps)
-                self._append_desktop_log(
-                    "INFO",
-                    tr("bandwidth.applied").format(
-                        upload=upload_display, download=download_display
-                    ),
-                )
-            else:
-                # If sync is not running, just save settings for next start
-                self._append_desktop_log(
-                    "INFO",
-                    tr("bandwidth.saved").format(upload=upload_display, download=download_display),
-                )
+    def _push_bandwidth_limits(self) -> None:
+        """Hand the stored caps to a running sync, or log them for the next one."""
+        upload_bps, download_bps = get_bandwidth_limits()
+        upload_mbps, download_mbps = bps_to_mbps(upload_bps), bps_to_mbps(download_bps)
+        upload = f"{upload_mbps}" if upload_mbps else "∞"
+        download = f"{download_mbps}" if download_mbps else "∞"
+        if self._engine.is_running:
+            self._engine.set_bandwidth(upload_bps, download_bps)
+            message = tr("bandwidth.applied")
+        else:
+            message = tr("bandwidth.saved")
+        self._append_desktop_log("INFO", message.format(upload=upload, download=download))

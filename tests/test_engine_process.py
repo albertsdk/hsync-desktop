@@ -715,7 +715,12 @@ class TestSubprocessTransport:
     @pytest.fixture
     def spawn(self, monkeypatch):
         settings = _TpSettings({"p2p/enabled": True, "p2p/key_mode": "passphrase"})
-        store_secret("p2p/key", "correct horse battery staple", settings=settings)
+        store_secret(
+            "p2p/key",
+            "correct horse battery staple",
+            settings=settings,
+            account="shares/s1/p2p/key",
+        )
         created: dict[str, _TpProcess] = {}
 
         def _factory(_parent=None):
@@ -748,6 +753,31 @@ class TestSubprocessTransport:
         assert proc.argv[proc.argv.index("--events-json-fd") + 1] == "2"
         assert proc.env.vars["HSYNC_P2P_PASSPHRASE"] == "correct horse battery staple"
         assert "HSYNC_P2P_KEY" not in proc.env.vars
+
+    def test_running_changed_reports_the_start_and_the_end(self, qtbot, monkeypatch, spawn):
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        changes = _capture(engine.running_changed)
+
+        assert engine.start(["p2p", "-b", "shared", "-p", "/tmp"])
+        # The run ends on the real Qt names.
+        monkeypatch.setattr(process_module, "QProcess", QProcess)
+        engine._on_finished(0, QProcess.ExitStatus.NormalExit)
+
+        assert changes == [(True,), (False,)]
+
+    def test_running_changed_reports_a_stop_timeout(self, qtbot, monkeypatch, spawn):
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        assert engine.start(["p2p", "-b", "shared", "-p", "/tmp"])
+        monkeypatch.setattr(engine, "_kill_process_tree", lambda: None)
+        monkeypatch.setattr(HsyncEngine, "_detach_abandoned_process", staticmethod(lambda _p: None))
+        changes = _capture(engine.running_changed)
+        engine._stopping = True
+
+        engine._on_stop_safety_elapsed()
+
+        assert changes == [(False,)]
 
     def test_windows_snapshot_redacts_the_secret_environment(self, qtbot, monkeypatch, spawn):
         monkeypatch.setattr(process_module, "_IS_WINDOWS", True)

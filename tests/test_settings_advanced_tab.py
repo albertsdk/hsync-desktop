@@ -1,58 +1,70 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Tests for the SettingsDialog Advanced and General tabs.
+"""Tests for the share editor's Advanced tab and the Preferences theme.
 
-Covers the tab restructure (Log/Appearance retired), the Advanced engine-tuning
-controls, their persistence, capability gating and the disabled-while-syncing
-behaviour (Advanced yes, General no).
+Covers the three share tabs, the Advanced engine-tuning controls, their
+persistence, capability gating, the disabled-while-syncing behaviour and the
+advanced-options visibility, plus the theme choice of Preferences.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import QSettings
 
-from hsync_desktop.settings.tab_indices import _ADVANCED_TAB_INDEX, _GENERAL_TAB_INDEX
+from hsync_desktop.settings.tab_indices import (
+    _ADVANCED_TAB_INDEX,
+    _CONNECTION_TAB_INDEX,
+    _SYNC_TAB_INDEX,
+)
+from tests._helpers import make_share_editor
 
 
 def _make_dialog(qtbot, monkeypatch, tmp_path, values: dict | None = None):
-    import hsync_desktop.settings.dialog as dialog_mod
+    import hsync_desktop.settings.share_editor as dialog_mod
 
     store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     for key, value in (values or {}).items():
         store.setValue(key, value)
     store.sync()
     monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: store)
-    dlg = dialog_mod.SettingsDialog()
+    dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg, store
 
 
 class TestTabStructure:
-    def test_has_four_tabs_no_log_or_appearance(self, qtbot, monkeypatch, tmp_path):
-        dlg, _ = _make_dialog(qtbot, monkeypatch, tmp_path)
-        assert dlg._tabs.count() == 4
-        names = {dlg._tabs.tabText(i) for i in range(dlg._tabs.count())}
-        assert not any("Log" in n or "Appearance" in n or "Aspetto" in n for n in names)
+    def test_has_the_three_share_tabs(self, qtbot, monkeypatch, tmp_path):
+        from hsync_desktop.i18n import tr
 
-    def test_advanced_and_general_positions(self, dialog):
-        assert dialog._tabs.widget(_ADVANCED_TAB_INDEX) is not None
-        assert dialog._tabs.widget(_GENERAL_TAB_INDEX) is not None
+        dlg, _ = _make_dialog(qtbot, monkeypatch, tmp_path)
+        assert dlg._tabs.count() == 3
+        assert [dlg._tabs.tabText(i) for i in range(3)] == [
+            tr("settings.sync"),
+            tr("settings.connection"),
+            tr("settings.advanced"),
+        ]
+        assert {_SYNC_TAB_INDEX, _CONNECTION_TAB_INDEX, _ADVANCED_TAB_INDEX} == {0, 1, 2}
 
     def test_advanced_groups_exist(self, dialog):
         for attr in (
             "_grp_advanced_perf",
             "_grp_advanced_delta",
             "_grp_advanced_guard",
-            "_grp_advanced_network",
             "_grp_advanced_logging",
+            "_grp_advanced_maintenance",
         ):
-            assert getattr(dialog, attr) is not None
+            assert dialog._tabs.widget(_ADVANCED_TAB_INDEX).isAncestorOf(getattr(dialog, attr))
 
-    def test_general_holds_start_at_login_and_log_panel(self, dialog):
-        tab = dialog._tabs.widget(_GENERAL_TAB_INDEX)
-        assert tab.isAncestorOf(dialog.start_at_login)
-        assert tab.isAncestorOf(dialog.show_log_panel)
+    def test_the_logging_group_holds_only_the_log_file(self, dialog):
+        group = dialog._grp_advanced_logging
+        assert group.isAncestorOf(dialog.logfile)
+        assert not hasattr(dialog, "verbose")
+        assert not hasattr(dialog, "bandwidth_upload")
+
+    def test_the_app_preferences_are_not_share_fields(self, dialog):
+        for attr in ("start_at_login", "show_log_panel", "theme_combo", "lang_combo"):
+            assert not hasattr(dialog, attr)
 
     def test_peer_roles_live_in_the_sharing_group(self, dialog):
         for widget in (
@@ -99,24 +111,21 @@ class TestPersistence:
         assert dlg.peer_read_cap.value() == 5
         assert dlg.peer_sources_max.value() == 2
 
-        # The change is stored on its own (no Apply); save() also persists
-        # bandwidth via cli_args' own QSettings, so stub it to keep the test off
-        # the real user store.
-        import hsync_desktop.settings.dialog as dialog_mod
-
-        monkeypatch.setattr(dialog_mod, "save_bandwidth_limits", lambda *a, **k: None)
+        # The change is stored on its own (no Apply).
         dlg.max_concurrent_transfers.setValue(6)
         assert store.value("advanced/max_concurrent_transfers", 0, int) == 6
 
 
 class TestDisabledDuringSync:
-    def test_advanced_grayed_general_live(self, dialog):
+    def test_advanced_grayed_while_the_share_syncs(self, dialog):
         dialog.set_connection_active(True)
         assert not dialog.autotune.isEnabled()
         assert not dialog.mass_delete_guard.isEnabled()
-        # General is a live preference:  theme / language / startup stay usable.
-        assert dialog.theme_combo.isEnabled()
-        assert dialog.start_at_login.isEnabled()
+
+    def test_preferences_stay_live_while_a_share_syncs(self, preferences):
+        # Preferences belong to no share: a running sync never locks them.
+        assert preferences.theme_combo.isEnabled()
+        assert preferences.start_at_login.isEnabled()
 
     def test_advanced_restored_when_sync_stops(self, dialog):
         dialog.set_connection_active(True)
@@ -129,7 +138,7 @@ class TestCapabilityGating:
     def _with_flags(self, qtbot, monkeypatch, tmp_path, flags: list[str]):
         from hsync_common.protocol.capabilities import build_capabilities
 
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
         from tests._helpers import _patch_settings_qsettings, _settings
 
         doc = build_capabilities(
@@ -141,7 +150,7 @@ class TestCapabilityGating:
         # Isolated store in p2p mode: the p2p switches are mode-dependent, so a
         # host's stored mode would decide the outcome instead of the flags.
         _patch_settings_qsettings(monkeypatch, _settings(tmp_path))
-        dlg = dialog_mod.SettingsDialog()
+        dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
         return dlg
 
@@ -222,7 +231,7 @@ class TestAdvancedToggle:
     def test_advanced_is_hidden_by_default(self, qtbot, monkeypatch, tmp_path):
         dlg, _ = _make_dialog(qtbot, monkeypatch, tmp_path)
 
-        assert not dlg.show_advanced.isChecked()
+        assert not dlg._show_advanced
         assert not dlg._tabs.isTabVisible(_ADVANCED_TAB_INDEX)
         # Whole groups that are advanced-only.
         for group in dlg._advanced_groups:
@@ -235,7 +244,7 @@ class TestAdvancedToggle:
     def test_enabling_restores_the_advanced_areas(self, qtbot, monkeypatch, tmp_path):
         dlg, _ = _make_dialog(qtbot, monkeypatch, tmp_path)
 
-        dlg.show_advanced.setChecked(True)
+        dlg.set_show_advanced(True)
 
         assert dlg._tabs.isTabVisible(_ADVANCED_TAB_INDEX)
         for group in dlg._advanced_groups:
@@ -247,11 +256,13 @@ class TestAdvancedToggle:
     def test_persisted_choice_is_restored(self, qtbot, monkeypatch, tmp_path):
         dlg, store = _make_dialog(qtbot, monkeypatch, tmp_path, {"ui/show_advanced": True})
 
-        assert dlg.show_advanced.isChecked()
+        assert dlg._show_advanced
         assert dlg._tabs.isTabVisible(_ADVANCED_TAB_INDEX)
 
-        dlg.show_advanced.setChecked(False)
-        assert store.value("ui/show_advanced", True, bool) is False
+        # The editor never writes the app-wide switch: the Shares window does.
+        dlg.set_show_advanced(False)
+        assert not dlg._tabs.isTabVisible(_ADVANCED_TAB_INDEX)
+        assert store.value("ui/show_advanced", False, bool) is True
 
     def test_a_hidden_tab_falls_back_to_a_visible_one(self, qtbot, monkeypatch, tmp_path):
         dlg, _ = _make_dialog(qtbot, monkeypatch, tmp_path)
@@ -263,32 +274,35 @@ class TestAdvancedToggle:
 
 
 class TestThemeSystem:
-    """The theme combo carries stable item data and supports "system"."""
+    """The Preferences theme combo carries stable item data and supports "system"."""
 
-    def test_items_carry_stable_data(self, qtbot, monkeypatch, tmp_path):
-        dlg, _ = _make_dialog(qtbot, monkeypatch, tmp_path)
+    def test_items_carry_stable_data(self, preferences):
+        assert preferences.theme_combo.itemData(0) == "light"
+        assert preferences.theme_combo.itemData(1) == "dark"
+        assert preferences.theme_combo.itemData(2) == "system"
 
-        assert dlg.theme_combo.itemData(0) == "light"
-        assert dlg.theme_combo.itemData(1) == "dark"
-        assert dlg.theme_combo.itemData(2) == "system"
+    def test_the_system_item_uses_the_platform_label(self, preferences):
+        from hsync_desktop.i18n import tr
+        from hsync_desktop.platform_ui import system_theme_label_key
 
-    def test_system_is_the_default(self, qtbot, monkeypatch, tmp_path):
-        dlg, _ = _make_dialog(qtbot, monkeypatch, tmp_path)
+        assert preferences.theme_combo.itemText(2) == tr(system_theme_label_key())
 
-        assert dlg.theme_combo.currentData() == "system"
+    def test_system_is_the_default(self, preferences):
+        assert preferences.theme_combo.currentData() == "system"
 
-    def test_legacy_light_value_maps_to_the_light_item(self, qtbot, monkeypatch, tmp_path):
-        dlg, _ = _make_dialog(qtbot, monkeypatch, tmp_path, {"appearance/theme": "light"})
+    def test_a_stored_light_value_selects_the_light_item(self, preferences, settings):
+        settings.setValue("appearance/theme", "light")
+        preferences._load()
 
-        assert dlg.theme_combo.currentData() == "light"
+        assert preferences.theme_combo.currentData() == "light"
 
-    def test_saving_stores_the_item_data(self, qtbot, monkeypatch, tmp_path):
-        dlg, store = _make_dialog(qtbot, monkeypatch, tmp_path, {"appearance/theme": "light"})
+    def test_saving_stores_the_item_data(self, preferences, settings):
+        preferences.theme_combo.setCurrentIndex(0)
 
         # Picking a theme stores it at once: no Apply button confirms it.
-        dlg.theme_combo.setCurrentIndex(2)  # system
+        preferences.theme_combo.setCurrentIndex(2)  # system
 
-        assert store.value("appearance/theme", "", str) == "system"
+        assert settings.value("appearance/theme", "", str) == "system"
 
 
 class TestThemeSetting:
@@ -321,33 +335,29 @@ class TestThemeSetting:
         assert cli.get_saved_theme() == "dark"
 
 
-class TestDeletionRiskReset:
-    """The silenced deletion-risk notice has a way back in the Advanced tab."""
+class TestDismissedWarningsReset:
+    """The silenced deletion-risk notice has a way back in Preferences."""
 
-    def test_the_control_lives_in_the_maintenance_group(self, dialog):
+    def test_the_control_lives_in_the_warnings_group(self, preferences):
         from hsync_desktop.i18n import tr
+        from hsync_desktop.preferences.dialog import GENERAL_PAGE
 
-        assert dialog._grp_advanced_maintenance.isAncestorOf(dialog.btn_deletion_risk_reset)
-        assert dialog._grp_advanced_maintenance.isAncestorOf(dialog._lbl_deletion_risk_reset)
+        group = preferences._grp_warnings
+        assert preferences._tabs.widget(GENERAL_PAGE).isAncestorOf(group)
+        assert group.isAncestorOf(preferences.btn_reset_warnings)
+        assert group.isAncestorOf(preferences._lbl_reset_warnings)
+        assert preferences.btn_reset_warnings.text() == tr("settings.reset_warnings")
+        assert preferences._lbl_reset_warnings.text() == tr("settings.reset_warnings_hint")
+
+    def test_the_share_editor_has_no_such_button(self, dialog):
         assert dialog._grp_advanced_maintenance.isAncestorOf(dialog.btn_reset_state)
-        assert dialog.btn_deletion_risk_reset.text() == tr("settings.deletion_risk_reset")
-        assert dialog._lbl_deletion_risk_reset.text() == tr("settings.deletion_risk_reset_hint")
+        assert not hasattr(dialog, "btn_deletion_risk_reset")
+        assert not hasattr(dialog, "btn_reset_warnings")
 
-    def test_it_is_disabled_while_a_sync_runs(self, dialog):
-        dialog.set_connection_active(True)
-        assert not dialog.btn_deletion_risk_reset.isEnabled()
-        dialog.set_connection_active(False)
-        assert dialog.btn_deletion_risk_reset.isEnabled()
-
-    def test_it_forgets_the_acknowledgement_and_says_so(self, qtbot, monkeypatch, tmp_path):
+    def test_it_forgets_the_acknowledgement_and_says_so(self, preferences, settings, monkeypatch):
         from PySide6.QtWidgets import QMessageBox
 
-        dlg, store = _make_dialog(
-            qtbot,
-            monkeypatch,
-            tmp_path,
-            {"ui/deletion_risk_ack": "1|download-only|0123456789abcdef"},
-        )
+        settings.setValue("ui/deletion_risk_ack", "1|download-only|0123456789abcdef")
         told: list[tuple] = []
         monkeypatch.setattr(
             QMessageBox,
@@ -355,7 +365,7 @@ class TestDeletionRiskReset:
             lambda *args, **kwargs: told.append(args) or QMessageBox.StandardButton.Ok,
         )
 
-        dlg.btn_deletion_risk_reset.click()
+        preferences.btn_reset_warnings.click()
 
-        assert not store.contains("ui/deletion_risk_ack")
+        assert not settings.contains("ui/deletion_risk_ack")
         assert len(told) == 1

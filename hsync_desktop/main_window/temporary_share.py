@@ -149,7 +149,7 @@ class TemporaryShareMixin:
     _act_file_receive: Any
     _act_file_trash: Any
     _act_trash: Any
-    _act_settings: Any
+    _act_shares: Any
     _shares_button: Any
     _peers_total: int
     _local_path: str
@@ -598,6 +598,10 @@ class TemporaryShareMixin:
         a failed start keeps the roots for another recovery instead of deleting
         them.
         """
+        # Shares is locked for the session: the open window commits and closes.
+        shares = getattr(self, "_shares_dialog", None)
+        if shares is not None:
+            shares.close()
         self._show_temporary_progress("temporary.toast.starting")
         self._temporary_previous_path = self._local_path
         self._temporary_session = session
@@ -1256,7 +1260,7 @@ class TemporaryShareMixin:
             # The lock disables some ordinary commands that no other refresh path
             # owns; restore them when the session ends.
             self._set_temporary_widgets(
-                ("_act_settings", "_act_setup_wizard", "_shares_button"), enabled=True
+                ("_act_shares", "_act_setup_wizard", "_shares_button"), enabled=True
             )
             self._set_temporary_widgets(
                 (
@@ -1283,7 +1287,7 @@ class TemporaryShareMixin:
                 "_act_file_trash",
                 "_act_file_rename",
                 "_act_trash",
-                "_act_settings",
+                "_act_shares",
                 "_act_setup_wizard",
                 "_shares_button",
             ),

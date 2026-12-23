@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Tests for the SettingsDialog security gates.
+"""Tests for the share editor security gates and the warnings it raises.
 
 Covers the API-key security constraint of the desktop settings:
 
@@ -17,7 +17,8 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.i18n import tr
-from hsync_desktop.settings.dialog import _CONNECTION_TAB_INDEX, SettingsDialog
+from hsync_desktop.settings.share_editor import _CONNECTION_TAB_INDEX
+from tests._helpers import make_share_editor
 
 
 class TestPreferMasterLiveWarning:
@@ -244,7 +245,7 @@ class TestPreferMasterLiveWarning:
         assert calls == []
 
     def test_load_does_not_trigger_warning(self, qtbot, monkeypatch, tmp_path):
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
         from tests._helpers import _settings
 
         calls = []
@@ -259,7 +260,7 @@ class TestPreferMasterLiveWarning:
         s.setValue("p2p/prefer_master", True)
         monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: s)
 
-        dlg = SettingsDialog()
+        dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
 
         assert calls == []
@@ -304,7 +305,7 @@ class TestDeletionPolicyWarning:
 
 
 class TestVerboseLogPanelPrompt:
-    """Enabling detailed logging offers to reveal an otherwise invisible log."""
+    """Enabling detailed logging (Preferences) offers to reveal an otherwise invisible log."""
 
     @staticmethod
     def _record(monkeypatch, result):
@@ -317,72 +318,69 @@ class TestVerboseLogPanelPrompt:
         monkeypatch.setattr(QMessageBox, "exec", fake_exec)
         return shown
 
-    def test_enabling_verbose_offers_the_log_panel(self, dialog, monkeypatch):
+    def test_enabling_verbose_offers_the_log_panel(self, preferences, settings, monkeypatch):
         shown = self._record(monkeypatch, QMessageBox.StandardButton.Yes)
-        dialog.show_log_panel.setChecked(False)
-        dialog.logfile.setText("")
-        dialog.verbose.setChecked(False)
+        preferences.show_log_panel.setChecked(False)
+        settings.setValue("output/logfile", "")
+        preferences.verbose.setChecked(False)
 
-        dialog.verbose.setChecked(True)
+        preferences.verbose.setChecked(True)
 
         assert shown == [tr("warn.verbose_no_log_msg")]
-        assert dialog.show_log_panel.isChecked() is True
+        assert preferences.show_log_panel.isChecked() is True
 
-    def test_no_prompt_when_the_panel_is_visible(self, dialog, monkeypatch):
+    def test_no_prompt_when_the_panel_is_visible(self, preferences, settings, monkeypatch):
         shown = self._record(monkeypatch, QMessageBox.StandardButton.Yes)
-        dialog.show_log_panel.setChecked(True)
-        dialog.logfile.setText("")
-        dialog.verbose.setChecked(False)
+        preferences.show_log_panel.setChecked(True)
+        settings.setValue("output/logfile", "")
+        preferences.verbose.setChecked(False)
 
-        dialog.verbose.setChecked(True)
+        preferences.verbose.setChecked(True)
 
         assert shown == []
 
-    def test_no_prompt_when_a_log_file_is_set(self, dialog, monkeypatch):
+    def test_no_prompt_when_a_log_file_is_set(self, preferences, settings, monkeypatch):
         shown = self._record(monkeypatch, QMessageBox.StandardButton.Yes)
-        dialog.show_log_panel.setChecked(False)
-        dialog.logfile.setText("/tmp/hsync.log")
-        dialog.verbose.setChecked(False)
+        preferences.show_log_panel.setChecked(False)
+        settings.setValue("output/logfile", "/tmp/hsync.log")
+        preferences.verbose.setChecked(False)
 
-        dialog.verbose.setChecked(True)
+        preferences.verbose.setChecked(True)
 
         assert shown == []
 
-    def test_declining_leaves_the_panel_hidden(self, dialog, monkeypatch):
+    def test_declining_leaves_the_panel_hidden(self, preferences, settings, monkeypatch):
         self._record(monkeypatch, QMessageBox.StandardButton.No)
-        dialog.show_log_panel.setChecked(False)
-        dialog.logfile.setText("")
-        dialog.verbose.setChecked(False)
+        preferences.show_log_panel.setChecked(False)
+        settings.setValue("output/logfile", "")
+        preferences.verbose.setChecked(False)
 
-        dialog.verbose.setChecked(True)
+        preferences.verbose.setChecked(True)
 
-        assert dialog.show_log_panel.isChecked() is False
-        assert dialog.verbose.isChecked() is True
+        assert preferences.show_log_panel.isChecked() is False
+        assert preferences.verbose.isChecked() is True
 
-    def test_turning_verbose_off_never_prompts(self, dialog, monkeypatch):
+    def test_turning_verbose_off_never_prompts(self, preferences, settings, monkeypatch):
         shown = self._record(monkeypatch, QMessageBox.StandardButton.Yes)
-        dialog.show_log_panel.setChecked(False)
-        dialog.logfile.setText("")
-        dialog.verbose.setChecked(True)
+        preferences.show_log_panel.setChecked(False)
+        settings.setValue("output/logfile", "")
+        preferences.verbose.setChecked(True)
         shown.clear()
 
-        dialog.verbose.setChecked(False)
+        preferences.verbose.setChecked(False)
 
         assert shown == []
 
-    def test_a_restored_state_does_not_prompt(self, qtbot, monkeypatch, tmp_path):
-        import hsync_desktop.settings.dialog as dialog_mod
-        from tests._helpers import _settings
+    def test_a_restored_state_does_not_prompt(self, qtbot, monkeypatch, settings):
+        from tests._helpers import _patch_settings_qsettings, make_preferences
 
-        s = _settings(tmp_path)
-        s.setValue("output/verbose", True)
-        s.setValue("appearance/show_log", False)
-        s.setValue("output/logfile", "")
-        monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: s)
+        settings.setValue("output/verbose", True)
+        settings.setValue("appearance/show_log", False)
+        settings.setValue("output/logfile", "")
+        _patch_settings_qsettings(monkeypatch, settings)
         shown = self._record(monkeypatch, QMessageBox.StandardButton.Yes)
 
-        dlg = SettingsDialog()
-        qtbot.addWidget(dlg)
+        dlg = make_preferences(qtbot)
 
         assert shown == []
         assert dlg.verbose.isChecked() is True

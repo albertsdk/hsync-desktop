@@ -23,17 +23,24 @@ account ids, keys or passwords).
 | ---- | ------------- |
 | `01-main-window.png` | The main window during a sync (log panel hidden, its default): toolbar, path bar, file list, status bar. Rendered by `scripts/dev/capture_main_window.py`. |
 | `02-status-bar.png` | Close-up of the status bar during a transfer: `Transferring…`, the pending counts (a direction with nothing to do is left out) with the amount left, **Details ▾**. |
-| `03-menu-bar.png` | The menu bar: **File**, **Sync**, **Help**. |
-| `04-tray-menu.png` | The tray icon menu (Show, Open synced folder, Start, Stop, Compare, Notifications, Settings, Setup wizard, About, Quit). |
-| `05-settings-sync.png` | **Settings → Sync**, the whole window: the sidebar and the page. |
-| `06-settings-p2p.png` | **Settings → Connection → Direct mode**, the whole window. |
-| `07-settings-server.png` | **Settings → Connection → Server mode**, the whole window. |
-| `08-settings-general.png` | **Settings → General**, the whole window. |
-| `09-settings-advanced.png` | **Settings → Advanced**, the whole window (the page appears once *Show advanced options* is on). |
+| `03-menu-bar.png` | The menu bar on GNOME: **File** (New share…, Shares…, the file actions, Preferences, Quit), **Sync**, **Help**. |
+| `04-tray-menu.png` | The tray icon menu (Show, Open synced folder, Start, Stop, Compare, Notifications, Shares…, Preferences, Setup wizard, About, Quit). |
+| `05-settings-sync.png` | **Shares → my-share → Sync**, the whole Shares window with two shares (`my-share` active, `photos`). |
+| `06-settings-p2p.png` | **Shares → my-share → Connection → Direct mode**, the whole Shares window. |
+| `07-settings-server.png` | **Shares → photos → Connection → Server mode**, the whole Shares window. |
+| `09-settings-advanced.png` | **Shares → my-share → Advanced**, the whole Shares window (the tab appears once *Show advanced options* is on). |
 
-### Settings groups (the four page guides)
+The captures that show the Shares window and the menus, and the group captures
+`09e` and `09f`, are due for re-capture with the content this list describes. The Preferences window
+(**General**, **Notifications**, **Network**, **Advanced** pages, GNOME labels)
+has no whole-window capture yet; add one per page as
+`08-preferences-<page>.png` and link it from `docs/preferences.md` in the same
+change.
 
-One capture per `QGroupBox`, used by `docs/settings-{sync,connection,general,advanced}.md`
+### Settings groups (the tab and page guides)
+
+One capture per `QGroupBox`, used by `docs/settings-{sync,connection,advanced}.md`
+and `docs/preferences.md`
 so the reader sees the group the paragraph talks about instead of hunting it in a
 full-tab picture. Same rules as above (English UI, Light theme, sample data:
 share `my-share`, group `my-group`, server `my-nas:9753`, search server
@@ -55,17 +62,16 @@ share `my-share`, group `my-group`, server `my-nas:9753`, search server
 | `07a-connection-server.png` | **Connection → Server mode → Server**. |
 | `07b-connection-certificates.png` | **Connection → Server mode → Certificates** (needs *Show advanced options*). |
 | `07c-connection-server-advanced.png` | **Connection → Server mode → Server** (the *Request timeout* advanced row). |
-| `08a-general-appearance.png` | **General → Appearance**. |
-| `08b-general-notifications.png` | **General → Notifications**. |
-| `08c-general-window-startup.png` | **General → Window & startup**. |
+| `08a-general-appearance.png` | **Preferences → General → Appearance**. |
+| `08b-general-notifications.png` | **Preferences → Notifications → Notifications**. |
+| `08c-general-window-startup.png` | **Preferences → General → Window & startup**. |
 | `09a-advanced-performance.png` | **Advanced → Performance**. |
 | `09b-advanced-changed-parts.png` | **Advanced → Changed parts only**. |
 | `09c-advanced-deletion-protection.png` | **Advanced → Deletion protection**. |
-| `09d-advanced-network.png` | **Advanced → Network**. |
-| `09e-advanced-logging.png` | **Advanced → Logging**. |
-| `09f-advanced-maintenance.png` | **Advanced → Maintenance**. |
+| `09e-advanced-logging.png` | **Advanced → Logging** (the log file). |
+| `09f-advanced-maintenance.png` | **Advanced → Maintenance** (Reset sync state). |
 
-These are `QWidget.grab()` renders of the real dialog on `QT_QPA_PLATFORM=offscreen`,
+These are `QWidget.grab()` renders of the real windows on `QT_QPA_PLATFORM=offscreen`,
 with `appearance/language = en`, `appearance/theme = light` and the sample values
 above set on the widgets before grabbing, so they never contain real host data.
 Re-capture them the same way and keep the file names.

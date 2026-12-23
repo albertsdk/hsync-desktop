@@ -4,7 +4,7 @@
 """Share access: confirm a bucket on the server, and provision a missing one.
 
 One implementation for the three surfaces that meet a bucket name — the setup
-wizard's connection step, the Settings dialog's bucket field, and the share
+wizard's connection step, the share editor's bucket field, and the share
 creation flow (which mints a name the server has never seen). Each used to
 assemble the trust resolution, the probe and the create call itself, which is
 how the three could disagree about when the API key may travel.

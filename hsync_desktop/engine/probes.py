@@ -3,7 +3,7 @@
 
 """Blocking server reachability probes for the desktop GUI.
 
-Shared by the Settings dialog "Test connection" action, the setup wizard and the
+Shared by the share editor "Test connection" action, the setup wizard and the
 temporary-share reach step. They must interpret a result identically, so the
 HTTP call, the REST paths and the reason codes live here instead of being
 duplicated.
@@ -237,7 +237,7 @@ def probe_server_bucket_access(
     (404 — the bucket does not exist **or** the account is not a member; the
     server deliberately does not tell the two apart).
 
-    Shared by the wizard's Test connection and the Settings dialog's
+    Shared by the wizard's Test connection and the share editor's
     bucket-change check so both read a server answer identically.
     """
     health = probe_server_health(base_url, ssl_context=ssl_context, timeout=timeout)

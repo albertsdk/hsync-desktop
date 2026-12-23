@@ -13,7 +13,6 @@ with ``QApplication.setFont`` — no fonts are bundled.
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess
@@ -23,6 +22,7 @@ from dataclasses import dataclass
 from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics
 from PySide6.QtWidgets import QApplication, QWidget
 
+from hsync_desktop import platform_ui
 from hsync_desktop.config import FONT_SCALE_COMPACT, FONT_SCALE_STANDARD
 from hsync_desktop.host_env import host_env
 from hsync_desktop.kde import config_home, read_ini
@@ -186,16 +186,6 @@ def _kde_font(key: str) -> str | None:
     return None
 
 
-def _desktop() -> str:
-    """Classify the current desktop from ``XDG_CURRENT_DESKTOP``."""
-    value = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
-    if any(name in value for name in ("gnome", "unity", "ubuntu")):
-        return "gnome"
-    if any(name in value for name in ("kde", "plasma")):
-        return "kde"
-    return ""
-
-
 # ── Resolution ───────────────────────────────────────────────────────────────
 
 
@@ -245,7 +235,7 @@ def resolve_system_fonts(font_scale: str = FONT_SCALE_STANDARD) -> SystemFonts:
     if not sys.platform.startswith("linux"):
         ui, mono = QFont(base_ui), QFont(base_mono)
     else:
-        desktop = _desktop()
+        desktop = platform_ui.desktop()
         scale = 1.0
         ui_choice: tuple[str, float | None] | None = None
         mono_choice: tuple[str, float | None] | None = None

@@ -5,15 +5,17 @@ device to device with no server (**Direct mode**) or through a central **HSYNC
 server** (**Server mode**). A setup uses one of them; switching later keeps every
 value of the other, so nothing has to be typed again.
 
-Open it with **Settings → Connection**. The page shows the groups of the selected
-mode only. The controls that change the connection are disabled while a run is
-in progress — except **Time servers**, which apply at the next start.
+Open it with **Shares → <share> → Connection** (**File → Shares…**, select the
+share, then the **Connection** tab). The tab shows the groups of the selected
+mode only. On the active share, the controls that change the connection are
+disabled while its sync runs — except **Time servers**, which apply at the next
+start. Another share stays editable meanwhile.
 
 The groups appear in this order: **Connection mode**, then the Direct mode
 groups — **Group**, **Clock**, **Finding devices**, **Role & security** and
 **Sharing with devices** — or the Server mode groups — **Server** and
 **Certificates**. Role & security, Sharing with devices and Certificates appear
-only when **Show advanced options** is on (under the Settings page list); a few
+only when **Show advanced options** is on (in the Shares window footer); a few
 extra rows appear *inside* Group, Finding devices and Server when it is on.
 
 > Not sure which mode to use? See
@@ -21,7 +23,7 @@ extra rows appear *inside* Group, Finding devices and Server when it is on.
 
 ## Connection mode
 
-<img src="assets/screens/06a-connection-mode.png" alt="Settings, Connection page: the two connection modes" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/06a-connection-mode.png" alt="Shares window, Connection tab: the two connection modes" width="616" style="background: #f0f0f0;">
 
 Two exclusive options:
 
@@ -32,11 +34,11 @@ Two exclusive options:
 
 On a fresh install the app starts in **Direct mode**.
 
-<img src="assets/screens/06-settings-p2p.png" alt="Settings, Connection page in Direct mode" width="640">
+<img src="assets/screens/06-settings-p2p.png" alt="Shares window, Connection tab in Direct mode" width="640">
 
 ### Direct mode · Group
 
-<img src="assets/screens/06b-connection-group.png" alt="Settings, Connection page: the Group section of Direct mode" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/06b-connection-group.png" alt="Shares window, Connection tab: the Group section of Direct mode" width="616" style="background: #f0f0f0;">
 
 Your devices sync only with devices that use the **same group name**, and the
 shared password is what authorises changes in the group.
@@ -68,7 +70,7 @@ one.
 
 ### Direct mode · Finding devices
 
-<img src="assets/screens/06c-connection-finding-devices.png" alt="Settings, Connection page: the Finding devices section" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/06c-connection-finding-devices.png" alt="Shares window, Connection tab: the Finding devices section" width="616" style="background: #f0f0f0;">
 
 This is where devices on **different networks** are told how to find each other.
 
@@ -125,10 +127,9 @@ When **Show advanced options** is on, these rows appear here too:
 
 ### Direct mode · Role & security
 
-This group appears only when **Show advanced options** is on (under the
-Settings page list).
+This group appears only when **Show advanced options** is on (in the Shares window).
 
-<img src="assets/screens/06d-connection-role-security.png" alt="Settings, Connection page: the Role & security section" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/06d-connection-role-security.png" alt="Shares window, Connection tab: the Role & security section" width="616" style="background: #f0f0f0;">
 
 In a group, one device is the **primary** (it serves the files) and the others are
 **secondary**. See [Key concepts](concepts.md#primary-and-secondary-role-direct-mode).
@@ -147,10 +148,9 @@ In a group, one device is the **primary** (it serves the files) and the others a
 
 ### Direct mode · Sharing with devices
 
-This group appears only when **Show advanced options** is on (under the
-Settings page list).
+This group appears only when **Show advanced options** is on (in the Shares window).
 
-<img src="assets/screens/06e-connection-direct-advanced.png" alt="Settings, Connection page: the Sharing with devices section" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/06e-connection-direct-advanced.png" alt="Shares window, Connection tab: the Sharing with devices section" width="616" style="background: #f0f0f0;">
 
 These options let the other devices help move the files instead of always going
 through the primary.
@@ -163,11 +163,11 @@ through the primary.
 - **Max simultaneous reads from other devices** — 1 to 32.
 - **Max devices per file** — 1 to 8.
 
-<img src="assets/screens/07-settings-server.png" alt="Settings, Connection page in Server mode" width="640">
+<img src="assets/screens/07-settings-server.png" alt="Shares window, Connection tab in Server mode" width="640">
 
 ### Server mode · Server
 
-<img src="assets/screens/07a-connection-server.png" alt="Settings, Connection page: the Server section" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/07a-connection-server.png" alt="Shares window, Connection tab: the Server section" width="616" style="background: #f0f0f0;">
 
 - **Server address** — hostname, IP or `host:port` of the HSYNC server, e.g.
   `my-nas` or `my-nas:9753`: `https://` and port 9753 are implied. Leave it empty
@@ -187,7 +187,7 @@ through the primary.
 - **Request timeout** (advanced) — how long to wait for one HTTP request to the
   server, in seconds. Raise it on a slow or high-latency link.
 
-**What happens when you save.** Changing the share name or the API key makes the
+**What happens when you save.** Changing the Share ID or the API key makes the
 app ask the server about the share before saving. When the share does not exist,
 or your account cannot access it, you can **create the share on the server**,
 save without creating it, or cancel. A share is never created implicitly: the
@@ -201,10 +201,9 @@ for the server side.
 
 ### Server mode · Certificates
 
-This group appears only when **Show advanced options** is on (under the
-Settings page list).
+This group appears only when **Show advanced options** is on (in the Shares window).
 
-<img src="assets/screens/07b-connection-certificates.png" alt="Settings, Connection page: the Certificates section" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/07b-connection-certificates.png" alt="Shares window, Connection tab: the Certificates section" width="616" style="background: #f0f0f0;">
 
 A fresh server answers with a **self-signed certificate** unless you installed a
 real one. Two options cover that:
@@ -237,4 +236,4 @@ real one. Two options cover that:
   deletions.
 - [Choose how your devices connect](choose-connection.md) — if you are still
   choosing between the two modes.
-- [Configuration](configuration.md) — the four pages and where settings are kept.
+- [Configuration](configuration.md) — the Shares and Preferences windows, and where settings are kept.

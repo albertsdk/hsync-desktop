@@ -9,6 +9,7 @@ import pytest
 from PySide6.QtGui import QColor
 
 import hsync_desktop.themes as themes
+from hsync_desktop import platform_ui
 from tests._helpers import _contrast_ratio, _every_desktop_surfaces
 
 
@@ -481,7 +482,7 @@ class TestDesktopSurfaces:
     def _host(monkeypatch, desktop: str, gtk_theme: str | None = None) -> None:
         import hsync_desktop.fonts as fonts
 
-        monkeypatch.setattr(fonts, "_desktop", lambda: desktop)
+        monkeypatch.setattr(platform_ui, "desktop", lambda: desktop)
         values = {} if gtk_theme is None else {"gtk-theme": f"'{gtk_theme}'"}
         monkeypatch.setattr(fonts, "_gsettings_values", lambda keys: values)
 

@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Tests for the SettingsDialog security gates.
+"""Tests for the share editor's layout, help links and controls.
 
-Covers the API-key security constraint of the desktop settings:
-
-* ``_confirm_insecure_api_key`` - the API key is never sent over an
-  ``http://`` URL or with SSL verification disabled without an explicit
-  user confirmation.
+Covers the editor's pages (Sync, connection, Advanced), the inline help, the
+tooltips mirrored onto labels, and the application preferences that sit in
+the Preferences window instead.
 """
 
 from __future__ import annotations
@@ -28,14 +26,14 @@ from PySide6.QtWidgets import (
 
 from hsync_desktop import docs_links
 from hsync_desktop.i18n import tr
-from hsync_desktop.settings.dialog import (
+from hsync_desktop.preferences.dialog import ADVANCED_PAGE, GENERAL_PAGE
+from hsync_desktop.settings.share_editor import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
-    _GENERAL_TAB_INDEX,
     _SYNC_TAB_INDEX,
-    SettingsDialog,
 )
 from hsync_desktop.widgets.text import escape_mnemonics
+from tests._helpers import make_share_editor
 
 
 class TestConnectionPageStartsAtTheChoice:
@@ -61,23 +59,28 @@ class TestConnectionPageStartsAtTheChoice:
 
 
 class TestAdvancedLoggingPanel:
-    """Verbose + log file live in the Advanced tab's Logging group; the log
-    panel visibility toggle lives in General."""
+    """The share's log file sits in the editor's Advanced tab; verbosity and the
+    log panel toggle are application preferences."""
 
-    def test_logging_group_holds_verbose_and_logfile(self, dialog):
-        grp = dialog._grp_advanced_logging
-        assert grp.isAncestorOf(dialog.verbose)
-        assert grp.isAncestorOf(dialog.logfile)
+    def test_the_editor_logging_group_holds_the_logfile(self, dialog):
+        assert dialog._grp_advanced_logging.isAncestorOf(dialog.logfile)
+        assert not hasattr(dialog, "verbose")
 
-    def test_show_log_panel_is_in_general(self, dialog):
-        assert dialog._tabs.widget(_GENERAL_TAB_INDEX).isAncestorOf(dialog.show_log_panel)
+    def test_verbose_is_in_the_preferences_logging_group(self, preferences):
+        assert preferences._grp_logging.isAncestorOf(preferences.verbose)
+        page = preferences._tabs.widget(ADVANCED_PAGE)
+        assert page.isAncestorOf(preferences._grp_logging)
 
-    def test_show_log_panel_label_is_translated(self, dialog):
-        assert dialog._lbl_show_log_panel.text() == tr("settings.show_log_panel")
+    def test_show_log_panel_is_in_general(self, preferences):
+        page = preferences._tabs.widget(GENERAL_PAGE)
+        assert page.isAncestorOf(preferences.show_log_panel)
+
+    def test_show_log_panel_label_is_translated(self, preferences):
+        assert preferences._lbl_show_log_panel.text() == tr("settings.show_log_panel")
 
 
 class TestP2pTooltips:
-    """The p2p panel's previously tip-less fields now explain themselves."""
+    """The p2p panel's fields explain themselves through tooltips."""
 
     _KEYS = {
         "p2p_rendezvous": "tip.p2p_rendezvous",
@@ -111,7 +114,7 @@ class TestRendezvousTestButton:
         return seen
 
     def test_no_rendezvous_warns_without_probing(self, dialog, monkeypatch):
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
 
         warned = self._capture(monkeypatch, "warning")
         probed: list = []
@@ -130,7 +133,7 @@ class TestRendezvousTestButton:
         assert warned == [tr("settings.invalid_rendezvous_endpoint")]
 
     def test_unreachable_warns(self, dialog, qtbot, monkeypatch):
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
 
         warned = self._capture(monkeypatch, "warning")
         monkeypatch.setattr(dialog_mod, "find_hsync_binary", lambda: "/fake/hsync")
@@ -147,7 +150,7 @@ class TestRendezvousTestButton:
         assert dialog.btn_test_rendezvous.text() == tr("settings.test_connection")
 
     def test_reachable_reports_the_fingerprint(self, dialog, qtbot, monkeypatch):
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
 
         infos = self._capture(monkeypatch, "information")
         monkeypatch.setattr(dialog_mod, "find_hsync_binary", lambda: "/fake/hsync")
@@ -168,7 +171,7 @@ class TestRendezvousTestButton:
 
     def test_every_configured_server_is_probed(self, dialog, qtbot, monkeypatch):
         """The field is a list: one line per server, and a dead one is visible."""
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
 
         infos = self._capture(monkeypatch, "information")
         monkeypatch.setattr(dialog_mod, "find_hsync_binary", lambda: "/fake/hsync")
@@ -214,7 +217,7 @@ class TestServerTestConnection:
         assert warned == [tr("settings.test_connection_no_url")]
 
     def test_success(self, dialog, qtbot, monkeypatch):
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
         from hsync_desktop.engine.probes import ServerProbeResult
 
         infos = self._capture(monkeypatch, "information")
@@ -234,7 +237,7 @@ class TestServerTestConnection:
         assert dialog.btn_test_connection.isEnabled()
 
     def test_failure(self, dialog, qtbot, monkeypatch):
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
         from hsync_desktop.engine.probes import REASON_UNREACHABLE, ServerProbeResult
 
         warned = self._capture(monkeypatch, "warning")
@@ -256,7 +259,7 @@ class TestServerTestConnection:
         the shared 443 fallback so the test agrees with the client's startup
         resolution instead of failing a server the sync reaches.
         """
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
         from hsync_desktop.engine.probes import REASON_UNREACHABLE, ServerProbeResult
 
         infos = self._capture(monkeypatch, "information")
@@ -280,7 +283,7 @@ class TestServerTestConnection:
         """auto falls back to TOFU when the chain is not trusted (ADR-0051)."""
         import ssl
 
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
         from hsync_desktop.engine.probes import REASON_UNREACHABLE, ServerProbeResult
 
         infos = self._capture(monkeypatch, "information")
@@ -303,7 +306,7 @@ class TestServerTestConnection:
         assert seen == [ssl.CERT_REQUIRED, ssl.CERT_NONE]
 
     def test_the_rendezvous_button_label_is_untouched(self, dialog, qtbot, monkeypatch):
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
         from hsync_desktop.engine.probes import ServerProbeResult
 
         monkeypatch.setattr(
@@ -319,7 +322,7 @@ class TestServerTestConnection:
         qtbot.waitUntil(lambda: bool(infos), timeout=5000)
 
     def test_closing_the_dialog_drops_a_pending_probe(self, dialog, qtbot, monkeypatch):
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
         from hsync_desktop.engine.probes import ServerProbeResult
 
         shown = self._capture(monkeypatch, "information") + self._capture(monkeypatch, "warning")
@@ -332,14 +335,14 @@ class TestServerTestConnection:
         dialog.mode_server.setChecked(True)
         dialog.server_url.setText("https://server.example.com:9753")
         dialog._on_test_connection()
-        dialog.done(0)
+        dialog.close_editor()
         assert dialog.btn_test_connection.text() == tr("settings.test_connection")
         assert dialog.btn_test_connection.isEnabled()
         qtbot.wait(500)
         assert shown == []
 
     def test_an_active_sync_keeps_the_button_disabled(self, dialog, qtbot, monkeypatch):
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
         from hsync_desktop.engine.probes import ServerProbeResult
 
         infos = self._capture(monkeypatch, "information")
@@ -361,12 +364,11 @@ class TestServerTestConnection:
         assert dialog.btn_test_connection.isEnabled()
 
     def test_opening_with_an_active_sync_disables_the_button(self, dialog):
-        """Opening Settings while a sync runs must disable the Server Mode button.
+        """Opening the share editor while a sync runs disables the Server Mode button.
 
         ``start._open_settings`` calls ``set_connection_active(engine.is_running)``
-        right after building the dialog, before any probe. That path used to leave
-        the Test Connection button enabled because its gate only ran when a probe
-        ended.
+        right after building the editor, before any probe, so the Test Connection
+        gate runs on that call too, not only when a probe ends.
         """
         dialog.mode_server.setChecked(True)
 
@@ -430,18 +432,18 @@ class TestClockGroup:
     """SNTP is an override: it is reachable exactly where it is the only anchor."""
 
     def test_it_is_visible_without_a_search_server(self, dialog):
-        dialog.show_advanced.setChecked(False)
+        dialog.set_show_advanced(False)
         dialog.p2p_rendezvous.setText("")
         dialog._refresh_clock_group()
         assert dialog._grp_p2p_clock.isHidden() is False
 
     def test_it_follows_the_search_server_and_the_advanced_switch(self, dialog):
-        dialog.show_advanced.setChecked(False)
+        dialog.set_show_advanced(False)
         dialog.p2p_rendezvous.setText("rdv.example:443")
         dialog._refresh_clock_group()
         assert dialog._grp_p2p_clock.isHidden() is True
 
-        dialog.show_advanced.setChecked(True)
+        dialog.set_show_advanced(True)
         dialog._refresh_clock_group()
         assert dialog._grp_p2p_clock.isHidden() is False
 
@@ -495,7 +497,7 @@ class TestClockGroup:
         assert dialog._lbl_ntp_restart.isHidden() is False
 
     def test_the_restart_note_is_retranslated(self, dialog, monkeypatch):
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
 
         dialog._engine_running = lambda: True
         dialog._applied_ntp_hosts = lambda: "old.example"
@@ -581,7 +583,7 @@ class TestLabelTooltips:
         ("shared_path", "lblSharedPath", "tip.shared_path"),
         ("bucket", "lblBucket", "tip.bucket"),
         ("p2p_upnp", "_lbl_p2p_upnp", "tip.p2p_upnp"),
-        ("verbose", "_lbl_verbose", "tip.verbose"),
+        ("logfile", "lblLogfile", "tip.logfile"),
     ]
 
     def _label(self, dialog, name):
@@ -607,24 +609,54 @@ class TestLabelTooltips:
             assert label is not None
             assert label.toolTip() == "", label_name
 
+    def test_preferences_labels_mirror_the_field_tooltip(self, preferences, monkeypatch):
+        monkeypatch.setattr(type(preferences), "_tips_enabled", lambda self: True)
+        preferences._apply_tooltips()
+        assert preferences._lbl_verbose.toolTip() == tr("tip.verbose")
+        assert preferences._lbl_show_log_panel.toolTip() == tr("tip.show_log_panel")
+
 
 class TestNoApplyCancelPair:
-    """The window applies every change as it is made: no button can confirm it.
+    """The windows apply every change as it is made: no button can confirm it.
 
     An OK/Apply pair would be a lie (there is nothing pending to confirm) and a
-    Cancel button would promise a rollback the window cannot do, so the modal is
-    closed with its title bar (or Esc) like the platform's own preferences.
+    Cancel button would promise a rollback the windows cannot do, so the share
+    editor, Preferences and Shares are closed with their title bar (or Esc)
+    like the platform's own preferences.
     """
 
-    def test_the_dialog_carries_no_button_box(self, dialog):
+    @staticmethod
+    def _button_boxes(widget):
         from PySide6.QtWidgets import QDialogButtonBox
 
-        assert dialog.findChild(QDialogButtonBox) is None
+        return widget.findChildren(QDialogButtonBox)
 
-    def test_closing_keeps_what_was_applied(self, dialog, settings):
-        dialog.show_log_panel.setChecked(not settings.value("appearance/show_log", False, bool))
-        expected = dialog.show_log_panel.isChecked()
-        dialog.done(dialog.DialogCode.Rejected)  # the title-bar X / Esc path
+    def test_the_share_editor_carries_no_button_box(self, dialog):
+        assert self._button_boxes(dialog) == []
+
+    def test_preferences_carries_no_button_box(self, preferences):
+        assert self._button_boxes(preferences) == []
+
+    def test_shares_carries_no_button_box(self, window, qtbot):
+        from hsync_desktop.shares.dialog import SharesDialog
+
+        shares = SharesDialog(window, window)
+        qtbot.addWidget(shares)
+        assert self._button_boxes(shares) == []
+
+    def test_closing_the_editor_keeps_what_was_applied(self, dialog, settings):
+        dialog.retry_delay.setValue(dialog.retry_delay.value() % 50 + 7)
+        expected = dialog.retry_delay.value()
+        dialog.close_editor()
+        settings.sync()
+        assert settings.value("sync/retry_delay", None, int) == expected
+
+    def test_closing_preferences_keeps_what_was_applied(self, preferences, settings):
+        preferences.show_log_panel.setChecked(
+            not settings.value("appearance/show_log", False, bool)
+        )
+        expected = preferences.show_log_panel.isChecked()
+        preferences.close()  # the title-bar X / Esc path
         settings.sync()
         assert settings.value("appearance/show_log", None, bool) is expected
 
@@ -696,9 +728,9 @@ class TestConnectionModeSwitch:
 class TestTabOrderAndDefaultMode:
     """The p2p tab precedes Server Mode and a fresh install defaults to p2p."""
 
-    def test_the_connection_tab_sits_between_sync_and_general(self, dialog):
+    def test_the_connection_tab_sits_between_sync_and_advanced(self, dialog):
         assert dialog._tabs.tabText(_CONNECTION_TAB_INDEX) == tr("settings.connection")
-        assert _SYNC_TAB_INDEX < _CONNECTION_TAB_INDEX < _GENERAL_TAB_INDEX
+        assert _SYNC_TAB_INDEX < _CONNECTION_TAB_INDEX < _ADVANCED_TAB_INDEX
 
     def test_tab_indices_point_to_the_right_pages(self, dialog):
         assert (
@@ -711,12 +743,12 @@ class TestTabOrderAndDefaultMode:
     def test_fresh_install_defaults_to_p2p_mode(self, qtbot, monkeypatch, tmp_path):
         from PySide6.QtCore import QSettings
 
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
 
         s = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
         assert not s.contains("p2p/enabled")
         monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: s)
-        dlg = dialog_mod.SettingsDialog()
+        dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
         assert dlg.mode_direct.isChecked()
         # The transport selector defaults to the shared RFC 8305 default.
@@ -726,17 +758,17 @@ class TestTabOrderAndDefaultMode:
         """The chosen transport is stored on the change and survives a reopen."""
         from PySide6.QtCore import QSettings
 
-        import hsync_desktop.settings.dialog as dialog_mod
+        import hsync_desktop.settings.share_editor as dialog_mod
 
         s = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
         monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: s)
-        dlg = dialog_mod.SettingsDialog()
+        dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
         idx = dlg.p2p_rendezvous_transport.findData("tcp")
         dlg.p2p_rendezvous_transport.setCurrentIndex(max(idx, 0))
         assert s.value("p2p/rendezvous_transport") == "tcp"
 
-        dlg2 = dialog_mod.SettingsDialog()
+        dlg2 = make_share_editor(qtbot)
         qtbot.addWidget(dlg2)
         assert dlg2.p2p_rendezvous_transport.currentData() == "tcp"
 
@@ -754,7 +786,7 @@ class TestActionButtonRows:
     def _assert_row_matches_its_room(buttons) -> None:
         """Side by side when the pair fits the column, stacked when it does not.
 
-        The column is capped, so "the window is roomy" no longer implies the pair
+        The column is capped, so "the window is roomy" does not imply the pair
         fits: Windows' larger metrics stack it at the default font.
         """
         parent = buttons[0].parent()
@@ -889,7 +921,7 @@ class TestServerModeSections:
 def _activate_tab(dialog, index: int) -> None:
     """Select *index*, revealing the Advanced tab first (hidden by default)."""
     if index == _ADVANCED_TAB_INDEX:
-        dialog.show_advanced.setChecked(True)
+        dialog.set_show_advanced(True)
     dialog._tabs.setCurrentIndex(index)
 
 
@@ -900,12 +932,6 @@ _TAB_HELP_LINKS = [
         "_lbl_help_connection",
         docs_links.SETTINGS_CONNECTION_GUIDE,
         "help.settings_connection",
-    ),
-    (
-        _GENERAL_TAB_INDEX,
-        "_lbl_help_general",
-        docs_links.SETTINGS_GENERAL_GUIDE,
-        "help.settings_general",
     ),
     (
         _ADVANCED_TAB_INDEX,
@@ -919,7 +945,7 @@ _TAB_HELP_LINKS = [
 class TestTheTabHelpLinks:
     """One documentation link per settings tab, on the tab's own page.
 
-    The four guides mirror their tab group by group, so a link inside every group
+    The three guides mirror their tab group by group, so a link inside every group
     would repeat one destination and add a row to each of them. The single link
     sits above the first group, because the page scrolls.
     """
@@ -999,6 +1025,33 @@ class TestTheHelpShortcut:
         assert open_url.call_args.args[0].toString() == url
 
 
+class TestThePreferencesHelpLinks:
+    """Each Preferences page opens on its own section of the Preferences guide."""
+
+    @pytest.mark.parametrize("index", range(len(docs_links.PREFERENCES_GUIDES)))
+    def test_each_page_has_one_link_to_its_section(self, preferences, index):
+        page = preferences._tabs.widget(index)
+        links = page.findChildren(QLabel, "helpLink")
+        url = docs_links.PREFERENCES_GUIDES[index]
+
+        assert len(links) == 1
+        assert links[0].property("docsUrl") == url
+        assert tr("help.preferences") in links[0].text()
+
+    @pytest.mark.parametrize("index", range(len(docs_links.PREFERENCES_GUIDES)))
+    def test_the_help_key_opens_the_current_pages_section(self, preferences, index):
+        preferences.set_current_page(index)
+        (action,) = [
+            a
+            for a in preferences.actions()
+            if a.shortcut() == QKeySequence(QKeySequence.StandardKey.HelpContents)
+        ]
+        with patch.object(docs_links.QDesktopServices, "openUrl") as open_url:
+            action.trigger()
+
+        assert open_url.call_args.args[0].toString() == docs_links.PREFERENCES_GUIDES[index]
+
+
 class TestTheAutoApplyToggle:
     """*Apply changes that delete nothing* is on by default and names its scope.
 
@@ -1075,35 +1128,27 @@ class TestTheTrashSizeRow:
         store = _settings(tmp_path)
         store.setValue("sync/trash_enabled", False)
         _patch_settings_qsettings(monkeypatch, store)
-        dlg = SettingsDialog()
+        dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
 
         assert not dlg.trash_retention.isEnabled()
         assert not dlg.trash_max_size.isEnabled()
 
 
-class TestSidebarNavigation:
-    """The pages are listed in a sidebar: the share's pages, then the app's."""
+class TestEditorLayout:
+    """The share's pages are tabs and every switch closes its row."""
 
-    def test_share_pages_come_before_the_application_page(self, dialog):
-        dialog.show_advanced.setChecked(True)
-        entries = dialog._tabs.sidebar()
-        texts = [entries.item(row).text() for row in range(entries.count())]
+    def test_the_share_pages_are_listed_in_order(self, dialog):
+        dialog.set_show_advanced(True)
+        texts = [dialog._tabs.tabText(i) for i in range(dialog._tabs.count())]
         assert texts == [
-            tr("settings.section.share"),
             escape_mnemonics(tr("settings.sync")),
             escape_mnemonics(tr("settings.connection")),
             escape_mnemonics(tr("settings.advanced")),
-            tr("settings.section.app"),
-            escape_mnemonics(tr("settings.general")),
         ]
 
-    def test_page_indices_are_unchanged(self, dialog):
-        from hsync_desktop.settings.tab_indices import _GENERAL_TAB_INDEX
-
-        dialog.set_current_tab(_GENERAL_TAB_INDEX)
-        assert dialog._tabs.currentIndex() == _GENERAL_TAB_INDEX
-        assert dialog._tabs.currentWidget().isAncestorOf(dialog.theme_combo)
+    def test_the_editor_holds_no_application_preference(self, dialog):
+        assert not hasattr(dialog, "theme_combo")
 
     def test_every_switch_sits_at_the_end_of_its_row(self, dialog):
         from PySide6.QtWidgets import QSizePolicy

@@ -5,8 +5,8 @@
 
 The desktop shells out to ``hsync`` and cannot import the client package, so
 both sides read ``hsync_common.defaults``. These assertions fail as soon as a
-value is written back as a literal in ``config.py`` — the copy that used to
-drift from the engine.
+value is written back as a literal in ``config.py``, a copy that would drift
+from the engine.
 """
 
 from __future__ import annotations
@@ -91,11 +91,11 @@ class TestUiResourceDefaults:
     }
 
     def _spinbox(self, name: str) -> ET.Element:
-        ui = Path(hsync_desktop.__file__).parent / "ui" / "settings_dialog.ui"
+        ui = Path(hsync_desktop.__file__).parent / "ui" / "share_editor.ui"
         for widget in ET.parse(ui).iter("widget"):
             if widget.get("name") == name:
                 return widget
-        raise AssertionError(f"{name} widget not found in settings_dialog.ui")
+        raise AssertionError(f"{name} widget not found in share_editor.ui")
 
     def _number(self, widget: ET.Element, prop: str) -> int:
         node = widget.find(f"./property[@name='{prop}']/number")

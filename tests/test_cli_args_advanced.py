@@ -218,14 +218,14 @@ class TestBandwidthClamp:
         values: dict[str, Any] = {}
         with patch.object(cli_args, "QSettings", lambda *a, **k: _FakeQSettings(values)):
             cli_args.save_bandwidth_limits(1000.0, 5.0)
-        assert values["sync/bandwidth_upload"] == BANDWIDTH_MAX_MBPS
-        assert values["sync/bandwidth_download"] == 5.0
+        assert values["network/bandwidth_upload"] == BANDWIDTH_MAX_MBPS
+        assert values["network/bandwidth_download"] == 5.0
 
-    def test_read_clamps_a_legacy_value(self):
+    def test_read_clamps_an_out_of_range_value(self):
         from hsync_desktop.config import BANDWIDTH_MAX_BPS
         from hsync_desktop.settings import cli_args
 
-        values = {"sync/bandwidth_upload": 1000.0, "sync/bandwidth_download": 5.0}
+        values = {"network/bandwidth_upload": 1000.0, "network/bandwidth_download": 5.0}
         with patch.object(cli_args, "QSettings", lambda *a, **k: _FakeQSettings(values)):
             upload, download = cli_args.get_bandwidth_limits()
         assert upload == BANDWIDTH_MAX_BPS

@@ -11,7 +11,7 @@ they never appear in logs or process listings.
 - Entered in a **dedicated dialog** (see
   [The Connection settings](settings-connection.md)), masked by default, with a
   **show/hide (eye) toggle** to check or copy the value. It is masked again the
-  next time you open Settings.
+  next time you open the share in **Shares**.
 - Stored in your **operating system's credential store** — Secret Service on
   Linux, Keychain on macOS, Credential Manager on Windows. The settings file
   keeps only a reference, so a copied profile or backup carries no usable key.
@@ -56,12 +56,12 @@ If your devices find each other across networks, your setup may include a
 protected search server only introduces devices that know the group's key.
 
 There is **no separate token to type**: the app derives the key from the
-**Shared password** in **Settings → Connection** (Direct mode). It only has to
+**Shared password** in **Shares → Connection** (Direct mode). It only has to
 match the key the operator configured on the server:
 
 - The password must be the **same one used when the server's key was created**
   (ideally the same as the rest of the group).
-- To get the value to give the operator, use **Settings → Connection → Direct
+- To get the value to give the operator, use **Shares → Connection → Direct
   mode → Group → Show group key…** (shown only when a search server
   is configured). The `bucket=<key>` line stays **masked** until you reveal it
   with the eye icon, and the Copy button puts it on the clipboard.
@@ -82,7 +82,7 @@ If the password does not match, the app shows a warning that names
 ## Server mode: the account key
 
 The server account key looks like `hs_<id>_<secret>`; your HSYNC server issues
-it. Enter it in **Settings → Connection** (Server mode) with the **API key**
+it. Enter it in **Shares → Connection** (Server mode) with the **API key**
 dialog.
 
 Paste **only the token**: the `Token (save now, not recoverable):` label the

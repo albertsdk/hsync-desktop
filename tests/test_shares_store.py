@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Unit tests for the share store (persistence, migration, projection)."""
+"""Unit tests for the share store (persistence, first share, projection, record editing)."""
 
 from __future__ import annotations
 
@@ -20,20 +20,26 @@ def _configured(tmp_path):
     return s
 
 
+def _store_api_key(s, store, value: str) -> None:
+    """Store the active share's API key the way every writer does."""
+    key = "connection/api_key"
+    crypto.store_secret(key, value, settings=s, account=store.secret_account(key))
+
+
 def _store_with_one_share(tmp_path):
     s = _configured(tmp_path)
     store = ShareStore(s)
-    store.migrate_if_needed()
+    store.ensure_first_share()
     return s, store
 
 
-class TestMigration:
-    def test_migration_records_the_existing_config(self, tmp_path):
+class TestFirstShare:
+    def test_the_first_share_records_the_configured_flat_keys(self, tmp_path):
         s = _configured(tmp_path)
         s.setValue("sync/continuous", False)
         store = ShareStore(s)
 
-        store.migrate_if_needed()
+        store.ensure_first_share()
 
         shares = store.shares()
         assert len(shares) == 1
@@ -48,7 +54,7 @@ class TestMigration:
         s = _settings(tmp_path)
         store = ShareStore(s)
 
-        store.migrate_if_needed()
+        store.ensure_first_share()
         assert not store.has_shares()
 
         s.setValue("path/local", str(tmp_path / "Team"))
@@ -56,21 +62,21 @@ class TestMigration:
         store.sync_from_flat()
         assert len(store.shares()) == 1
 
-    def test_migration_names_from_the_folder_when_bucket_is_default(self, tmp_path):
+    def test_the_first_share_is_named_from_the_folder_when_bucket_is_default(self, tmp_path):
         s = _settings(tmp_path)
         s.setValue("path/local", str(tmp_path / "Team Photos"))
         store = ShareStore(s)
 
-        store.migrate_if_needed()
+        store.ensure_first_share()
 
         assert store.shares()[0].name == "team-photos"
 
-    def test_a_corrupt_blob_is_quarantined_and_migration_reruns(self, tmp_path):
+    def test_a_corrupt_blob_is_quarantined_and_the_first_share_recreated(self, tmp_path):
         s = _configured(tmp_path)
         s.setValue(BOOK_KEY, "{not json")
         store = ShareStore(s)
 
-        store.migrate_if_needed()
+        store.ensure_first_share()
 
         assert len(store.shares()) == 1
         assert [k for k in s.allKeys() if k.startswith(f"{BOOK_KEY}.corrupt-")]
@@ -90,7 +96,7 @@ class TestCaptureAndApply:
         s.setValue("sync/continuous", False)
         s.setValue("sync/resync", 42)
         store = ShareStore(s)
-        store.migrate_if_needed()
+        store.ensure_first_share()
 
         values = store.active().values
         assert values["sync/continuous"] is False
@@ -108,7 +114,7 @@ class TestCaptureAndApply:
     def test_apply_writes_the_target_values(self, tmp_path):
         s = _configured(tmp_path)
         store = ShareStore(s)
-        store.migrate_if_needed()
+        store.ensure_first_share()
         second = store.create_from_active("Other", str(tmp_path / "Other"))
 
         store.apply(store.shares()[0].id)
@@ -139,7 +145,7 @@ class TestTrashSettingsPerShare:
         s = _configured(tmp_path)
         _set_trash(s, False, 7, 5)
         store = ShareStore(s)
-        store.migrate_if_needed()
+        store.ensure_first_share()
         first = store.active()
         second = store.create_from_active("B", str(tmp_path / "B"))
         store.apply(second.id)
@@ -219,7 +225,7 @@ class TestCrud:
         """The live secret is copied into the share's own credential entry."""
         s, store = _store_with_one_share(tmp_path)
         store.snapshot_active()
-        crypto.store_secret("connection/api_key", "secret", settings=s)
+        _store_api_key(s, store, "secret")
         store.snapshot_active()
         first = store.active()
 
@@ -231,27 +237,31 @@ class TestCrud:
             f"keyring::shares/{copied.id}/connection/api_key"
         )
 
-    def test_a_refused_copy_keeps_referencing_the_live_entry(self, tmp_path, monkeypatch):
+    def test_a_refused_copy_keeps_referencing_the_source_entry(self, tmp_path, monkeypatch):
         s, store = _store_with_one_share(tmp_path)
-        crypto.store_secret("connection/api_key", "secret", settings=s)
+        _store_api_key(s, store, "secret")
+        store.snapshot_active()
+        source = store.active()
         fake = crypto._keyring
         fake.fail_on_write = True
 
-        store.snapshot_active()
+        copied = store.create_from_active("B", str(tmp_path / "B"))
 
-        assert store.active().values["connection/api_key"] == "keyring::connection/api_key"
-        assert "secret" not in str(store.active().values)
+        assert copied.values["connection/api_key"] == (
+            f"keyring::shares/{source.id}/connection/api_key"
+        )
+        assert "secret" not in str(copied.values)
 
     def test_two_shares_keep_their_own_secrets(self, tmp_path):
         """Switching shares resolves each share's own key, never another's."""
         s, store = _store_with_one_share(tmp_path)
-        crypto.store_secret("connection/api_key", "key-a", settings=s)
+        _store_api_key(s, store, "key-a")
         store.snapshot_active()
         first = store.active()
 
         second = store.create_from_active("B", str(tmp_path / "B"))
         store.apply(second.id)
-        crypto.store_secret("connection/api_key", "key-b", settings=s)
+        _store_api_key(s, store, "key-b")
         store.snapshot_active()
 
         store.apply(first.id)
@@ -261,7 +271,7 @@ class TestCrud:
 
     def test_deleting_a_share_withdraws_its_credentials(self, tmp_path):
         s, store = _store_with_one_share(tmp_path)
-        crypto.store_secret("connection/api_key", "key-a", settings=s)
+        _store_api_key(s, store, "key-a")
         store.snapshot_active()
         first = store.active()
         second = store.create_from_active("B", str(tmp_path / "B"))
@@ -376,3 +386,140 @@ class TestRendezvousEndpoints:
         store.snapshot_active()
 
         assert store.rendezvous_endpoints() == ()
+
+
+class TestSecretAccounts:
+    def test_the_account_belongs_to_the_active_share_by_default(self, tmp_path):
+        _s, store = _store_with_one_share(tmp_path)
+        share_id = store.active_id()
+
+        assert store.secret_account("p2p/key") == f"shares/{share_id}/p2p/key"
+        assert store.secret_account("p2p/key", "abc") == "shares/abc/p2p/key"
+
+    def test_no_share_means_no_account(self, tmp_path):
+        store = ShareStore(_settings(tmp_path))
+
+        with pytest.raises(LookupError):
+            store.secret_account("connection/api_key")
+
+    def test_only_secret_keys_have_an_account(self, tmp_path):
+        _s, store = _store_with_one_share(tmp_path)
+
+        with pytest.raises(KeyError):
+            store.secret_account("sync/bucket")
+
+    def test_new_share_ids_are_unique(self):
+        assert ShareStore.new_share_id() != ShareStore.new_share_id()
+
+    def test_the_first_share_takes_the_given_id(self, tmp_path):
+        s = _configured(tmp_path)
+        store = ShareStore(s)
+        share_id = store.new_share_id()
+
+        store.ensure_first_share(share_id)
+
+        assert store.active_id() == share_id
+        assert [share.id for share in store.shares()] == [share_id]
+
+    def test_an_existing_share_ignores_a_later_id(self, tmp_path):
+        _s, store = _store_with_one_share(tmp_path)
+        first = store.active_id()
+
+        store.ensure_first_share("other")
+
+        assert [share.id for share in store.shares()] == [first]
+
+
+class TestRecordEditing:
+    def test_an_unknown_key_or_share_raises(self, tmp_path):
+        _s, store = _store_with_one_share(tmp_path)
+        share_id = store.active_id()
+
+        with pytest.raises(KeyError):
+            store.read_value(share_id, "appearance/theme")
+        with pytest.raises(KeyError):
+            store.write_values(share_id, {"network/bandwidth_upload": 1.0})
+        with pytest.raises(KeyError):
+            store.read_value("missing", "sync/bucket")
+
+    def test_values_round_trip_with_their_type(self, tmp_path):
+        _s, store = _store_with_one_share(tmp_path)
+        other = store.create_from_active("B", str(tmp_path / "B"))
+
+        store.write_values(other.id, {"sync/continuous": False, "sync/resync": 600})
+
+        assert store.read_value(other.id, "sync/continuous") is False
+        assert store.read_value(other.id, "sync/resync") == 600
+
+    def test_an_absent_key_reads_as_none_and_stays_absent_once_removed(self, tmp_path):
+        _s, store = _store_with_one_share(tmp_path)
+        other = store.create_from_active("B", str(tmp_path / "B"))
+        store.write_values(other.id, {"output/logfile": "/tmp/b.log"})
+
+        store.remove_keys(other.id, ["output/logfile"])
+
+        assert store.read_value(other.id, "output/logfile") is None
+        assert "output/logfile" not in store.get(other.id).values
+
+    def test_editing_another_share_leaves_the_flat_keys_untouched(self, tmp_path):
+        s, store = _store_with_one_share(tmp_path)
+        other = store.create_from_active("B", str(tmp_path / "B"))
+        before = {key: s.value(key) for key in s.allKeys() if key != BOOK_KEY}
+
+        store.write_values(other.id, {"sync/bucket": "photos"})
+
+        assert {key: s.value(key) for key in s.allKeys() if key != BOOK_KEY} == before
+        assert store.active().values["sync/bucket"] == "team"
+
+
+class TestShareRecordSettings:
+    def _record(self, tmp_path):
+        from hsync_desktop.shares.record_settings import ShareRecordSettings
+
+        s, store = _store_with_one_share(tmp_path)
+        other = store.create_from_active("B", str(tmp_path / "B"))
+        return s, store, other, ShareRecordSettings(store, other.id)
+
+    def test_reads_convert_with_the_registry_type(self, tmp_path):
+        _s, store, other, record = self._record(tmp_path)
+        store.write_values(other.id, {"sync/resync": 900})
+
+        assert record.value("sync/resync", 0, int) == 900
+        assert record.value("output/logfile", "fallback", str) == "fallback"
+
+    def test_contains_is_false_for_an_unset_key(self, tmp_path):
+        _s, _store, _other, record = self._record(tmp_path)
+
+        assert not record.contains("output/logfile")
+
+    def test_writes_are_buffered_until_sync(self, tmp_path):
+        _s, store, other, record = self._record(tmp_path)
+
+        record.setValue("sync/resync", 1200)
+        assert record.value("sync/resync", 0, int) == 1200
+        assert store.read_value(other.id, "sync/resync") != 1200
+
+        record.sync()
+        assert store.read_value(other.id, "sync/resync") == 1200
+
+    def test_a_key_outside_the_registry_raises(self, tmp_path):
+        _s, _store, _other, record = self._record(tmp_path)
+
+        with pytest.raises(KeyError):
+            record.value("appearance/theme", "", str)
+
+    def test_a_secret_lands_in_that_share_account_only(self, tmp_path):
+        s, store, other, record = self._record(tmp_path)
+        _store_api_key(s, store, "active-key")
+        store.snapshot_active()
+        key = "connection/api_key"
+
+        crypto.store_secret(
+            key, "other-key", settings=record, account=store.secret_account(key, other.id)
+        )
+        record.sync()
+
+        fake = crypto._keyring
+        assert fake.entries[("hsync-desktop", f"shares/{other.id}/{key}")] == "other-key"
+        assert crypto.resolve_secret(str(s.value(key))) == "active-key"
+        assert ("hsync-desktop", key) not in fake.entries

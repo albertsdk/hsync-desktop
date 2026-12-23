@@ -136,12 +136,20 @@ def apply_draft(
     profile = profile_for(draft.mode) if draft.mode else None
     server_mode = profile is not None and not profile.p2p_enabled
 
+    # ``shares.store`` imports ``wizard.defaults``, which loads this package.
+    from hsync_desktop.shares.store import ShareStore
+
+    # The secret goes to the active share's own account. On a fresh install the
+    # share's id is taken first, so its first secret already has its owner;
+    # the share itself is created from the flat keys once they are written.
+    store = ShareStore(s)
+    share_id = store.active_id() or store.new_share_id()
+    secret_key, secret = (
+        ("connection/api_key", draft.api_key) if server_mode else ("p2p/key", draft.p2p_key)
+    )
     # The secret first: a credential store that refuses it raises before any
     # other setting is written, so a failed finish leaves no half-applied setup.
-    if server_mode:
-        store_secret("connection/api_key", draft.api_key, settings=s)
-    else:
-        store_secret("p2p/key", draft.p2p_key, settings=s)
+    store_secret(secret_key, secret, settings=s, account=store.secret_account(secret_key, share_id))
 
     s.setValue("path/local", draft.local_path.strip())
     s.setValue("sync/bucket", draft.bucket.strip())
@@ -170,6 +178,8 @@ def apply_draft(
         )
         s.setValue("p2p/rendezvous_server_endpoints", rendezvous_server or "")
         s.setValue("p2p/rendezvous_transport", draft.rendezvous_transport or "auto")
+
+    store.ensure_first_share(share_id)
 
     s.setValue("appearance/start_at_login", draft.start_at_login)
     if autostart.is_supported():

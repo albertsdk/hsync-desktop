@@ -128,6 +128,14 @@ class _SecretDialog(QDialog):
         self.accept()
 
 
+def _active_share_account(settings: QSettings, key: str) -> str:
+    """The active share's own credential-store account for *key*."""
+    # ``shares.store`` imports the wizard package, which imports this module.
+    from hsync_desktop.shares.store import ShareStore
+
+    return ShareStore(settings).secret_account(key)
+
+
 class ApiKeyDialog(_SecretDialog):
     """Dialog to prompt for API key when authentication fails."""
 
@@ -137,9 +145,14 @@ class ApiKeyDialog(_SecretDialog):
     _FIELD_NAME = "editApiKey"
 
     def _store_secret(self, secret: str) -> None:
-        """Save the API key."""
+        """Save the API key in the active share's own account."""
         settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        store_secret(self._SECRET_SETTING, secret, settings=settings)
+        store_secret(
+            self._SECRET_SETTING,
+            secret,
+            settings=settings,
+            account=_active_share_account(settings, self._SECRET_SETTING),
+        )
 
 
 # ─── p2p Key Dialog ─────────────────────────────────────────────────────────
@@ -167,7 +180,12 @@ class P2PKeyDialog(_SecretDialog):
     def _store_secret(self, secret: str) -> None:
         """Save the password, remember it is a passphrase and remind about the key."""
         settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        store_secret(self._SECRET_SETTING, secret, settings=settings)
+        store_secret(
+            self._SECRET_SETTING,
+            secret,
+            settings=settings,
+            account=_active_share_account(settings, self._SECRET_SETTING),
+        )
         settings.setValue(self._MODE_SETTING or "p2p/key_mode", "passphrase")
         # A changed password invalidates the key a configured discovery server
         # was provisioned with; point the user at the new line before closing.

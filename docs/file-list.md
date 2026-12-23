@@ -36,7 +36,7 @@ into it.
 
 **Move to trash** in the right-click menu removes the entry through the app's own
 trash on every platform. One confirmation covers the whole selection, the bytes
-are kept on this device (30 days by default, **Settings → Sync**), and the
+are kept on this device (30 days by default, **Shares → Sync**), and the
 removal propagates like any other deletion. **Sync → Trash…** lists what this
 device removed and puts a file back, which returns it to every device at the
 next sync. A row the sync is transferring at that moment is skipped.
@@ -187,6 +187,6 @@ turning a policy off, not just this file.
 Two cases are not possible from the menu:
 
 - while a sync is **running** the entry is disabled — stop it first;
-- an entry excluded by **Ignore on this device only** (Settings → Sync) or
+- an entry excluded by **Ignore on this device only** (Shares → Sync) or
   belonging to the sync engine (`.hsyncignore` itself, an in-progress `.part`)
   cannot be included from here; the tooltip says where it can be changed.

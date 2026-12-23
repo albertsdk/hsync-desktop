@@ -90,23 +90,24 @@ def load_secret(key: str, default: str = "", settings: SettingsLike | None = Non
     return resolve_secret(str(store.value(key, "", str)), default)
 
 
-def store_secret(key: str, value: str, settings: SettingsLike | None = None) -> None:
-    """Persist *value* under *key* in the credential store.
+def store_secret(key: str, value: str, settings: SettingsLike, *, account: str) -> None:
+    """Persist *value* in *account*'s credential-store entry, referenced from *key*.
 
-    An empty value withdraws both the credential-store entry and the settings
-    value, so clearing a key in the UI never leaves a stale secret behind.
+    The account names the owner of the secret (a share's own entry, or the
+    wizard draft's), so two owners never write the same entry. An empty value
+    withdraws both the credential-store entry and the settings value, so
+    clearing a key in the UI never leaves a stale secret behind.
 
     Raises:
         CredentialStoreUnavailable: no backend stored the secret; the settings
             keep their previous value.
     """
-    store = settings if settings is not None else _settings()
     if not value:
-        drop_credential(key)
-        store.setValue(key, "")
+        drop_credential(account)
+        settings.setValue(key, "")
         return
-    put_credential(key, value)
-    store.setValue(key, credential_ref(key))
+    put_credential(account, value)
+    settings.setValue(key, credential_ref(account))
 
 
 def put_credential(account: str, value: str) -> None:

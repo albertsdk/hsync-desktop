@@ -15,46 +15,51 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QLineEdit
 
-import hsync_desktop.settings.dialog as dialog_mod
+import hsync_desktop.settings.share_editor as dialog_mod
 from hsync_desktop.crypto import store_secret
 from hsync_desktop.i18n import tr
 from hsync_desktop.locales import de, en, es, fr, it, ja, nl, pl, pt, ru, zh
-from hsync_desktop.settings import SettingsDialog
 from hsync_desktop.settings.credential_dialogs import (
     GroupKeyDialog,
     resolve_group_key,
 )
 from hsync_desktop.widgets.text import escape_mnemonics
+from tests._helpers import TEST_SHARE_ID, make_share_editor
 
 ALL_MODULES = [en, it, de, fr, es, pt, zh, ru, nl, pl, ja]
 
 
 @pytest.fixture
 def dialog(qtbot, monkeypatch, tmp_path):
-    """A SettingsDialog backed by an isolated settings store."""
+    """A ShareEditor backed by an isolated settings store."""
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: settings)
-    dlg = SettingsDialog()
+    dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg
 
 
 @pytest.fixture
 def seeded_dialog(qtbot, monkeypatch, tmp_path):
-    """A SettingsDialog pre-seeded with a shared password + discovery server.
+    """A ShareEditor pre-seeded with a shared password + discovery server.
 
     The stored p2p secret sits in the (isolated) credential store, and the
-    dialog snapshots its derived key on load, so the password-change warning and
+    editor snapshots its derived key on load, so the password-change warning and
     the apply-time reminder can be exercised.
     """
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     settings.setValue("p2p/enabled", True)
-    store_secret("p2p/key", "shared-password-1234", settings=settings)
+    store_secret(
+        "p2p/key",
+        "shared-password-1234",
+        settings=settings,
+        account=f"shares/{TEST_SHARE_ID}/p2p/key",
+    )
     settings.setValue("p2p/key_mode", "passphrase")
     settings.setValue("p2p/rendezvous_server_endpoints", "rdv.example.net")
     settings.setValue("sync/bucket", "photos")
     monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: settings)
-    dlg = SettingsDialog()
+    dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg
 
@@ -123,7 +128,7 @@ class TestGroupKeyDialog:
         dlg = GroupKeyDialog(key, "photos")
         qtbot.addWidget(dlg)
 
-        # One single surface carries the secret: the read-only masked field now
+        # One single surface carries the secret: the read-only masked field
         # holds the whole provisioning line. The labels explain, never echo it.
         assert dlg._key_edit.echoMode() == QLineEdit.EchoMode.Password
         assert dlg._key_edit.text() == "photos=" + key
@@ -291,6 +296,14 @@ class TestPasswordChangeRendezvousReminder:
         assert not dlg._rdv_key_reminder_ack
 
 
+def _with_active_share(settings: QSettings, tmp_path) -> None:
+    """The credential prompts serve the active share: give the store one."""
+    from hsync_desktop.shares.store import ShareStore
+
+    settings.setValue("path/local", str(tmp_path / "team"))
+    ShareStore(settings).ensure_first_share()
+
+
 class TestP2PKeyDialogRendezvousReminder:
     def test_a_changed_key_with_a_discovery_server_reminds(self, qtbot, monkeypatch, tmp_path):
         import hsync_desktop.settings.credential_dialogs as cred_mod
@@ -299,6 +312,7 @@ class TestP2PKeyDialogRendezvousReminder:
         settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
         settings.setValue("p2p/rendezvous_server_endpoints", "rdv.example.net")
         settings.setValue("sync/bucket", "photos")
+        _with_active_share(settings, tmp_path)
         monkeypatch.setattr(cred_mod, "QSettings", lambda *a, **k: settings)
 
         dlg = P2PKeyDialog()
@@ -328,6 +342,7 @@ class TestP2PKeyDialogRendezvousReminder:
         from hsync_desktop.settings.credential_dialogs import P2PKeyDialog
 
         settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+        _with_active_share(settings, tmp_path)
         monkeypatch.setattr(cred_mod, "QSettings", lambda *a, **k: settings)
 
         dlg = P2PKeyDialog()
@@ -350,6 +365,7 @@ class TestCredentialPromptWithoutAStore:
         from hsync_desktop.settings.credential_dialogs import ApiKeyDialog
 
         settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+        _with_active_share(settings, tmp_path)
         monkeypatch.setattr(cred_mod, "QSettings", lambda *a, **k: settings)
         crypto._keyring.fail_on_write = True
         warned: list[str] = []

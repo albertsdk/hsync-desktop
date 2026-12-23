@@ -5,7 +5,7 @@
 
 The probe layer reports machine codes (``hsync_desktop/engine/probes.py``); this
 module turns them into the sentence the user reads, so the setup wizard and the
-Settings dialog phrase the same server answer identically.
+share editor phrase the same server answer identically.
 """
 
 from __future__ import annotations

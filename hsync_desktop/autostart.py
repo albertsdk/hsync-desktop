@@ -14,7 +14,7 @@ The generated entry always launches ``hsync-desktop --minimized`` so the app
 stays in the tray; a later manual launch is handled by the running instance's
 single-instance activation. ``is_enabled`` validates the stored command against
 the *current* installation and rewrites a stale entry (a channel switch leaves
-the previous launcher behind). Consumed by ``settings/dialog.py`` (the
+the previous launcher behind). Consumed by ``preferences/dialog.py`` (the
 Appearance toggle); nothing else imports it.
 """
 

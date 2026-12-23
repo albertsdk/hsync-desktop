@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""The Settings dialog scrolls tall pages and stays within the screen.
+"""The share editor scrolls tall pages and stays within the screen.
 
 A tall Advanced page must not force a tall, fixed window: every tab page scrolls,
 and ``finalize_size`` clamps the resizable dialog to the screen.
@@ -16,17 +16,17 @@ from PySide6.QtWidgets import QBoxLayout, QPushButton, QScrollArea, QWidget
 import hsync_desktop.i18n as i18n_module
 import hsync_desktop.settings.tab_builders as tab_builders
 from hsync_desktop.i18n import get_language, set_language
-from hsync_desktop.settings.dialog import _ADVANCED_TAB_INDEX, _CONNECTION_TAB_INDEX
+from hsync_desktop.settings.share_editor import _ADVANCED_TAB_INDEX, _CONNECTION_TAB_INDEX
+from tests._helpers import make_share_editor
 
 
 def _fresh_dialog(qtbot, monkeypatch, tmp_path):
-    """A SettingsDialog on an isolated store, for geometry that follows the font."""
-    import hsync_desktop.settings.dialog as dialog_mod
-    from hsync_desktop.settings import SettingsDialog
+    """A ShareEditor on an isolated store, for geometry that follows the font."""
+    import hsync_desktop.settings.share_editor as dialog_mod
 
     store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: store)
-    dlg = SettingsDialog()
+    dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg
 
@@ -104,9 +104,9 @@ class TestScreenClamp:
         assert dialog.height() <= int(self._AVAIL.height() * 0.9)
 
     def test_showing_advanced_still_fits_the_screen(self, monkeypatch, dialog):
-        dialog.show_advanced.setChecked(False)
+        dialog.set_show_advanced(False)
         self._clamp(monkeypatch, dialog, self._AVAIL)
-        dialog.show_advanced.setChecked(True)  # triggers the re-clamp
+        dialog.set_show_advanced(True)  # triggers the re-clamp
         assert dialog.height() <= int(self._AVAIL.height() * 0.9)
 
     def test_offscreen_guard_keeps_a_usable_size(self, monkeypatch, dialog):
@@ -118,13 +118,13 @@ class TestScreenClamp:
     def test_toggling_advanced_preserves_a_maximized_dialog(self, monkeypatch, dialog):
         monkeypatch.setattr(tab_builders, "_available_screen_size", lambda _dlg: self._AVAIL)
         dialog.setWindowState(Qt.WindowState.WindowMaximized)
-        dialog.show_advanced.setChecked(True)  # re-fit must not de-maximize
+        dialog.set_show_advanced(True)  # re-fit must not de-maximize
         assert dialog.isMaximized()
 
     def test_toggling_advanced_keeps_a_user_resized_geometry(self, monkeypatch, dialog):
         monkeypatch.setattr(tab_builders, "_available_screen_size", lambda _dlg: self._AVAIL)
         dialog.resize(1100, 900)
-        dialog.show_advanced.setChecked(True)  # re-fit must not shrink the window
+        dialog.set_show_advanced(True)  # re-fit must not shrink the window
         assert (dialog.width(), dialog.height()) == (1100, 900)
 
 
@@ -183,7 +183,7 @@ class TestContentWidth:
         """Both mode tabs fit their button pair in every locale.
 
         The pair is added as a spanning form row: the field column is only as
-        wide as the caption column leaves it, which used to clip the labels.
+        wide as the caption column leaves it, so the labels must not clip there.
         """
         monkeypatch.setattr(tab_builders, "_available_screen_size", lambda _dlg: QSize(4000, 4000))
         store = QSettings(str(tmp_path / "lang.ini"), QSettings.Format.IniFormat)
@@ -324,8 +324,8 @@ class TestActionRow:
     def test_the_pair_is_trailing_aligned_when_side_by_side(self, qtbot, monkeypatch):
         """The pair ends on the content's trailing edge, not under the captions.
 
-        Left-aligned under the caption column looked detached from the fields;
-        the lead stretch now holds it against the field/content edge. The stacked
+        Left-aligned under the caption column would look detached from the fields,
+        so the lead stretch holds it against the field/content edge. The stacked
         fallback keeps the buttons top-aligned instead of bottom-aligned.
         """
         from PySide6.QtWidgets import QSizePolicy
@@ -355,10 +355,10 @@ class TestActionRow:
 class TestEveryTabKeepsTheReadingColumn:
     """Every tab shares one measure; the rows adapt instead of the column.
 
-    The column used to take its content's size hint as a floor, so the tab whose
-    rows asked for more — a large system font, a long translation — stretched
-    towards the window edge while the others stayed centred, and the whole
-    dialog grew with it. Labels now wrap, lone buttons span both columns and a
+    The column never takes its content's size hint as a floor, else the tab whose
+    rows ask for more — a large system font, a long translation — would stretch
+    towards the window edge while the others stay centred, and the whole editor
+    would grow with it. Labels wrap, lone buttons span both columns and a
     pair that cannot fit side by side stacks (``form_helpers._ActionRow``); the
     one thing the measure still follows is an action button wider than it, which
     cannot wrap or elide (``tab_builders.fit_column_width``).
@@ -384,10 +384,10 @@ class TestEveryTabKeepsTheReadingColumn:
                 for lang in self._LOCALES:
                     set_language(lang)
                     dialog = _fresh_dialog(qtbot, monkeypatch, tmp_path)
-                    # The Advanced tab is hidden until the General tab's toggle is
+                    # The Advanced tab is hidden until *Show advanced options* is
                     # on, and ``set_current_tab`` falls back to the first visible
                     # tab: without this the loop would measure the Sync page twice.
-                    dialog.show_advanced.setChecked(True)
+                    dialog.set_show_advanced(True)
                     dialog.resize(1400, 900)
                     dialog.show()
                     qtbot.waitExposed(dialog)
@@ -460,10 +460,10 @@ class TestEveryTabKeepsTheReadingColumn:
 class TestColumnFitsAnUncuttableControl:
     """A button cannot wrap or elide, so the measure grows instead of clipping.
 
-    The Windows build runs with larger system metrics: at the default font the
-    Italian "show the deletion-risk warning again" needed 658 px inside the
-    612 px a 640 px column leaves. A longer label reproduces that geometry on
-    every platform, and every tab must keep the same, wider measure.
+    The Windows build runs with larger system metrics, where a translated action
+    label can need more than the 612 px a 640 px column leaves. A longer label
+    reproduces that geometry on every platform, and every tab must keep the
+    same, wider measure.
     """
 
     def test_a_long_action_button_widens_every_tab(self, qtbot, monkeypatch, tmp_path):
@@ -471,13 +471,13 @@ class TestColumnFitsAnUncuttableControl:
 
         monkeypatch.setattr(tab_builders, "_available_screen_size", lambda _dlg: QSize(4000, 4000))
         dialog = _fresh_dialog(qtbot, monkeypatch, tmp_path)
-        dialog.show_advanced.setChecked(True)
+        dialog.set_show_advanced(True)
         dialog.resize(1400, 900)
         dialog.show()
         qtbot.waitExposed(dialog)
 
-        button = dialog.btn_deletion_risk_reset
-        button.setText(" ".join([button.text()] * 4))
+        button = dialog.btn_reset_state
+        button.setText(" ".join([button.text()] * 10))
         qtbot.wait(10)
         tab_builders.finalize_size(dialog)
         qtbot.wait(10)
@@ -505,7 +505,7 @@ class TestPageNeverSqueezesRows:
 
     @staticmethod
     def _dialog(qtbot, monkeypatch, tmp_path):
-        """A SettingsDialog on an isolated store (no discovery server yet)."""
+        """A ShareEditor on an isolated store (no discovery server yet)."""
         return _fresh_dialog(qtbot, monkeypatch, tmp_path)
 
     @classmethod
@@ -517,7 +517,7 @@ class TestPageNeverSqueezesRows:
         qtbot.wait(10)
         # The advanced rows are the ones that fill the page; the Clock group is
         # visible either way here (it is advanced-only once a server is set).
-        dialog.show_advanced.setChecked(True)
+        dialog.set_show_advanced(True)
         qtbot.wait(10)
         # Force a viewport shorter than the content, so the scroll page is the
         # one that must grow (a tall dialog would just fit everything).

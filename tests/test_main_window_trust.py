@@ -392,3 +392,46 @@ class TestAuthErrorPrompt:
         monkeypatch.setattr(window, "_reset_ui_stopped", lambda: None)
         window._on_auth_error("first")
         assert opened == [1]  # the nested call was ignored while the prompt was open
+
+
+class TestCredentialPromptsOwner:
+    """The startup credential prompts store the secret under the active share."""
+
+    @pytest.fixture
+    def active_share(self, monkeypatch, settings, tmp_path):
+        import hsync_desktop.settings.credential_dialogs as dialogs
+        from hsync_desktop.shares import ShareStore
+
+        monkeypatch.setattr(dialogs, "QSettings", lambda *a, **k: settings)
+        settings.setValue("path/local", str(tmp_path / "team"))
+        store = ShareStore(settings)
+        store.ensure_first_share()
+        return store.active_id()
+
+    def test_the_api_key_prompt_writes_the_share_account(self, qtbot, settings, active_share):
+        import hsync_desktop.crypto as crypto
+        from hsync_desktop.settings.credential_dialogs import ApiKeyDialog
+
+        dlg = ApiKeyDialog()
+        qtbot.addWidget(dlg)
+        dlg._store_secret("api-secret")
+
+        account = f"shares/{active_share}/connection/api_key"
+        assert settings.value("connection/api_key") == f"keyring::{account}"
+        assert crypto._keyring.entries[("hsync-desktop", account)] == "api-secret"
+        assert ("hsync-desktop", "connection/api_key") not in crypto._keyring.entries
+
+    def test_the_password_prompt_writes_the_share_account(
+        self, qtbot, settings, active_share, monkeypatch
+    ):
+        import hsync_desktop.crypto as crypto
+        from hsync_desktop.settings.credential_dialogs import P2PKeyDialog
+
+        dlg = P2PKeyDialog()
+        qtbot.addWidget(dlg)
+        monkeypatch.setattr(dlg, "_maybe_remind_rdv_key_update", lambda _key: None)
+        dlg._store_secret("correct horse battery staple")
+
+        account = f"shares/{active_share}/p2p/key"
+        assert settings.value("p2p/key") == f"keyring::{account}"
+        assert ("hsync-desktop", "p2p/key") not in crypto._keyring.entries

@@ -30,6 +30,7 @@ from hsync_desktop.settings import (
     SETTINGS_APP,
     SETTINGS_ORG,
 )
+from hsync_desktop.settings.tab_indices import _SYNC_TAB_INDEX
 from hsync_desktop.sync_stamp import SyncStamp, format_absolute, save_stamp
 from hsync_desktop.themes import (
     COLOR_CONNECTED,
@@ -2282,12 +2283,12 @@ class EventsMixin:
         msg.setText(tr("notif.path_not_found_msg").replace("{path}", path))
         msg.setStandardButtons(QMessageBox.StandardButton.Open | QMessageBox.StandardButton.Close)
         open_btn = msg.button(QMessageBox.StandardButton.Open)
-        open_btn.setText(tr("menu.settings"))
+        open_btn.setText(tr("shares.share_settings"))
         close_btn = msg.button(QMessageBox.StandardButton.Close)
         close_btn.setText(tr("action.close"))
         msg.setDefaultButton(QMessageBox.StandardButton.Open)
         if msg.exec() == QMessageBox.StandardButton.Open:
-            self._open_settings(initial_tab=0)
+            self._open_shares(page=_SYNC_TAB_INDEX)
 
 
 def _inventory_counts(meta: dict | None) -> tuple[int, int] | None:

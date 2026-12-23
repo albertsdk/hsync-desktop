@@ -3,7 +3,7 @@
 
 """The warning shown when the OS credential store refuses a secret.
 
-Consumers: ``hsync_desktop/settings/dialog.py``,
+Consumers: ``hsync_desktop/settings/share_editor.py``,
 ``hsync_desktop/settings/credential_dialogs.py`` and
 ``hsync_desktop/wizard/dialog.py``: every place that saves a secret.
 """

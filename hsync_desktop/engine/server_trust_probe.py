@@ -3,7 +3,7 @@
 
 """Secure TLS resolution for the authenticated bucket probe.
 
-The Settings dialog and the setup wizard send the API key to ``/api/v1``
+The share editor and the setup wizard send the API key to ``/api/v1``
 resources, so the connection must be CA-verified or pinned to the server's
 certificate: an unverified context would leak the key to a man-in-the-middle.
 
@@ -168,7 +168,7 @@ def pin_observed_fingerprint(binary: str | None, base_url: str, fingerprint: str
     The caller uses it after a probe that resolved the trust and then passed, so a
     settings change only remembers an identity that was really reached and
     authorised — a failed check leaves the store untouched. Consumers:
-    ``hsync_desktop/settings/dialog.py`` (the bucket check and the share creation).
+    ``hsync_desktop/settings/share_editor.py`` (the bucket check and the share creation).
     """
     if not fingerprint:
         return False

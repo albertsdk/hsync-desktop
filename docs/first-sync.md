@@ -45,7 +45,7 @@ that does not exist, a file, or a system root is refused.
 
 The fields depend on your choice in step 2:
 
-- **Back up** / **Share** — the server address, the API key and the share name.
+- **Back up** / **Share** — the server address, the API key and the **Share ID**.
   Press **Test connection** once the address and key are in.
 - **Same network** — a group name and a generated password.
 - **From anywhere** — the group, the password and the address of a search server
@@ -65,7 +65,7 @@ login; **Skip** keeps the defaults.
 Check the summary (passwords are masked) and the verification result, use
 **Edit** to change any step, then press **Finish setup**.
 
-For a device-to-device setup, the success screen shows the **share name**,
+For a device-to-device setup, the success screen shows the **Share ID**,
 **group name** and **shared password** under *Use these details on another device
 to connect it to this one*. Copy those three values into the same fields on your
 other computer.

@@ -15,6 +15,7 @@ from hsync_desktop.widgets.rendezvous_suggestions import (
     merge_rendezvous_endpoints,
     refresh_suggestions_tooltip,
 )
+from tests._helpers import make_share_editor
 
 
 class TestMerge:
@@ -142,14 +143,13 @@ class TestConsumers:
         monkeypatch.setattr(suggestions_mod, "find_hsync_binary", lambda: "/fake/hsync")
 
     def test_settings_field(self, qtbot, monkeypatch, settings):
-        from hsync_desktop.settings import SettingsDialog
         from tests._helpers import _patch_settings_qsettings
 
         self._trust_rdv(monkeypatch)
         settings.setValue("p2p/enabled", True)
         settings.setValue("p2p/rendezvous_server_endpoints", "a.example.net")
         _patch_settings_qsettings(monkeypatch, settings)
-        dlg = SettingsDialog()
+        dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
         model = dlg.p2p_rendezvous.completer().model()
 

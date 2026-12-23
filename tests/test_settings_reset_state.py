@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Tests for the "Reset sync state" button in the Settings dialog.
+"""Tests for the "Reset sync state" button of the share editor.
 
-The dialog only *asks* for the reset (it sets ``reset_state_folder`` and closes);
-the MainWindow runs the client command. These tests cover the request itself,
-the confirmation gate and the capability/sync-state gating.
+The editor only *asks* for the reset (``reset_requested`` carries the folder)
+and stays open; the main window runs the client command. These tests cover the
+request itself, the confirmation gate and the capability/sync-state gating.
 """
 
 from __future__ import annotations
@@ -14,9 +14,9 @@ import pytest
 from PySide6.QtWidgets import QDialog, QMessageBox
 
 from hsync_desktop.i18n import tr
-from hsync_desktop.settings.dialog import SettingsDialog
 from hsync_desktop.settings.reset_state_dialog import ResetStateDialog
 from hsync_desktop.settings.tab_indices import _ADVANCED_TAB_INDEX
+from tests._helpers import _capture, make_share_editor
 
 
 def _answer(monkeypatch, *, accepted: bool) -> None:
@@ -30,7 +30,7 @@ def _isolated_settings(monkeypatch, tmp_path):
     """Keep the reset flow's ``save()`` off the real user settings store."""
     from PySide6.QtCore import QSettings
 
-    from hsync_desktop.settings import dialog as dialog_mod
+    from hsync_desktop.settings import share_editor as dialog_mod
 
     store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: store)
@@ -52,20 +52,22 @@ class TestRequest:
         warned: list[str] = []
         monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a: warned.append(a[2])))
         dialog.shared_path.setText("")
+        requests = _capture(dialog.reset_requested)
 
         dialog._on_reset_state()
 
-        assert dialog.reset_state_folder == ""
+        assert requests == []
         assert warned == [tr("settings.reset_state.no_folder")]
 
-    def test_confirm_requests_a_reset_and_accepts(self, dialog, monkeypatch):
+    def test_confirm_requests_a_reset_and_stays_open(self, dialog, monkeypatch):
         _answer(monkeypatch, accepted=True)
         dialog.shared_path.setText("/data/photos")
+        requests = _capture(dialog.reset_requested)
 
         dialog._on_reset_state()
 
-        assert dialog.reset_state_folder == "/data/photos"
-        assert dialog.result() == SettingsDialog.DialogCode.Accepted
+        assert requests == [("/data/photos",)]
+        assert not dialog._closing
 
     def test_confirm_keeps_the_session_edits(self, dialog, monkeypatch, settings):
         """Every edit is already stored: the reset only carries the request."""
@@ -73,28 +75,21 @@ class TestRequest:
         dialog.shared_path.setText("/data/photos")
         assert dialog._applier is not None
         dialog._applier.flush()
+        requests = _capture(dialog.reset_requested)
 
         dialog._on_reset_state()
 
         assert settings.value("path/local", "", str) == "/data/photos"
-        assert dialog.reset_state_folder == "/data/photos"
+        assert requests == [("/data/photos",)]
 
-    def test_cancel_keeps_the_dialog_open(self, dialog, monkeypatch):
+    def test_cancel_requests_nothing(self, dialog, monkeypatch):
         _answer(monkeypatch, accepted=False)
         dialog.shared_path.setText("/data/photos")
+        requests = _capture(dialog.reset_requested)
 
         dialog._on_reset_state()
 
-        assert dialog.reset_state_folder == ""
-        assert dialog.result() != SettingsDialog.DialogCode.Accepted
-
-    def test_dismissed_dialog_changes_nothing(self, dialog, monkeypatch):
-        _answer(monkeypatch, accepted=False)
-        dialog.shared_path.setText("/data/photos")
-
-        dialog._on_reset_state()
-
-        assert dialog.reset_state_folder == ""
+        assert requests == []
 
     def test_default_button_is_cancel(self, dialog, monkeypatch):
         captured: list[ResetStateDialog] = []
@@ -167,14 +162,14 @@ class TestGating:
     def _dialog(qtbot, monkeypatch, *, supported: bool):
         from hsync_common.protocol.capabilities import build_capabilities
 
-        from hsync_desktop.settings import dialog as dialog_mod
+        from hsync_desktop.settings import share_editor as dialog_mod
 
         subcommands = ["p2p", "state"] if supported else ["p2p"]
         doc = build_capabilities(
             app_version="1.0.0", subcommands=subcommands, cli_options_by_subcommand={}
         )
         monkeypatch.setattr(dialog_mod, "get_binary_capabilities_cached", lambda: doc)
-        dlg = SettingsDialog()
+        dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
         return dlg
 

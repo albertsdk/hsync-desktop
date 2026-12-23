@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-import hsync_desktop.settings.dialog as settings_dialog
+import hsync_desktop.settings.share_editor as settings_dialog
 from hsync_desktop.engine import ProbeOutcome, ShareTrust
 from hsync_desktop.i18n import tr
 from hsync_desktop.probe_messages import probe_reason_text

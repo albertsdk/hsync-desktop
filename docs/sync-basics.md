@@ -22,7 +22,7 @@ brings the existing window forward.
 
 Run `hsync-desktop --minimized` to start straight into the tray (with no tray
 available it shows the window instead). Enable **Launch at login** in
-**Settings → General** to do this automatically.
+**Preferences → General** to do this automatically.
 
 ## Start a sync
 
@@ -50,7 +50,7 @@ The first time you start a sync, the app shows a liability disclaimer: choose
 **Don't show this message again** to stop asking; it appears again only when the
 text changes.
 
-With **Apply changes that delete nothing** (Settings → Sync, on by default) a
+With **Apply changes that delete nothing** (Shares → Sync, on by default) a
 plan that transfers or renames files but deletes nothing is applied without the
 dialog. The first plan of the installation is always shown, a plan with any
 deletion still asks, and **Compare** always shows the plan.
@@ -72,16 +72,16 @@ a crash): it is listed so you know it existed, and Restore stays disabled.
 Above the list the dialog states what the trash holds and the limit it counts
 against (*Store: 120 MB of 4 GB, 8 files*); the limit is shared by every share.
 
-**Simulation mode** (Settings → Sync) turns the run into a preview: it stops at
+**Simulation mode** (Shares → Sync) turns the run into a preview: it stops at
 the summary and transfers or deletes nothing. While it is on, the main window
 shows a **Simulation — no changes** badge next to the connection status, the
 title bar ends with **— Simulation**, and every run opens with
 `--- Simulation: no changes will be applied ---` in the log. The summary
 dialog's only action is **Close**.
 
-With **Never delete files on this device** selected (Settings → Sync →
-Deletions) the status bar shows a **Deletions kept** badge. Click it (or open
-Settings) to switch to **Apply deletions**; the change is confirmed first. See
+With **Never delete files on this device** selected (Shares → Sync →
+Deletions) the status bar shows a **Deletions kept** badge. Click it (or open the
+share's **Sync** tab in **Shares**) to switch to **Apply deletions**; the change is confirmed first. See
 [Choose what happens to deleted files](choose-deletion-policy.md).
 
 ## Compare
@@ -129,7 +129,7 @@ Mode the plan is only ever shown.
 
 ## Watch progress
 
-- The action bar shows the **share name** next to the folder icon; click it to
+- The action bar shows the **share label** next to the folder icon; click it to
   open the shared folder in your file manager, and hover it to see the local
   path.
 - A file you are receiving appears in the list while it is still being written,
@@ -189,11 +189,11 @@ nothing is lost; the log names the file. See the client's
 | `Shift+F9`, `Ctrl+.` | Stop |
 | `F5`, `Ctrl+Shift+P` | Compare: show what a sync would do, without applying it |
 | `Ctrl+F` | Search this folder and its subfolders by name or path (`Esc` clears and closes it) |
-| `Ctrl+,` | Settings |
+| `Ctrl+,` | Preferences (Settings on Windows; `Ctrl+Shift+,` for **Configure HSYNC…** on KDE Plasma) |
 | `F1` | Documentation |
-| `Ctrl+Q` | Quit |
+| `Ctrl+Q` | Quit (no shortcut on Windows, where **File → Exit** closes the app) |
 
-On macOS `Cmd` replaces `Ctrl` (`Cmd+,` for Settings, `Cmd+.` to stop, `Cmd+Q`
+On macOS `Cmd` replaces `Ctrl` (`Cmd+,` for Settings… in the application menu, `Cmd+.` to stop, `Cmd+Q`
 to quit). Where the function keys control brightness and volume, use the `Cmd`
 chords or hold `Fn`. The file actions follow Finder there:
 

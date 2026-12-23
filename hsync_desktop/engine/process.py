@@ -545,6 +545,9 @@ class HsyncEngine(QObject):
     # ``kill()``: the engine declared the run stopped itself. The window restores
     # its stopped UI and warns instead of staying on "Stopping…" forever.
     stop_timeout = Signal()
+    # ``is_running`` changed: emitted wherever the run state flips (start, the
+    # process end, the stop timeout), so a view can follow it live.
+    running_changed = Signal(bool)
     # The process exited before it reported readiness (exit code, captured
     # stdout/stderr tail). A config error exits *normally* with a non-zero code,
     # so ``process_finished`` alone cannot tell it apart from a clean stop.
@@ -667,6 +670,12 @@ class HsyncEngine(QObject):
     @property
     def is_running(self) -> bool:
         return self._running
+
+    def _set_running(self, running: bool) -> None:
+        if running == self._running:
+            return
+        self._running = running
+        self.running_changed.emit(running)
 
     @property
     def is_master(self) -> bool:
@@ -881,7 +890,7 @@ class HsyncEngine(QObject):
             self._open_events_channel(events_read_fd)
 
         self._process = proc
-        self._running = True
+        self._set_running(True)
         return True
 
     def request_stop(self) -> None:
@@ -988,7 +997,7 @@ class HsyncEngine(QObject):
         abandoned = self._process
         self._process = None
         self._detach_abandoned_process(abandoned)
-        self._running = False
+        self._set_running(False)
         self._stopping = False
         self._set_status("disconnected")
         self.stop_timeout.emit()
@@ -1110,7 +1119,7 @@ class HsyncEngine(QObject):
 
     @Slot(int, QProcess.ExitStatus)
     def _on_finished(self, exit_code: int, exit_status: QProcess.ExitStatus) -> None:
-        self._running = False
+        self._set_running(False)
         self._stop_grace_timer.stop()
         self._stop_safety_timer.stop()
         self._close_events_channel()

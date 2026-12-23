@@ -44,11 +44,11 @@ from hsync_desktop.fonts import (
 )
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import HEADER_ICON_PX, icon
+from hsync_desktop.preferences import PreferencesDialog
 from hsync_desktop.settings import (
     SETTINGS_APP,
     SETTINGS_ORG,
     InvalidSubdirFilter,
-    SettingsDialog,
     are_notifications_enabled,
     build_hsync_args,
     get_deletion_policy,
@@ -111,9 +111,9 @@ def _accepted_disclaimer_version(settings: QSettings) -> int:
 
 
 class StartMixin:
-    # Open settings dialog, if any (re-declared here so the mixin typing agrees
+    # Open Preferences window, if any (re-declared so the mixin typing agrees
     # with MainWindow.__init__).
-    _settings_dialog: SettingsDialog | None
+    _preferences_dialog: PreferencesDialog | None
     # Open setup wizard, if any (re-declared so the mixin typing agrees with
     # MainWindow.__init__).
     _setup_wizard: SetupWizard | None
@@ -571,7 +571,7 @@ class StartMixin:
 
         A subfolder filter saved by an older version (absolute, ``..``, or a drive
         letter) is rejected when the arguments are built; raising out of a run
-        callback would show a traceback instead of the message the Settings dialog
+        callback would show a traceback instead of the message the share editor
         already uses, so the caller aborts the run instead.
         """
         try:
@@ -882,50 +882,38 @@ class StartMixin:
             self._render_sync_stamp()
             self._file_panel.load_local_files(path)
 
-    def _open_settings(self, initial_tab: int | None = None) -> None:
-        if getattr(self, "_temporary_session", None) is not None:
-            self._show_info_banner(
-                tr("temporary.locked.settings"),
-                kind="warning",
-                title=tr("temporary.menu.title"),
-            )
+    def _open_preferences(self) -> None:
+        """Show the Preferences window, raising the open instance."""
+        dlg = self._preferences_dialog
+        if dlg is None:
+            dlg = PreferencesDialog(self)
+            dlg.preferences_applied.connect(self._on_preferences_applied)
+            dlg.finished.connect(lambda _result, d=dlg: self._forget_preferences_dialog(d))
+            self._preferences_dialog = dlg
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+
+    def _forget_preferences_dialog(self, dlg: PreferencesDialog) -> None:
+        if self._preferences_dialog is dlg:
+            self._preferences_dialog = None
+        dlg.deleteLater()
+
+    @Slot(str)
+    def _on_preferences_applied(self, area: str) -> None:
+        """Re-apply what a stored preference affects (never the active share)."""
+        if area == "network":
+            self._push_bandwidth_limits()
             return
-        if self._settings_dialog is not None:
-            if isinstance(initial_tab, int) and not isinstance(initial_tab, bool):
-                self._settings_dialog.set_current_tab(initial_tab)
-            self._settings_dialog.raise_()
-            self._settings_dialog.activateWindow()
-            return
-        dlg = SettingsDialog(
-            self,
-            folder_in_use=self._folder_is_taken,
-            p2p_bucket_in_use=self._p2p_bucket_is_taken,
-            engine_running=lambda: self._engine.is_running,
-            applied_ntp_hosts=lambda: self._engine.ntp_hosts_applied,
-        )
-        self._settings_dialog = dlg
-        try:
-            # Disable connection-critical settings while sync is running
-            dlg.set_connection_active(self._engine.is_running)
-            # The dialog applies every change as it is made, so the window
-            # follows it live instead of waiting for an accepted result: how the
-            # modal is closed (title bar, Esc) says nothing about what was saved.
-            dlg.settings_applied.connect(self._on_settings_applied)
-            # initial_tab may receive a bool from Qt signal triggered(bool) — ignore that
-            if isinstance(initial_tab, int) and not isinstance(initial_tab, bool):
-                dlg.set_current_tab(initial_tab)
-            dlg.exec()
-        finally:
-            self._settings_dialog = None
-        # The dialog only *asks* for the reset; the window owns the engine and
-        # performs the call once the modal is gone (the log shows the outcome).
-        reset_folder = dlg.reset_state_folder
-        if reset_folder:
-            self._reset_sync_state(reset_folder)
+        self._apply_app_preferences()
+        if area == "appearance" and self._shares_dialog is not None:
+            editor = self._shares_dialog.editor
+            if editor is not None:
+                editor.refresh_tooltips()
 
     @Slot(str)
     def _on_settings_applied(self, _area: str) -> None:
-        """Re-apply what a saved Settings change affects, while it is open.
+        """Re-apply what a change stored on the active share affects.
 
         One refresh path for every area: ``_apply_settings_changes`` is
         idempotent, and a change that only stored a cadence costs one cheap pass
@@ -934,13 +922,12 @@ class StartMixin:
         self._apply_settings_changes()
 
     def _reset_sync_state(self, folder: str) -> None:
-        """Forget *folder*'s client-side sync state (Settings → Sync → Advanced).
+        """Forget *folder*'s client-side sync state (Shares → Advanced → Maintenance).
 
-        The client takes the folder's instance lock, so a running sync makes the
-        command refuse; the button is disabled in that state and this guard only
-        covers a race.
+        Refused only while that folder syncs (the active share's sync runs);
+        the client's instance lock guards any other race.
         """
-        if self._engine.is_running:
+        if self._engine.is_running and folder == self._local_path:
             QMessageBox.warning(
                 dialog_parent(self),
                 tr("settings.reset_state.title"),
@@ -988,11 +975,49 @@ class StartMixin:
             menu.setFont(font)
 
     def _apply_settings_changes(self) -> None:
-        """Re-apply settings that changed on disk (Settings dialog or wizard).
+        """Re-apply settings that changed on disk (Shares editor or wizard).
 
-        One refresh path so both the Settings dialog and the setup wizard
-        converge: theme/icons/notifications/log visibility plus the local path
-        reload and the path display.
+        One refresh path every writer of the active share converges on: the
+        application preferences, then the local path reload, the share record
+        and the path display.
+        """
+        self._apply_app_preferences()
+        # The Simulation Mode badge/title/tray and the backup-policy badge
+        # follow the saved settings too.
+        self._refresh_simulation_state()
+        self._refresh_deletion_badge()
+        # Reload path in case it changed in settings
+        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        new_path = str(s.value("path/local", "", str))
+        if new_path != self._local_path:
+            self._set_path(new_path)
+            if new_path:
+                self._load_local_files(new_path)
+        # Every writer of the flat keys lands here: adopt them
+        # into the active share's record before rebuilding the header, because the
+        # share name and its tooltip are rendered from that record (adopting after
+        # would leave them showing the values from before the edit).
+        conflict = self._share_store.sync_from_flat()
+        if conflict is not None:
+            # Only a direct write can reach this: every entry point refuses a
+            # folder another share claims, so the share kept its own folder and
+            # the log names the claim that was discarded.
+            self._append_desktop_log(
+                "WARNING",
+                f"[SHARE] {tr('shares.error.folder_duplicate')} ({conflict.name})",
+            )
+        self._sync_shares_button()
+        # Refresh path display (settings may have changed p2p/server/direction)
+        self._update_path_display()
+        # The presence title follows the mode (devices vs connected members).
+        self._update_peers_label_title()
+        self._adopt_log_share()
+
+    def _apply_app_preferences(self) -> None:
+        """Re-apply the application preferences: theme, fonts, notifications, log.
+
+        Nothing here reads the active share, so a temporary session (whose
+        folder is not the flat ``path/local``) keeps its own folder on screen.
         """
         app = QApplication.instance()
         if app:
@@ -1016,36 +1041,6 @@ class StartMixin:
             self._notifier.enabled = are_notifications_enabled()
             self._notifier.categories = get_enabled_notification_categories()
         self._apply_log_visibility()
-        # The Simulation Mode badge/title/tray and the backup-policy badge
-        # follow the saved settings too.
-        self._refresh_simulation_state()
-        self._refresh_deletion_badge()
-        # Reload path in case it changed in settings
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        new_path = str(s.value("path/local", "", str))
-        if new_path != self._local_path:
-            self._set_path(new_path)
-            if new_path:
-                self._load_local_files(new_path)
-        # The Settings dialog and the wizard both land here: adopt the flat keys
-        # into the active share's record before rebuilding the header, because the
-        # share name and its tooltip are rendered from that record (adopting after
-        # would leave them showing the values from before the edit).
-        conflict = self._share_store.sync_from_flat()
-        if conflict is not None:
-            # Only a direct write can reach this: every entry point refuses a
-            # folder another share claims, so the share kept its own folder and
-            # the log names the claim that was discarded.
-            self._append_desktop_log(
-                "WARNING",
-                f"[SHARE] {tr('shares.error.folder_duplicate')} ({conflict.name})",
-            )
-        self._sync_shares_button()
-        # Refresh path display (settings may have changed p2p/server/direction)
-        self._update_path_display()
-        # The presence title follows the mode (devices vs connected members).
-        self._update_peers_label_title()
-        self._adopt_log_share()
 
     def _open_setup_wizard(self) -> None:
         """Open the guided setup wizard (stop a running sync first)."""
@@ -1060,6 +1055,9 @@ class StartMixin:
             # The wizard may start the engine right after, so the child must
             # really be gone: this path waits instead of showing "Stopping…".
             self._engine.stop_and_wait()
+        # The wizard writes the active share's flat keys: an open editor stores
+        # its pending values first and is rebuilt from what the wizard leaves.
+        self._commit_shares_editor()
         capability_problem = getattr(self, "_temporary_capability_problem", None)
         reason = capability_problem() if callable(capability_problem) else ""
         dlg = SetupWizard(
@@ -1074,6 +1072,7 @@ class StartMixin:
             dlg.exec()
         finally:
             self._setup_wizard = None
+            self._rebuild_shares_editor()
         if dlg.temporary_requested:
             if self._run_temporary_create(back_to_setup=True):
                 self._open_setup_wizard()

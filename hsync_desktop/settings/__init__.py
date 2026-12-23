@@ -4,7 +4,7 @@
 """
 Settings module for HSYNC Desktop.
 
-Provides settings dialog, validators, and CLI argument builder.
+Provides the share editor, validators, and CLI argument builder.
 """
 
 from hsync_desktop.settings.cli_args import (
@@ -35,7 +35,7 @@ from hsync_desktop.settings.cli_args import (
     trash_retention_days,
 )
 from hsync_desktop.settings.credential_dialogs import ApiKeyDialog, P2PKeyDialog
-from hsync_desktop.settings.dialog import SettingsDialog
+from hsync_desktop.settings.share_editor import ShareEditor
 
 __all__ = [
     "SETTINGS_APP",
@@ -43,7 +43,7 @@ __all__ = [
     "ApiKeyDialog",
     "InvalidSubdirFilter",
     "P2PKeyDialog",
-    "SettingsDialog",
+    "ShareEditor",
     "are_notifications_enabled",
     "build_hsync_args",
     "build_selection_args",

@@ -4,7 +4,7 @@ The **Setup wizard** configures HSYNC Desktop for one of four persistent use
 cases in four steps. A separate **Temporary sharing** card starts a one-off
 session instead (see [Share a folder temporarily](temporary-sharing.md)). For
 the guided path see [Your first sync](first-sync.md); [Configuration](configuration.md)
-links the guide of every Settings page.
+links the guide of every share tab and of the preferences.
 
 ## When it opens
 
@@ -48,7 +48,7 @@ a file, or a system root is refused.
 
 The fields depend on the purpose:
 
-- *Back up* / *Share* — server address, API key, share name. *Share* also has a
+- *Back up* / *Share* — server address, API key, **Share ID**. *Share* also has a
   **Sync direction** choice, and a missing share can be created with **Create the
   share on the server**. **Test connection** becomes available once the address
   and key are entered; its result appears below the button.
@@ -59,7 +59,7 @@ The fields depend on the purpose:
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
 
 For the two device-to-device setups, **Receive only (from other devices)** turns
-this device into a receiver; it is the same **Sync direction** as in Settings.
+this device into a receiver; it is the same **Sync direction** as on a share's **Sync** tab in **Shares**.
 
 An optional block sets real-time sync, start with the app and launch at login;
 **Skip** keeps the defaults.
@@ -73,7 +73,7 @@ to change any step, then **Finish setup**.
 
 ## After finishing
 
-For Direct mode setups the success screen shows the share name, group name and
+For Direct mode setups the success screen shows the Share ID, group name and
 shared password under *Use these details on another device to connect it to this
 one*. Enter the same values in the Connection step of your other devices; the
 invite can be copied with one click.
@@ -90,7 +90,7 @@ servers & devices**.
 ## Changing things later
 
 Reopen the wizard any time (it pre-fills your current configuration) or use
-**Settings** for every advanced option. If you close the wizard before finishing,
+**File → Shares…** for every advanced option of the share. If you close the wizard before finishing,
 it reopens at the step you had reached. **Do this later** is offered only on the
 first step, while no folder is configured.
 

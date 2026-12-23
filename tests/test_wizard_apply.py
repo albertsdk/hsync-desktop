@@ -8,7 +8,9 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import QSettings
 
+import hsync_desktop.crypto as crypto
 import hsync_desktop.wizard.apply as apply_mod
+from hsync_desktop.shares import BOOK_KEY, ShareStore
 from hsync_desktop.wizard.apply import apply_draft
 from hsync_desktop.wizard.model import WizardDraft, WizardMode
 
@@ -53,7 +55,8 @@ class TestServerModeMapping:
         assert store.value("connection/server_url") == "https://host.example.com:9753"
         # The secret lives in the credential store; settings keep only the
         # reference, so a copied profile carries no usable key.
-        assert store.value("connection/api_key") == "keyring::connection/api_key"
+        share_id = ShareStore(store).active_id()
+        assert store.value("connection/api_key") == f"keyring::shares/{share_id}/connection/api_key"
         assert store.value("sync/direction") == "upload-only"
         assert store.value("sync/deletion_policy") == "keep"
         assert store.value("appearance/start_at_login", False, bool) is True
@@ -89,7 +92,8 @@ class TestP2pModeMapping:
         apply_draft(store, draft)
         assert store.value("p2p/enabled", False, bool) is True
         assert store.value("p2p/group") == "grp"
-        assert store.value("p2p/key") == "keyring::p2p/key"
+        share_id = ShareStore(store).active_id()
+        assert store.value("p2p/key") == f"keyring::shares/{share_id}/p2p/key"
         assert store.value("p2p/key_mode") == "passphrase"
         assert store.value("p2p/rendezvous_server_endpoints", "x", str) == ""
         assert store.value("p2p/rendezvous_server_trust") == "ask"
@@ -187,3 +191,46 @@ class TestTrustPinning:
     def test_skip_pinning(self, store, monkeypatch):
         monkeypatch.setattr(apply_mod, "find_hsync_binary", lambda: None)
         assert apply_draft(store, self._draft(), pin=False).pin_error == ""
+
+
+class TestSecretOwner:
+    """The wizard stores its secret under the share that owns it."""
+
+    def _draft(self):
+        return WizardDraft(
+            mode=WizardMode.LAN_SYNC,
+            local_path="/data",
+            bucket="data",
+            p2p_group="grp",
+            p2p_key="pw",
+        )
+
+    def test_a_fresh_install_stores_the_secret_under_share_one(self, store):
+        apply_draft(store, self._draft())
+
+        shares = ShareStore(store)
+        share_id = shares.active_id()
+        assert [share.id for share in shares.shares()] == [share_id]
+        entries = crypto._keyring.entries
+        assert entries[("hsync-desktop", f"shares/{share_id}/p2p/key")] == "pw"
+        assert ("hsync-desktop", "p2p/key") not in entries
+        assert ("hsync-desktop", "connection/api_key") not in entries
+
+    def test_a_configured_install_writes_the_active_share_account(self, store):
+        apply_draft(store, self._draft())
+        share_id = ShareStore(store).active_id()
+
+        apply_draft(store, self._draft())
+
+        assert ShareStore(store).active_id() == share_id
+        assert store.value("p2p/key") == f"keyring::shares/{share_id}/p2p/key"
+
+    def test_a_refused_secret_leaves_no_share_and_no_flat_key(self, store):
+        crypto._keyring.fail_on_write = True
+
+        with pytest.raises(crypto.CredentialStoreUnavailable):
+            apply_draft(store, self._draft())
+
+        assert not store.contains(BOOK_KEY)
+        assert not store.contains("path/local")
+        assert not store.contains("p2p/key")

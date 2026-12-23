@@ -11,6 +11,7 @@ each entry point (the mapping is otherwise only visible in the source).
 from __future__ import annotations
 
 import pytest
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QLabel
 
 from hsync_desktop import docs_links
@@ -89,7 +90,7 @@ def test_the_wizard_connection_step_links_to_the_connection_guide():
 
 
 class _FakeStore:
-    """The two reads ``SharesDialog`` needs to build its list."""
+    """The reads ``SharesDialog`` needs to build an empty list."""
 
     def shares_sorted(self):
         return []
@@ -97,9 +98,18 @@ class _FakeStore:
     def active_id(self) -> str:
         return ""
 
+    def get(self, _share_id: str):
+        return None
+
+
+class _FakeEngine(QObject):
+    running_changed = Signal(bool)
+    is_running = False
+
 
 class _FakeHost:
     _share_store = _FakeStore()
+    _engine = _FakeEngine()
 
 
 def test_the_shares_dialog_links_to_the_shares_guide():

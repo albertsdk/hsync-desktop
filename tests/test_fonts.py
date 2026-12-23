@@ -11,7 +11,7 @@ import pytest
 from PySide6.QtGui import QFont, QFontDatabase
 
 import hsync_desktop.fonts as fonts
-from hsync_desktop import host_env
+from hsync_desktop import host_env, platform_ui
 
 
 class TestParsePangoFont:
@@ -181,7 +181,7 @@ class TestResolveSystemFonts:
             "monospace-font-name": "'Probe Mono 12'",
             "text-scaling-factor": "1.0",
         }
-        monkeypatch.setattr(fonts, "_desktop", lambda: "gnome")
+        monkeypatch.setattr(platform_ui, "desktop", lambda: "gnome")
         monkeypatch.setattr(fonts, "_gsettings_values", lambda keys: values)
 
         result = fonts.resolve_system_fonts()
@@ -198,7 +198,7 @@ class TestResolveSystemFonts:
             "monospace-font-name": "'Probe Mono 10'",
             "text-scaling-factor": "1.5",
         }
-        monkeypatch.setattr(fonts, "_desktop", lambda: "gnome")
+        monkeypatch.setattr(platform_ui, "desktop", lambda: "gnome")
         monkeypatch.setattr(fonts, "_gsettings_values", lambda keys: values)
 
         result = fonts.resolve_system_fonts()
@@ -208,7 +208,7 @@ class TestResolveSystemFonts:
 
     def test_an_uninstalled_family_keeps_the_configured_name_and_size(self, qapp, monkeypatch):
         monkeypatch.setattr(fonts.sys, "platform", "linux")
-        monkeypatch.setattr(fonts, "_desktop", lambda: "gnome")
+        monkeypatch.setattr(platform_ui, "desktop", lambda: "gnome")
         monkeypatch.setattr(
             fonts, "_gsettings_values", lambda keys: {"font-name": "'Missing Font 11'"}
         )
@@ -226,7 +226,7 @@ class TestResolveSystemFonts:
             "font": "Probe KDE,10,-1,5,50,0,0,0,0,0",
             "fixed": "Probe KDE Mono,11,-1,5,50,0,0,0,0,0",
         }
-        monkeypatch.setattr(fonts, "_desktop", lambda: "kde")
+        monkeypatch.setattr(platform_ui, "desktop", lambda: "kde")
         monkeypatch.setattr(fonts, "_kde_font", lambda key: values.get(key))
 
         result = fonts.resolve_system_fonts()
@@ -237,7 +237,7 @@ class TestResolveSystemFonts:
         assert result.mono.pointSizeF() == pytest.approx(11.0)
 
     def test_an_unknown_desktop_uses_the_system_fonts(self, qapp, monkeypatch):
-        monkeypatch.setattr(fonts, "_desktop", lambda: "")
+        monkeypatch.setattr(platform_ui, "desktop", lambda: "")
 
         result = fonts.resolve_system_fonts()
 
@@ -394,7 +394,7 @@ class TestCompactScale:
             return font
 
         monkeypatch.setattr(fonts.QFontDatabase, "systemFont", lambda kind: system_font(kind))
-        monkeypatch.setattr(fonts, "_desktop", lambda: "")
+        monkeypatch.setattr(platform_ui, "desktop", lambda: "")
 
         standard = fonts.resolve_system_fonts()
         compact = fonts.resolve_system_fonts(fonts.FONT_SCALE_COMPACT)

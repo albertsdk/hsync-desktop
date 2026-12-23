@@ -25,6 +25,9 @@ from tests._helpers import (
     _patch_all,
     _patch_settings_qsettings,
     _settings,
+    flat_target,
+    make_preferences,
+    make_share_editor,
 )
 
 # Never let a test reach the developer's real settings file (several tests call
@@ -255,17 +258,25 @@ def _no_trusted_rendezvous(monkeypatch) -> Generator[None]:
 
 @pytest.fixture
 def dialog(qtbot, monkeypatch, settings):
-    """A SettingsDialog with isolated QSettings, registered with qtbot.
+    """A ShareEditor on the active share's flat keys, with isolated QSettings.
 
     Without isolation a host's saved values (e.g. ``p2p/rendezvous_transport``)
-    would make the dialog tests depend on the machine they run on.
+    would make the editor tests depend on the machine they run on.
     """
-    from hsync_desktop.settings import SettingsDialog
+    _patch_settings_qsettings(monkeypatch, settings)
+    return make_share_editor(qtbot, target=flat_target(settings))
+
+
+@pytest.fixture
+def preferences(qtbot, monkeypatch, settings):
+    """A PreferencesDialog on the isolated store."""
+    import hsync_desktop.preferences.dialog as preferences_mod
+    import hsync_desktop.widgets.config_window as config_window_mod
 
     _patch_settings_qsettings(monkeypatch, settings)
-    dlg = SettingsDialog()
-    qtbot.addWidget(dlg)
-    return dlg
+    monkeypatch.setattr(preferences_mod, "QSettings", lambda *a, **k: settings)
+    monkeypatch.setattr(config_window_mod, "QSettings", lambda *a, **k: settings)
+    return make_preferences(qtbot)
 
 
 @pytest.fixture
@@ -440,11 +451,11 @@ class _FakeAutostart:
 
 @pytest.fixture(autouse=True)
 def fake_autostart(monkeypatch) -> _FakeAutostart:
-    """Replace the dialog/wizard autostart module with an isolated fake."""
-    import hsync_desktop.settings.dialog as dialog_mod
+    """Replace the Preferences/wizard autostart module with an isolated fake."""
+    import hsync_desktop.preferences.dialog as preferences_mod
     import hsync_desktop.wizard.apply as apply_mod
 
     fake = _FakeAutostart()
-    monkeypatch.setattr(dialog_mod, "autostart", fake)
+    monkeypatch.setattr(preferences_mod, "autostart", fake)
     monkeypatch.setattr(apply_mod, "autostart", fake)
     return fake
