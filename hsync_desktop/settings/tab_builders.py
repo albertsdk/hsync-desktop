@@ -117,7 +117,6 @@ def build_connection_banner(dlg: ShareEditor) -> None:
 def build_sync_tab(dlg: ShareEditor) -> None:
     """Build the Sync-tab widgets and their dynamic rows."""
 
-    # Sync tab widgets (now first tab, index 0)
     dlg.shared_path = dlg.findChild(QLineEdit, "sharedPath")
     dlg.btn_browse_shared = dlg.findChild(QToolButton, "btnBrowseShared")
     style_browse_button(dlg.btn_browse_shared)
@@ -557,14 +556,15 @@ def finalize_size(dlg: QWidget, *, allow_shrink: bool = True) -> None:
     dlg.resize(width, height)
 
 
-def fit_current_tab(dlg: QWidget) -> None:
+def fit_current_tab(dlg: QWidget, *, grow_height: bool = True) -> None:
     """Grow the window for the current tab when its content fits on screen.
 
     The scroll area shows its vertical bar as soon as the client area is a few
     pixels shorter than the page (wrapped description, frame). Re-measure after
     the layout settles and grow the window holding *dlg* once, bounded by the
     same screen fraction as ``finalize_size``. Never shrink or disturb a
-    maximized window.
+    maximized window. With ``grow_height=False`` only the width follows the
+    content and a tall page scrolls (the Shares window keeps its height).
     """
     host = dlg.window()
     if not dlg.isVisible() or host.isMaximized():
@@ -598,6 +598,8 @@ def fit_current_tab(dlg: QWidget) -> None:
     if layout is not None:
         layout.activate()
 
+    if not grow_height:
+        return
     overflow = scroll.verticalScrollBar().maximum()
     if overflow <= 0:
         return

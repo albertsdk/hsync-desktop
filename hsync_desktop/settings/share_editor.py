@@ -780,8 +780,13 @@ class ShareEditor(QWidget):
         QTimer.singleShot(0, self._fit_current_tab)
 
     def _fit_current_tab(self, _index: int | None = None) -> None:
-        """Grow the dialog when the current tab would otherwise scroll."""
-        fit_current_tab(self)
+        """Widen the window for the current tab; a tall page scrolls.
+
+        The window holding the editor keeps its height: the tabs differ by
+        hundreds of pixels and grow with the advanced options, so fitting each
+        one would leave a window as tall as the screen.
+        """
+        fit_current_tab(self, grow_height=False)
 
     def _normalize_resync(self, _value: int = 0) -> None:
         """Keep the periodic check disabled (0) or at least the client minimum."""

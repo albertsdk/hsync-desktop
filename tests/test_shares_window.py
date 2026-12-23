@@ -377,3 +377,75 @@ class TestPreferencesDuringATemporarySession:
             window._temporary_session = None
 
         assert window._local_path == session_folder
+
+
+class TestWindowSize:
+    """A desktop-sized window whose tall tabs scroll instead of growing it."""
+
+    @staticmethod
+    def _screen(monkeypatch, width, height):
+        from PySide6.QtCore import QSize
+
+        size = QSize(width, height)
+        monkeypatch.setattr("hsync_desktop.shares.dialog._available_screen_size", lambda _w: size)
+        monkeypatch.setattr(
+            "hsync_desktop.settings.tab_builders._available_screen_size", lambda _w: size
+        )
+
+    def _settle(self, qtbot, dlg):
+        qtbot.waitExposed(dlg)
+        qtbot.wait(20)
+
+    def test_the_first_open_is_not_as_tall_as_a_large_screen(
+        self, window, tmp_path, qtbot, monkeypatch
+    ):
+        from hsync_desktop.shares.dialog import _DEFAULT_SIZE
+
+        self._screen(monkeypatch, 2560, 1400)
+        _configure(window, tmp_path)
+        window._share_store._s.setValue("ui/show_advanced", True)
+        dlg = _open(window)
+        self._settle(qtbot, dlg)
+
+        assert dlg.height() == _DEFAULT_SIZE[1]
+
+    def test_a_small_screen_caps_the_first_open(self, window, tmp_path, qtbot, monkeypatch):
+        from hsync_desktop.shares.dialog import _DEFAULT_SCREEN_FRACTION
+
+        self._screen(monkeypatch, 1024, 700)
+        _configure(window, tmp_path)
+        dlg = _open(window)
+
+        assert dlg._default_size().height() == int(700 * _DEFAULT_SCREEN_FRACTION)
+
+    def test_switching_tabs_scrolls_instead_of_growing(self, window, tmp_path, qtbot, monkeypatch):
+        from PySide6.QtWidgets import QScrollArea
+
+        self._screen(monkeypatch, 2560, 1400)
+        _configure(window, tmp_path)
+        window._share_store._s.setValue("ui/show_advanced", True)
+        dlg = _open(window)
+        self._settle(qtbot, dlg)
+        height = dlg.height()
+
+        overflow = []
+        for index in range(dlg._editor._tabs.count()):
+            dlg.set_current_tab(index)
+            qtbot.wait(20)
+            assert dlg.height() == height
+            scroll = dlg._editor._tabs.currentWidget().findChild(QScrollArea)
+            overflow.append(scroll.verticalScrollBar().maximum())
+        assert max(overflow) > 0  # the advanced pages are taller than the window
+
+    def test_the_window_still_widens_to_the_editor_column(
+        self, window, tmp_path, qtbot, monkeypatch
+    ):
+        from PySide6.QtWidgets import QScrollArea
+
+        self._screen(monkeypatch, 2560, 1400)
+        _configure(window, tmp_path)
+        dlg = _open(window)
+        self._settle(qtbot, dlg)
+
+        scroll = dlg._editor._tabs.currentWidget().findChild(QScrollArea)
+        assert scroll.viewport().width() >= scroll.widget().sizeHint().width()

@@ -16,7 +16,7 @@ from __future__ import annotations
 import weakref
 from typing import Any
 
-from PySide6.QtCore import QSettings, Qt, Signal, Slot
+from PySide6.QtCore import QSettings, QSize, Qt, Signal, Slot
 from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
@@ -35,6 +35,7 @@ from hsync_desktop.docs_links import SETTINGS_TAB_GUIDES, SHARES
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import icon
 from hsync_desktop.settings.share_editor import ShareEditor
+from hsync_desktop.settings.tab_builders import _available_screen_size
 from hsync_desktop.shares.keys import direct_mode
 from hsync_desktop.shares.target import ShareTarget
 from hsync_desktop.widgets.config_window import ConfigurationWindow
@@ -44,6 +45,10 @@ from hsync_desktop.widgets.name_dialog import ask_name
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 
 _SHARE_ID_ROLE = Qt.ItemDataRole.UserRole
+# First-open size: room for the list, the editor column and about two groups of
+# the current tab; taller pages scroll. Capped to a share of a small screen.
+_DEFAULT_SIZE = (900, 680)
+_DEFAULT_SCREEN_FRACTION = 0.85
 
 _OPEN_WINDOWS: weakref.WeakSet[SharesDialog] = weakref.WeakSet()
 
@@ -78,12 +83,26 @@ class SharesDialog(ConfigurationWindow):
         self._finished = False
         self._build()
         self._apply_translations()
-        self.resize(900, 620)
+        self.resize(self._default_size())
         self.restore_state()
         self._refresh()
         host._engine.running_changed.connect(self._refresh_header)
         _OPEN_WINDOWS.add(self)
         register_language_callback(_retranslate_open_windows)
+
+    def _default_size(self) -> QSize:
+        """The first-open size: a desktop-sized window, its tabs scrolling.
+
+        The editor widens the window to its column but never grows its height,
+        so this height is what a first open shows; the saved geometry wins on
+        later opens.
+        """
+        width, height = _DEFAULT_SIZE
+        available = _available_screen_size(self)
+        if available is not None:
+            width = min(width, int(available.width() * _DEFAULT_SCREEN_FRACTION))
+            height = min(height, int(available.height() * _DEFAULT_SCREEN_FRACTION))
+        return QSize(width, height)
 
     # ── build ───────────────────────────────────────────────────────────────
     def _build(self) -> None:
