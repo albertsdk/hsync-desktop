@@ -463,3 +463,19 @@ class TestWindowSize:
         scroll = dlg._editor._tabs.currentWidget().findChild(QScrollArea)
         assert dlg._editor._tabs.currentIndex() == _DELETED_FILES_TAB_INDEX
         assert scroll.verticalScrollBar().maximum() == 0
+
+
+class TestFooter:
+    """The window-wide footer stands apart from the editor above it."""
+
+    def test_the_footer_has_room_above_it(self, window, tmp_path, qtbot):
+        from hsync_desktop.shares.dialog import _FOOTER_TOP_SPACING
+
+        _configure(window, tmp_path)
+        dlg = _open(window)
+        qtbot.waitExposed(dlg)
+        qtbot.wait(20)
+
+        editor_bottom = dlg._editor.mapTo(dlg, dlg._editor.rect().bottomLeft()).y()
+        toggle_top = dlg.show_advanced.mapTo(dlg, dlg.show_advanced.rect().topLeft()).y()
+        assert toggle_top - editor_bottom >= _FOOTER_TOP_SPACING

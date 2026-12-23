@@ -50,6 +50,9 @@ _SHARE_ID_ROLE = Qt.ItemDataRole.UserRole
 # page; taller pages scroll. Capped to a share of a small screen.
 _DEFAULT_SIZE = (900, 720)
 _DEFAULT_SCREEN_FRACTION = 0.85
+# Gap above the footer ("Show advanced options" and the help link), on top of
+# the layout spacing.
+_FOOTER_TOP_SPACING = 12
 
 _OPEN_WINDOWS: weakref.WeakSet[SharesDialog] = weakref.WeakSet()
 
@@ -141,6 +144,9 @@ class SharesDialog(ConfigurationWindow):
         self._detail.addWidget(self._empty, 1)
         body.addLayout(self._detail, 1)
 
+        # The footer holds window-wide controls, not a field of the tab above:
+        # extra room sets it apart from the editor's last row.
+        layout.addSpacing(_FOOTER_TOP_SPACING)
         footer = QHBoxLayout()
         self.show_advanced = ToggleSwitch(self)
         self.show_advanced.setObjectName("showAdvanced")
