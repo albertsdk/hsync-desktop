@@ -21,7 +21,7 @@ account ids, keys or passwords).
 
 | File | What it shows |
 | ---- | ------------- |
-| `01-main-window.png` | The main window during a sync (log panel hidden, its default): toolbar, path bar, file list, status bar. |
+| `01-main-window.png` | The main window during a sync (log panel hidden, its default): toolbar, path bar, file list, status bar. Rendered by `scripts/dev/capture_main_window.py`. |
 | `02-status-bar.png` | Close-up of the status bar during a transfer: `Transferring…`, the pending counts (a direction with nothing to do is left out) with the amount left, **Details ▾**. |
 | `03-menu-bar.png` | The menu bar: **File**, **Sync**, **Help**. |
 | `04-tray-menu.png` | The tray icon menu (Show, Open synced folder, Start, Stop, Compare, Notifications, Settings, Setup wizard, About, Quit). |
