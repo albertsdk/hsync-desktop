@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The trash **Restore window** shows its unit with the value (`1 day`,
   `30 days`), in the plural form of every language.
 - Switches show a focus ring when reached with the keyboard.
+- Dependencies: cryptography 51 (OpenSSL 4.1 in the prebuilt
+  wheels) and zstandard 0.26 (zstd 1.6); the
+  compressed format stays compatible.
+- Building cryptography from source needs Rust 1.85, which the package builders
+  install.
 
 ### Fixed
 

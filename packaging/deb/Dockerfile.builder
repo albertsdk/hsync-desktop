@@ -51,9 +51,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # PyInstaller tooling + .deb packaging + native-extension build dependencies.
 # The *-dev packages are needed because on armhf PyPI publishes no wheel for
-# ``cryptography``, which is then built from source (hence the Rust toolchain
-# below). The X/Qt runtime libraries at the end are what the frozen payload
-# links against at run time: they are installed here so the Depends: scan
+# ``cffi`` and ``zstandard``, which are then built from source. The X/Qt
+# runtime libraries at the end are what the frozen payload links against at
+# run time: they are installed here so the Depends: scan
 # (packaging/deb/deb-depends.sh) resolves each soname to its owning package
 # with this distro's ldconfig/dpkg -S.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -76,11 +76,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libxcb1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Rust toolchain — ``cryptography`` >= 35 uses pyo3 for its native modules and
-# PyPI publishes no wheel for armhf, so it is built from source there. rustup
-# is pinned to 1.29.1 and the toolchain to 1.84.0; rustup-init is fetched for
-# the target arch and its SHA256 verified, instead of piping the remote
-# https://sh.rustup.rs script into a shell.
+# Rust toolchain — a fallback for native modules without a prebuilt wheel.
+# ``cryptography`` publishes a manylinux_2_31_armv7l wheel; building it from
+# source requires rustc >= 1.85. rustup is pinned to 1.29.1 and the toolchain
+# to 1.85.0; rustup-init is fetched for the target arch and its SHA256
+# verified, instead of piping the remote https://sh.rustup.rs script into a
+# shell.
 ARG TARGETARCH
 ARG TARGETVARIANT
 ENV RUSTUP_HOME=/opt/rust/rustup \
@@ -105,7 +106,7 @@ RUN set -eux; \
     test -s /tmp/rustup-init; \
     echo "${rust_sha}  /tmp/rustup-init" | sha256sum -c -; \
     chmod +x /tmp/rustup-init; \
-    /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.84.0; \
+    /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.85.0; \
     rm -f /tmp/rustup-init; \
     rustc --version; \
     cargo --version
