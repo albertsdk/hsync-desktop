@@ -4,7 +4,7 @@
 """
 Input validation functions for settings.
 
-Contains validators for paths, URLs, bucket names, and group names.
+Contains the sync-folder check and the system-tree guard.
 """
 
 from __future__ import annotations
@@ -17,11 +17,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hsync_common.disk import BYTES_PER_MB, check_free_space
-from hsync_common.path_validation import (
-    is_valid_bucket_name,
-    is_valid_group_name,
-    safe_resolve_path,
-)
 
 # POSIX system directories that must never be the sync root; a broad warning is
 # raised for them (and for the user's home) so the wizard can require an explicit
@@ -167,39 +162,3 @@ def validate_sync_folder(path: str, *, min_free_mb: int = 0) -> FolderCheck:
     if not space.ok:
         return FolderCheck("warning", "low_space", free_mb, free_bytes)
     return FolderCheck("ok", "ok", free_mb, free_bytes)
-
-
-def _validate_path(path: str, allow_absolute: bool = True) -> str | None:
-    """Validate a file path to prevent path traversal attacks.
-
-    Args:
-        path: The path to validate.
-        allow_absolute: If False, only relative paths are allowed.
-
-    Returns:
-        The validated path if safe, None otherwise.
-    """
-    return safe_resolve_path(path, allow_absolute=allow_absolute)
-
-
-def _validate_bucket(bucket: str) -> str | None:
-    """Validate a bucket name against the canonical HSYNC pattern.
-
-    Bucket names must be alphanumeric, may contain hyphens and underscores in
-    the middle, and cannot start or end with a hyphen or underscore.
-    """
-    return bucket if bucket and is_valid_bucket_name(bucket) else None
-
-
-def _validate_group_name(group: str) -> str | None:
-    """Validate a p2p group name with the shared rule.
-
-    The pattern lives in ``hsync_common.path_validation.is_valid_group_name`` so
-    the GUI and the client CLI (``--group`` / ``HSYNC_P2P_GROUP``) accept exactly
-    the same strings; this wrapper only maps the result onto the settings
-    dialog's ``str | None`` contract.
-    """
-    if not group:
-        return None
-    name = group.strip()
-    return name if is_valid_group_name(name) else None

@@ -44,7 +44,6 @@ class TestProfiles:
         p = profile_for(WizardMode.LAN_SYNC)
         assert p.p2p_enabled is True
         assert p.requires_rendezvous_server is False
-        assert p.server_trust is None
 
     def test_remote_requires_rendezvous_server(self):
         assert profile_for(WizardMode.REMOTE_SYNC).requires_rendezvous_server is True

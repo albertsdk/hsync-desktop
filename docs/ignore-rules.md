@@ -1,17 +1,21 @@
 # Ignore files you do not want to sync
 
-Some files should stay on this computer: build output, caches, a `.DS_Store`, a
-local log. You exclude them with a pattern file, and HSYNC treats an excluded
+Some files should stay on this computer: build output, caches, a local log. You
+exclude them with a pattern file, and HSYNC treats an excluded
 file as if it were not there — it is never uploaded, downloaded or deleted.
 
 Patterns come from two places, applied together:
 
-- the folder's **`.hsyncignore`** file, edited from **Settings → Sync →
+- the folder's **`.hsyncignore`** file, edited from **Shares → Sync →
   What to sync → Shared ignore rules…** (or with any text editor, at the root of
   the shared folder). The file is synced with the folder, so **every device**
   applies its rules;
 - the **Ignore on this device only** field in the same group, for patterns only
   this computer should skip. They never reach the other devices.
+
+Common system and temporary files are always skipped, so you do not need to
+list them: `.DS_Store`, `Thumbs.db`, `desktop.ini`, `*.tmp`, `*.bak`, partial
+browser downloads and editor backup or lock files.
 
 ## The patterns
 
@@ -23,7 +27,7 @@ The syntax is the one `.gitignore` uses:
 | `/build/` | the `build` folder at the root of the shared folder only |
 | `cache/` | a `cache` folder at any depth |
 | `secret.txt` | that name, at any depth |
-| `**/*.tmp` | every `.tmp` file, at any depth |
+| `**/*.iso` | every `.iso` file, at any depth |
 | `!important.log` | re-include a file an earlier pattern excluded |
 
 Rules of thumb:
@@ -52,7 +56,7 @@ A minimal file looks like this:
 - It never **deletes** anything: an excluded file stays where it is, on this
   computer and on the others.
 - It does not hide files from the file list. To hide dot-files there, use the
-  list's own **Show hidden** toggle (see [The file list](file-list.md)).
+  list's own **Show hidden files** toggle (see [The file list](file-list.md)).
 
 ## Check what the rules exclude
 
@@ -66,7 +70,7 @@ so two places tell you what is excluded:
   the same for the rules in force, including folders you have not opened.
 
 The editor and the report's **Edit ignore rules…** button are disabled while a
-sync runs (a banner in **Settings → Sync → Shared ignore rules…** explains it);
+sync runs (a banner in **Shares → Sync → Shared ignore rules…** explains it);
 the report stays readable.
 
 If the folder's `.hsyncignore` cannot be read (permissions, or a file that is
@@ -111,5 +115,5 @@ is matched by its name, not by its contents.
 
 - [The Sync settings](settings-sync.md) — the group the editor is opened from.
 - [The file list](file-list.md) — what the window shows, and hidden files.
-- [Reset the sync state](reset-sync-state.md) — when the history, not the rules,
+- [Reset the sync history](reset-sync-state.md) — when the history, not the rules,
   is what needs rebuilding.

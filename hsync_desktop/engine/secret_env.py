@@ -17,11 +17,12 @@ from __future__ import annotations
 
 API_KEY_ENV_VAR = "HSYNC_API_KEY"
 P2P_PASSPHRASE_ENV_VAR = "HSYNC_P2P_PASSPHRASE"
+# The client's raw group-key variable: the desktop never sends it, and removes
+# an exported one from the child environment.
 P2P_KEY_ENV_VAR = "HSYNC_P2P_KEY"
 
 SECRET_PLACEHOLDERS = {
     API_KEY_ENV_VAR: "YOUR_API_KEY",
     P2P_PASSPHRASE_ENV_VAR: "YOUR_SHARED_PASSWORD",
-    P2P_KEY_ENV_VAR: "YOUR_GROUP_KEY",
 }
 SECRET_ENV_NAMES = frozenset(SECRET_PLACEHOLDERS)

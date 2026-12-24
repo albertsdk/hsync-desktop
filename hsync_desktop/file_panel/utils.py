@@ -10,6 +10,7 @@ Contains formatting functions and file type classification.
 from __future__ import annotations
 
 import os
+from functools import lru_cache
 from pathlib import Path
 
 from hsync_desktop.i18n import tr
@@ -287,6 +288,11 @@ for _icon_name, _key, _exts in _TYPE_DEFINITIONS:
         _FILE_TYPE_MAP[_ext] = (_icon_name, _key)
 
 
+# Bounded memo: the table asks for the same visible rows on every repaint, and
+# ``Path(...).suffix`` costs far more than a cache hit. The result is a pure
+# function of the path string (``_FILE_TYPE_MAP`` is never mutated) and the
+# cached tuples are immutable.
+@lru_cache(maxsize=65536)
 def _classify_file(filepath: str) -> tuple[str, str]:
     """Return (icon_name, type_translation_key) for a filepath.
 

@@ -26,7 +26,7 @@ def _selection_args(values: dict[str, Any], subdir: str, direction: str) -> list
     from hsync_desktop.settings import cli_args
 
     with (
-        patch.object(cli_args, "QSettings", lambda *a, **kw: _FakeQSettings(values)),
+        patch.object(cli_args, "app_settings", lambda *a, **kw: _FakeQSettings(values)),
         patch.object(cli_args, "get_bandwidth_limits", return_value=(None, None)),
     ):
         return cli_args.build_selection_args("", subdir, direction)
@@ -101,7 +101,7 @@ class TestBuildSelectionArgs:
         from hsync_desktop.settings import cli_args
 
         with (
-            patch.object(cli_args, "QSettings", lambda *a, **kw: _FakeQSettings({})),
+            patch.object(cli_args, "app_settings", lambda *a, **kw: _FakeQSettings({})),
             patch.object(cli_args, "get_bandwidth_limits", return_value=(None, None)),
         ):
             args = cli_args.build_selection_args("", "media", "upload-only", dry_run=True)

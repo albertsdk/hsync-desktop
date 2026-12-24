@@ -9,18 +9,18 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QLineEdit
 
-import hsync_desktop.settings.dialog as dialog_mod
+import hsync_desktop.settings.share_editor as dialog_mod
 from hsync_desktop.i18n import tr
-from hsync_desktop.settings import SettingsDialog
 from hsync_desktop.widgets.secret_reveal import add_reveal_toggle, refresh_reveal_tooltip
+from tests._helpers import make_share_editor
 
 
 @pytest.fixture
 def dialog(qtbot, monkeypatch, tmp_path):
-    """A SettingsDialog backed by an isolated settings store."""
+    """A ShareEditor backed by an isolated settings store."""
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-    monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: settings)
-    dlg = SettingsDialog()
+    monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: settings)
+    dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg
 
@@ -51,7 +51,7 @@ class TestSettingsReveal:
 
     def test_a_reopened_dialog_is_masked_again(self, dialog, qtbot):
         dialog._p2p_key_reveal.setChecked(True)
-        another = SettingsDialog()
+        another = make_share_editor(qtbot)
         qtbot.addWidget(another)
         assert another.p2p_key.echoMode() == QLineEdit.EchoMode.Password
         assert not another._p2p_key_reveal.isChecked()

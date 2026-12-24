@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Apply the i18n strings to every SettingsDialog widget.
+"""Apply the i18n strings to every ShareEditor widget.
 
-Split out of ``SettingsDialog`` (pure presentation on the dialog instance);
-``SettingsDialog`` keeps a thin wrapper calling this.
+Split out of ``ShareEditor`` (pure presentation on the editor instance);
+``ShareEditor`` keeps a thin wrapper calling this.
 """
 
 from __future__ import annotations
@@ -14,21 +14,19 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QLabel
 
-from hsync_desktop.i18n import auto_entry_label, optional_label, tr
+from hsync_desktop.i18n import optional_label, tr
 from hsync_desktop.settings.form_helpers import refresh_count_units
-from hsync_desktop.settings.tab_builders import SECTION_TITLE_KEYS
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
-    _GENERAL_TAB_INDEX,
+    _DELETED_FILES_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
-from hsync_desktop.settings.tab_layout import fit_advanced_caption
 from hsync_desktop.widgets.links import set_help_link_text
 from hsync_desktop.widgets.text import escape_mnemonics
 
 if TYPE_CHECKING:
-    from hsync_desktop.settings.dialog import SettingsDialog
+    from hsync_desktop.settings.share_editor import ShareEditor
 
 
 # Plain labels that live in the .ui file (accessed via findChild, not as dialog
@@ -50,8 +48,6 @@ _LABEL_TEXTS: dict[str, str] = {
     "lblP2pPort": "settings.p2p_port",
     "lblRendezvousTimeout": "settings.rendezvous_timeout",
     "lblLogfile": "settings.logfile",
-    "lblTheme": "settings.theme",
-    "lblLanguage": "settings.language",
 }
 
 
@@ -59,25 +55,22 @@ _LABEL_TEXTS: dict[str, str] = {
 _OPTIONAL_LABELS = frozenset({"lblApiKey", "lblFilterPath", "lblP2pKey"})
 
 
-def _set_label_text(dlg: SettingsDialog, name: str, key: str) -> None:
+def _set_label_text(dlg: ShareEditor, name: str, key: str) -> None:
     """Set a ``.ui``-defined label's text; a missing widget is not an error."""
     label = dlg.findChild(QLabel, name)
     if label is not None:
         label.setText(optional_label(key) if name in _OPTIONAL_LABELS else tr(key))
 
 
-def apply_translations(dlg: SettingsDialog) -> None:
+def apply_translations(dlg: ShareEditor) -> None:
     """Apply i18n translations to UI elements."""
-    dlg.setWindowTitle(tr("settings.title"))
     refresh_count_units(dlg)
 
     # Tab titles
     dlg._tabs.setTabText(_SYNC_TAB_INDEX, escape_mnemonics(tr("settings.sync")))
     dlg._tabs.setTabText(_CONNECTION_TAB_INDEX, escape_mnemonics(tr("settings.connection")))
-    dlg._tabs.setTabText(_GENERAL_TAB_INDEX, escape_mnemonics(tr("settings.general")))
+    dlg._tabs.setTabText(_DELETED_FILES_TAB_INDEX, escape_mnemonics(tr("settings.deleted_files")))
     dlg._tabs.setTabText(_ADVANCED_TAB_INDEX, escape_mnemonics(tr("settings.advanced")))
-    for section, key in SECTION_TITLE_KEYS.items():
-        dlg._tabs.set_section_text(section, tr(key))
 
     dlg._name_browse_buttons()
 
@@ -127,7 +120,6 @@ def apply_translations(dlg: SettingsDialog) -> None:
     dlg._grp_path.setTitle(escape_mnemonics(tr("settings.group.path_bucket")))
     dlg._grp_sync.setTitle(escape_mnemonics(tr("settings.group.sync_mode")))
     dlg._grp_scope.setTitle(escape_mnemonics(tr("settings.group.what_to_sync")))
-    dlg._grp_trash.setTitle(escape_mnemonics(tr("settings.group.trash")))
     dlg._grp_timing.setTitle(escape_mnemonics(tr("settings.group.timing")))
     dlg._grp_transfer.setTitle(escape_mnemonics(tr("settings.group.transfer")))
     dlg._grp_mode.setTitle(escape_mnemonics(tr("settings.group.connection_mode")))
@@ -141,14 +133,14 @@ def apply_translations(dlg: SettingsDialog) -> None:
         escape_mnemonics(tr("settings.group.server_certificates"))
     )
 
+    # Deleted files tab group box titles
+    dlg._grp_trash.setTitle(escape_mnemonics(tr("settings.group.trash")))
+    dlg._grp_deletion_guard.setTitle(escape_mnemonics(tr("settings.group.deletion_protection")))
+
     # Advanced tab group box titles
     dlg._grp_advanced_perf.setTitle(escape_mnemonics(tr("settings.group.performance")))
     dlg._grp_advanced_delta.setTitle(escape_mnemonics(tr("settings.group.delta")))
-    dlg._grp_advanced_guard.setTitle(escape_mnemonics(tr("settings.group.deletion_protection")))
-    dlg._lbl_deletion_risk_reset.setText(tr("settings.deletion_risk_reset_hint"))
-    dlg.btn_deletion_risk_reset.setText(escape_mnemonics(tr("settings.deletion_risk_reset")))
     dlg._lbl_reset_state.setText(tr("settings.reset_state.hint"))
-    dlg._grp_advanced_network.setTitle(escape_mnemonics(tr("settings.group.network")))
     dlg._grp_advanced_logging.setTitle(escape_mnemonics(tr("settings.group.logging")))
     dlg._grp_advanced_maintenance.setTitle(escape_mnemonics(tr("settings.group.maintenance")))
 
@@ -196,46 +188,13 @@ def apply_translations(dlg: SettingsDialog) -> None:
     dlg._lbl_mass_delete_guard.setText(tr("settings.mass_delete_guard"))
     dlg._lbl_guard_threshold.setText(tr("settings.mass_delete_threshold"))
     dlg._lbl_guard_percent.setText(tr("settings.mass_delete_percent"))
-    dlg._lbl_bandwidth_upload.setText(tr("settings.bandwidth_upload"))
-    dlg._lbl_bandwidth_download.setText(tr("settings.bandwidth_download"))
-    dlg._lbl_verbose.setText(tr("settings.verbose"))
-    dlg._lbl_quiet.setText(tr("settings.quiet"))
     dlg.max_concurrent_transfers.setSpecialValueText(tr("settings.auto"))
     dlg.mass_delete_threshold.setSpecialValueText(tr("settings.disabled"))
     dlg.mass_delete_percent.setSpecialValueText(tr("settings.disabled"))
-    dlg.bandwidth_upload.setSpecialValueText(tr("settings.unlimited"))
-    dlg.bandwidth_download.setSpecialValueText(tr("settings.unlimited"))
-
-    # General tab labels (interface + startup)
-    dlg.theme_combo.setItemText(0, tr("settings.theme_light"))
-    dlg.theme_combo.setItemText(1, tr("settings.theme_dark"))
-    dlg.theme_combo.setItemText(2, tr("settings.theme_system"))
-    dlg._lbl_font_scale.setText(tr("settings.font_size"))
-    dlg.font_scale_combo.setItemText(0, tr("settings.font_size_standard"))
-    dlg.font_scale_combo.setItemText(1, tr("settings.font_size_compact"))
-    # The first language entry ("System default") is localized; the endonyms are not.
-    if dlg.lang_combo.count():
-        dlg.lang_combo.setItemText(0, auto_entry_label())
-    dlg._grp_general_appearance.setTitle(escape_mnemonics(tr("settings.group.appearance")))
-    dlg._grp_general_notifications.setTitle(escape_mnemonics(tr("settings.group.notifications")))
-    dlg._grp_general_window.setTitle(escape_mnemonics(tr("settings.group.window")))
-    dlg._lbl_notifications.setText(tr("settings.notifications"))
-    dlg._lbl_notifications_categories.setText(tr("settings.notifications_categories"))
-    for category, (_toggle, label) in dlg.notification_toggles.items():
-        label.setText(tr(f"settings.notifications_{category}"))
-    dlg._lbl_tooltips.setText(tr("settings.tooltips"))
-    dlg._lbl_show_log_panel.setText(tr("settings.show_log_panel"))
-    dlg._lbl_start_at_login.setText(tr("settings.start_at_login"))
-    dlg._lbl_update_check.setText(tr("updates.check_at_startup"))
-    dlg._lbl_show_advanced.setText(tr("settings.show_advanced"))
-    fit_advanced_caption(dlg)
 
     # Contextual documentation links: one per tab, above its first group (fixed
     # URLs; only the text is localized).
     set_help_link_text(dlg._lbl_help_sync, "help.settings_sync")
     set_help_link_text(dlg._lbl_help_connection, "help.settings_connection")
-    set_help_link_text(dlg._lbl_help_general, "help.settings_general")
+    set_help_link_text(dlg._lbl_help_deleted_files, "help.settings_deleted_files")
     set_help_link_text(dlg._lbl_help_advanced, "help.settings_advanced")
-
-    # No button box: every change is applied as it is made, so there is nothing
-    # for an OK/Apply pair to confirm — the window closes with its title bar.

@@ -713,7 +713,7 @@ class TestSessionLifecycle:
         update_marker_phase(session, "stopped")
         orphan = discover_orphans(cache, home=home)[0]
 
-        continued = adopt_recovered_session(orphan, home=home, cache_root=cache)
+        continued = adopt_recovered_session(orphan, cache_root=cache)
 
         assert continued.plan.required_bytes == 10
 
@@ -956,7 +956,7 @@ class TestRecoveryContinue:
 
         session, orphan, home, cache = self._orphan(tmp_path)
         assert orphan.continuable is True
-        continued = adopt_recovered_session(orphan, home=home, cache_root=cache)
+        continued = adopt_recovered_session(orphan, cache_root=cache)
         assert continued.folder == session.folder
         assert continued.plan.role == "host"
         assert continued.plan.direction == "download-only"
@@ -1010,7 +1010,7 @@ class TestAutoEndMarker:
         update_marker_phase(session, "client_started")
         orphan = discover_orphans(cache, home=home)[0]
         assert orphan.auto_end_after_sync is True
-        continued = adopt_recovered_session(orphan, home=home, cache_root=cache)
+        continued = adopt_recovered_session(orphan, cache_root=cache)
         assert continued.plan.auto_end_after_sync is True
 
 

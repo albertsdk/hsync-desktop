@@ -20,11 +20,6 @@ from hsync_desktop.i18n import get_language, locale_for, tr
 _FORMAT_CACHE: dict[str, tuple[QLocale, str, str]] = {}
 
 
-def display_locale() -> QLocale:
-    """The locale dates are written in (see the module docstring)."""
-    return _formats()[0]
-
-
 def _formats() -> tuple[QLocale, str, str]:
     """``(locale, date format, time format)`` for the current app language."""
     language = get_language()

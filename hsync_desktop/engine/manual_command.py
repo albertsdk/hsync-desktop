@@ -10,10 +10,9 @@ settings (no ``--events-json-fd``/``--*-fd``), a dotenv file with the
 ``HSYNC_*`` values the client reads from the environment, and a placeholder for
 the credential, loaded with the client's own ``--env-file`` option.
 
-The credential is resolved with the engine's own ``load_secret`` +
-``p2p_secret_mode`` only to choose the variable (a legacy short raw key is sent
-as a passphrase, an unreadable entry is keyless); the value never enters the
-returned template.
+The credential is read with the engine's own ``load_secret`` only to tell a
+keyless run (no or unreadable entry) from one with a shared password; the value
+never enters the returned template.
 
 Consumers: ``hsync_desktop.main_window.actions.ActionsMixin._show_engine_command``
 and ``hsync_desktop.engine_command_dialog``.
@@ -27,13 +26,12 @@ from dataclasses import dataclass
 from PySide6.QtCore import QProcessEnvironment, QSettings
 
 from hsync_desktop.crypto import load_secret
-from hsync_desktop.engine.process import (
-    KEYLESS_P2P_FLAG,
-    apply_settings_env,
-    p2p_secret_env_var,
-    p2p_secret_mode,
+from hsync_desktop.engine.process import KEYLESS_P2P_FLAG, apply_settings_env
+from hsync_desktop.engine.secret_env import (
+    API_KEY_ENV_VAR,
+    P2P_PASSPHRASE_ENV_VAR,
+    SECRET_PLACEHOLDERS,
 )
-from hsync_desktop.engine.secret_env import API_KEY_ENV_VAR, SECRET_PLACEHOLDERS
 from hsync_desktop.shell_command import quote_command
 
 ENV_FILE_NAME = "hsync.env"
@@ -75,13 +73,10 @@ def build_manual_command(
     if mode == "server":
         secret_var = API_KEY_ENV_VAR
     elif mode == "p2p":
-        # Resolve the credential exactly like the engine: a legacy short raw key
-        # travels as a passphrase, and a missing/unreadable entry is keyless.
-        # The value only selects the variable; it is never stored or rendered.
-        p2p_key = load_secret("p2p/key", settings=settings)
-        if p2p_key:
-            stored_mode = str(settings.value("p2p/key_mode", "raw", str)) or "raw"
-            secret_var = p2p_secret_env_var(p2p_secret_mode(p2p_key, stored_mode))
+        # Like the engine, a missing/unreadable entry is keyless. The value is
+        # never stored or rendered.
+        if load_secret("p2p/key", settings=settings):
+            secret_var = P2P_PASSPHRASE_ENV_VAR
         else:
             keyless = True
             argv.append(KEYLESS_P2P_FLAG)

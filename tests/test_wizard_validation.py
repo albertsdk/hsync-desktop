@@ -341,22 +341,21 @@ class TestSystemDirectoryProtection:
         assert (result.level, result.code) == ("warning", "system")
 
 
-def test_group_name_uses_the_shared_rule():
-    """The GUI accepts exactly what the client CLI accepts for --group."""
-    from hsync_desktop.settings.validators import _validate_group_name
+def test_the_p2p_step_uses_the_shared_group_rule():
+    """The wizard accepts exactly what the client CLI accepts for --group."""
+    for group, valid in (
+        ("home-1.eu", True),
+        ("home group", False),
+        ("home/1", False),
+        ("-home", False),
+        ("home\x00group", False),
+        ("", False),
+    ):
+        issues = validate_connection(WizardDraft(mode=WizardMode.LAN_SYNC, p2p_group=group))
+        assert ("group_invalid" in {i.code for i in issues}) is (not valid), group
 
-    assert _validate_group_name("home-1.eu") == "home-1.eu"
-    assert _validate_group_name("home group") is None
-    assert _validate_group_name("home/1") is None
-    assert _validate_group_name("-home") is None
-    assert _validate_group_name("") is None
 
-
-def test_a_nul_byte_is_rejected_not_stripped():
+def test_the_folder_step_rejects_a_nul_in_the_share_name():
     """A NUL inside a name is invalid input, never silently repaired into another name."""
-    from hsync_desktop.settings.validators import _validate_bucket, _validate_group_name
-
-    assert _validate_bucket("ab\x00c") is None
-    assert _validate_group_name("home\x00group") is None
-    assert _validate_bucket("abc") == "abc"
-    assert _validate_group_name(" home ") == "home"
+    issues = validate_connection(WizardDraft(mode=WizardMode.BACKUP, bucket="ab\x00c"))
+    assert "share_invalid" in {i.code for i in issues}

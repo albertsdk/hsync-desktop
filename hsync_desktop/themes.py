@@ -21,6 +21,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication
 
+from hsync_desktop import platform_ui
 from hsync_desktop.kde import config_home, read_ini
 from hsync_desktop.platform_ui import uses_native_style
 
@@ -478,9 +479,9 @@ def _linux_desktop_surfaces(dark: bool) -> Surfaces | None:
     scheme on KDE, Yaru when GNOME's ``gtk-theme`` names it (Ubuntu).
     """
     # Local import: ``fonts`` owns the host probes (see ``_linux_desktop_is_dark``).
-    from hsync_desktop.fonts import _desktop, _gsettings_values
+    from hsync_desktop.fonts import _gsettings_values
 
-    if _desktop() == "kde":
+    if platform_ui.desktop() == platform_ui.KDE:
         return _kde_surfaces(dark)
     theme = _strip_gvariant(_gsettings_values(("gtk-theme",)).get("gtk-theme"))
     if theme.startswith("yaru"):

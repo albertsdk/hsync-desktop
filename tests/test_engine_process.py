@@ -20,9 +20,6 @@ from hsync_desktop.engine import (
     HsyncEngine,
     TransferStats,
     apply_settings_env,
-    p2p_secret_env_var,
-    p2p_secret_mode,
-    p2p_secret_option,
     write_secret_pipe,
 )
 from hsync_desktop.engine import process as process_module
@@ -49,23 +46,23 @@ class TestTransferStats:
     def test_create_stats_with_values(self):
         """Test creating TransferStats with custom values."""
         stats = TransferStats(
-            files_sent=10,
-            files_received=5,
             bytes_sent=1000,
             bytes_received=2000,
+            sent_paths={"a", "b"},
+            received_paths={"c"},
         )
-        assert stats.files_sent == 10
-        assert stats.files_received == 5
+        assert stats.files_sent == 2
+        assert stats.files_received == 1
         assert stats.bytes_sent == 1000
         assert stats.bytes_received == 2000
 
     def test_reset(self):
         """Test reset method."""
         stats = TransferStats(
-            files_sent=10,
-            files_received=5,
             bytes_sent=1000,
             bytes_received=2000,
+            sent_paths={"a"},
+            received_paths={"b"},
         )
         stats.reset()
         assert stats.files_sent == 0
@@ -574,16 +571,14 @@ class TestApplySettingsEnv:
         env = self._env_with({"p2p/rendezvous_server_endpoints": "rdv.example.net"})
         assert env.value("HSYNC_RENDEZVOUS_SERVER_TRUST") == "auto"
 
-    def test_legacy_trust_values_are_normalized_to_auto(self):
-        env = self._env_with({"connection/server_trust": "chain"})
-        assert env.value("HSYNC_SERVER_TRUST") == "auto"
+    def test_rendezvous_trust_policy_is_exported(self):
         env = self._env_with(
             {
                 "p2p/rendezvous_server_endpoints": "rdv.example.net",
-                "p2p/rendezvous_server_trust": "accept-new",
+                "p2p/rendezvous_server_trust": "strict",
             }
         )
-        assert env.value("HSYNC_RENDEZVOUS_SERVER_TRUST") == "auto"
+        assert env.value("HSYNC_RENDEZVOUS_SERVER_TRUST") == "strict"
 
     def test_server_trust_policy_is_exported(self):
         env = self._env_with({"connection/server_trust": "strict"})
@@ -714,8 +709,13 @@ class TestSubprocessTransport:
 
     @pytest.fixture
     def spawn(self, monkeypatch):
-        settings = _TpSettings({"p2p/enabled": True, "p2p/key_mode": "passphrase"})
-        store_secret("p2p/key", "correct horse battery staple", settings=settings)
+        settings = _TpSettings({"p2p/enabled": True})
+        store_secret(
+            "p2p/key",
+            "correct horse battery staple",
+            settings=settings,
+            account="shares/s1/p2p/key",
+        )
         created: dict[str, _TpProcess] = {}
 
         def _factory(_parent=None):
@@ -748,6 +748,31 @@ class TestSubprocessTransport:
         assert proc.argv[proc.argv.index("--events-json-fd") + 1] == "2"
         assert proc.env.vars["HSYNC_P2P_PASSPHRASE"] == "correct horse battery staple"
         assert "HSYNC_P2P_KEY" not in proc.env.vars
+
+    def test_running_changed_reports_the_start_and_the_end(self, qtbot, monkeypatch, spawn):
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        changes = _capture(engine.running_changed)
+
+        assert engine.start(["p2p", "-b", "shared", "-p", "/tmp"])
+        # The run ends on the real Qt names.
+        monkeypatch.setattr(process_module, "QProcess", QProcess)
+        engine._on_finished(0, QProcess.ExitStatus.NormalExit)
+
+        assert changes == [(True,), (False,)]
+
+    def test_running_changed_reports_a_stop_timeout(self, qtbot, monkeypatch, spawn):
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        assert engine.start(["p2p", "-b", "shared", "-p", "/tmp"])
+        monkeypatch.setattr(engine, "_kill_process_tree", lambda: None)
+        monkeypatch.setattr(HsyncEngine, "_detach_abandoned_process", staticmethod(lambda _p: None))
+        changes = _capture(engine.running_changed)
+        engine._stopping = True
+
+        engine._on_stop_safety_elapsed()
+
+        assert changes == [(False,)]
 
     def test_windows_snapshot_redacts_the_secret_environment(self, qtbot, monkeypatch, spawn):
         monkeypatch.setattr(process_module, "_IS_WINDOWS", True)
@@ -876,18 +901,6 @@ class TestSubprocessTransport:
         assert "--p2p-passphrase-fd" not in proc.argv
         assert "HSYNC_P2P_PASSPHRASE" not in proc.env.vars
         assert "--allow-unauthenticated-p2p" not in proc.argv
-
-    @pytest.mark.parametrize(
-        ("key_mode", "option", "env_var"),
-        [
-            ("passphrase", "--p2p-passphrase-fd", "HSYNC_P2P_PASSPHRASE"),
-            ("raw", "--p2p-key-fd", "HSYNC_P2P_KEY"),
-        ],
-    )
-    def test_p2p_secret_mappings_agree(self, key_mode, option, env_var):
-        """The fd flag and the env var must split on the same mode."""
-        assert p2p_secret_option(key_mode) == option
-        assert p2p_secret_env_var(key_mode) == env_var
 
     def test_child_gets_a_no_console_modifier(self, qtbot, monkeypatch):
         """On Windows the QProcess child is created with CREATE_NO_WINDOW.
@@ -1413,43 +1426,25 @@ class TestWriteSecretPipe:
             os.close(fd)
 
 
-class TestP2pSecretOption:
-    """The fd flag follows the stored secret's input mode."""
+class TestP2pSecretTransport:
+    """The stored secret is always a shared password, whatever its length."""
 
-    def test_passphrase_mode_uses_the_passphrase_fd(self):
-        assert p2p_secret_option("passphrase") == "--p2p-passphrase-fd"
-
-    def test_raw_and_legacy_modes_use_the_key_fd(self):
-        assert p2p_secret_option("raw") == "--p2p-key-fd"
-        assert p2p_secret_option("") == "--p2p-key-fd"
-
-
-class TestP2pSecretMode:
-    """A secret below the client's raw-key floor can only be a shared password."""
-
-    def test_a_secret_at_the_floor_stays_a_raw_key(self):
-        from hsync_common.protocol.rdv_tokens import MIN_GROUP_KEY_CHARS
-
-        secret = "k" * MIN_GROUP_KEY_CHARS
-
-        assert p2p_secret_mode(secret, "raw") == "raw"
-
-    def test_a_short_raw_secret_is_used_as_a_passphrase(self):
-        """Legacy ``key_mode=raw`` with a short value must not abort the engine.
-
-        Regression: the client rejects a raw key shorter than
-        ``MIN_GROUP_KEY_CHARS``, so a stored 15-char secret started every sync
-        with "group key must be at least 32 characters (got 15)" and the log
-        panel never showed more than the startup lines.
-        """
-        assert p2p_secret_mode("shortkey15chars", "raw") == "passphrase"
-
-    def test_a_stored_passphrase_stays_a_passphrase(self):
-        assert p2p_secret_mode("k" * 64, "passphrase") == "passphrase"
-
-    def test_a_legacy_install_without_a_mode_is_normalised(self):
-        assert p2p_secret_mode("shortkey15chars", "") == "passphrase"
-        assert p2p_secret_mode("k" * 64, "") == "raw"
+    @pytest.mark.parametrize("secret", ["correct horse battery staple", "k" * 64])
+    def test_the_secret_travels_as_a_passphrase(self, monkeypatch, secret):
+        monkeypatch.setattr(process_module, "_IS_WINDOWS", False)
+        settings = _TpSettings({"p2p/enabled": True})
+        store_secret("p2p/key", secret, settings=settings, account="shares/s1/p2p/key")
+        engine = HsyncEngine(binary_path="/fake/hsync")
+        pipe_args: list[str] = []
+        pipe_fds: list[int] = []
+        try:
+            engine._inject_secrets(QProcessEnvironment(), pipe_args, pipe_fds, "p2p", settings)
+            assert pipe_args[0] == "--p2p-passphrase-fd"
+            assert "--p2p-key-fd" not in pipe_args
+            assert os.read(pipe_fds[0], 128) == secret.encode()
+        finally:
+            for fd in pipe_fds:
+                os.close(fd)
 
 
 class _FakeSignal:

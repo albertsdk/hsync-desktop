@@ -2,35 +2,35 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""
-SettingsDialog for HSYNC Desktop.
+"""ShareEditor: the Sync, Connection and Advanced pages of one share.
 
-The API-key / p2p-key prompts live in credential_dialogs.py and the
-.hsyncignore editor in hsyncignore_dialog.py.
+The editor reads and writes one share through a ``ShareTarget``: the flat keys
+for the active share, the share's record for any other. The Shares window
+shows one editor per selected share and rebuilds it when the selection or the
+active share changes. The API-key / p2p-key prompts live in
+credential_dialogs.py and the .hsyncignore editor in hsyncignore_dialog.py.
 """
 
 from __future__ import annotations
 
 import ssl
-import weakref
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import cast
 
 from hsync_common.constants import RDV_DEFAULT_PORT
 from hsync_common.endpoint import (
     parse_endpoint_list,
     server_fallback_url,
 )
-from hsync_common.format import bps_to_mbps
 from hsync_common.protocol.capabilities import supports_cli_option, supports_subcommand
 from hsync_common.protocol.rdv_tokens import (
     WeakGroupPassphrase,
     validate_group_passphrase,
 )
+from hsync_common.protocol.tls_trust import TrustPolicy
 from hsync_common.tls_context import unverified_ssl_context
-from PySide6.QtCore import QSettings, QTimer, Signal, Slot
+from PySide6.QtCore import QTimer, Signal, SignalInstance, Slot
 from PySide6.QtGui import QAction, QKeySequence, QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -43,78 +43,28 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QTabWidget,
     QWidget,
 )
 
-from hsync_desktop import autostart
-from hsync_desktop.app_settings import is_p2p_enabled
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.config import (
-    DEFAULT_AUTO_APPLY,
-    DEFAULT_AUTO_SYNC,
-    DEFAULT_AUTOTUNE,
     DEFAULT_BUCKET,
-    DEFAULT_CA_CERT,
-    DEFAULT_COMPRESSION_ENABLED,
-    DEFAULT_CONTINUOUS,
     DEFAULT_DELETION_POLICY,
-    DEFAULT_DELTA_ENABLED,
-    DEFAULT_DELTA_MIN_FILE_SIZE_KB,
-    DEFAULT_DELTA_MIN_FILE_SIZE_P2P_KB,
-    DEFAULT_DRY_RUN,
-    DEFAULT_FILTER_PATH,
-    DEFAULT_FONT_SCALE,
-    DEFAULT_GROUP,
-    DEFAULT_HTTP_TIMEOUT,
-    DEFAULT_IGNORE_PATTERNS,
-    DEFAULT_INSECURE,
-    DEFAULT_LOGFILE,
-    DEFAULT_MASS_DELETE_GUARD,
-    DEFAULT_MASS_DELETE_PERCENT,
-    DEFAULT_MASS_DELETE_THRESHOLD,
-    DEFAULT_MAX_CONCURRENT_TRANSFERS,
-    DEFAULT_MAX_INBOUND_SIZE,
-    DEFAULT_MAX_WAIT,
-    DEFAULT_MIN_FREE_DISK_SPACE,
-    DEFAULT_NEVER_MASTER,
-    DEFAULT_NO_COMPRESSION,
-    DEFAULT_NOTIFICATIONS,
-    DEFAULT_NTP_HOSTS,
-    DEFAULT_P2P_FETCH_FROM_PEERS,
     DEFAULT_P2P_KEY,
-    DEFAULT_P2P_NO_MDNS,
-    DEFAULT_P2P_PEER_READ_CAP,
-    DEFAULT_P2P_PEER_SOURCES_MAX,
-    DEFAULT_P2P_PORT,
-    DEFAULT_P2P_PUBLISH_INVENTORY,
     DEFAULT_P2P_RENDEZVOUS,
-    DEFAULT_P2P_RENDEZVOUS_TRANSPORT,
-    DEFAULT_P2P_RENDEZVOUS_TRUST,
-    DEFAULT_P2P_SERVE_BLOCKS,
-    DEFAULT_P2P_TRUST,
-    DEFAULT_P2P_UPNP_ENABLED,
-    DEFAULT_PREFER_MASTER,
-    DEFAULT_QUIET,
-    DEFAULT_RENDEZVOUS_TIMEOUT,
-    DEFAULT_RESYNC_INTERVAL,
-    DEFAULT_RETRY_DELAY,
-    DEFAULT_SERVER_TRUST,
-    DEFAULT_STABILITY_DELAY,
-    DEFAULT_START_AT_LOGIN,
     DEFAULT_SYNC_DIRECTION,
-    DEFAULT_TOOLTIPS,
-    DEFAULT_TRASH_ENABLED,
-    DEFAULT_TRASH_MAX_SIZE_GB,
-    DEFAULT_TRASH_RETENTION_DAYS,
-    DEFAULT_VERBOSE,
     DELETION_POLICIES,
     GUI_HTTP_TIMEOUT_MIN,
     MIN_RESYNC_INTERVAL,
-    SETTINGS_APP,
-    SETTINGS_ORG,
 )
 from hsync_desktop.credential_store_ui import warn_credential_store_unavailable
-from hsync_desktop.crypto import CredentialStoreUnavailable, load_secret, store_secret
-from hsync_desktop.deletion_risk import forget_acknowledgement
+from hsync_desktop.crypto import (
+    CredentialStoreUnavailable,
+    SettingsLike,
+    load_secret,
+    store_secret,
+)
 from hsync_desktop.docs_links import SETTINGS_TAB_GUIDES, open_docs_link
 from hsync_desktop.engine import (
     AsyncProbe,
@@ -128,7 +78,6 @@ from hsync_desktop.engine import (
     get_binary_capabilities_cached,
     normalize_rendezvous_server_endpoints,
     normalize_server_endpoint,
-    p2p_secret_mode,
     probe_server_health,
     provision_share_bucket,
     rendezvous_probe_outcome,
@@ -138,26 +87,16 @@ from hsync_desktop.engine.server_trust_probe import (
     REASON_TRUST_MISSING,
     REASON_TRUST_PIN_FAILED,
 )
-from hsync_desktop.i18n import (
-    AUTO_LANGUAGE,
-    register_language_callback,
-    set_language,
-    tr,
-)
+from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon
 from hsync_desktop.probe_messages import creation_refusal_text, probe_reason_text
-from hsync_desktop.settings.cli_args import (
-    _relative_subdir,
-    get_bandwidth_limits,
-    is_log_panel_visible,
-    save_bandwidth_limits,
-    secure_config_file,
-    set_log_panel_visible,
-)
+from hsync_desktop.settings.cli_args import _relative_subdir, secure_config_file
 from hsync_desktop.settings.credential_dialogs import GroupKeyDialog, resolve_group_key
 from hsync_desktop.settings.form_helpers import (
     _maybe_tip,
     _set_field_tooltip,
+    apply_capability_gate,
+    refresh_capability_tooltips,
 )
 from hsync_desktop.settings.hsyncignore_dialog import HsyncIgnoreEditorDialog
 from hsync_desktop.settings.instant_apply import (
@@ -167,45 +106,42 @@ from hsync_desktop.settings.instant_apply import (
     SettingsApplier,
 )
 from hsync_desktop.settings.reset_state_dialog import ResetStateDialog
+from hsync_desktop.settings.share_bindings import Binding, load_bindings, store_bindings
 from hsync_desktop.settings.tab_builders import (
     align_toggles_trailing,
     build_advanced_tab,
     build_connection_banner,
     build_connection_tab,
-    build_general_tab,
     build_sync_tab,
     finalize_size,
     fit_current_tab,
-    install_sidebar,
     set_tab_icons,
-    setup_language_combo,
 )
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
-    _GENERAL_TAB_INDEX,
+    _DELETED_FILES_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
 from hsync_desktop.settings.tab_layout import (
     apply_label_column,
-    reorganize_advanced_tab,
-    reorganize_connection_tab,
-    reorganize_general_tab,
-    reorganize_sync_tab,
+    reorganize_deleted_files_tab,
 )
 from hsync_desktop.settings.tab_translations import apply_translations
 from hsync_desktop.settings.text_format import format_csv, format_csv_typing, format_text
-from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
+from hsync_desktop.shares.target import ShareTarget
 from hsync_desktop.trusted_keys import TrustedKeysDialog
 from hsync_desktop.ui.loader import load_ui_widget
 from hsync_desktop.widgets.accessibility import label_icon_button
-from hsync_desktop.widgets.dialogs import confirm, show_warning
+from hsync_desktop.widgets.config_window import OpenWidgets
+from hsync_desktop.widgets.dialogs import confirm
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.rendezvous_suggestions import refresh_suggestions_tooltip
 from hsync_desktop.widgets.secret_reveal import refresh_reveal_tooltip
 from hsync_desktop.widgets.text import escape_mnemonics
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 from hsync_desktop.widgets.validation import InlineError, set_field_error
+from hsync_desktop.widgets.wheel_guard import guard_wheel
 
 
 def _populate_combo(combo: QComboBox, options: tuple[tuple[str, str], ...]) -> None:
@@ -229,52 +165,48 @@ def _populate_combo(combo: QComboBox, options: tuple[tuple[str, str], ...]) -> N
         combo.blockSignals(previous)
 
 
-# Windows that are open right now. A language change retranslates them, and the
-# weak set means a closed (or garbage-collected) window is simply forgotten: a
-# strong per-dialog i18n callback would keep every dialog ever opened alive and
-# retranslate it on each change.
-_OPEN_DIALOGS: weakref.WeakSet[SettingsDialog] = weakref.WeakSet()
+# Editors that are open right now: a language change retranslates them, and the
+# registry forgets a closed (or garbage-collected) editor, which a strong
+# per-editor i18n callback would keep alive.
+_OPEN_EDITORS = OpenWidgets()
 
 
-def _retranslate_open_dialogs() -> None:
-    """Retranslate every open Settings window (an i18n language-change callback)."""
-    for dialog in list(_OPEN_DIALOGS):
-        try:
-            dialog._apply_translations()
-        except RuntimeError:
-            # The C++ object is already gone (Qt tore it down without ``done``):
-            # the weak set drops it, and the other windows still get their text.
-            continue
+class ShareEditor(QWidget):
+    """The pages of one share, applied as they are edited.
 
-
-class SettingsDialog(QDialog):
-    """Modal settings dialog with tabbed sections.
-
-    The window applies every change as soon as its value is complete and valid
-    (``hsync_desktop/settings/instant_apply.py``): it has no OK/Apply pair to
-    press, only the title-bar close button (and Esc), so revealing the advanced
-    options never closes it before they can be set. A value that cannot be
-    applied says so inline, next to its field.
+    Every change is stored as soon as its value is complete and valid
+    (``hsync_desktop/settings/instant_apply.py``); a value that cannot be
+    applied says so inline, next to its field. ``close_editor`` commits what is
+    still pending before the editor goes away.
     """
 
-    #: Emitted after a change was stored, with the area it belongs to, so the
-    #: window re-applies what that area owns (theme and fonts, the path display,
-    #: notifications…). Consumers: ``StartMixin._open_settings``.
+    #: Emitted after a change was stored, with the area it belongs to. The
+    #: Shares window relays it to the main window for the active share, which
+    #: re-applies what that area owns (the path display, the badges…).
     settings_applied = Signal(str)
+    #: Emitted after a change to the share was stored, with its id, so the
+    #: Shares window refreshes the share's row and header.
+    share_changed = Signal(str)
+    #: The user confirmed a sync-state reset of this folder (the window runs it).
+    reset_requested = Signal(str)
 
     def __init__(
         self,
         parent: QWidget | None = None,
         *,
-        folder_in_use: Callable[[str], bool] | None = None,
-        p2p_bucket_in_use: Callable[[str], bool] | None = None,
+        target: ShareTarget,
+        folder_in_use: Callable[[str, str], bool] | None = None,
+        p2p_bucket_in_use: Callable[[str, str], bool] | None = None,
         engine_running: Callable[[], bool] | None = None,
+        running_changed: SignalInstance | None = None,
         applied_ntp_hosts: Callable[[], str] | None = None,
     ) -> None:
         super().__init__(parent)
-        # Optional share validators supplied by the window: a folder is owned by
-        # exactly one share (one client state DB, one lock), and a bucket by at
-        # most one Direct-mode share (one device identity per installation).
+        self._target = target
+        # Share validators supplied by the window, called with the edited id: a
+        # folder is owned by exactly one share (one client state DB, one lock),
+        # and a bucket by at most one Direct-mode share (one device identity per
+        # installation).
         self._folder_in_use = folder_in_use
         self._p2p_bucket_in_use = p2p_bucket_in_use
         # Time servers travel to the client only in the environment the engine is
@@ -282,36 +214,27 @@ class SettingsDialog(QDialog):
         # window supplies the state and the applied value for the restart note.
         self._engine_running = engine_running
         self._applied_ntp_hosts = applied_ntp_hosts
+        # ``ui/show_advanced`` is app-wide: the Shares window owns its switch.
+        self._show_advanced = bool(app_settings().value("ui/show_advanced", False, bool))
         # Controls gated off by the binary's capabilities; never re-enabled
         # by the p2p-mode or connection-active state machines.
         self._unsupported_widgets: set[QWidget] = set()
         self._unsupported_labels: set[QLabel] = set()
-        # Folder whose sync state the user asked to reset ("" = no request).
-        self._reset_state_folder = ""
         # Folder the dialog opened with: the uniqueness check vetoes an edit
         # only, so a claim that predates the dialog cannot block a save.
         self._folder_loaded = ""
-        # Snapshot of the stored p2p secret + its input mode, so save() can tell
-        # an edited user password from an untouched legacy raw key.
+        # The stored Shared password, so a commit only writes an edited one.
         self._p2p_key_loaded = ""
-        self._p2p_key_mode_loaded = "raw"
         # The stored API key: ``store_secret`` is a credential-store write, so a
         # commit only writes it when the field's value actually changed.
         self._api_key_loaded = ""
-        # The stored language preference: only a change re-resolves the locale.
-        self._language_loaded = "auto"
         # Values of the validated text fields as last applied: the field may show
         # an unapplied edit (its inline error), and no other commit may store it.
         self._shared_path_applied = ""
         self._share_name_applied = ""
         self._server_url_applied = ""
         self._rendezvous_applied = ""
-        # Set while a refused autostart write is being rolled back, so the
-        # restore's own ``toggled`` does not re-run the commit, and the state the
-        # OS entry currently reflects (an unchanged switch writes nothing).
-        self._restoring_start_at_login = False
-        self._start_at_login_loaded = False
-        # Set while the window is closing: the close-time flush stores the
+        # Set while the editor is closing: the close-time flush stores the
         # pending values, but a share check started then would only be cancelled.
         self._closing = False
         # Values whose security question the user already declined: the flush at
@@ -328,7 +251,8 @@ class SettingsDialog(QDialog):
         # confirmation, so the handler compares against this.
         self._deletion_policy_loaded = DEFAULT_DELETION_POLICY
         # Connection state owned by ``set_connection_active``; a finished probe
-        # must not re-enable a button an active sync has locked.
+        # must not re-enable a button an active sync has locked. Only the active
+        # share's folder can be syncing.
         self._connection_active = False
         # One probe at a time for the two "Test Connection" actions. The probe
         # runs off the UI thread: the fingerprint subprocess and the HTTPS call
@@ -346,8 +270,11 @@ class SettingsDialog(QDialog):
         # One applier owns every field's trigger; it is built after load() and
         # the capability gates, so the values the dialog opens with never commit.
         self._applier: SettingsApplier | None = None
+        # The engine signal this editor follows, disconnected on close.
+        self._running_changed: SignalInstance | None = None
 
         self._load_ui()
+        self._bindings = self._build_bindings()
         self.load()  # Load saved values BEFORE connecting signals
         self._connect_signals()  # Connect signals AFTER loading to avoid spurious events
         self._apply_capabilities()  # Gate controls the binary does not support
@@ -368,8 +295,21 @@ class SettingsDialog(QDialog):
         self.bucket.editingFinished.connect(self._recheck_p2p_bucket_pair)
         # The loaded values are the baseline: the close-time flush skips them.
         self._applier.mark_applied()
-        # A live language change retranslates this window while it stays open.
-        self._join_language_callbacks()
+        # A live language change retranslates this editor while it stays open.
+        _OPEN_EDITORS.add(self)
+        # The active share's folder may be syncing: its connection-critical
+        # fields follow the engine's run state live. Another share is never
+        # locked by the active share's sync.
+        if target.is_active and engine_running is not None:
+            self.set_connection_active(engine_running())
+            if running_changed is not None:
+                running_changed.connect(self.set_connection_active)
+                self._running_changed = running_changed
+
+    @property
+    def target(self) -> ShareTarget:
+        """The share this editor shows."""
+        return self._target
 
     # ── Contextual help ───────────────────────────────────────────
 
@@ -377,9 +317,8 @@ class SettingsDialog(QDialog):
         """Open the current tab's guide with the platform help key (F1).
 
         ``Help → Documentation`` binds F1 on the *main window* as a
-        window-scoped shortcut, which stays inactive while this modal dialog is
-        open, so the dialog can follow the desktop convention without stealing
-        the menu command.
+        window-scoped shortcut; this one is scoped to the Shares window, so the
+        two never collide.
         """
         self._act_help_tab = QAction(self)
         self._act_help_tab.setShortcut(QKeySequence.StandardKey.HelpContents)
@@ -401,9 +340,9 @@ class SettingsDialog(QDialog):
 
     def _load_ui(self) -> None:
         """Load UI from .ui file and setup widget references."""
-        load_ui_widget("settings_dialog", self)
+        load_ui_widget("share_editor", self)
 
-        self._tabs = install_sidebar(self)
+        self._tabs: QTabWidget = self.findChild(QTabWidget, "tabWidget")  # type: ignore[assignment]
 
         # Advanced-visibility registries, filled by the reorganizers: whole
         # groups that appear only with the advanced options on, and individual
@@ -415,10 +354,11 @@ class SettingsDialog(QDialog):
         build_sync_tab(self)
         build_connection_tab(self)
         build_advanced_tab(self)
-        build_general_tab(self)
+        reorganize_deleted_files_tab(self)
         set_tab_icons(self)
         align_toggles_trailing(self)
-        setup_language_combo(self)
+        # Scrolling a tab must never change the combo or spin box it passes over.
+        guard_wheel(self)
 
         self._apply_translations()
         self._apply_tooltips()
@@ -439,10 +379,10 @@ class SettingsDialog(QDialog):
         _populate_combo(
             self.p2p_rendezvous_trust,
             (
-                ("auto", "trust_option.auto"),
-                ("ask", "settings.p2p_rendezvous_trust_ask"),
-                ("strict", "settings.p2p_rendezvous_trust_strict"),
-                ("none", "settings.p2p_rendezvous_trust_none"),
+                (TrustPolicy.auto.value, "trust_option.auto"),
+                (TrustPolicy.ask.value, "settings.p2p_rendezvous_trust_ask"),
+                (TrustPolicy.strict.value, "settings.p2p_rendezvous_trust_strict"),
+                (TrustPolicy.none.value, "settings.p2p_rendezvous_trust_none"),
             ),
         )
 
@@ -488,9 +428,9 @@ class SettingsDialog(QDialog):
         _populate_combo(
             self.p2p_trust,
             (
-                ("auto", "trust_option.auto"),
-                ("ask", "settings.p2p_trust_ask"),
-                ("strict", "settings.p2p_trust_strict"),
+                (TrustPolicy.auto.value, "trust_option.auto"),
+                (TrustPolicy.ask.value, "settings.p2p_trust_ask"),
+                (TrustPolicy.strict.value, "settings.p2p_trust_strict"),
             ),
         )
 
@@ -511,28 +451,12 @@ class SettingsDialog(QDialog):
         _populate_combo(
             self.server_trust,
             (
-                ("auto", "trust_option.auto"),
-                ("ask", "settings.server_trust_ask"),
-                ("strict", "settings.server_trust_strict"),
-                ("none", "settings.server_trust_none"),
+                (TrustPolicy.auto.value, "trust_option.auto"),
+                (TrustPolicy.ask.value, "settings.server_trust_ask"),
+                (TrustPolicy.strict.value, "settings.server_trust_strict"),
+                (TrustPolicy.none.value, "settings.server_trust_none"),
             ),
         )
-
-    def _reorganize_general_tab(self) -> None:
-        """Regroup the General tab (implementation in ``tab_layout.py``)."""
-        reorganize_general_tab(self)
-
-    def _reorganize_sync_tab(self) -> None:
-        """Regroup the Sync tab (implementation in ``tab_layout.py``)."""
-        reorganize_sync_tab(self)
-
-    def _reorganize_connection_tab(self) -> None:
-        """Regroup the connection tab (implementation in ``tab_layout.py``)."""
-        reorganize_connection_tab(self)
-
-    def _reorganize_advanced_tab(self) -> None:
-        """Regroup the Advanced tab (implementation in ``tab_layout.py``)."""
-        reorganize_advanced_tab(self)
 
     def _apply_translations(self) -> None:
         """Apply i18n strings (implementation in ``tab_translations.py``)."""
@@ -576,7 +500,6 @@ class SettingsDialog(QDialog):
             (self.ignore_patterns, "tip.ignore_patterns"),
             (self.btn_edit_hsyncignore, "tip.edit_hsyncignore"),
             (self.btn_reset_state, "tip.reset_state"),
-            (self.btn_deletion_risk_reset, "tip.deletion_risk_reset"),
             (self.server_url, "tip.server_url"),
             (self.api_key, "tip.api_key"),
             (self.insecure, "tip.insecure"),
@@ -614,34 +537,16 @@ class SettingsDialog(QDialog):
             (self.mass_delete_guard, "tip.mass_delete_guard"),
             (self.mass_delete_threshold, "tip.mass_delete_threshold"),
             (self.mass_delete_percent, "tip.mass_delete_percent"),
-            (self.bandwidth_upload, "tip.bandwidth_upload"),
-            (self.bandwidth_download, "tip.bandwidth_download"),
-            (self.verbose, "tip.verbose"),
-            (self.quiet, "tip.quiet"),
             (self.logfile, "tip.logfile"),
-            (self.lang_combo, "tip.language"),
-            (self.theme_combo, "tip.theme"),
-            (self.font_scale_combo, "tip.font_size"),
-            (self.notifications_enabled, "tip.notifications"),
-            (self._lbl_notifications_categories, "tip.notifications_categories"),
-            (self.tooltips_enabled, "tip.tooltips"),
-            (self.show_log_panel, "tip.show_log_panel"),
-            (self.start_at_login, "tip.start_at_login"),
-            (self.update_check, "tip.check_updates"),
         ):
             _maybe_tip(widget, key, tips)
         # An icon button's tooltip is its name, whatever the tooltip preference;
         # a locked panel replaced it with the lock reason, so it is put back.
         self._name_browse_buttons()
-        # A disabled toggle on a platform without an autostart mechanism still
-        # explains itself, overriding the normal tooltip cleared above.
-        if not autostart.is_supported():
-            _set_field_tooltip(self.start_at_login, tr("tip.start_at_login_unsupported"))
 
         # Capability-gated controls always explain why they are unavailable,
         # overriding any normal tooltip cleared above.
-        for widget in self._unsupported_widgets:
-            _set_field_tooltip(widget, tr("tip.capability_unsupported"))
+        refresh_capability_tooltips(self._unsupported_widgets)
 
         # The inline reveal actions are not form fields: their tooltip/label
         # depends on the toggle state, so re-apply it here after a language or
@@ -676,13 +581,11 @@ class SettingsDialog(QDialog):
                 doc, flag, subcommand=subcommand
             ):
                 continue
-            self._unsupported_widgets.add(widget)
-            self._unsupported_labels.add(label)
             if uncheck_toggle and isinstance(widget, ToggleSwitch) and widget.isChecked():
                 widget.setChecked(False)
-            widget.setEnabled(False)
-            label.setEnabled(False)
-            _set_field_tooltip(widget, tr("tip.capability_unsupported"))
+            apply_capability_gate(
+                widget, label, self._unsupported_widgets, self._unsupported_labels
+            )
 
     def _apply_capabilities(self) -> None:
         """Gate p2p controls by the binary's advertised capabilities.
@@ -711,18 +614,17 @@ class SettingsDialog(QDialog):
         if not (
             p2p_supported and supports_cli_option(doc, "--rendezvous-server", subcommand="p2p")
         ):
-            self._unsupported_widgets.add(self.p2p_rendezvous)
-            self._unsupported_labels.add(self._lbl_p2p_rendezvous)
-            self.p2p_rendezvous.setEnabled(False)
-            self._lbl_p2p_rendezvous.setEnabled(False)
-            _set_field_tooltip(self.p2p_rendezvous, tr("tip.capability_unsupported"))
+            apply_capability_gate(
+                self.p2p_rendezvous,
+                self._lbl_p2p_rendezvous,
+                self._unsupported_widgets,
+                self._unsupported_labels,
+            )
         if not p2p_supported:
             # The p2p subcommand itself is the master gate for the direct mode:
             # without it the option is unavailable and the server is the only
             # way to reach the other devices.
-            self._unsupported_widgets.add(self.mode_direct)
-            self.mode_direct.setEnabled(False)
-            _set_field_tooltip(self.mode_direct, tr("tip.capability_unsupported"))
+            apply_capability_gate(self.mode_direct, None, self._unsupported_widgets)
             self.mode_server.setChecked(True)
         # Refresh dependent enable-state with the new gates in effect.
         self._apply_connection_mode()
@@ -759,8 +661,6 @@ class SettingsDialog(QDialog):
             ("--mass-delete-guard", self.mass_delete_guard, self._lbl_mass_delete_guard),
             ("--mass-delete-threshold", self.mass_delete_threshold, self._lbl_guard_threshold),
             ("--mass-delete-percent", self.mass_delete_percent, self._lbl_guard_percent),
-            ("--limit-upload", self.bandwidth_upload, self._lbl_bandwidth_upload),
-            ("--limit-download", self.bandwidth_download, self._lbl_bandwidth_download),
         ]
         self._disable_unsupported(doc, advanced_gated, subcommand=None, require_p2p=False)
 
@@ -768,9 +668,7 @@ class SettingsDialog(QDialog):
         # is introspected into the capabilities document, so an older bundled
         # binary simply hides the button).
         if not supports_subcommand(doc, "state"):
-            self._unsupported_widgets.add(self.btn_reset_state)
-            self.btn_reset_state.setEnabled(False)
-            _set_field_tooltip(self.btn_reset_state, tr("tip.capability_unsupported"))
+            apply_capability_gate(self.btn_reset_state, None, self._unsupported_widgets)
 
     def _connect_signals(self) -> None:
         """Connect widget signals."""
@@ -780,17 +678,12 @@ class SettingsDialog(QDialog):
         self.btn_browse_logfile.clicked.connect(self._on_browse_logfile)
         self.prefer_master.toggled.connect(self._on_prefer_master_toggled)
         self.never_master.toggled.connect(self._on_never_master_toggled)
-        self.verbose.toggled.connect(self._on_verbose_toggled)
-        self.show_advanced.toggled.connect(self._on_show_advanced_toggled)
         self.dry_run.toggled.connect(self._on_simulation_toggled)
         self.sync_direction_combo.currentIndexChanged.connect(self._on_sync_direction_changed)
         self.btn_test_connection.clicked.connect(self._on_test_connection)
         self.btn_edit_hsyncignore.clicked.connect(self._on_edit_hsyncignore)
         self.btn_reset_state.clicked.connect(self._on_reset_state)
-        self.btn_deletion_risk_reset.clicked.connect(self._on_reset_deletion_risk)
         self.resync.valueChanged.connect(self._normalize_resync)
-        # Turning the explanations off must hide them at once, not on reopen.
-        self.tooltips_enabled.toggled.connect(self._on_appearance_changed)
         self._tabs.currentChanged.connect(self._fit_current_tab)
         # The changed-password / discovery-server reminder follows either field;
         # the show-group-key row also depends on a configured discovery server.
@@ -812,8 +705,13 @@ class SettingsDialog(QDialog):
         QTimer.singleShot(0, self._fit_current_tab)
 
     def _fit_current_tab(self, _index: int | None = None) -> None:
-        """Grow the dialog when the current tab would otherwise scroll."""
-        fit_current_tab(self)
+        """Widen the window for the current tab; a tall page scrolls.
+
+        The window holding the editor keeps its height: the tabs differ by
+        hundreds of pixels and grow with the advanced options, so fitting each
+        one would leave a window as tall as the screen.
+        """
+        fit_current_tab(self, grow_height=False)
 
     def _normalize_resync(self, _value: int = 0) -> None:
         """Keep the periodic check disabled (0) or at least the client minimum."""
@@ -823,10 +721,17 @@ class SettingsDialog(QDialog):
             self.resync.setValue(MIN_RESYNC_INTERVAL)
             self.resync.blockSignals(False)
 
-    def _on_show_advanced_toggled(self, _checked: bool) -> None:
-        """Reflect the advanced toggle immediately, then re-fit the dialog."""
+    def set_show_advanced(self, show: bool) -> None:
+        """Reveal or hide the advanced options (the Shares window's switch)."""
+        if show == self._show_advanced:
+            return
+        self._show_advanced = show
         self._apply_advanced_visibility()
         finalize_size(self, allow_shrink=False)
+
+    def refresh_tooltips(self) -> None:
+        """Re-read the tooltip preference and apply it at once."""
+        self._apply_tooltips()
 
     def _apply_advanced_visibility(self) -> None:
         """Show the Advanced tab and the advanced sections only when enabled.
@@ -836,7 +741,7 @@ class SettingsDialog(QDialog):
         groups that are wholly advanced are toggled as a unit
         (``_advanced_groups``). No "advanced" catch-all box remains.
         """
-        show = self.show_advanced.isChecked()
+        show = self._show_advanced
         self._tabs.setTabVisible(_ADVANCED_TAB_INDEX, show)
         for group in self._advanced_groups:
             group.setVisible(show)
@@ -845,65 +750,34 @@ class SettingsDialog(QDialog):
                 widget.setVisible(show)
         self._refresh_clock_group()
         if not show and self._tabs.currentIndex() == _ADVANCED_TAB_INDEX:
-            self._tabs.setCurrentIndex(_GENERAL_TAB_INDEX)
+            self._tabs.setCurrentIndex(_SYNC_TAB_INDEX)
 
     def _on_edit_hsyncignore(self) -> None:
         """Open the .hsyncignore editor for the currently configured shared folder."""
         shared = self.shared_path.text().strip()
         if not shared:
-            QMessageBox.warning(
-                self,
-                tr("hsyncignore.title"),
-                tr("hsyncignore.no_path_warning"),
-            )
+            self._notify(tr("hsyncignore.no_path_warning"), title=tr("hsyncignore.title"))
             return
         dlg = HsyncIgnoreEditorDialog(Path(shared), self)
         dlg.exec()
 
-    def _on_reset_deletion_risk(self) -> None:
-        """Bring the deletion-risk notice back after it was silenced.
-
-        The acknowledgement is scoped to one folder and one posture, so
-        forgetting it is the only way back. Nothing needs confirming before it
-        happens (showing a warning again cannot destroy anything) and nothing in
-        the settings changes, so there is no commit to run.
-        """
-        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        forget_acknowledgement(settings)
-        settings.sync()
-        QMessageBox.information(
-            self,
-            tr("settings.deletion_risk_reset"),
-            tr("notif.deletion_risk_reset_done"),
-        )
-
     def _on_reset_state(self) -> None:
         """Confirm a sync-state reset and hand the request to the main window.
 
-        The dialog never touches the state DB: the window owns the engine (so it
-        knows whether a sync is running) and calls the client, which takes the
-        folder's instance lock. Accepting closes the dialog so the window can
-        report the outcome in the log; every setting is already applied, so this
-        only carries the request.
+        The editor never touches the state DB: the window owns the engine (so it
+        knows whether that folder is syncing) and calls the client, which takes
+        the folder's instance lock. The editor stays open.
         """
         shared = self.shared_path.text().strip()
         if not shared:
-            QMessageBox.warning(
-                self,
-                tr("settings.reset_state.title"),
-                tr("settings.reset_state.no_folder"),
+            self._notify(
+                tr("settings.reset_state.no_folder"), title=tr("settings.reset_state.title")
             )
             return
         dialog = ResetStateDialog(self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        self._reset_state_folder = shared
-        self.accept()
-
-    @property
-    def reset_state_folder(self) -> str:
-        """Folder whose sync state the user asked to reset (empty = none)."""
-        return self._reset_state_folder
+        self.reset_requested.emit(shared)
 
     def _on_deletion_policy_changed(self) -> None:
         """Ask before deletions start being applied on this device again.
@@ -914,16 +788,16 @@ class SettingsDialog(QDialog):
         policy = self.deletion_policy.currentData()
         if policy not in DELETION_POLICIES:
             return
-        if policy == "propagate" and self._deletion_policy_loaded == "keep":
-            if not confirm(
-                self,
-                title=tr("warn.deletion_policy_title"),
-                text=tr("warn.deletion_policy_msg"),
-                icon_name=QMessageBox.Icon.Warning,
-            ):
-                index = self.deletion_policy.findData("keep")
-                self.deletion_policy.setCurrentIndex(max(index, 0))
-                return
+        leaving_keep = policy == "propagate" and self._deletion_policy_loaded == "keep"
+        if leaving_keep and not confirm(
+            self,
+            title=tr("warn.deletion_policy_title"),
+            text=tr("warn.deletion_policy_msg"),
+            icon_name=QMessageBox.Icon.Warning,
+        ):
+            index = self.deletion_policy.findData("keep")
+            self.deletion_policy.setCurrentIndex(max(index, 0))
+            return
         self._deletion_policy_loaded = str(policy)
         self._refresh_dependent_controls()
 
@@ -1085,17 +959,20 @@ class SettingsDialog(QDialog):
     ) -> None:
         """Gray/restore a tab's field labels so a disabled panel reads as disabled.
 
-        Mirrors the widget enable state: the Sync and Advanced tabs gray their
-        labels while a sync is running, and the connection page composes its own
-        (``_apply_connection_mode``). The tab's purpose description, the
-        explanatory lines passed in ``exclude`` and labels unavailable in this
-        build are left untouched.
+        Mirrors the widget enable state: the Sync, Deleted files and Advanced
+        tabs gray their labels while a sync is running, and the connection page
+        composes its own (``_apply_connection_mode``). The explanatory lines
+        passed in ``exclude``, labels unavailable in this build and the help link
+        (a disabled label takes no click, and the guide is what a locked page
+        needs most) are left untouched.
         """
         tab = self._tabs.widget(tab_index)
         if not tab:
             return
         for label in tab.findChildren(QLabel):
             if label in exclude or label in self._unsupported_labels:
+                continue
+            if label.objectName() == "helpLink":
                 continue
             label.setEnabled(enabled)
 
@@ -1127,17 +1004,6 @@ class SettingsDialog(QDialog):
         if checked and self.prefer_master.isChecked():
             self.prefer_master.setChecked(False)
 
-    def _set_notification_categories_enabled(self, enabled: bool) -> None:
-        """Gate the per-event notification rows on the master switch.
-
-        The category rows are plain form rows, so the master switch enables each
-        caption and control instead of a container widget.
-        """
-        self._lbl_notifications_categories.setEnabled(enabled)
-        for toggle, label in self.notification_toggles.values():
-            label.setEnabled(enabled)
-            toggle.setEnabled(enabled)
-
     def _set_trash_controls_enabled(self, enabled: bool) -> None:
         """Gate the trash spins on the "keep deleted files" switch.
 
@@ -1150,6 +1016,46 @@ class SettingsDialog(QDialog):
         """
         self.trash_retention.setEnabled(enabled)
         self.trash_max_size.setEnabled(enabled)
+        self._sync_deletion_labels()
+
+    def _set_guard_controls_enabled(self, enabled: bool) -> None:
+        """Gate the guard thresholds on the "hold back mass deletions" switch.
+
+        With the guard off the client is started with ``--no-mass-delete-guard``
+        and ignores both thresholds, so they follow the switch the way the trash
+        spins follow theirs. A control the installed engine does not support
+        stays disabled.
+        """
+        for spin in (self.mass_delete_threshold, self.mass_delete_percent):
+            spin.setEnabled(enabled and spin not in self._unsupported_widgets)
+        self._sync_deletion_labels()
+
+    def _deletion_label_pairs(self) -> list[tuple[QWidget, QLabel]]:
+        """The trash, guard and auto-apply controls with their row captions."""
+        return [
+            (self.auto_apply, self._lbl_auto_apply),
+            (self.trash_enabled, self._lbl_trash_enabled),
+            (self.trash_retention, self._lbl_trash_retention),
+            (self.trash_max_size, self._lbl_trash_max_size),
+            (self.mass_delete_guard, self._lbl_mass_delete_guard),
+            (self.mass_delete_threshold, self._lbl_guard_threshold),
+            (self.mass_delete_percent, self._lbl_guard_percent),
+        ]
+
+    def _sync_deletion_labels(self) -> None:
+        """Gray each caption with its control, so an inert row reads as inert.
+
+        The running-sync lock grays whole tabs (``_set_tab_labels_enabled``);
+        this covers the per-control gates: the trash and guard switches,
+        Simulation Mode and the never-delete policy.
+        """
+        if getattr(self, "_connection_active", False):
+            return
+        if not hasattr(self, "_lbl_guard_percent"):
+            return  # a switch emitted while the tabs are still being built
+        for widget, label in self._deletion_label_pairs():
+            if label not in self._unsupported_labels:
+                label.setEnabled(widget.isEnabled())
 
     def _trash_and_guard_widgets(self) -> list[QWidget]:
         """Controls that only matter when this device applies a deletion."""
@@ -1206,35 +1112,17 @@ class SettingsDialog(QDialog):
                 widget.setEnabled(True)
         if not inert:
             self._set_trash_controls_enabled(self.trash_enabled.isChecked())
+            self._set_guard_controls_enabled(self.mass_delete_guard.isChecked())
         self._apply_tooltips()
         for widget in inert:
             if widget in self._unsupported_widgets:
                 continue
             widget.setEnabled(False)
             _set_field_tooltip(widget, reason)
+        self._sync_deletion_labels()
 
     def _on_simulation_toggled(self, _checked: bool) -> None:
         self._refresh_dependent_controls()
-
-    def _on_verbose_toggled(self, checked: bool) -> None:
-        """Offer to show the log panel when detailed logging would be invisible.
-
-        Verbose output has nowhere to go while the log panel is hidden and no
-        log file is configured. We do not block the option (file-only logging is
-        legitimate) but offer to reveal the panel.
-        """
-        if not checked:
-            return
-        if self.show_log_panel.isChecked() or self.logfile.text().strip():
-            return
-        if confirm(
-            self,
-            title=tr("warn.verbose_no_log_title"),
-            text=tr("warn.verbose_no_log_msg"),
-            icon_name=QMessageBox.Icon.Question,
-            default_yes=True,
-        ):
-            self.show_log_panel.setChecked(True)
 
     def _on_sync_direction_changed(self, _index: int) -> None:
         """Warn live when the picked direction conflicts with prefer-master.
@@ -1276,11 +1164,7 @@ class SettingsDialog(QDialog):
             return  # a probe is already running
         url = self.server_url.text().strip()
         if not url:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.test_connection_no_url"),
-            )
+            self._notify(tr("settings.test_connection_no_url"))
             return
 
         # Validate + normalize through the shared endpoint grammar to prevent
@@ -1290,11 +1174,7 @@ class SettingsDialog(QDialog):
             assert normalized is not None  # url was non-empty above
             base = normalized.rstrip("/")
         except ValueError:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.invalid_server_endpoint"),
-            )
+            self._notify(tr("settings.invalid_server_endpoint"))
             return
         ssl_context = self._test_connection_ssl_context()
         trust_policy = self.server_trust.currentData()
@@ -1312,29 +1192,17 @@ class SettingsDialog(QDialog):
             return  # a probe is already running
         raw = self.p2p_rendezvous.text().strip()
         if not raw:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.test_rendezvous_no_host"),
-            )
+            self._notify(tr("settings.test_rendezvous_no_host"))
             return
         try:
             endpoints = parse_endpoint_list(raw, strict=True, default_port=RDV_DEFAULT_PORT)
         except ValueError:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.invalid_rendezvous_endpoint"),
-            )
+            self._notify(tr("settings.invalid_rendezvous_endpoint"))
             return
 
         binary = find_hsync_binary()
         if not binary:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.test_rendezvous_no_binary"),
-            )
+            self._notify(tr("settings.test_rendezvous_no_binary"))
             return
 
         # Contacting each server reads its certificate fingerprint (no pin is
@@ -1349,10 +1217,8 @@ class SettingsDialog(QDialog):
     def _on_show_group_key(self) -> None:
         """Reveal/copy the group key a protected discovery server expects."""
         if not self.p2p_key.text().strip():
-            QMessageBox.warning(
-                self,
-                tr("settings.show_group_key_title"),
-                tr("settings.show_group_key_no_password"),
+            self._notify(
+                tr("settings.show_group_key_no_password"), title=tr("settings.show_group_key_title")
             )
             return
         self._open_group_key_dialog()
@@ -1367,7 +1233,7 @@ class SettingsDialog(QDialog):
         secret = self.p2p_key.text().strip()
         if not secret:
             return
-        group_key = resolve_group_key(secret, self._effective_p2p_key_mode())
+        group_key = resolve_group_key(secret)
         GroupKeyDialog(group_key, self.bucket.text().strip(), self).exec()
 
     def _group_key_from_field(self) -> str:
@@ -1375,7 +1241,7 @@ class SettingsDialog(QDialog):
         secret = self.p2p_key.text().strip()
         if not secret:
             return ""
-        return resolve_group_key(secret, self._effective_p2p_key_mode())
+        return resolve_group_key(secret)
 
     def _rdv_key_mismatch(self) -> bool:
         """True while a discovery server is set and the Shared password no
@@ -1433,7 +1299,7 @@ class SettingsDialog(QDialog):
         if not hasattr(self, "_grp_p2p_clock"):
             return
         has_rendezvous = bool(str(self.p2p_rendezvous.text()).strip())
-        self._grp_p2p_clock.setVisible(not has_rendezvous or self.show_advanced.isChecked())
+        self._grp_p2p_clock.setVisible(not has_rendezvous or self._show_advanced)
 
     @Slot()
     def _refresh_ntp_restart_note(self) -> None:
@@ -1446,7 +1312,8 @@ class SettingsDialog(QDialog):
         if not hasattr(self, "_lbl_ntp_restart"):
             return
         pending = (
-            self._engine_running is not None
+            self._target.is_active
+            and self._engine_running is not None
             and self._applied_ntp_hosts is not None
             and self._engine_running()
             and format_csv(self.ntp_hosts.text()) != format_csv(self._applied_ntp_hosts())
@@ -1522,7 +1389,7 @@ class SettingsDialog(QDialog):
         accept-new (TOFU) when the CA chain is not trusted, so a self-signed
         server is reachable here and pinned by the real sync.
         """
-        tofu_context = unverified_ssl_context() if trust_policy == "auto" else None
+        tofu_context = unverified_ssl_context() if trust_policy == TrustPolicy.auto else None
 
         def probe(url: str) -> ServerProbeResult:
             result = probe_server_health(url, ssl_context=ssl_context, timeout=timeout)
@@ -1740,37 +1607,30 @@ class SettingsDialog(QDialog):
         if target == "share":
             self._on_share_check_done(outcome)
             return
+        # Keyed on the outcome, not on the text: the multi-server rendezvous
+        # report is always non-empty, so a failed probe must still be a warning,
+        # never a modal "success".
         if target == "rendezvous":
-            # Keyed on the outcome, not on the text: the multi-server report is
-            # always non-empty, so a failed probe must still take the failure
-            # branch (and its warning, never a modal "success").
-            if outcome.ok:
-                QMessageBox.information(
-                    self,
-                    tr("settings.test_connection_title"),
-                    tr("settings.test_rendezvous_success").replace(
-                        "{fingerprint}", outcome.fingerprint
-                    ),
-                )
-            else:
-                QMessageBox.warning(
-                    self,
-                    tr("settings.test_connection_title"),
-                    tr("settings.test_rendezvous_failure"),
-                )
-            return
-        if outcome.ok:
-            QMessageBox.information(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.test_connection_success"),
-            )
+            message = tr(
+                "settings.test_rendezvous_success"
+                if outcome.ok
+                else "settings.test_rendezvous_failure"
+            ).replace("{fingerprint}", outcome.fingerprint)
         else:
-            QMessageBox.warning(
-                self,
-                tr("settings.test_connection_title"),
-                tr("settings.test_connection_failure"),
+            message = tr(
+                "settings.test_connection_success"
+                if outcome.ok
+                else "settings.test_connection_failure"
             )
+        self._notify(message, ok=outcome.ok)
+
+    def _notify(self, message: str, *, title: str | None = None, ok: bool = False) -> None:
+        """Show a modal message: a warning, or an information box when *ok*.
+
+        The title defaults to the connection-test one, which most callers share.
+        """
+        show = QMessageBox.information if ok else QMessageBox.warning
+        show(self, title or tr("settings.test_connection_title"), message)
 
     def _end_probe(self) -> str | None:
         """Leave the busy state; return the target whose result is still wanted."""
@@ -1806,19 +1666,24 @@ class SettingsDialog(QDialog):
             and self.btn_test_rendezvous not in self._unsupported_widgets
         )
 
-    def done(self, result: int) -> None:
-        """Apply a value still waiting for its typing pause, then close.
+    def close_editor(self) -> None:
+        """Commit every valid pending value, then stop taking part.
 
-        The window closes through the title bar (or Esc), so a debounced field
-        is committed here: typing a value and closing immediately must not drop
-        it. Any pending probe is dropped with the dialog.
+        Called before the editor is replaced (another share selected, the
+        active share switched) or its window closes: a value typed and left
+        must not be dropped, a value that cannot be applied is dropped with its
+        inline error, and any probe in flight is dropped with the editor.
         """
+        if self._closing:
+            return
         self._closing = True
         if self._applier is not None:
             self._applier.flush()
-        _OPEN_DIALOGS.discard(self)
+        _OPEN_EDITORS.discard(self)
         self._end_probe()
-        super().done(result)
+        if self._running_changed is not None:
+            self._running_changed.disconnect(self.set_connection_active)
+            self._running_changed = None
 
     # ── Helpers ───────────────────────────────────────────────────────────
 
@@ -1835,7 +1700,7 @@ class SettingsDialog(QDialog):
         )
 
     def _tips_enabled(self) -> bool:
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         return bool(s.value("appearance/tooltips", True, bool))
 
     # ── Save / Load ──────────────────────────────────────────────────────
@@ -1872,6 +1737,74 @@ class SettingsDialog(QDialog):
 
     # ── Persistence (one writer per area) ────────────────────────────────
 
+    def _build_bindings(self) -> dict[str, list[Binding]]:
+        """The plain controls of each area, keyed by their ``SHARE_KEYS`` key.
+
+        Everything else (the folder, the share name, the server and discovery
+        endpoints, the secrets) is read and written by hand next to the validation
+        it needs.
+        """
+        return {
+            "connection": [
+                Binding("connection/insecure", self.insecure),
+                Binding("connection/ca_cert", self.ca_cert),
+                Binding("connection/server_trust", self.server_trust),
+                Binding("connection/http_timeout", self.http_timeout),
+            ],
+            "sync": [
+                Binding("sync/continuous", self.continuous),
+                Binding("sync/resync", self.resync),
+                Binding("sync/retry_delay", self.retry_delay),
+                Binding("sync/stability_delay", self.stability_delay),
+                Binding("sync/max_wait", self.max_wait),
+                Binding("sync/deletion_policy", self.deletion_policy),
+                Binding("sync/direction", self.sync_direction_combo),
+                Binding("sync/min_free_disk_space", self.min_free_disk_space),
+                Binding("sync/max_inbound_size", self.max_inbound_size),
+                Binding("sync/filter_path", self.filter_path),
+                Binding("sync/dry_run", self.dry_run),
+                Binding("sync/auto_sync", self.auto_sync),
+                Binding("sync/auto_apply", self.auto_apply),
+                # From the first commit on, the key exists and the GUI's
+                # switch/window win over the environment (``get_trash_enabled``
+                # checks ``contains``).
+                Binding("sync/trash_enabled", self.trash_enabled),
+                Binding("sync/trash_retention", self.trash_retention),
+                Binding("sync/trash_max_size_gb", self.trash_max_size),
+                Binding("sync/compression_enabled", self.compression_enabled),
+                Binding("sync/ignore_patterns", self.ignore_patterns, store=format_csv),
+            ],
+            "advanced": [
+                Binding("advanced/autotune", self.autotune),
+                Binding("advanced/max_concurrent_transfers", self.max_concurrent_transfers),
+                Binding("advanced/delta_enabled", self.delta_enabled),
+                Binding("advanced/delta_min_file_size_kb", self.delta_min_file_size),
+                Binding("advanced/delta_min_file_size_p2p_kb", self.delta_min_file_size_p2p),
+                Binding("advanced/mass_delete_guard", self.mass_delete_guard),
+                Binding("advanced/mass_delete_threshold", self.mass_delete_threshold),
+                Binding("advanced/mass_delete_percent", self.mass_delete_percent),
+            ],
+            "p2p": [
+                Binding("p2p/group", self.p2p_group, store=str.strip),
+                Binding("p2p/rendezvous_server_trust", self.p2p_rendezvous_trust),
+                Binding("p2p/rendezvous_transport", self.p2p_rendezvous_transport),
+                Binding("p2p/upnp_enabled", self.p2p_upnp),
+                Binding("p2p/no_mdns", self.no_mdns),
+                Binding("p2p/port", self.p2p_port),
+                Binding("p2p/rendezvous_timeout", self.rendezvous_timeout),
+                Binding("p2p/ntp_hosts", self.ntp_hosts, store=format_csv),
+                Binding("p2p/prefer_master", self.prefer_master),
+                Binding("p2p/never_master", self.never_master),
+                Binding("p2p/trust", self.p2p_trust),
+                Binding("p2p/serve_blocks", self.serve_blocks),
+                Binding("p2p/fetch_from_peers", self.fetch_from_peers),
+                Binding("p2p/publish_inventory", self.publish_inventory),
+                Binding("p2p/peer_read_cap", self.peer_read_cap),
+                Binding("p2p/peer_sources_max", self.peer_sources_max),
+            ],
+            "output": [Binding("output/logfile", self.logfile)],
+        }
+
     def _persist(self, area: str) -> None:
         """Write one area's keys and flush them to disk.
 
@@ -1881,16 +1814,16 @@ class SettingsDialog(QDialog):
 
         A writer stores its secret last, so a secret the credential store
         refuses costs only itself: the user is told, and the field keeps its
-        unsaved value so the next commit retries it.
+        unsaved value so the next commit retries it. Every key goes to the
+        edited share (``ShareTarget.settings``).
         """
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        writers: dict[str, Callable[[QSettings], None]] = {
+        s = self._target.settings
+        writers: dict[str, Callable[[SettingsLike], None]] = {
             "connection": self._persist_connection,
             "sync": self._persist_sync,
             "advanced": self._persist_advanced,
             "p2p": self._persist_p2p,
             "output": self._persist_output,
-            "appearance": self._persist_appearance,
         }
         try:
             writers[area](s)
@@ -1899,172 +1832,62 @@ class SettingsDialog(QDialog):
         s.sync()
         secure_config_file()
 
-    def _effective_p2p_key_mode(self) -> str:
-        """Persist the input mode the current field value needs.
+    def _store_secret(self, s: SettingsLike, key: str, value: str) -> None:
+        """Write *value* into the edited share's own account for *key*."""
+        store_secret(key, value, settings=s, account=self._target.secret_account(key))
 
-        An edited field is a user password (the existing contract). An untouched
-        one keeps its stored mode, normalised by
-        `engine.process.p2p_secret_mode`: a secret below the client's raw-key
-        floor cannot be a group key, so it is a shared password. That also
-        repairs legacy installs whose short secret was stored as ``raw`` before
-        passphrases existed, instead of leaving them to the engine's startup
-        error.
-        """
-        secret = self.p2p_key.text().strip()
-        if not secret:
-            return self._p2p_key_mode_loaded
-        stored = "passphrase" if secret != self._p2p_key_loaded else self._p2p_key_mode_loaded
-        return p2p_secret_mode(secret, stored)
-
-    def _store_api_key(self, s: QSettings) -> None:
+    def _store_api_key(self, s: SettingsLike) -> None:
         """Write the API key only when it changed (a credential-store write)."""
         value = self.api_key.text()
         if value == self._api_key_loaded:
             return
-        store_secret("connection/api_key", value, settings=s)
+        self._store_secret(s, "connection/api_key", value)
         self._api_key_loaded = value
 
-    def _store_p2p_key(self, s: QSettings) -> None:
-        """Write the Shared password and its input mode when they changed."""
+    def _store_p2p_key(self, s: SettingsLike) -> None:
+        """Write the Shared password when it changed."""
         secret = self.p2p_key.text().strip()
-        mode = self._effective_p2p_key_mode()
-        if secret == self._p2p_key_loaded and mode == self._p2p_key_mode_loaded:
+        if secret == self._p2p_key_loaded:
             return
-        store_secret("p2p/key", secret, settings=s)
-        s.setValue("p2p/key_mode", mode)
+        self._store_secret(s, "p2p/key", secret)
         self._p2p_key_loaded = secret
-        self._p2p_key_mode_loaded = mode
         self._group_key_loaded = self._group_key_from_field()
 
-    def _persist_connection(self, s: QSettings) -> None:
+    def _persist_connection(self, s: SettingsLike) -> None:
         """Write the local folder, the share name and the server connection."""
         s.setValue("path/local", self._shared_path_applied)
         self._folder_loaded = self._shared_path_applied.strip()
         s.setValue("sync/bucket", self._share_name_applied)
         s.setValue("connection/server_url", self._server_url_applied)
-        s.setValue("connection/insecure", self.insecure.isChecked())
-        s.setValue("connection/ca_cert", self.ca_cert.text())
-        s.setValue("connection/server_trust", self.server_trust.currentData())
-        s.setValue("connection/http_timeout", self.http_timeout.value())
+        store_bindings(self._bindings["connection"], s)
         self._store_api_key(s)
 
-    def _persist_sync(self, s: QSettings) -> None:
+    def _persist_sync(self, s: SettingsLike) -> None:
         """Write the Sync tab (the share name belongs to the connection)."""
         self._normalize_resync()
-        s.setValue("sync/continuous", self.continuous.isChecked())
-        s.setValue("sync/resync", self.resync.value())
-        s.setValue("sync/retry_delay", self.retry_delay.value())
-        s.setValue("sync/stability_delay", self.stability_delay.value())
-        s.setValue("sync/max_wait", self.max_wait.value())
-        s.setValue(
-            "sync/deletion_policy",
-            self.deletion_policy.currentData() or DEFAULT_DELETION_POLICY,
-        )
-        s.setValue("sync/direction", self.sync_direction_combo.currentData() or "bidirectional")
-        s.setValue("sync/min_free_disk_space", self.min_free_disk_space.value())
-        s.setValue("sync/max_inbound_size", self.max_inbound_size.value())
-        s.setValue("sync/filter_path", self.filter_path.text())
-        s.setValue("sync/compression_enabled", self.compression_enabled.isChecked())
-        s.setValue("sync/dry_run", self.dry_run.isChecked())
-        s.setValue("sync/auto_sync", self.auto_sync.isChecked())
-        s.setValue("sync/auto_apply", self.auto_apply.isChecked())
-        # From the first commit on, the key exists and the GUI's switch/window
-        # win over the environment (``get_trash_enabled`` checks ``contains``).
-        s.setValue("sync/trash_enabled", self.trash_enabled.isChecked())
-        s.setValue("sync/trash_retention", self.trash_retention.value())
-        s.setValue("sync/trash_max_size_gb", self.trash_max_size.value())
-        s.setValue("sync/ignore_patterns", format_csv(self.ignore_patterns.text()))
+        store_bindings(self._bindings["sync"], s)
 
-    def _persist_advanced(self, s: QSettings) -> None:
+    def _persist_advanced(self, s: SettingsLike) -> None:
         """Write the Advanced tab (engine tuning)."""
-        s.setValue("advanced/autotune", self.autotune.isChecked())
-        s.setValue("advanced/max_concurrent_transfers", self.max_concurrent_transfers.value())
-        s.setValue("advanced/delta_enabled", self.delta_enabled.isChecked())
-        s.setValue("advanced/delta_min_file_size_kb", self.delta_min_file_size.value())
-        s.setValue("advanced/delta_min_file_size_p2p_kb", self.delta_min_file_size_p2p.value())
-        s.setValue("advanced/mass_delete_guard", self.mass_delete_guard.isChecked())
-        s.setValue("advanced/mass_delete_threshold", self.mass_delete_threshold.value())
-        s.setValue("advanced/mass_delete_percent", self.mass_delete_percent.value())
-        save_bandwidth_limits(
-            self.bandwidth_upload.value() or None,
-            self.bandwidth_download.value() or None,
-        )
+        store_bindings(self._bindings["advanced"], s)
 
-    def _persist_p2p(self, s: QSettings) -> None:
+    def _persist_p2p(self, s: SettingsLike) -> None:
         """Write the connection mode and the direct-mode fields."""
         s.setValue("p2p/enabled", self.mode_direct.isChecked())
-        s.setValue("p2p/group", self.p2p_group.text().strip())
         s.setValue("p2p/rendezvous_server_endpoints", self._rendezvous_applied)
-        s.setValue(
-            "p2p/rendezvous_server_trust",
-            self.p2p_rendezvous_trust.currentData() or DEFAULT_P2P_RENDEZVOUS_TRUST,
-        )
-        s.setValue(
-            "p2p/rendezvous_transport",
-            self.p2p_rendezvous_transport.currentData() or DEFAULT_P2P_RENDEZVOUS_TRANSPORT,
-        )
-        s.setValue("p2p/upnp_enabled", self.p2p_upnp.isChecked())
-        s.setValue("p2p/no_mdns", self.no_mdns.isChecked())
-        s.setValue("p2p/port", self.p2p_port.value())
-        s.setValue("p2p/rendezvous_timeout", self.rendezvous_timeout.value())
-        s.setValue("p2p/ntp_hosts", format_csv(self.ntp_hosts.text()))
-        s.setValue("p2p/prefer_master", self.prefer_master.isChecked())
-        s.setValue("p2p/never_master", self.never_master.isChecked())
-        s.setValue("p2p/trust", self.p2p_trust.currentData() or DEFAULT_P2P_TRUST)
-        s.setValue("p2p/serve_blocks", self.serve_blocks.isChecked())
-        s.setValue("p2p/fetch_from_peers", self.fetch_from_peers.isChecked())
-        s.setValue("p2p/publish_inventory", self.publish_inventory.isChecked())
-        s.setValue("p2p/peer_read_cap", self.peer_read_cap.value())
-        s.setValue("p2p/peer_sources_max", self.peer_sources_max.value())
+        store_bindings(self._bindings["p2p"], s)
         self._store_p2p_key(s)
 
-    def _persist_output(self, s: QSettings) -> None:
-        """Write the logging fields."""
-        s.setValue("output/verbose", self.verbose.isChecked())
-        s.setValue("output/quiet", self.quiet.isChecked())
-        s.setValue("output/logfile", self.logfile.text())
-
-    def _persist_appearance(self, s: QSettings) -> None:
-        """Write the General tab (appearance, notifications, startup, help)."""
-        theme_value = self.theme_combo.currentData()
-        if not isinstance(theme_value, str) or not theme_value:
-            theme_value = THEME_DARK if self.theme_combo.currentIndex() == 1 else THEME_LIGHT
-        s.setValue("appearance/theme", theme_value)
-        s.setValue("appearance/font_scale", self.font_scale_combo.currentData())
-        s.setValue("ui/show_advanced", self.show_advanced.isChecked())
-        s.setValue("appearance/notifications", self.notifications_enabled.isChecked())
-        for category, (toggle, _label) in self.notification_toggles.items():
-            s.setValue(f"appearance/notifications/{category}", toggle.isChecked())
-        lang_code = self.lang_combo.currentData()
-        # ``set_language`` is the only writer of ``appearance/language``, and only
-        # a language change itself calls it: every other appearance commit would
-        # otherwise re-detect the system locale (and retranslate the open window)
-        # for nothing.
-        if lang_code and lang_code != self._language_loaded:
-            set_language(lang_code)
-            self._language_loaded = str(lang_code)
-        s.setValue("appearance/tooltips", self.tooltips_enabled.isChecked())
-        s.setValue("appearance/start_at_login", self.start_at_login.isChecked())
-        # The update check owns its own QSettings key (``updates/check_enabled``):
-        # write it through its API so the Help dialog and this tab can never
-        # disagree on where the preference lives.
-        from hsync_desktop import updates
-
-        updates.set_enabled(self.update_check.isChecked())
-        set_log_panel_visible(self.show_log_panel.isChecked())
+    def _persist_output(self, s: SettingsLike) -> None:
+        """Write the share's log file (detailed output is an app preference)."""
+        store_bindings(self._bindings["output"], s)
 
     @Slot(str)
     def _on_applied(self, area: str) -> None:
-        """Forward a stored change, so the window re-applies what it owns.
-
-        An appearance change can resize the text (theme, language, font scale),
-        so the page is re-fitted once the window has applied the new font: the
-        deferred call runs after the window's own slot, and the fit only grows a
-        window that became too small.
-        """
-        if area == "appearance":
-            QTimer.singleShot(0, self._fit_current_tab)
+        """Report a stored change: the area first (the active share's record is
+        refreshed from the flat keys there), then the share's row."""
         self.settings_applied.emit(area)
+        self.share_changed.emit(self._target.share_id)
 
     # ── Per-field commits and their validation ───────────────────────────
 
@@ -2113,50 +1936,18 @@ class SettingsDialog(QDialog):
         repeat the question.
         """
         secret = self.p2p_key.text().strip()
-        mode = self._effective_p2p_key_mode()
-        if secret == self._p2p_key_loaded and mode == self._p2p_key_mode_loaded:
+        if secret == self._p2p_key_loaded:
             return
         if secret == self._rdv_key_declined:
             return
-        if self._rdv_key_mismatch() and not self._rdv_key_reminder_ack:
-            if not self._confirm_rdv_key_update():
-                self._rdv_key_declined = secret
-                return  # the user kept the stored password
+        if (
+            self._rdv_key_mismatch()
+            and not self._rdv_key_reminder_ack
+            and not self._confirm_rdv_key_update()
+        ):
+            self._rdv_key_declined = secret
+            return  # the user kept the stored password
         self._persist("p2p")
-
-    def _commit_start_at_login(self) -> None:
-        """Register/unregister the OS login item to match the toggle.
-
-        The OS is the source of truth: a refused write puts the toggle back to
-        the real state and nothing is stored, instead of a switch claiming
-        something the platform refused. Restoring the switch emits ``toggled``
-        again (``ToggleSwitch`` paints from that signal, so it cannot be
-        swallowed), and the re-entrant commit is ignored.
-        """
-        if self._restoring_start_at_login:
-            return
-        if autostart.is_supported():
-            if self.start_at_login.isChecked() == self._start_at_login_loaded:
-                # The close-time flush repeats every committed field: an
-                # unchanged switch must not rewrite the OS entry.
-                self._persist("appearance")
-                return
-            try:
-                autostart.set_enabled(self.start_at_login.isChecked())
-                self._start_at_login_loaded = self.start_at_login.isChecked()
-            except OSError as exc:
-                show_warning(
-                    self,
-                    title=tr("settings.title"),
-                    text=tr("warn.start_at_login_failed").format(error=exc),
-                )
-                self._restoring_start_at_login = True
-                try:
-                    self.start_at_login.setChecked(autostart.is_enabled())
-                finally:
-                    self._restoring_start_at_login = False
-                return
-        self._persist("appearance")
 
     def _validate_shared_path(self) -> str | None:
         """A folder belongs to exactly one share (one state DB, one lock)."""
@@ -2164,7 +1955,7 @@ class SettingsDialog(QDialog):
         if (
             self._folder_in_use is not None
             and folder != self._folder_loaded
-            and self._folder_in_use(folder)
+            and self._folder_in_use(folder, self._target.share_id)
         ):
             return tr("shares.error.folder_duplicate")
         self._shared_path_applied = self.shared_path.text()
@@ -2180,12 +1971,12 @@ class SettingsDialog(QDialog):
         if self._p2p_bucket_in_use is None or not self.mode_direct.isChecked():
             return None
         bucket = self.bucket.text().strip()
-        stored = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        stored = self._target.settings
         if is_p2p_enabled(stored) and (
             str(stored.value("sync/bucket", DEFAULT_BUCKET, str)).strip() == bucket
         ):
             return None
-        if self._p2p_bucket_in_use(bucket):
+        if self._p2p_bucket_in_use(bucket, self._target.share_id):
             return tr("shares.error.bucket_duplicate")
         return None
 
@@ -2233,11 +2024,11 @@ class SettingsDialog(QDialog):
         return None
 
     def _validate_p2p_key(self) -> str | None:
-        """A user-typed Shared password must meet the client's strength rule."""
+        """A Shared password must meet the client's strength rule."""
         if not self.mode_direct.isChecked():
             return None
         password = self.p2p_key.text().strip()
-        if not password or self._effective_p2p_key_mode() != "passphrase":
+        if not password:
             return None
         try:
             validate_group_passphrase(password)
@@ -2295,15 +2086,30 @@ class SettingsDialog(QDialog):
                 current=lambda: self.bucket.text().strip(),
                 normalize=format_text,
             ),
-            FieldSpec((self.sync_direction_combo,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.continuous,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.resync,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.retry_delay,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.stability_delay,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.max_wait,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.deletion_policy,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.min_free_disk_space,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.max_inbound_size,), "sync", partial(self._persist, "sync")),
+            # Switches, combos and spin boxes: one spec per writer, since each
+            # control commits on its own signal.
+            FieldSpec(
+                (
+                    self.sync_direction_combo,
+                    self.continuous,
+                    self.resync,
+                    self.retry_delay,
+                    self.stability_delay,
+                    self.max_wait,
+                    self.deletion_policy,
+                    self.min_free_disk_space,
+                    self.max_inbound_size,
+                    self.compression_enabled,
+                    self.dry_run,
+                    self.auto_sync,
+                    self.auto_apply,
+                    self.trash_enabled,
+                    self.trash_retention,
+                    self.trash_max_size,
+                ),
+                "sync",
+                partial(self._persist, "sync"),
+            ),
             FieldSpec(
                 (self.filter_path,),
                 "sync",
@@ -2314,13 +2120,6 @@ class SettingsDialog(QDialog):
                 current=self.filter_path.text,
                 normalize=format_text,
             ),
-            FieldSpec((self.compression_enabled,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.dry_run,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.auto_sync,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.auto_apply,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.trash_enabled,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.trash_retention,), "sync", partial(self._persist, "sync")),
-            FieldSpec((self.trash_max_size,), "sync", partial(self._persist, "sync")),
             FieldSpec(
                 (self.ignore_patterns,),
                 "sync",
@@ -2348,7 +2147,11 @@ class SettingsDialog(QDialog):
                 current=self.api_key.text,
                 normalize=format_text,
             ),
-            FieldSpec((self.insecure,), "connection", self._commit_connection),
+            FieldSpec(
+                (self.insecure, self.server_trust, self.http_timeout),
+                "connection",
+                self._commit_connection,
+            ),
             FieldSpec(
                 (self.ca_cert,),
                 "connection",
@@ -2357,11 +2160,8 @@ class SettingsDialog(QDialog):
                 current=lambda: self.ca_cert.text().strip(),
                 normalize=format_text,
             ),
-            FieldSpec((self.server_trust,), "connection", self._commit_connection),
-            FieldSpec((self.http_timeout,), "connection", self._commit_connection),
             *self._direct_mode_specs(),
             *self._advanced_specs(),
-            *self._general_specs(),
         ]
 
     def _direct_mode_specs(self) -> list[FieldSpec]:
@@ -2390,7 +2190,7 @@ class SettingsDialog(QDialog):
                 validate=self._validate_p2p_key,
                 error_label=self._err_p2p_key,
                 mode=EDITING,
-                current=lambda: (self.p2p_key.text().strip(), self._effective_p2p_key_mode()),
+                current=lambda: self.p2p_key.text().strip(),
                 normalize=format_text,
             ),
             FieldSpec(
@@ -2403,10 +2203,26 @@ class SettingsDialog(QDialog):
                 current=self.p2p_rendezvous.text,
                 normalize=format_text,
             ),
-            FieldSpec((self.p2p_rendezvous_trust,), "p2p", persist),
-            FieldSpec((self.p2p_rendezvous_transport,), "p2p", persist),
-            FieldSpec((self.p2p_upnp, self.no_mdns), "p2p", persist),
-            FieldSpec((self.p2p_port, self.rendezvous_timeout), "p2p", persist),
+            FieldSpec(
+                (
+                    self.p2p_rendezvous_trust,
+                    self.p2p_rendezvous_transport,
+                    self.p2p_upnp,
+                    self.no_mdns,
+                    self.p2p_port,
+                    self.rendezvous_timeout,
+                    self.prefer_master,
+                    self.never_master,
+                    self.p2p_trust,
+                    self.serve_blocks,
+                    self.fetch_from_peers,
+                    self.publish_inventory,
+                    self.peer_read_cap,
+                    self.peer_sources_max,
+                ),
+                "p2p",
+                persist,
+            ),
             FieldSpec(
                 (self.ntp_hosts,),
                 "p2p",
@@ -2415,12 +2231,6 @@ class SettingsDialog(QDialog):
                 current=self.ntp_hosts.text,
                 normalize=format_csv_typing,
             ),
-            FieldSpec((self.prefer_master, self.never_master), "p2p", persist),
-            FieldSpec((self.p2p_trust,), "p2p", persist),
-            FieldSpec(
-                (self.serve_blocks, self.fetch_from_peers, self.publish_inventory), "p2p", persist
-            ),
-            FieldSpec((self.peer_read_cap, self.peer_sources_max), "p2p", persist),
         ]
 
     def _advanced_specs(self) -> list[FieldSpec]:
@@ -2428,15 +2238,20 @@ class SettingsDialog(QDialog):
         engine = partial(self._persist, "advanced")
         output = partial(self._persist, "output")
         return [
-            FieldSpec((self.autotune,), "advanced", engine),
-            FieldSpec((self.max_concurrent_transfers,), "advanced", engine),
-            FieldSpec((self.delta_enabled,), "advanced", engine),
-            FieldSpec((self.delta_min_file_size, self.delta_min_file_size_p2p), "advanced", engine),
-            FieldSpec((self.mass_delete_guard,), "advanced", engine),
-            FieldSpec((self.mass_delete_threshold, self.mass_delete_percent), "advanced", engine),
-            FieldSpec((self.bandwidth_upload, self.bandwidth_download), "advanced", engine),
-            FieldSpec((self.verbose,), "output", output),
-            FieldSpec((self.quiet,), "output", output),
+            FieldSpec(
+                (
+                    self.autotune,
+                    self.max_concurrent_transfers,
+                    self.delta_enabled,
+                    self.delta_min_file_size,
+                    self.delta_min_file_size_p2p,
+                    self.mass_delete_guard,
+                    self.mass_delete_threshold,
+                    self.mass_delete_percent,
+                ),
+                "advanced",
+                engine,
+            ),
             FieldSpec(
                 (self.logfile,),
                 "output",
@@ -2446,28 +2261,6 @@ class SettingsDialog(QDialog):
                 normalize=format_text,
             ),
         ]
-
-    def _general_specs(self) -> list[FieldSpec]:
-        """The General tab: appearance, notifications, startup and help."""
-        appearance = partial(self._persist, "appearance")
-        specs = [
-            FieldSpec((self.lang_combo,), "appearance", appearance),
-            FieldSpec((self.theme_combo,), "appearance", appearance),
-            FieldSpec((self.font_scale_combo,), "appearance", appearance),
-            FieldSpec((self.notifications_enabled,), "appearance", appearance),
-            FieldSpec((self.tooltips_enabled,), "appearance", appearance),
-            FieldSpec((self.show_log_panel,), "appearance", appearance),
-            FieldSpec((self.update_check,), "appearance", appearance),
-            FieldSpec((self.show_advanced,), "appearance", appearance),
-            # The OS login item is written first, so a refused write never
-            # reaches the preferences.
-            FieldSpec((self.start_at_login,), "appearance", self._commit_start_at_login),
-        ]
-        specs.extend(
-            FieldSpec((toggle,), "appearance", appearance)
-            for toggle, _label in self.notification_toggles.values()
-        )
-        return specs
 
     def _build_inline_rows(self) -> None:
         """Add the inline error rows and the share status row.
@@ -2526,30 +2319,15 @@ class SettingsDialog(QDialog):
                 layout.insertRow(index + 1, row)
                 return
 
-    @Slot()
-    def _on_appearance_changed(self) -> None:
-        """Apply a General-tab change that must be seen at once (tooltips)."""
-        self._apply_tooltips()
-
-    def _join_language_callbacks(self) -> None:
-        """Take part in live language changes without keeping this window alive.
-
-        ``register_language_callback`` ignores a callback it already holds, so
-        registering per window is what re-arms the hook after a caller clears
-        the list (the tests do, between cases).
-        """
-        _OPEN_DIALOGS.add(self)
-        register_language_callback(_retranslate_open_dialogs)
-
     def load(self) -> None:
-        """Restore settings from QSettings."""
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        """Restore the edited share's values."""
+        s = self._target.settings
         self._load_connection(s)
         self._load_sync(s)
         self._load_advanced(s)
         self._load_p2p(s)
         self._load_output(s)
-        self._load_appearance(s)
+        self._apply_advanced_visibility()
         # Show the selected mode's half of the connection page.
         self._apply_connection_mode()
 
@@ -2558,7 +2336,7 @@ class SettingsDialog(QDialog):
         finalize_size(self)
         self._connection_loaded = self._connection_signature()
 
-    def _load_connection(self, s: QSettings) -> None:
+    def _load_connection(self, s: SettingsLike) -> None:
         """Restore the local folder, the share name and the server fields.
 
         The share name is loaded here because the connection is what a server
@@ -2573,236 +2351,47 @@ class SettingsDialog(QDialog):
         self._server_url_applied = self.server_url.text().strip()
         self.api_key.setText(load_secret("connection/api_key", settings=s))
         self._api_key_loaded = self.api_key.text()
-        self.insecure.setChecked(bool(s.value("connection/insecure", DEFAULT_INSECURE, bool)))
-        self.ca_cert.setText(str(s.value("connection/ca_cert", DEFAULT_CA_CERT, str)))
-        trust_index = self.server_trust.findData(
-            s.value("connection/server_trust", DEFAULT_SERVER_TRUST, str)
-        )
-        self.server_trust.setCurrentIndex(max(trust_index, 0))
-        self.http_timeout.setValue(
-            cast(int, s.value("connection/http_timeout", DEFAULT_HTTP_TIMEOUT, int))
-        )
+        load_bindings(self._bindings["connection"], s)
 
-    def _load_sync(self, s: QSettings) -> None:
+    def _load_sync(self, s: SettingsLike) -> None:
         """Restore the Sync tab fields (the share name is a connection field)."""
-        self.continuous.setChecked(bool(s.value("sync/continuous", DEFAULT_CONTINUOUS, bool)))
-        self.resync.setValue(cast(int, s.value("sync/resync", DEFAULT_RESYNC_INTERVAL, int)))
-        self.retry_delay.setValue(cast(int, s.value("sync/retry_delay", DEFAULT_RETRY_DELAY, int)))
-        self.stability_delay.setValue(
-            cast(int, s.value("sync/stability_delay", DEFAULT_STABILITY_DELAY, int))
-        )
-        self.max_wait.setValue(cast(int, s.value("sync/max_wait", DEFAULT_MAX_WAIT, int)))
+        load_bindings(self._bindings["sync"], s)
         self._deletion_policy_loaded = str(
             s.value("sync/deletion_policy", DEFAULT_DELETION_POLICY, str)
         )
-        index = self.deletion_policy.findData(self._deletion_policy_loaded)
-        self.deletion_policy.setCurrentIndex(max(index, 0))
-        saved_dir = s.value("sync/direction", DEFAULT_SYNC_DIRECTION, str)
-        for i in range(self.sync_direction_combo.count()):
-            if self.sync_direction_combo.itemData(i) == saved_dir:
-                self.sync_direction_combo.setCurrentIndex(i)
-                break
-        self.min_free_disk_space.setValue(
-            cast(int, s.value("sync/min_free_disk_space", DEFAULT_MIN_FREE_DISK_SPACE, int))
-        )
-        self.max_inbound_size.setValue(
-            cast(int, s.value("sync/max_inbound_size", DEFAULT_MAX_INBOUND_SIZE, int))
-        )
-        self.filter_path.setText(str(s.value("sync/filter_path", DEFAULT_FILTER_PATH, str)))
-        # Read new key; fall back to inverted legacy key for migration
-        if s.contains("sync/compression_enabled"):
-            self.compression_enabled.setChecked(
-                bool(s.value("sync/compression_enabled", DEFAULT_COMPRESSION_ENABLED, bool))
-            )
-        else:
-            # Migrate from legacy no_compression (inverted logic)
-            legacy = bool(s.value("sync/no_compression", DEFAULT_NO_COMPRESSION, bool))
-            self.compression_enabled.setChecked(not legacy)
-        self.dry_run.setChecked(bool(s.value("sync/dry_run", DEFAULT_DRY_RUN, bool)))
-        self.auto_sync.setChecked(bool(s.value("sync/auto_sync", DEFAULT_AUTO_SYNC, bool)))
-        self.auto_apply.setChecked(bool(s.value("sync/auto_apply", DEFAULT_AUTO_APPLY, bool)))
-        self.trash_enabled.setChecked(
-            bool(s.value("sync/trash_enabled", DEFAULT_TRASH_ENABLED, bool))
-        )
         self._set_trash_controls_enabled(self.trash_enabled.isChecked())
-        self.trash_retention.setValue(
-            # A window below one day would be "off" spelled as a number; the
-            # switch owns that choice, so a stored 0 (an older build) clamps up.
-            max(
-                cast(int, s.value("sync/trash_retention", DEFAULT_TRASH_RETENTION_DAYS, int)),
-                1,
-            )
-        )
-        self.trash_max_size.setValue(
-            cast(int, s.value("sync/trash_max_size_gb", DEFAULT_TRASH_MAX_SIZE_GB, int))
-        )
-        self.ignore_patterns.setText(
-            str(s.value("sync/ignore_patterns", DEFAULT_IGNORE_PATTERNS, str))
-        )
 
-    def _load_advanced(self, s: QSettings) -> None:
+    def _load_advanced(self, s: SettingsLike) -> None:
         """Restore the Advanced tab (engine tuning) fields."""
-        self.autotune.setChecked(bool(s.value("advanced/autotune", DEFAULT_AUTOTUNE, bool)))
-        self.max_concurrent_transfers.setValue(
-            cast(
-                int,
-                s.value("advanced/max_concurrent_transfers", DEFAULT_MAX_CONCURRENT_TRANSFERS, int),
-            )
-        )
-        self.delta_enabled.setChecked(
-            bool(s.value("advanced/delta_enabled", DEFAULT_DELTA_ENABLED, bool))
-        )
-        self.delta_min_file_size.setValue(
-            cast(
-                int,
-                s.value("advanced/delta_min_file_size_kb", DEFAULT_DELTA_MIN_FILE_SIZE_KB, int),
-            )
-        )
-        self.delta_min_file_size_p2p.setValue(
-            cast(
-                int,
-                s.value(
-                    "advanced/delta_min_file_size_p2p_kb",
-                    DEFAULT_DELTA_MIN_FILE_SIZE_P2P_KB,
-                    int,
-                ),
-            )
-        )
-        self.mass_delete_guard.setChecked(
-            bool(s.value("advanced/mass_delete_guard", DEFAULT_MASS_DELETE_GUARD, bool))
-        )
-        self.mass_delete_threshold.setValue(
-            cast(
-                int,
-                s.value("advanced/mass_delete_threshold", DEFAULT_MASS_DELETE_THRESHOLD, int),
-            )
-        )
-        self.mass_delete_percent.setValue(
-            cast(int, s.value("advanced/mass_delete_percent", DEFAULT_MASS_DELETE_PERCENT, int))
-        )
-        upload_bps, download_bps = get_bandwidth_limits()
-        self.bandwidth_upload.setValue(bps_to_mbps(upload_bps))
-        self.bandwidth_download.setValue(bps_to_mbps(download_bps))
+        load_bindings(self._bindings["advanced"], s)
+        self._set_guard_controls_enabled(self.mass_delete_guard.isChecked())
         # A dialog opened with Simulation Mode already on starts with the inert
         # controls greyed out.
         self._refresh_dependent_controls()
 
-    def _load_p2p(self, s: QSettings) -> None:
+    def _load_p2p(self, s: SettingsLike) -> None:
         """Restore the connection mode and the direct-mode fields."""
         direct = is_p2p_enabled(s)
         self.mode_direct.setChecked(direct)
         self.mode_server.setChecked(not direct)
-        self.p2p_group.setText(str(s.value("p2p/group", DEFAULT_GROUP, str)))
         self.p2p_rendezvous.setText(
             str(s.value("p2p/rendezvous_server_endpoints", DEFAULT_P2P_RENDEZVOUS, str))
         )
         self._rendezvous_applied = self.p2p_rendezvous.text().strip()
-        index = self.p2p_rendezvous_trust.findData(
-            str(s.value("p2p/rendezvous_server_trust", DEFAULT_P2P_RENDEZVOUS_TRUST, str))
-        )
-        self.p2p_rendezvous_trust.setCurrentIndex(max(index, 0))
-        index = self.p2p_rendezvous_transport.findData(
-            str(s.value("p2p/rendezvous_transport", DEFAULT_P2P_RENDEZVOUS_TRANSPORT, str))
-        )
-        self.p2p_rendezvous_transport.setCurrentIndex(max(index, 0))
-        self.p2p_upnp.setChecked(bool(s.value("p2p/upnp_enabled", DEFAULT_P2P_UPNP_ENABLED, bool)))
-        self.no_mdns.setChecked(bool(s.value("p2p/no_mdns", DEFAULT_P2P_NO_MDNS, bool)))
+        load_bindings(self._bindings["p2p"], s)
         self.p2p_key.setText(load_secret("p2p/key", DEFAULT_P2P_KEY, settings=s))
         self._p2p_key_loaded = self.p2p_key.text().strip()
-        self._p2p_key_mode_loaded = str(s.value("p2p/key_mode", "raw", str)) or "raw"
         # Snapshot of the derived discovery-server key: the inline warning and
         # the apply-time reminder compare the current field against it.
         self._group_key_loaded = (
-            resolve_group_key(self._p2p_key_loaded, self._p2p_key_mode_loaded)
-            if self._p2p_key_loaded
-            else ""
+            resolve_group_key(self._p2p_key_loaded) if self._p2p_key_loaded else ""
         )
-        self.p2p_port.setValue(cast(int, s.value("p2p/port", DEFAULT_P2P_PORT, int)))
-        self.rendezvous_timeout.setValue(
-            cast(int, s.value("p2p/rendezvous_timeout", DEFAULT_RENDEZVOUS_TIMEOUT, int))
-        )
-        self.ntp_hosts.setText(str(s.value("p2p/ntp_hosts", DEFAULT_NTP_HOSTS, str)))
         self._refresh_clock_group()
         self._refresh_ntp_restart_note()
-        self.prefer_master.setChecked(
-            bool(s.value("p2p/prefer_master", DEFAULT_PREFER_MASTER, bool))
-        )
-        self.never_master.setChecked(bool(s.value("p2p/never_master", DEFAULT_NEVER_MASTER, bool)))
-        index = self.p2p_trust.findData(str(s.value("p2p/trust", DEFAULT_P2P_TRUST, str)))
-        self.p2p_trust.setCurrentIndex(max(index, 0))
-        self.serve_blocks.setChecked(
-            bool(s.value("p2p/serve_blocks", DEFAULT_P2P_SERVE_BLOCKS, bool))
-        )
-        self.fetch_from_peers.setChecked(
-            bool(s.value("p2p/fetch_from_peers", DEFAULT_P2P_FETCH_FROM_PEERS, bool))
-        )
-        self.publish_inventory.setChecked(
-            bool(s.value("p2p/publish_inventory", DEFAULT_P2P_PUBLISH_INVENTORY, bool))
-        )
-        self.peer_read_cap.setValue(
-            cast(int, s.value("p2p/peer_read_cap", DEFAULT_P2P_PEER_READ_CAP, int))
-        )
-        self.peer_sources_max.setValue(
-            cast(int, s.value("p2p/peer_sources_max", DEFAULT_P2P_PEER_SOURCES_MAX, int))
-        )
 
-    def _load_output(self, s: QSettings) -> None:
-        """Restore the output (verbose/quiet/logfile) fields."""
-        self.verbose.setChecked(bool(s.value("output/verbose", DEFAULT_VERBOSE, bool)))
-        self.quiet.setChecked(bool(s.value("output/quiet", DEFAULT_QUIET, bool)))
-        self.logfile.setText(str(s.value("output/logfile", DEFAULT_LOGFILE, str)))
-
-    def _load_appearance(self, s: QSettings) -> None:
-        """Restore the appearance, language, and notification fields."""
-        theme_setting = str(s.value("appearance/theme", THEME_SYSTEM, str))
-        theme_index = self.theme_combo.findData(theme_setting)
-        if theme_index < 0:
-            # Legacy values without item data: Light=0, Dark=1.
-            theme_index = 1 if theme_setting == THEME_DARK else 0
-        self.theme_combo.setCurrentIndex(theme_index)
-        saved_font_scale = str(s.value("appearance/font_scale", DEFAULT_FONT_SCALE, str))
-        font_index = self.font_scale_combo.findData(saved_font_scale)
-        self.font_scale_combo.setCurrentIndex(max(font_index, 0))
-        self.show_advanced.setChecked(bool(s.value("ui/show_advanced", False, bool)))
-        self._apply_advanced_visibility()
-        self.notifications_enabled.setChecked(
-            bool(s.value("appearance/notifications", DEFAULT_NOTIFICATIONS, bool))
-        )
-        for category, (toggle, _label) in self.notification_toggles.items():
-            toggle.setChecked(bool(s.value(f"appearance/notifications/{category}", True, bool)))
-        self._set_notification_categories_enabled(self.notifications_enabled.isChecked())
-        # Language
-        saved_lang = str(s.value("appearance/language", AUTO_LANGUAGE, str))
-        self._language_loaded = saved_lang
-        for i in range(self.lang_combo.count()):
-            if self.lang_combo.itemData(i) == saved_lang:
-                self.lang_combo.setCurrentIndex(i)
-                break
-        # Tooltips
-        self.tooltips_enabled.setChecked(
-            bool(s.value("appearance/tooltips", DEFAULT_TOOLTIPS, bool))
-        )
-        # Start at OS login (minimized to the tray). On a supported platform the
-        # on-disk autostart entry is the source of truth (the QSettings value is
-        # only a mirror); where unsupported, disable and explain.
-        if autostart.is_supported():
-            self.start_at_login.setChecked(autostart.is_enabled())
-        else:
-            self.start_at_login.setChecked(
-                bool(s.value("appearance/start_at_login", DEFAULT_START_AT_LOGIN, bool))
-            )
-            self.start_at_login.setEnabled(False)
-            self._lbl_start_at_login.setEnabled(False)
-            _set_field_tooltip(self.start_at_login, tr("tip.start_at_login_unsupported"))
-        # Automatic update check (ADR-0048): read through ``updates`` so this tab
-        # and the Help dialog always show the same persisted value.
-        from hsync_desktop import updates
-
-        self.update_check.setChecked(updates.is_enabled())
-        # Show log panel (default: hidden)
-        self.show_log_panel.setChecked(is_log_panel_visible())
-        # The OS entry the dialog opened with: an unchanged switch writes nothing.
-        self._start_at_login_loaded = self.start_at_login.isChecked()
+    def _load_output(self, s: SettingsLike) -> None:
+        """Restore the share's log file."""
+        load_bindings(self._bindings["output"], s)
 
     # ── Connection-active state management ────────────────────────────────
 
@@ -2853,7 +2442,6 @@ class SettingsDialog(QDialog):
             self.bucket,
             self.auto_sync,
             self.auto_apply,
-            self.trash_enabled,
             self.continuous,
             self.deletion_policy,
             self.sync_direction_combo,
@@ -2871,6 +2459,12 @@ class SettingsDialog(QDialog):
             self.btn_reset_state,
         ]
 
+        # Deleted files tab - the two switches; the spins they gate follow below
+        deleted_files_widgets: list[QWidget] = [
+            self.trash_enabled,
+            self.mass_delete_guard,
+        ]
+
         # Advanced tab - engine tuning and logging need a restart
         advanced_widgets: list[QWidget] = [
             self.autotune,
@@ -2878,36 +2472,36 @@ class SettingsDialog(QDialog):
             self.delta_enabled,
             self.delta_min_file_size,
             self.delta_min_file_size_p2p,
-            self.mass_delete_guard,
-            self.mass_delete_threshold,
-            self.mass_delete_percent,
-            self.bandwidth_upload,
-            self.bandwidth_download,
-            self.verbose,
             self.logfile,
             self.btn_browse_logfile,
-            self.btn_deletion_risk_reset,
         ]
 
-        for widget in sync_widgets + advanced_widgets:
+        for widget in sync_widgets + deleted_files_widgets + advanced_widgets:
             widget.setEnabled(not active and widget not in self._unsupported_widgets)
             # Set tooltip explaining why it's disabled
             if active:
                 _set_field_tooltip(widget, disabled_tip)
 
-        # The two trash spins answer to two locks: this one and the trash switch.
-        # The switch axis is applied last, so ending a sync cannot re-enable a
-        # spin the switch keeps off (the switch itself is locked above).
+        # The trash spins and the guard thresholds answer to two locks: this one
+        # and their switch. The switch axis is applied last, so ending a sync
+        # cannot re-enable a spin its switch keeps off (the switches themselves
+        # are locked above).
         self._set_trash_controls_enabled(self.trash_enabled.isChecked() and not active)
+        self._set_guard_controls_enabled(self.mass_delete_guard.isChecked() and not active)
         if active:
-            _set_field_tooltip(self.trash_retention, disabled_tip)
-            _set_field_tooltip(self.trash_max_size, disabled_tip)
+            for spin in (
+                self.trash_retention,
+                self.trash_max_size,
+                self.mass_delete_threshold,
+                self.mass_delete_percent,
+            ):
+                _set_field_tooltip(spin, disabled_tip)
 
         # Gray the field labels too, so a disabled panel reads as disabled. The
         # connection page's labels follow its own composition
-        # (``_apply_connection_mode``); the General tab stays live, since
-        # theme/language/startup change without a restart.
+        # (``_apply_connection_mode``).
         self._set_tab_labels_enabled(_SYNC_TAB_INDEX, not active)
+        self._set_tab_labels_enabled(_DELETED_FILES_TAB_INDEX, not active)
         self._set_tab_labels_enabled(_ADVANCED_TAB_INDEX, not active)
         if not active:
             self._apply_tooltips()

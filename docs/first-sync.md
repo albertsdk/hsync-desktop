@@ -27,6 +27,9 @@ the main window.
 | **Sync devices from anywhere** | Your devices are on different networks. |
 | **Share a folder with my team** | Several people edit the same folder on a server. |
 
+**Back up my files** only sends your files to the server and never deletes
+anything on this computer; the other three keep every device the same.
+
 Press **Not sure? Help me choose** and answer a few short questions; the wizard
 selects the right option. [Choose how your devices connect](choose-connection.md)
 compares the two families.
@@ -36,8 +39,8 @@ compares the two families.
 <img src="assets/screens/11-wizard-folder.png" alt="Setup wizard, Folder step with suggested locations and free space" width="640">
 
 Choose the folder to protect or share. The suggestions use your own **Documents**,
-**Pictures**, **Music** and **Videos** folders and show the free space. A folder
-that does not exist, a file, or a system root is refused.
+**Pictures**, **Music** and **Videos** folders and show the free space, or
+**Create an HSYNC folder in my home** makes a new one.
 
 ## 4. Enter the connection details
 
@@ -45,7 +48,7 @@ that does not exist, a file, or a system root is refused.
 
 The fields depend on your choice in step 2:
 
-- **Back up** / **Share** — the server address, the API key and the share name.
+- **Back up** / **Share** — the server address, the API key and the **Share ID**.
   Press **Test connection** once the address and key are in.
 - **Same network** — a group name and a generated password.
 - **From anywhere** — the group, the password and the address of a search server
@@ -55,8 +58,9 @@ The fields depend on your choice in step 2:
 For the two device-to-device choices, **Receive only (from other devices)**
 turns this computer into a receiver instead of a two-way peer.
 
-The optional last block sets real-time sync, start with the app and launch at
-login; **Skip** keeps the defaults.
+The optional **When should it run?** block sets real-time sync (**Watch for
+changes**), syncing when the app starts and **Launch at login**; **Skip** keeps
+the recommended values.
 
 ## 5. Review and finish
 
@@ -65,7 +69,7 @@ login; **Skip** keeps the defaults.
 Check the summary (passwords are masked) and the verification result, use
 **Edit** to change any step, then press **Finish setup**.
 
-For a device-to-device setup, the success screen shows the **share name**,
+For a device-to-device setup, the success screen shows the **Share ID**,
 **group name** and **shared password** under *Use these details on another device
 to connect it to this one*. Copy those three values into the same fields on your
 other computer.
@@ -74,7 +78,8 @@ other computer.
 
 ## 6. Start and watch
 
-Press **Start** (or `F9`). A confirmation shows the plan — how many
+Press **Start syncing** on the wizard's last screen, or **Start** (`F9`) in the
+main window. A confirmation shows the plan — how many
 changes and how much data, with any deletions listed first. **Cancel** is the
 default; press **Synchronize** to apply it.
 

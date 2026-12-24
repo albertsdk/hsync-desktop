@@ -5,7 +5,7 @@ is not a saved share: it has its own identity and a session key carried only by
 the invite, and the app removes the session state when you end it. By default
 devices find each other over mDNS on the local network only; the wizard's
 **Reach** step can instead use a discovery server (the helper called *search
-server* in Settings) so they find each other across networks.
+server* on a share's **Connection** tab) so they find each other across networks.
 
 You can share an existing folder **in place** — nothing is copied — or, when you
 only send, select individual files that the app copies into a temporary session
@@ -19,6 +19,9 @@ or you can point the wizard at an existing folder.
   discovery server in the **Reach** step.
 - Decide what the other side may do: **Share your files**, **Receive files from
   others** or **Exchange**.
+- While a session runs, **Manage shares…** and the setup wizard are locked, and
+  starting a session closes an open Shares window. The preferences stay
+  available: nothing in them affects the session.
 
 ## Create a share
 
@@ -41,12 +44,14 @@ or you can point the wizard at an existing folder.
    If the chosen folder belongs to a saved share, the page shows a notice and
    the share cannot start there: choose a folder outside saved shares.
 4. Turn on **Add a verification code** if you want one, and adjust **End
-   automatically after a successful sync** (on by default).
+   automatically** (on by default: the share closes once every connected device
+   is up to date). When it is off, the app tells you when everything is
+   synchronized and offers **End now** or **Keep running**.
 5. On **Reach**, choose one of:
    - **Local network only** (default).
    - **Use a saved discovery server**: pick one from the servers your saved
      Direct-mode configurations use or that this device already trusts (see
-     **Manage trusted servers & devices**); offered only when there is at
+     **Manage trusted servers & devices…**); offered only when there is at
      least one. A server that a server-mode configuration still holds from
      before its mode changed is not listed.
    - **Use another discovery server**: type it for this session only — it is
@@ -64,7 +69,7 @@ stop and will not restart automatically. Declining returns to the review step.
 
 While the share starts, the banner reads **Starting…**. Then it shows the local
 path, the direction and the connected count (including your own device), with
-**Invite**, **Open folder** and **End**; there is no time limit. The window
+**Invite**, **Open folder** and **End share**; there is no time limit. The window
 header names the session (**Temporary sharing**, group **HSYNC users**); hover
 either to see how devices find each other.
 

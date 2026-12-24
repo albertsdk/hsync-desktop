@@ -51,7 +51,7 @@ def test_a_refused_trust_never_sends_the_key(monkeypatch):
     monkeypatch.setattr(
         share_access,
         "probe_server_bucket_access",
-        lambda *_a, **_k: sent.append("probe") or (ServerProbeResult(False, None, 0, False), "x"),
+        lambda *_a, **_k: sent.append("probe") or (ServerProbeResult(False, None), "x"),
     )
 
     outcome = share_access.check_share_access("https://host", "team", "key", trust=TRUST, timeout=5)
@@ -71,7 +71,7 @@ def test_a_refused_trust_never_creates(monkeypatch):
     monkeypatch.setattr(
         share_access,
         "create_server_bucket",
-        lambda *_a, **_k: sent.append("create") or ServerProbeResult(True, 201, 0, True),
+        lambda *_a, **_k: sent.append("create") or ServerProbeResult(True, 201),
     )
 
     outcome = share_access.provision_share_bucket(
@@ -89,7 +89,7 @@ def test_a_passing_first_sighting_is_pinned(monkeypatch):
     monkeypatch.setattr(
         share_access,
         "probe_server_bucket_access",
-        lambda *_a, **_k: (ServerProbeResult(True, 200, 0, True), ""),
+        lambda *_a, **_k: (ServerProbeResult(True, 200), ""),
     )
     monkeypatch.setattr(
         share_access,
@@ -111,7 +111,7 @@ def test_the_wizard_never_writes_the_store(monkeypatch):
     monkeypatch.setattr(
         share_access,
         "probe_server_bucket_access",
-        lambda *_a, **_k: (ServerProbeResult(True, 200, 0, True), ""),
+        lambda *_a, **_k: (ServerProbeResult(True, 200), ""),
     )
     monkeypatch.setattr(
         share_access,
@@ -133,7 +133,7 @@ def test_a_pin_that_cannot_be_stored_blocks_the_check(monkeypatch):
     monkeypatch.setattr(
         share_access,
         "probe_server_bucket_access",
-        lambda *_a, **_k: (ServerProbeResult(True, 200, 0, True), ""),
+        lambda *_a, **_k: (ServerProbeResult(True, 200), ""),
     )
     monkeypatch.setattr(share_access, "pin_observed_fingerprint", lambda *_a, **_k: False)
 
@@ -149,12 +149,12 @@ def test_provisioning_creates_then_rechecks(monkeypatch):
     monkeypatch.setattr(
         share_access,
         "create_server_bucket",
-        lambda *_a, **_k: calls.append("create") or ServerProbeResult(True, 201, 0, True),
+        lambda *_a, **_k: calls.append("create") or ServerProbeResult(True, 201),
     )
     monkeypatch.setattr(
         share_access,
         "probe_server_bucket_access",
-        lambda *_a, **_k: calls.append("check") or (ServerProbeResult(True, 200, 0, True), ""),
+        lambda *_a, **_k: calls.append("check") or (ServerProbeResult(True, 200), ""),
     )
 
     outcome = share_access.provision_share_bucket(
@@ -174,11 +174,11 @@ def test_provisioning_uses_the_resolved_context_for_both_calls(monkeypatch):
 
     def create(*_args, ssl_context, **_kwargs):
         used.append(ssl_context)
-        return ServerProbeResult(True, 201, 0, True)
+        return ServerProbeResult(True, 201)
 
     def access(*_args, ssl_context, **_kwargs):
         used.append(ssl_context)
-        return ServerProbeResult(True, 200, 0, True), ""
+        return ServerProbeResult(True, 200), ""
 
     monkeypatch.setattr(share_access, "create_server_bucket", create)
     monkeypatch.setattr(share_access, "probe_server_bucket_access", access)
@@ -196,7 +196,7 @@ def test_a_quota_refusal_keeps_the_limit(monkeypatch):
     monkeypatch.setattr(
         share_access,
         "create_server_bucket",
-        lambda *_a, **_k: ServerProbeResult(False, 403, 0, True, reason=REASON_QUOTA, limit=3),
+        lambda *_a, **_k: ServerProbeResult(False, 403, reason=REASON_QUOTA, limit=3),
     )
 
     outcome = share_access.provision_share_bucket(
@@ -221,9 +221,7 @@ def test_a_refused_creation_keeps_what_the_user_can_do(monkeypatch, probe_reason
     monkeypatch.setattr(
         share_access,
         "create_server_bucket",
-        lambda *_a, **_k: ServerProbeResult(
-            False, status, 0, True, reason=probe_reason, retry_after_s=90
-        ),
+        lambda *_a, **_k: ServerProbeResult(False, status, reason=probe_reason, retry_after_s=90),
     )
 
     outcome = share_access.provision_share_bucket(
@@ -240,7 +238,7 @@ def test_a_probe_failure_passes_its_reason(monkeypatch):
     monkeypatch.setattr(
         share_access,
         "probe_server_bucket_access",
-        lambda *_a, **_k: (ServerProbeResult(False, 404, 0, True), "share_missing"),
+        lambda *_a, **_k: (ServerProbeResult(False, 404), "share_missing"),
     )
 
     outcome = share_access.check_share_access("https://host", "team", "key", trust=TRUST, timeout=5)

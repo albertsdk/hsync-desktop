@@ -26,8 +26,8 @@ launch **HSYNC** from the Start Menu (the last wizard page can launch it too).
 > `Library icuuc.dll … not found`. On Linux use the native package
 > instead — see [Getting Started](getting-started.md).
 
-On first launch open **Settings** and configure a connection — see
-[The Connection settings](settings-connection.md).
+On first launch the [setup wizard](setup-wizard.md) opens and walks you through
+the first share.
 
 ## Update and remove
 
@@ -37,8 +37,9 @@ an in-progress transfer is interrupted without warning. To remove it, go to
 **Settings → Apps → HSYNC Desktop**: the uninstaller also clears the login item
 that **Launch at login** registers.
 
-The portable `.zip` has no uninstaller: delete the extracted folder. If **Start
-at login** was enabled, clear its logon entry first — the value
+The portable `.zip` has no uninstaller: delete the extracted folder. If **Launch
+at login** was enabled, turn it off first in **File → Settings → General**, or
+clear its logon entry by hand — the value
 `HSYNC Desktop` under
 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`.
 

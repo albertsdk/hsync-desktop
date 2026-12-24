@@ -91,7 +91,7 @@ class TestEmission:
         assert _flag_values(args, "--trash-retention") == []
 
     def test_a_stored_zero_window_clamps_to_one_day(self, monkeypatch, tmp_path):
-        """An older build could store 0; the client would read it as forever."""
+        """A stored 0 (a hand-edited file) would read as forever: it clamps to a day."""
         store = _settings(tmp_path)
         store.setValue("sync/trash_retention", 0)
         _patch_settings_qsettings(monkeypatch, store)

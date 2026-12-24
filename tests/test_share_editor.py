@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Tests for the SettingsDialog security gates.
+"""Tests for the share editor security gates and its settings target.
 
 Covers the API-key security constraint of the desktop settings:
 
@@ -22,7 +22,9 @@ from PySide6.QtWidgets import (
 
 from hsync_desktop.crypto import store_secret
 from hsync_desktop.i18n import tr
-from hsync_desktop.settings.dialog import SettingsDialog
+from tests._helpers import TEST_SHARE_ID, make_share_editor
+
+_P2P_ACCOUNT = f"shares/{TEST_SHARE_ID}/p2p/key"
 
 
 class TestInsecureApiKeyGate:
@@ -87,7 +89,7 @@ class TestCapabilityGating:
         this fixture exercises the p2p gates only."""
         from hsync_common.protocol.capabilities import build_capabilities
 
-        from hsync_desktop.settings import dialog as dialog_mod
+        from hsync_desktop.settings import share_editor as dialog_mod
 
         doc = build_capabilities(
             app_version="1.0.0",
@@ -95,7 +97,7 @@ class TestCapabilityGating:
             cli_options_by_subcommand=({"p2p": list(p2p_flags)} if p2p_supported else {}),
         )
         monkeypatch.setattr(dialog_mod, "get_binary_capabilities_cached", lambda: doc)
-        dlg = SettingsDialog()
+        dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
         return dlg
 
@@ -189,10 +191,10 @@ class TestCapabilityGating:
         assert dlg.mode_server.isChecked()
 
     def test_unknown_capabilities_leave_controls_enabled(self, qtbot, monkeypatch):
-        from hsync_desktop.settings import dialog as dialog_mod
+        from hsync_desktop.settings import share_editor as dialog_mod
 
         monkeypatch.setattr(dialog_mod, "get_binary_capabilities_cached", lambda: None)
-        dlg = SettingsDialog()
+        dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
         dlg.mode_direct.setChecked(True)
         assert dlg.never_master.isEnabled()
@@ -202,10 +204,10 @@ class TestCapabilityGating:
     def test_unsupported_widget_is_unchecked(self, qtbot, monkeypatch):
         from hsync_common.protocol.capabilities import build_capabilities
 
-        from hsync_desktop.settings import dialog as dialog_mod
+        from hsync_desktop.settings import share_editor as dialog_mod
 
         monkeypatch.setattr(dialog_mod, "get_binary_capabilities_cached", lambda: None)
-        dlg = SettingsDialog()
+        dlg = make_share_editor(qtbot)
         qtbot.addWidget(dlg)
         dlg.never_master.setChecked(True)
         doc = build_capabilities(
@@ -304,7 +306,7 @@ class TestTrustedKeysUi:
         assert dialog.findChild(QLineEdit, "p2pRendezvousFingerprint") is None
 
     def test_manage_trusted_keys_buttons_open_the_matching_tab(self, dialog, monkeypatch):
-        from hsync_desktop.settings import dialog as dialog_mod
+        from hsync_desktop.settings import share_editor as dialog_mod
 
         opened: list[str] = []
 
@@ -481,17 +483,17 @@ class TestEndpointNormalization:
 
 
 def _isolated_dialog(qtbot, monkeypatch, tmp_path):
-    """A SettingsDialog backed by an isolated INI store (never the real config)."""
+    """A ShareEditor backed by an isolated INI store (never the real config)."""
     from PySide6.QtCore import QSettings
 
     import hsync_desktop.i18n as i18n_mod
-    import hsync_desktop.settings.dialog as dialog_mod
+    import hsync_desktop.settings.share_editor as dialog_mod
 
     store = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-    monkeypatch.setattr(dialog_mod, "QSettings", lambda *a, **k: store)
+    monkeypatch.setattr(dialog_mod, "app_settings", lambda *a, **k: store)
     # ``set_language`` (called by ``save``) reads its own QSettings instance.
-    monkeypatch.setattr(i18n_mod, "QSettings", lambda *a, **k: store)
-    dlg = dialog_mod.SettingsDialog()
+    monkeypatch.setattr(i18n_mod, "app_settings", lambda *a, **k: store)
+    dlg = make_share_editor(qtbot)
     qtbot.addWidget(dlg)
     return dlg, store
 
@@ -527,39 +529,8 @@ class TestP2PGroupPersistence:
         assert dlg.p2p_group.text() == ""
 
 
-class TestP2PSecretModeRepair:
-    """A stored secret below the raw-key floor is saved as a shared password.
-
-    The client rejects a raw group key shorter than 32 characters, so a legacy
-    ``p2p/key_mode=raw`` install with a short secret could never start (the
-    engine aborted at startup and the log panel showed only its first lines).
-    The dialog must repair the stored mode instead of leaving the engine to
-    fail.
-    """
-
-    def test_a_short_legacy_raw_secret_is_saved_as_a_passphrase(self, qtbot, monkeypatch, tmp_path):
-        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        store_secret("p2p/key", "shortkey15chars", settings=store)
-        store.setValue("p2p/key_mode", "raw")
-        store.sync()
-        dlg.load()
-
-        dlg._persist("p2p")
-
-        assert store.value("p2p/key_mode", "", str) == "passphrase"
-
-    def test_a_raw_key_at_the_floor_keeps_its_mode(self, qtbot, monkeypatch, tmp_path):
-        from hsync_common.protocol.rdv_tokens import MIN_GROUP_KEY_CHARS
-
-        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        store_secret("p2p/key", "k" * MIN_GROUP_KEY_CHARS, settings=store)
-        store.setValue("p2p/key_mode", "raw")
-        store.sync()
-        dlg.load()
-
-        dlg._persist("p2p")
-
-        assert store.value("p2p/key_mode", "", str) == "raw"
+class TestP2PSecretStorage:
+    """The Shared password is written to the credential store only when edited."""
 
     def test_an_unavailable_store_warns_and_keeps_the_previous_secret(
         self, qtbot, monkeypatch, tmp_path
@@ -568,8 +539,7 @@ class TestP2PSecretModeRepair:
         import hsync_desktop.crypto as crypto
 
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        store_secret("p2p/key", "k" * 64, settings=store)
-        store.setValue("p2p/key_mode", "raw")
+        store_secret("p2p/key", "k" * 64, settings=store, account=_P2P_ACCOUNT)
         store.sync()
         dlg.load()
         warned: list[str] = []
@@ -583,9 +553,8 @@ class TestP2PSecretModeRepair:
         dlg._commit_p2p_key()
 
         assert warned == [tr("credential_store.unavailable_msg")]
-        assert store.value("p2p/key") == "keyring::p2p/key"
+        assert store.value("p2p/key") == f"keyring::{_P2P_ACCOUNT}"
         assert crypto.load_secret("p2p/key", settings=store) == "k" * 64
-        assert store.value("p2p/key_mode", "", str) == "raw"
         assert store.value("p2p/port", 0, int) == 40123
 
     def test_a_refused_secret_does_not_block_the_rest_of_its_area(
@@ -606,17 +575,18 @@ class TestP2PSecretModeRepair:
         assert store.value("p2p/port", 0, int) == 40124
         assert store.value("p2p/key", "") == ""
 
-    def test_an_edited_field_is_a_passphrase(self, qtbot, monkeypatch, tmp_path):
+    def test_an_edited_field_is_stored(self, qtbot, monkeypatch, tmp_path):
+        import hsync_desktop.crypto as crypto
+
         dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        store_secret("p2p/key", "k" * 64, settings=store)
-        store.setValue("p2p/key_mode", "raw")
+        store_secret("p2p/key", "k" * 64, settings=store, account=_P2P_ACCOUNT)
         store.sync()
         dlg.load()
 
         dlg.p2p_key.setText("k" * 64 + "-changed")
         dlg._commit_p2p_key()
 
-        assert store.value("p2p/key_mode", "", str) == "passphrase"
+        assert crypto.load_secret("p2p/key", settings=store) == "k" * 64 + "-changed"
 
 
 class TestPreferMasterDirectionGuard:
@@ -663,99 +633,6 @@ class TestPreferMasterDirectionGuard:
         assert dlg.sync_direction_combo.currentData() != "bidirectional"
 
 
-class TestLanguageCombo:
-    """The language list is alphabetical by endonym and never translated."""
-
-    def test_listed_alphabetically_by_endonym(self, dialog):
-        from hsync_desktop.i18n import AUTO_LANGUAGE, SUPPORTED_LANGUAGES
-
-        # Item 0 is the "System default" entry; the rest are the endonyms.
-        assert dialog.lang_combo.itemData(0) == AUTO_LANGUAGE
-        names = [dialog.lang_combo.itemText(i) for i in range(1, dialog.lang_combo.count())]
-
-        assert len(names) == len(SUPPORTED_LANGUAGES)
-        assert names == sorted(names, key=str.casefold)
-
-
-class TestLanguageAutoDefault:
-    """The default preference is "System default" (follow the system locale)."""
-
-    def test_default_selection_is_system(self, qtbot, monkeypatch, tmp_path):
-        from hsync_desktop.i18n import AUTO_LANGUAGE
-
-        dlg, _store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-
-        assert dlg.lang_combo.currentData() == AUTO_LANGUAGE
-
-    def test_the_automatic_entry_names_the_language_it_resolves_to(
-        self, qtbot, monkeypatch, tmp_path
-    ):
-        """A fresh install reads which language "System default" resolves to."""
-        import hsync_desktop.i18n as i18n_mod
-
-        monkeypatch.setattr(i18n_mod, "_detect_system_language", lambda: "it")
-
-        dlg, _store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-
-        assert dlg.lang_combo.currentData() == i18n_mod.AUTO_LANGUAGE
-        assert dlg.lang_combo.itemText(0) == i18n_mod.auto_entry_label()
-        assert dlg.lang_combo.itemText(0).endswith(i18n_mod.SUPPORTED_LANGUAGES["it"])
-
-    def test_an_unrelated_appearance_change_does_not_write_the_language(
-        self, qtbot, monkeypatch, tmp_path
-    ):
-        """Only a language change writes ``appearance/language``.
-
-        The appearance writer used to store the combo's value on every commit, so
-        a theme edit could pin (or clobber) the language preference.
-        """
-        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        assert not store.contains("appearance/language")
-
-        dlg.tooltips_enabled.setChecked(not dlg.tooltips_enabled.isChecked())
-
-        assert store.contains("appearance/tooltips")
-        assert not store.contains("appearance/language")
-
-    def test_choosing_system_default_persists_the_auto_sentinel(self, qtbot, monkeypatch, tmp_path):
-        import hsync_desktop.i18n as i18n_mod
-
-        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        monkeypatch.setattr(i18n_mod, "_current_lang", i18n_mod.get_language())
-        store.setValue("appearance/language", "it")
-        store.sync()
-        dlg.load()
-
-        dlg.lang_combo.setCurrentIndex(dlg.lang_combo.findData(i18n_mod.AUTO_LANGUAGE))
-
-        assert store.value("appearance/language", "sentinel", str) == i18n_mod.AUTO_LANGUAGE
-
-
-class TestFontScalePersistence:
-    """The global font-size preference round-trips and falls back safely."""
-
-    def test_round_trips(self, qtbot, monkeypatch, tmp_path):
-        from hsync_desktop.config import FONT_SCALE_COMPACT
-
-        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        dlg.font_scale_combo.setCurrentIndex(dlg.font_scale_combo.findData(FONT_SCALE_COMPACT))
-        assert store.value("appearance/font_scale", "", str) == FONT_SCALE_COMPACT
-
-        dlg.load()
-        assert dlg.font_scale_combo.currentData() == FONT_SCALE_COMPACT
-
-    def test_unknown_saved_value_falls_back_to_standard(self, qtbot, monkeypatch, tmp_path):
-        from hsync_desktop.config import FONT_SCALE_STANDARD
-
-        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        store.setValue("appearance/font_scale", "huge")
-        store.sync()
-
-        dlg.load()
-
-        assert dlg.font_scale_combo.currentData() == FONT_SCALE_STANDARD
-
-
 class TestTimeSettingFloors:
     """Too-small intervals are rejected at the widget/load boundary."""
 
@@ -778,64 +655,13 @@ class TestTimeSettingFloors:
         assert dlg.resync.maximum() == 3600
 
 
-class TestGeneralAppearanceOrder:
-    """The font-size selector sits immediately below Theme."""
-
-    def test_font_size_row_is_immediately_below_theme(self, dialog):
-        form = dialog.font_scale_combo.parentWidget().layout()
-        assert isinstance(form, QFormLayout)
-
-        def row_of(widget):
-            for row in range(form.rowCount()):
-                item = form.itemAt(row, QFormLayout.ItemRole.FieldRole)
-                if item is not None and item.widget() is widget:
-                    return row
-            return -1
-
-        assert row_of(dialog.font_scale_combo) == row_of(dialog.theme_combo) + 1
-
-
-class TestNotificationCategoriesUi:
-    """The master switch gates the per-event category toggles."""
-
-    def test_master_toggle_disables_the_category_rows(self, dialog):
-        dialog.notifications_enabled.setChecked(False)
-        assert not dialog._lbl_notifications_categories.isEnabled()
-        assert all(
-            not toggle.isEnabled() and not label.isEnabled()
-            for toggle, label in dialog.notification_toggles.values()
-        )
-
-        dialog.notifications_enabled.setChecked(True)
-        assert dialog._lbl_notifications_categories.isEnabled()
-        assert all(
-            toggle.isEnabled() and label.isEnabled()
-            for toggle, label in dialog.notification_toggles.values()
-        )
-
-    def test_categories_default_to_enabled(self, qtbot, monkeypatch, tmp_path):
-        dlg, _store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-
-        assert all(toggle.isChecked() for toggle, _label in dlg.notification_toggles.values())
-
-    def test_categories_round_trip(self, qtbot, monkeypatch, tmp_path):
-        dlg, store = _isolated_dialog(qtbot, monkeypatch, tmp_path)
-        dlg.notification_toggles["peers"][0].setChecked(False)
-
-        assert store.value("appearance/notifications/peers", True, bool) is False
-
-        dlg.load()
-
-        assert dlg.notification_toggles["peers"][0].isChecked() is False
-
-
 class TestFolderOwnershipGate:
     """The one-folder-per-share check vetoes an edit, never a pre-existing claim."""
 
     def test_an_unchanged_folder_is_never_vetoed(self, dialog, settings, tmp_path):
         settings.setValue("path/local", str(tmp_path / "team"))
         dialog.load()
-        dialog._folder_in_use = lambda _folder: True
+        dialog._folder_in_use = lambda _folder, _exclude: True
 
         assert dialog._validate_shared_path() is None
 
@@ -843,12 +669,35 @@ class TestFolderOwnershipGate:
         self, dialog, settings, tmp_path
     ):
         stored = settings.value("path/local", "", str)
-        dialog._folder_in_use = lambda _folder: True
+        dialog._folder_in_use = lambda _folder, _exclude: True
         dialog.shared_path.setText(str(tmp_path / "another-share"))
         dialog._applier.flush()
 
         assert dialog._err_shared_path.text()
         assert settings.value("path/local", "", str) == stored
+
+
+class TestValidatorsNameTheEditedShare:
+    """The ownership checks exclude the edited share, whatever share it is."""
+
+    def test_the_folder_check_receives_the_edited_share_id(self, dialog, tmp_path):
+        asked: list[tuple[str, str]] = []
+        dialog._folder_in_use = lambda folder, exclude: asked.append((folder, exclude)) or False
+        dialog.shared_path.setText(str(tmp_path / "elsewhere"))
+
+        assert dialog._validate_shared_path() is None
+        assert asked == [(str(tmp_path / "elsewhere"), TEST_SHARE_ID)]
+
+    def test_the_bucket_check_receives_the_edited_share_id(self, dialog, settings):
+        settings.setValue("p2p/enabled", True)
+        settings.setValue("sync/bucket", "team")
+        dialog.load()
+        asked: list[tuple[str, str]] = []
+        dialog._p2p_bucket_in_use = lambda bucket, exclude: asked.append((bucket, exclude)) or False
+        dialog.bucket.setText("other")
+
+        assert dialog._validate_p2p_bucket() is None
+        assert asked == [("other", TEST_SHARE_ID)]
 
 
 class TestP2pBucketOwnershipGate:
@@ -858,7 +707,7 @@ class TestP2pBucketOwnershipGate:
         settings.setValue("p2p/enabled", enabled)
         settings.setValue("sync/bucket", "team")
         dialog.load()
-        dialog._p2p_bucket_in_use = lambda _bucket: True
+        dialog._p2p_bucket_in_use = lambda _bucket, _exclude: True
 
     def test_the_stored_direct_mode_bucket_is_never_vetoed(self, dialog, settings):
         self._direct(dialog, settings)
@@ -907,3 +756,220 @@ class TestSubfolderFilterGate:
         dialog.filter_path.setText("photos/2025")
         dialog._applier.flush()
         assert dialog._err_filter_path.text() == ""
+
+
+class TestLanguageCombo:
+    """The Preferences language list is alphabetical by endonym and never translated."""
+
+    def test_listed_alphabetically_by_endonym(self, preferences):
+        from hsync_desktop.i18n import AUTO_LANGUAGE, SUPPORTED_LANGUAGES
+
+        # Item 0 is the "System default" entry; the rest are the endonyms.
+        assert preferences.lang_combo.itemData(0) == AUTO_LANGUAGE
+        names = [
+            preferences.lang_combo.itemText(i) for i in range(1, preferences.lang_combo.count())
+        ]
+
+        assert len(names) == len(SUPPORTED_LANGUAGES)
+        assert names == sorted(names, key=str.casefold)
+
+
+class TestLanguageAutoDefault:
+    """The default preference is "System default" (follow the system locale)."""
+
+    def test_default_selection_is_system(self, preferences, settings, monkeypatch):
+        from hsync_desktop.i18n import AUTO_LANGUAGE
+
+        dlg = preferences
+
+        assert dlg.lang_combo.currentData() == AUTO_LANGUAGE
+
+    def test_the_automatic_entry_names_the_language_it_resolves_to(
+        self, preferences, settings, monkeypatch
+    ):
+        """A fresh install reads which language "System default" resolves to."""
+        import hsync_desktop.i18n as i18n_mod
+
+        monkeypatch.setattr(i18n_mod, "_detect_system_language", lambda: "it")
+
+        dlg = preferences
+        dlg._apply_translations()
+
+        assert dlg.lang_combo.currentData() == i18n_mod.AUTO_LANGUAGE
+        assert dlg.lang_combo.itemText(0) == i18n_mod.auto_entry_label()
+        assert dlg.lang_combo.itemText(0).endswith(i18n_mod.SUPPORTED_LANGUAGES["it"])
+
+    def test_an_unrelated_appearance_change_does_not_write_the_language(
+        self, preferences, settings, monkeypatch
+    ):
+        """Only a language change writes ``appearance/language``.
+
+        Storing the combo's value on every appearance commit would let a theme
+        edit pin (or clobber) the language preference.
+        """
+        dlg, store = preferences, settings
+        assert not store.contains("appearance/language")
+
+        dlg.tooltips_enabled.setChecked(not dlg.tooltips_enabled.isChecked())
+
+        assert store.contains("appearance/tooltips")
+        assert not store.contains("appearance/language")
+
+    def test_choosing_system_default_persists_the_auto_sentinel(
+        self, preferences, settings, monkeypatch
+    ):
+        import hsync_desktop.i18n as i18n_mod
+
+        dlg, store = preferences, settings
+        monkeypatch.setattr(i18n_mod, "_current_lang", i18n_mod.get_language())
+        store.setValue("appearance/language", "it")
+        store.sync()
+        dlg._load()
+
+        dlg.lang_combo.setCurrentIndex(dlg.lang_combo.findData(i18n_mod.AUTO_LANGUAGE))
+
+        assert store.value("appearance/language", "sentinel", str) == i18n_mod.AUTO_LANGUAGE
+
+
+class TestFontScalePersistence:
+    """The global font-size preference round-trips and falls back safely."""
+
+    def test_round_trips(self, preferences, settings, monkeypatch):
+        from hsync_desktop.config import FONT_SCALE_COMPACT
+
+        dlg, store = preferences, settings
+        dlg.font_scale_combo.setCurrentIndex(dlg.font_scale_combo.findData(FONT_SCALE_COMPACT))
+        assert store.value("appearance/font_scale", "", str) == FONT_SCALE_COMPACT
+
+        dlg._load()
+        assert dlg.font_scale_combo.currentData() == FONT_SCALE_COMPACT
+
+    def test_unknown_saved_value_falls_back_to_standard(self, preferences, settings, monkeypatch):
+        from hsync_desktop.config import FONT_SCALE_STANDARD
+
+        dlg, store = preferences, settings
+        store.setValue("appearance/font_scale", "huge")
+        store.sync()
+
+        dlg._load()
+
+        assert dlg.font_scale_combo.currentData() == FONT_SCALE_STANDARD
+
+
+class TestAppearanceOrder:
+    """The Preferences font-size selector sits immediately below Theme."""
+
+    def test_font_size_row_is_immediately_below_theme(self, preferences):
+        form = preferences.font_scale_combo.parentWidget().layout()
+        assert isinstance(form, QFormLayout)
+
+        def row_of(widget):
+            for row in range(form.rowCount()):
+                item = form.itemAt(row, QFormLayout.ItemRole.FieldRole)
+                if item is not None and item.widget() is widget:
+                    return row
+            return -1
+
+        assert row_of(preferences.font_scale_combo) == row_of(preferences.theme_combo) + 1
+
+
+class TestNotificationCategoriesUi:
+    """The master switch gates the per-event category toggles."""
+
+    def test_master_toggle_disables_the_category_rows(self, preferences):
+        preferences.notifications_enabled.setChecked(False)
+        assert not preferences._lbl_notifications_categories.isEnabled()
+        assert all(
+            not toggle.isEnabled() and not label.isEnabled()
+            for toggle, label in preferences.notification_toggles.values()
+        )
+
+        preferences.notifications_enabled.setChecked(True)
+        assert preferences._lbl_notifications_categories.isEnabled()
+        assert all(
+            toggle.isEnabled() and label.isEnabled()
+            for toggle, label in preferences.notification_toggles.values()
+        )
+
+    def test_categories_default_to_enabled(self, preferences):
+        dlg = preferences
+
+        assert all(toggle.isChecked() for toggle, _label in dlg.notification_toggles.values())
+
+    def test_categories_round_trip(self, preferences, settings, monkeypatch):
+        dlg, store = preferences, settings
+        dlg.notification_toggles["peers"][0].setChecked(False)
+
+        assert store.value("appearance/notifications/peers", True, bool) is False
+
+        dlg._load()
+
+        assert dlg.notification_toggles["peers"][0].isChecked() is False
+
+
+class TestSettingsTarget:
+    """The editor reads and writes its target only; app keys stay in the app store."""
+
+    @staticmethod
+    def _sentinel_editor(qtbot, monkeypatch, tmp_path):
+        from PySide6.QtCore import QSettings
+
+        from hsync_desktop.shares.target import ShareTarget
+        from tests._helpers import _patch_settings_qsettings
+
+        app = QSettings(str(tmp_path / "app.ini"), QSettings.Format.IniFormat)
+        app.setValue("sync/retry_delay", 11)
+        app.setValue("ui/show_advanced", True)
+        _patch_settings_qsettings(monkeypatch, app)
+        target_store = QSettings(str(tmp_path / "target.ini"), QSettings.Format.IniFormat)
+        target_store.setValue("sync/retry_delay", 33)
+        target = ShareTarget(
+            settings=target_store,
+            share_id="sentinel",
+            is_active=False,
+            secret_account=lambda key: f"shares/sentinel/{key}",
+        )
+        return make_share_editor(qtbot, target=target), app, target_store
+
+    def test_it_shows_the_target_values(self, qtbot, monkeypatch, tmp_path):
+        dlg, _app, _target = self._sentinel_editor(qtbot, monkeypatch, tmp_path)
+        assert dlg.retry_delay.value() == 33
+
+    def test_it_writes_the_target_only(self, qtbot, monkeypatch, tmp_path):
+        dlg, app, target = self._sentinel_editor(qtbot, monkeypatch, tmp_path)
+
+        dlg.retry_delay.setValue(44)
+
+        assert target.value("sync/retry_delay", 0, int) == 44
+        assert app.value("sync/retry_delay", 0, int) == 11
+
+    def test_the_app_wide_advanced_switch_comes_from_the_app_store(
+        self, qtbot, monkeypatch, tmp_path
+    ):
+        dlg, _app, _target = self._sentinel_editor(qtbot, monkeypatch, tmp_path)
+        assert dlg._show_advanced
+
+    def test_a_secret_lands_in_the_target_share_account(self, qtbot, monkeypatch, tmp_path):
+        import hsync_desktop.crypto as crypto
+
+        dlg, app, target = self._sentinel_editor(qtbot, monkeypatch, tmp_path)
+        monkeypatch.setattr(type(dlg), "_confirm_rdv_key_update", lambda self: True)
+        dlg.p2p_key.setText("a-long-enough-shared-password")
+        dlg._commit_p2p_key()
+
+        assert target.value("p2p/key") == "keyring::shares/sentinel/p2p/key"
+        assert crypto.load_secret("p2p/key", settings=target) == "a-long-enough-shared-password"
+        assert not app.contains("p2p/key")
+        assert not any(user == "p2p/key" for _svc, user in crypto._keyring.entries)
+
+
+class TestActiveShareSecretAccount:
+    def test_the_flat_target_writes_the_share_account(self, dialog, settings, monkeypatch):
+        import hsync_desktop.crypto as crypto
+
+        monkeypatch.setattr(type(dialog), "_confirm_rdv_key_update", lambda self: True)
+        dialog.p2p_key.setText("a-long-enough-shared-password")
+        dialog._commit_p2p_key()
+
+        assert settings.value("p2p/key") == f"keyring::{_P2P_ACCOUNT}"
+        assert not any(user == "p2p/key" for _svc, user in crypto._keyring.entries)

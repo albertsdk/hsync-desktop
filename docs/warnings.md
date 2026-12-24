@@ -19,7 +19,7 @@ notification preference; the preference only controls the operating-system
 notifications.
 
 Toasts, the problems badge and desktop notifications are written in the language
-chosen under [Settings → General → Appearance](settings-general.md#appearance).
+chosen under [Preferences → General → Appearance](preferences.md#appearance).
 The **log panel** keeps the engine's own wording: attach it to a bug report or
 look it up in [Troubleshooting](troubleshooting.md) when a toast is not enough.
 
@@ -97,12 +97,15 @@ A **warning** is something the sync keeps running through, for example:
   resources;
 - a search server could not be reached while device discovery retried;
 - a search server refused the group token (`token_required`) because the
-  **Shared password** in the Connection page does not match the key configured on
+  **Shared password** on the Connection tab does not match the key configured on
   the server; see
   [Troubleshooting → The search server refuses the shared password](troubleshooting.md#the-search-server-refuses-the-shared-password-token_required);
 - free disk space fell below the configured reserve;
 - the shared folder is no longer accessible (drive unplugged, network mount
   dropped);
+- two names differ only by upper/lower case (`Report.txt` and `report.txt`) and
+  cannot both exist on this device, which ignores case: rename one of them on
+  the device that has both;
 - the group clock has no usable basis, or this device's clock is not aligned
   with the serving device (see below).
 
@@ -117,7 +120,7 @@ occurrence.
 The most recent edit keeps the original name only when the group's clock has a
 basis this device can use. When it has none, conflicting edits are resolved by
 content and nothing is lost: the losing version is kept as a
-`_conflicted_copy_`. The app raises two clock warnings:
+`_conflicted_copy_`. Two warnings tell you why:
 
 - **`clock_unanchored`** — no basis is reachable at all. The log shows
   `[CLOCK DEGRADED]`.
@@ -179,14 +182,13 @@ what to do:
   continue. **Receive only** is the only direction that asks. Tick **Don't warn me again for this
   folder and these settings** to stop it for the folder and the configuration you
   confirmed: another folder, or a changed sync direction, deletion policy or
-  direct-mode settings, asks again. **Settings → Advanced → Maintenance → Show
-  the deletion-risk warning again** brings it back (turn on **Show advanced
-  options** in **Settings → General** first). Either way the plan is listed and
+  direct-mode settings, asks again. **Preferences → General → Warnings → Reset
+  dismissed warnings** brings it back from the next sync. Either way the plan is listed and
   its deletions are confirmed before they are applied. See
   [Choose what happens to deleted files](choose-deletion-policy.md).
 - **Deletions skipped (deletion protection)** — a cycle wanted to delete more
   local files than **Stop after this many deletions** or **Max deletions percent**
-  allow (both in **Settings → Advanced → Deletion protection**; 0 disables a
+  allow (both in **Shares → Deleted files → Deletion protection**; 0 disables a
   rule). Those deletions were skipped and the sync kept running; a later cycle
   retries them. If the removal is expected, raise the limits there; otherwise
   check the primary device or the source first.
@@ -200,15 +202,14 @@ what to do:
   history lost its hidden marker file, so the app stops synchronising it rather
   than writing the marker into what may be an empty mount point (which would be
   read as "every file was deleted"). Reconnect the drive or share, and it resumes
-  by itself. If the folder was replaced on purpose, use **Reset sync state**
-  (**Settings → Advanced → Maintenance**; it also records the marker again).
+  by itself. If the folder was replaced on purpose, use **Reset sync history**
+  (**Shares → Advanced → Maintenance**; it also records the marker again).
 - **No shared password** — with an empty shared password the app confirms before
   starting, because reads are open to anyone who can reach this device. Set the
-  password in the Connection page to stop the prompt; see [Secrets](secrets.md).
+  password on the Connection tab to stop the prompt; see [Secrets](secrets.md).
 - **A sync plan awaits confirmation** — an automatic start (auto-sync on startup
   or launch at login) stops when its plan would delete files: nothing is applied
-  and the app says so (under **Sync events** in **Settings → General →
-  Notifications**). Open the window and use **Compare** or **Start** to review
+  and the app says so (under **Sync events** in **Preferences → Notifications**). Open the window and use **Compare** or **Start** to review
   the plan and confirm it. See [Compare](sync-basics.md#compare).
 
 ## Trust prompts while running
@@ -247,7 +248,7 @@ waits for the next device and stays silent.
 
 ## Controlling notifications
 
-In **Settings → General → Notifications** you can switch system notifications off
+In **Preferences → Notifications** you can switch system notifications off
 entirely, and choose which events raise one: **Errors**, **Warnings**,
 **Connection problems**, **Sync events**, **Devices and role changes**.
 The switches are greyed out while system notifications are off. In-app toasts and

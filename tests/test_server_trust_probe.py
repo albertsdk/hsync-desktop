@@ -15,11 +15,11 @@ CHANGED = "bb" * 32
 
 
 def _trusted(*_args, **_kwargs) -> ServerProbeResult:
-    return ServerProbeResult(True, 200, 1, False)
+    return ServerProbeResult(True, 200)
 
 
 def _untrusted(*_args, **_kwargs) -> ServerProbeResult:
-    return ServerProbeResult(False, None, 1, False, "unreachable")
+    return ServerProbeResult(False, None, "unreachable")
 
 
 def _resolve(policy: str, *, insecure: bool = False) -> stp.BucketTrust:
@@ -59,7 +59,7 @@ def test_auto_confines_a_first_sighting_to_the_certificate(monkeypatch):
     monkeypatch.setattr(stp, "probe_server_health", _untrusted)
     monkeypatch.setattr(stp, "list_server_trust", lambda _binary: [])
     monkeypatch.setattr(stp, "fetch_server_certificate", lambda *_a, **_k: (FP, "PEM"))
-    monkeypatch.setattr(stp, "certificate_ssl_context", lambda _pem: sentinel)
+    monkeypatch.setattr(stp, "pinned_ssl_context", lambda _pem: sentinel)
     monkeypatch.setattr(
         stp, "add_server_trust", lambda _b, _h, fingerprint, _p: added.append(fingerprint) or True
     )
@@ -120,7 +120,7 @@ def test_a_matching_pin_proceeds(monkeypatch):
         lambda _binary: [{"host": "host", "port": 9753, "fingerprint": FP}],
     )
     monkeypatch.setattr(stp, "fetch_server_certificate", lambda *_a, **_k: (FP, "PEM"))
-    monkeypatch.setattr(stp, "certificate_ssl_context", lambda _pem: sentinel)
+    monkeypatch.setattr(stp, "pinned_ssl_context", lambda _pem: sentinel)
 
     trust = _resolve("strict")
 

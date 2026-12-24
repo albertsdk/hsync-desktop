@@ -24,7 +24,7 @@ Never line numbers; point to the owning symbol instead of copying values.
 | [modules/temporary-share.md](modules/temporary-share.md) | ephemeral share sessions: isolation, direction policy, cleanup/recovery | `hsync_desktop/temporary_share/`, `hsync_desktop/main_window/temporary_share.py` |
 | [modules/wizard.md](modules/wizard.md) | setup wizard: modes, draft, probes, apply | `hsync_desktop/wizard/` |
 | [modules/ui.md](modules/ui.md) | main window, file panel, tray, themes, i18n, dialogs | `hsync_desktop/main_window/`, `file_panel/`, … |
-| [modules/settings.md](modules/settings.md) | config keys, settings dialog, config → CLI args, secrets at rest | `hsync_desktop/config.py`, `settings/`, `crypto.py` |
+| [modules/settings.md](modules/settings.md) | config keys, share editor and Preferences, named shares, config → CLI args, secrets at rest | `hsync_desktop/config.py`, `settings/`, `crypto.py` |
 | [data-models.md](data-models.md) | view-state models and what is reused from `hsync-common` | `hsync_desktop/file_panel/models.py`, `engine/process.py` |
 | [decisions.md](decisions.md) | ADR → desktop-code map; GUI-only rules | — |
 

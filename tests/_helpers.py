@@ -59,14 +59,62 @@ def _patch_settings_qsettings(monkeypatch, settings) -> None:
     import hsync_desktop.app_settings as app_settings
     import hsync_desktop.crypto as crypto
     import hsync_desktop.i18n as i18n
+    import hsync_desktop.preferences.dialog as preferences_dialog
     import hsync_desktop.settings as settings_pkg
+    import hsync_desktop.shares.dialog as shares_dialog
+    import hsync_desktop.widgets.config_window as config_window
 
-    modules = [app_settings, crypto, i18n]
+    modules = [app_settings, crypto, i18n, preferences_dialog, shares_dialog, config_window]
     for info in pkgutil.iter_modules(settings_pkg.__path__):
         modules.append(importlib.import_module(f"{settings_pkg.__name__}.{info.name}"))
     for module in modules:
         if hasattr(module, "QSettings"):
             monkeypatch.setattr(module, "QSettings", lambda *a, **k: settings)
+        # A module that imported the factory holds its own name for it, which a
+        # fixture (``_restore_language``) may already have redirected elsewhere.
+        if callable(getattr(module, "app_settings", None)):
+            monkeypatch.setattr(module, "app_settings", lambda *a, **k: settings)
+
+
+TEST_SHARE_ID = "share-under-test"
+
+
+def flat_target(settings=None, share_id: str = TEST_SHARE_ID):
+    """The active share's target: the flat keys, with the share's own accounts.
+
+    *settings* defaults to the store the share editor module opens, so a test
+    that patched ``app_settings`` edits that store.
+    """
+    from hsync_desktop.settings import share_editor
+    from hsync_desktop.shares.target import ShareTarget
+
+    store = settings if settings is not None else share_editor.app_settings()
+    return ShareTarget(
+        settings=store,
+        share_id=share_id,
+        is_active=True,
+        secret_account=lambda key: f"shares/{share_id}/{key}",
+    )
+
+
+def make_share_editor(qtbot=None, *, target=None, **kwargs):
+    """A ``ShareEditor`` on *target* (default: ``flat_target()``), owned by qtbot."""
+    from hsync_desktop.settings import ShareEditor
+
+    editor = ShareEditor(target=target if target is not None else flat_target(), **kwargs)
+    if qtbot is not None:
+        qtbot.addWidget(editor)
+    return editor
+
+
+def make_preferences(qtbot=None):
+    """A ``PreferencesDialog``, owned by qtbot."""
+    from hsync_desktop.preferences import PreferencesDialog
+
+    window = PreferencesDialog()
+    if qtbot is not None:
+        qtbot.addWidget(window)
+    return window
 
 
 def _settings(tmp_path) -> QSettings:

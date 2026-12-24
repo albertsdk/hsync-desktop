@@ -8,7 +8,7 @@ next sync reconcile the folder from scratch; it never touches your files,
 settings, saved keys, device identity or trusted fingerprints.
 
 The procedure and what to expect on the next cycle are in
-[Reset the sync state](reset-sync-state.md).
+[Reset the sync history](reset-sync-state.md).
 
 For a headless or service installation, the same operation is available from the
 client CLI — see the
@@ -29,14 +29,14 @@ reports the error; the CLI moves it aside with
 ## Why do my two devices not see each other?
 
 In **Server mode** both devices must point at the same server, use the **same
-share name**, and hold an **API key that is the server admin's or a member of
-that share**. The share name is the shared thing; the key only proves a device
+Share ID**, and hold an **API key that is the server admin's or a member of
+that share**. The Share ID is the shared thing; the key only proves a device
 may use it, so the same key on both devices works and one key per device keeps
 revoking and rotating per device — see [Roles and Permissions → Sharing one
 bucket between
 devices](https://github.com/albertsdk/hsync-server/blob/main/docs/roles-and-permissions.md#sharing-one-bucket-between-devices).
 
-In Direct mode they must use the **same group name** and the **same share name**, and
+In Direct mode they must use the **same group name** and the **same Share ID**, and
 be on the same network (or reach the same search servers). A device with no
 group only sees other no-group devices. The full checklist is in
 [Troubleshooting → Devices are not found in Direct mode](troubleshooting.md#devices-are-not-found-in-direct-mode).
@@ -46,7 +46,7 @@ group only sees other no-group devices. The full checklist is in
 The folder is not empty and the sync direction is **Receive only**, which can delete
 files that exist only on this device. It is a warning before anything happens,
 not an action. The other sync directions and **Never delete files on this device**
-(Settings → Sync → Deletions; the status bar then shows a **Deletions kept**
+(Shares → Sync → Deletions; the status bar then shows a **Deletions kept**
 badge) never trigger it. See
 [Warnings and notifications](warnings.md#warnings-before-a-sync) and
 [Choose what happens to deleted files](choose-deletion-policy.md).

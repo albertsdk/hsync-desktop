@@ -17,10 +17,7 @@ Consumers: ``hsync_desktop.engine.process`` (builds the argv) and
 from __future__ import annotations
 
 API_KEY_FD_OPTION = "--api-key-fd"
-P2P_KEY_FD_OPTION = "--p2p-key-fd"
 P2P_PASSPHRASE_FD_OPTION = "--p2p-passphrase-fd"
 EVENTS_JSON_FD_OPTION = "--events-json-fd"
 
-FD_VALUE_OPTIONS = frozenset(
-    (API_KEY_FD_OPTION, P2P_KEY_FD_OPTION, P2P_PASSPHRASE_FD_OPTION, EVENTS_JSON_FD_OPTION)
-)
+FD_VALUE_OPTIONS = frozenset((API_KEY_FD_OPTION, P2P_PASSPHRASE_FD_OPTION, EVENTS_JSON_FD_OPTION))

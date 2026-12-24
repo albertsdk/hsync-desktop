@@ -34,7 +34,8 @@ import time
 from hsync_common.releases import fetch_latest_release
 from PySide6.QtCore import QSettings
 
-from hsync_desktop.config import DEFAULT_UPDATE_CHECK, SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
+from hsync_desktop.config import DEFAULT_UPDATE_CHECK
 from hsync_desktop.docs_links import LATEST_RELEASE, is_allowed_docs_url
 
 __all__ = [
@@ -84,7 +85,7 @@ def fetch_latest_version(timeout: float = TIMEOUT_SECONDS) -> str | None:
 
 def _settings() -> QSettings:
     """Return the QSettings used for the update state (patchable in tests)."""
-    return QSettings(SETTINGS_ORG, SETTINGS_APP)
+    return app_settings()
 
 
 def is_enabled() -> bool:

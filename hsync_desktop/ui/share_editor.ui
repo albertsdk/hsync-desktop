@@ -1,24 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
- <class>SettingsDialog</class>
- <widget class="QDialog" name="SettingsDialog">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>640</width>
-    <height>480</height>
-   </rect>
-  </property>
-  <property name="minimumSize">
-   <size>
-    <width>640</width>
-    <height>480</height>
-   </size>
-  </property>
-  <property name="windowTitle">
-   <string>Settings</string>
-  </property>
+ <class>ShareEditor</class>
+ <widget class="QWidget" name="ShareEditor">
   <layout class="QVBoxLayout" name="mainLayout">
    <!-- Tab Widget -->
    <item>
@@ -66,7 +49,7 @@
        <item row="1" column="0">
         <widget class="QLabel" name="lblBucket">
          <property name="text">
-          <string>Share name</string>
+          <string>Share ID</string>
          </property>
         </widget>
        </item>
@@ -409,84 +392,14 @@
        </item>
       </layout>
      </widget>
-     <!-- Tab: General -->
-     <widget class="QWidget" name="tabGeneral">
+     <!-- Tab: Deleted files (built in tab_layout.reorganize_deleted_files_tab) -->
+     <widget class="QWidget" name="tabDeletedFiles">
       <attribute name="title">
-       <string>General</string>
+       <string>Deleted files</string>
       </attribute>
       <attribute name="icon">
-       <iconset theme="preferences-system"/>
+       <iconset theme="edit-delete"/>
       </attribute>
-      <layout class="QFormLayout" name="formGeneral">
-       <item row="0" column="0">
-        <widget class="QLabel" name="lblLanguage">
-         <property name="text">
-          <string>Language</string>
-         </property>
-        </widget>
-       </item>
-       <item row="0" column="1">
-        <widget class="QComboBox" name="langCombo"/>
-       </item>
-       <item row="1" column="0">
-        <widget class="QLabel" name="lblTheme">
-         <property name="text">
-          <string>Theme</string>
-         </property>
-        </widget>
-       </item>
-       <item row="1" column="1">
-        <widget class="QComboBox" name="themeCombo">
-         <item>
-          <property name="text">
-           <string>Light</string>
-          </property>
-         </item>
-         <item>
-          <property name="text">
-           <string>Dark</string>
-          </property>
-         </item>
-        </widget>
-       </item>
-       <item row="2" column="1">
-        <widget class="QCheckBox" name="notificationsEnabled">
-         <property name="text">
-          <string>Enable system notifications</string>
-         </property>
-         <property name="checked">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
-       <item row="3" column="1">
-        <widget class="QCheckBox" name="tooltipsEnabled">
-         <property name="text">
-          <string>Show tooltips</string>
-         </property>
-         <property name="checked">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
-       <item row="4" column="1">
-        <widget class="QCheckBox" name="showLogPanel">
-         <property name="text">
-          <string>Show log panel</string>
-         </property>
-         <property name="checked">
-          <bool>false</bool>
-         </property>
-        </widget>
-       </item>
-       <item row="5" column="1">
-        <widget class="QCheckBox" name="startAtLogin">
-         <property name="text">
-          <string>Launch at login</string>
-         </property>
-        </widget>
-       </item>
-      </layout>
      </widget>
      <!-- Tab: Advanced -->
      <widget class="QWidget" name="tabAdvanced">
@@ -527,28 +440,14 @@
          </property>
         </widget>
        </item>
-       <item row="3" column="1">
-        <widget class="QCheckBox" name="verbose">
-         <property name="text">
-          <string>Detailed log output</string>
-         </property>
-        </widget>
-       </item>
-       <item row="4" column="1">
-        <widget class="QCheckBox" name="quiet">
-         <property name="text">
-          <string>Quiet (suppress output)</string>
-         </property>
-        </widget>
-       </item>
-       <item row="5" column="0">
+       <item row="3" column="0">
         <widget class="QLabel" name="lblLogfile">
          <property name="text">
           <string>Log file</string>
          </property>
         </widget>
        </item>
-       <item row="5" column="1">
+       <item row="3" column="1">
         <widget class="QLineEdit" name="logfile">
          <property name="placeholderText">
           <string>/path/to/logfile.log</string>

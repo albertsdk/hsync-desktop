@@ -36,7 +36,7 @@ into it.
 
 **Move to trash** in the right-click menu removes the entry through the app's own
 trash on every platform. One confirmation covers the whole selection, the bytes
-are kept on this device (30 days by default, **Settings → Sync**), and the
+are kept on this device (30 days by default, **Shares → Deleted files**), and the
 removal propagates like any other deletion. **Sync → Trash…** lists what this
 device removed and puts a file back, which returns it to every device at the
 next sync. A row the sync is transferring at that moment is skipped.
@@ -69,7 +69,7 @@ The columns are:
 | **Type** | The kind of file (hidden until you enable it). |
 | **Modified** | The last modification date, in your region's format; today's and yesterday's changes read "today" or "yesterday" with the time. |
 | **Progress** | A thin bar with the percentage while a transfer runs. A file you are sending reaches 100% only once the other device has received it. |
-| **Status** | The planned action ("To upload" / "To download" / …) or the result ("Syncing", "Synced"), coloured by state; the other cells keep the normal text colour. "Waiting: remote copy changed" means the remote copy kept changing while it was fetched; the transfer is retried by itself. While no device is connected a synced file reads "Synced (last known)"; its tooltip gives the date of the last check. |
+| **Status** | The planned action ("To upload" / "To download" / …) or the result ("Downloading" / "Uploading" while it moves, then "Synced"), coloured by state; the other cells keep the normal text colour. "Waiting: remote copy changed" means the remote copy kept changing while it was fetched; the transfer is retried by itself. While no device is connected a synced file reads "Synced (last known)"; its tooltip gives the date of the last check. |
 | **Time left** | The estimated time left for a running transfer (hidden until you enable it; blank until the rate is known). |
 | **Speed** | The live transfer rate (hidden until you enable it). |
 
@@ -86,7 +86,7 @@ reports its own state: **Synced** once every device holds it, **To upload** /
 
 When a sync starts, every file it is going to transfer shows up as
 **To download** / **To upload** before the first byte moves, and each row moves
-to **Syncing** when its transfer begins.
+to **Downloading** / **Uploading** when its transfer begins.
 
 ## Group status and verification
 
@@ -187,6 +187,6 @@ turning a policy off, not just this file.
 Two cases are not possible from the menu:
 
 - while a sync is **running** the entry is disabled — stop it first;
-- an entry excluded by **Ignore on this device only** (Settings → Sync) or
+- an entry excluded by **Ignore on this device only** (Shares → Sync) or
   belonging to the sync engine (`.hsyncignore` itself, an in-progress `.part`)
   cannot be included from here; the tooltip says where it can be changed.

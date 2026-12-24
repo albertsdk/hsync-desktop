@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QPushButton,
 )
 
-from hsync_desktop.app_settings import is_p2p_enabled
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_GROUP,
     DEFAULT_SYNC_DIRECTION,
@@ -42,13 +42,12 @@ from hsync_desktop.fonts import (
     reset_widget_fonts,
     ui_font,
 )
-from hsync_desktop.i18n import tr
+from hsync_desktop.i18n import tr, trf
 from hsync_desktop.icons import HEADER_ICON_PX, icon
+from hsync_desktop.main_window._state import MainWindowState
+from hsync_desktop.preferences import PreferencesDialog
 from hsync_desktop.settings import (
-    SETTINGS_APP,
-    SETTINGS_ORG,
     InvalidSubdirFilter,
-    SettingsDialog,
     are_notifications_enabled,
     build_hsync_args,
     get_deletion_policy,
@@ -63,7 +62,9 @@ from hsync_desktop.themes import (
     apply_theme,
 )
 from hsync_desktop.widgets.dialogs import (
+    MessageButton,
     build_confirm_box,
+    build_message_box,
     build_optout_confirm_box,
     confirm,
     dialog_parent,
@@ -73,12 +74,9 @@ from hsync_desktop.wizard.model import mark_auto_shown, should_auto_open
 
 # ── Startup disclaimer ───────────────────────────────────────────────────────
 # Bumped when the wording changes, so an earlier acknowledgement does not cover
-# a text the user never saw. The legacy boolean from previous releases counts as
-# acceptance of version 1 only.
+# a text the user never saw.
 DISCLAIMER_VERSION = 1
 _DISCLAIMER_VERSION_KEY = "ui/disclaimer_version"
-_LEGACY_DISCLAIMER_KEY = "ui/disclaimer_accepted"
-_LEGACY_DISCLAIMER_VERSION = 1
 
 _DIRECTION_ICON_NAMES = {
     "bidirectional": "sync-bidirectional",
@@ -104,23 +102,10 @@ def direction_label_key(direction: str) -> str:
 
 def _accepted_disclaimer_version(settings: QSettings) -> int:
     """Highest disclaimer version the user acknowledged."""
-    version = int(settings.value(_DISCLAIMER_VERSION_KEY, 0) or 0)
-    if version == 0 and settings.value(_LEGACY_DISCLAIMER_KEY, False, bool):
-        version = _LEGACY_DISCLAIMER_VERSION
-    return version
+    return int(settings.value(_DISCLAIMER_VERSION_KEY, 0) or 0)
 
 
-class StartMixin:
-    # Open settings dialog, if any (re-declared here so the mixin typing agrees
-    # with MainWindow.__init__).
-    _settings_dialog: SettingsDialog | None
-    # Open setup wizard, if any (re-declared so the mixin typing agrees with
-    # MainWindow.__init__).
-    _setup_wizard: SetupWizard | None
-    # Scoped Send/Receive target, cleared by a normal start (re-declared so the
-    # mixin typing agrees with MainWindow.__init__).
-    _pending_selection_sync: tuple[str, str] | None
-
+class StartMixin(MainWindowState):
     def _reset_ui_stopped(self) -> None:
         """Reset UI buttons to the stopped state."""
         self._stop_requested = False
@@ -158,7 +143,7 @@ class StartMixin:
             return share.name.strip()
         if self._bucket:
             return self._bucket
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         bucket = str(s.value("sync/bucket", "", str)).strip()
         if bucket:
             return bucket
@@ -178,7 +163,7 @@ class StartMixin:
 
     def _update_path_display(self) -> None:
         """Update the path label, sync direction icon, and remote endpoint."""
-        temporary = getattr(self, "_temporary_session", None) is not None
+        temporary = self._temporary_session is not None
         # No folder yet (the first-run wizard was put off): the list offers it.
         self._file_panel.set_setup_prompt_visible(not self._local_path and not temporary)
         if temporary:
@@ -222,7 +207,7 @@ class StartMixin:
                 self._path_label.setCursor(Qt.CursorShape.PointingHandCursor)
 
             # ── Sync direction icon ───────────────────────────────────
-            s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+            s = app_settings()
             direction = str(s.value("sync/direction", DEFAULT_SYNC_DIRECTION, str))
             self._apply_sync_direction_indicator(direction)
 
@@ -285,21 +270,24 @@ class StartMixin:
         self,
     ) -> tuple[QMessageBox, QPushButton, QPushButton, QCheckBox]:
         """Disclaimer with explicit acknowledge/defer labels and the app's icons."""
-        msg = QMessageBox(self)
-        msg.setIcon(QMessageBox.Icon.Warning)
-        msg.setWindowTitle(tr("disclaimer.title"))
-        msg.setText(tr("disclaimer.message"))
-
-        acknowledge = msg.addButton(tr("disclaimer.acknowledge"), QMessageBox.ButtonRole.AcceptRole)
-        acknowledge.setIcon(icon("dialog-ok"))
-        not_now = msg.addButton(tr("disclaimer.not_now"), QMessageBox.ButtonRole.RejectRole)
-        not_now.setIcon(icon("dialog-cancel"))
-        msg.setDefaultButton(acknowledge)
-        # Closing the window or pressing Esc defers; it never acknowledges.
-        msg.setEscapeButton(not_now)
-
         dont_show = QCheckBox(tr("disclaimer.dont_show"))
-        msg.setCheckBox(dont_show)
+        msg, (acknowledge, not_now) = build_message_box(
+            self,
+            title=tr("disclaimer.title"),
+            text=tr("disclaimer.message"),
+            buttons=[
+                MessageButton(
+                    tr("disclaimer.acknowledge"), QMessageBox.ButtonRole.AcceptRole, "dialog-ok"
+                ),
+                MessageButton(
+                    tr("disclaimer.not_now"), QMessageBox.ButtonRole.RejectRole, "dialog-cancel"
+                ),
+            ],
+            default_index=0,
+            # Closing the window or pressing Esc defers; it never acknowledges.
+            escape_index=1,
+            checkbox=dont_show,
+        )
         return msg, acknowledge, not_now, dont_show
 
     def _show_disclaimer(self, *, interactive: bool = True) -> bool:
@@ -309,7 +297,7 @@ class StartMixin:
         notice must not appear on a window nobody opened (a tray-only
         ``--minimized`` start), so the run is dropped and the caller surfaces it.
         """
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if _accepted_disclaimer_version(s) >= DISCLAIMER_VERSION:
             return True
         if not interactive:
@@ -382,7 +370,7 @@ class StartMixin:
         # Only Receive only can wipe the local-only files of a non-empty folder;
         # every other posture uploads them instead of deleting (this mirrors the
         # client's ``_check_deletion_risk``, the guard it has to agree with).
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if s.value("sync/direction", DEFAULT_SYNC_DIRECTION, str) != "download-only":
             return True
 
@@ -433,7 +421,7 @@ class StartMixin:
         reads are open and peers cannot be verified. Returns True when a key is
         set or the operator accepts the risk.
         """
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if not is_p2p_enabled(s):
             return True
         p2p_key = load_secret("p2p/key", settings=s)
@@ -452,7 +440,7 @@ class StartMixin:
         """Check if sufficient disk space is available. Returns False if insufficient."""
         from hsync_common.disk import BYTES_PER_MB, check_free_space
 
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         min_free_mb = cast(int, s.value("sync/min_free_disk_space", 500, int))
 
         if min_free_mb <= 0:
@@ -503,11 +491,7 @@ class StartMixin:
         """
         # A temporary share owns the engine: its own End action is the only way
         # to finish the run, so a stray Start/Preview cannot replace it.
-        temporary_blocked = getattr(self, "_temporary_start_blocked", None)
-        if callable(temporary_blocked) and temporary_blocked(preview=preview):
-            return
-        orphan_blocked = getattr(self, "_temporary_orphan_start_blocked", None)
-        if callable(orphan_blocked) and orphan_blocked():
+        if self._temporary_start_blocked(preview=preview) or self._temporary_orphan_start_blocked():
             return
         # Consume the queued origin first: a manual Start clears it, an automatic
         # one keeps it for the whole run (delayed continue + startup failures).
@@ -569,9 +553,9 @@ class StartMixin:
     def _build_run_args(self, local_path: str, *, force_dry_run: bool) -> list[str] | None:
         """Build the engine arguments, or None after warning about a bad filter.
 
-        A subfolder filter saved by an older version (absolute, ``..``, or a drive
-        letter) is rejected when the arguments are built; raising out of a run
-        callback would show a traceback instead of the message the Settings dialog
+        An invalid stored subfolder filter (absolute, ``..``, or a drive letter)
+        is rejected when the arguments are built; raising out of a run
+        callback would show a traceback instead of the message the share editor
         already uses, so the caller aborts the run instead.
         """
         try:
@@ -644,9 +628,9 @@ class StartMixin:
     def _start_engine(self, args: list[str], *, profile=None) -> bool:
         """Start the engine, surfacing a visible dialog when it fails.
 
-        A failed start (missing/incompatible binary, spawn failure) used to
-        leave the window unchanged and only raise a desktop notification, so the
-        Start click looked like a no-op. Returns the engine result; the caller
+        A failed start (missing/incompatible binary, spawn failure) gets a dialog,
+        not only a desktop notification, so the Start click never looks like a
+        no-op. Returns the engine result; the caller
         owns the post-success UI state and the failure reset.
         """
         self._last_engine_error = ""
@@ -687,7 +671,7 @@ class StartMixin:
         detail = (detail or self._last_engine_error).strip()
         text = tr("notif.engine_start_failed")
         if code:
-            text = f"{text}\n\n{tr('notif.engine_startup_failed').replace('{code}', str(code))}"
+            text = f"{text}\n\n{trf('notif.engine_startup_failed', code=code)}"
         self._report_engine_failure(text=text, detail=detail, automatic=automatic)
 
     def _report_engine_stop_failure(self, *, code: int, detail: str, automatic: bool) -> None:
@@ -698,7 +682,7 @@ class StartMixin:
         presentation matches the start failure.
         """
         self._report_engine_failure(
-            text=tr("notif.engine_stopped").replace("{code}", str(code)),
+            text=trf("notif.engine_stopped", code=code),
             detail=detail.strip(),
             automatic=automatic,
         )
@@ -715,14 +699,17 @@ class StartMixin:
             self._append_desktop_log("ERROR", message.replace("\n", " "))
             self._notify_error(tr("notif.error"), message)
             return
-        msg = QMessageBox(self)
-        msg.setIcon(QMessageBox.Icon.Critical)
-        msg.setWindowTitle(tr("notif.error"))
-        msg.setText(text)
-        if detail:
-            msg.setInformativeText(detail)
-        msg.setStandardButtons(QMessageBox.StandardButton.Ok)
-        show_log = msg.addButton(tr("settings.show_log_panel"), QMessageBox.ButtonRole.ActionRole)
+        msg, (show_log,) = build_message_box(
+            self,
+            title=tr("notif.error"),
+            text=text,
+            icon_name=QMessageBox.Icon.Critical,
+            informative_text=detail,
+            standard_buttons=QMessageBox.StandardButton.Ok,
+            buttons=[
+                MessageButton(tr("settings.show_log_panel"), QMessageBox.ButtonRole.ActionRole)
+            ],
+        )
         msg.exec()
         if msg.clickedButton() is show_log:
             self._show_log_panel()
@@ -744,10 +731,8 @@ class StartMixin:
 
     def _on_stop(self) -> None:
         # A temporary share ends through its typed end flow, never a bare stop.
-        if getattr(self, "_temporary_session", None) is not None:
-            end = getattr(self, "_on_temporary_end", None)
-            if callable(end):
-                end()
+        if self._temporary_session is not None:
+            self._on_temporary_end()
             return
         # The Stop action is disabled once stopping, so a second request can only
         # come from a click queued before the repaint: ignore it.
@@ -882,50 +867,38 @@ class StartMixin:
             self._render_sync_stamp()
             self._file_panel.load_local_files(path)
 
-    def _open_settings(self, initial_tab: int | None = None) -> None:
-        if getattr(self, "_temporary_session", None) is not None:
-            self._show_info_banner(
-                tr("temporary.locked.settings"),
-                kind="warning",
-                title=tr("temporary.menu.title"),
-            )
+    def _open_preferences(self) -> None:
+        """Show the Preferences window, raising the open instance."""
+        dlg = self._preferences_dialog
+        if dlg is None:
+            dlg = PreferencesDialog(self)
+            dlg.preferences_applied.connect(self._on_preferences_applied)
+            dlg.finished.connect(lambda _result, d=dlg: self._forget_preferences_dialog(d))
+            self._preferences_dialog = dlg
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+
+    def _forget_preferences_dialog(self, dlg: PreferencesDialog) -> None:
+        if self._preferences_dialog is dlg:
+            self._preferences_dialog = None
+        dlg.deleteLater()
+
+    @Slot(str)
+    def _on_preferences_applied(self, area: str) -> None:
+        """Re-apply what a stored preference affects (never the active share)."""
+        if area == "network":
+            self._push_bandwidth_limits()
             return
-        if self._settings_dialog is not None:
-            if isinstance(initial_tab, int) and not isinstance(initial_tab, bool):
-                self._settings_dialog.set_current_tab(initial_tab)
-            self._settings_dialog.raise_()
-            self._settings_dialog.activateWindow()
-            return
-        dlg = SettingsDialog(
-            self,
-            folder_in_use=self._folder_is_taken,
-            p2p_bucket_in_use=self._p2p_bucket_is_taken,
-            engine_running=lambda: self._engine.is_running,
-            applied_ntp_hosts=lambda: self._engine.ntp_hosts_applied,
-        )
-        self._settings_dialog = dlg
-        try:
-            # Disable connection-critical settings while sync is running
-            dlg.set_connection_active(self._engine.is_running)
-            # The dialog applies every change as it is made, so the window
-            # follows it live instead of waiting for an accepted result: how the
-            # modal is closed (title bar, Esc) says nothing about what was saved.
-            dlg.settings_applied.connect(self._on_settings_applied)
-            # initial_tab may receive a bool from Qt signal triggered(bool) — ignore that
-            if isinstance(initial_tab, int) and not isinstance(initial_tab, bool):
-                dlg.set_current_tab(initial_tab)
-            dlg.exec()
-        finally:
-            self._settings_dialog = None
-        # The dialog only *asks* for the reset; the window owns the engine and
-        # performs the call once the modal is gone (the log shows the outcome).
-        reset_folder = dlg.reset_state_folder
-        if reset_folder:
-            self._reset_sync_state(reset_folder)
+        self._apply_app_preferences()
+        if area == "appearance" and self._shares_dialog is not None:
+            editor = self._shares_dialog.editor
+            if editor is not None:
+                editor.refresh_tooltips()
 
     @Slot(str)
     def _on_settings_applied(self, _area: str) -> None:
-        """Re-apply what a saved Settings change affects, while it is open.
+        """Re-apply what a change stored on the active share affects.
 
         One refresh path for every area: ``_apply_settings_changes`` is
         idempotent, and a change that only stored a cadence costs one cheap pass
@@ -934,13 +907,12 @@ class StartMixin:
         self._apply_settings_changes()
 
     def _reset_sync_state(self, folder: str) -> None:
-        """Forget *folder*'s client-side sync state (Settings → Sync → Advanced).
+        """Forget *folder*'s client-side sync state (Shares → Advanced → Maintenance).
 
-        The client takes the folder's instance lock, so a running sync makes the
-        command refuse; the button is disabled in that state and this guard only
-        covers a race.
+        Refused only while that folder syncs (the active share's sync runs);
+        the client's instance lock guards any other race.
         """
-        if self._engine.is_running:
+        if self._engine.is_running and folder == self._local_path:
             QMessageBox.warning(
                 dialog_parent(self),
                 tr("settings.reset_state.title"),
@@ -968,12 +940,14 @@ class StartMixin:
         elif result.quarantined:
             message = tr("settings.reset_state.quarantined")
         else:
-            message = (
-                tr("settings.reset_state.done")
-                .replace("{versions}", str(result.versions))
-                .replace("{tombstones}", str(result.tombstones))
-            )
-        self._append_desktop_log("INFO", f"[STATE RESET] {message}")
+            message = tr("settings.reset_state.done")
+        # The counts help a support request; the dialog keeps to plain words.
+        detail = (
+            f" (versions={result.versions}, tombstones={result.tombstones})"
+            if result.found and not result.quarantined
+            else ""
+        )
+        self._append_desktop_log("INFO", f"[STATE RESET] {message}{detail}")
         QMessageBox.information(dialog_parent(self), tr("settings.reset_state.title"), message)
 
     def _refresh_menu_fonts(self) -> None:
@@ -988,11 +962,49 @@ class StartMixin:
             menu.setFont(font)
 
     def _apply_settings_changes(self) -> None:
-        """Re-apply settings that changed on disk (Settings dialog or wizard).
+        """Re-apply settings that changed on disk (Shares editor or wizard).
 
-        One refresh path so both the Settings dialog and the setup wizard
-        converge: theme/icons/notifications/log visibility plus the local path
-        reload and the path display.
+        One refresh path every writer of the active share converges on: the
+        application preferences, then the local path reload, the share record
+        and the path display.
+        """
+        self._apply_app_preferences()
+        # The Simulation Mode badge/title/tray and the backup-policy badge
+        # follow the saved settings too.
+        self._refresh_simulation_state()
+        self._refresh_deletion_badge()
+        # Reload path in case it changed in settings
+        s = app_settings()
+        new_path = str(s.value("path/local", "", str))
+        if new_path != self._local_path:
+            self._set_path(new_path)
+            if new_path:
+                self._load_local_files(new_path)
+        # Every writer of the flat keys lands here: adopt them
+        # into the active share's record before rebuilding the header, because the
+        # share name and its tooltip are rendered from that record (adopting after
+        # would leave them showing the values from before the edit).
+        conflict = self._share_store.sync_from_flat()
+        if conflict is not None:
+            # Only a direct write can reach this: every entry point refuses a
+            # folder another share claims, so the share kept its own folder and
+            # the log names the claim that was discarded.
+            self._append_desktop_log(
+                "WARNING",
+                f"[SHARE] {tr('shares.error.folder_duplicate')} ({conflict.name})",
+            )
+        self._sync_shares_button()
+        # Refresh path display (settings may have changed p2p/server/direction)
+        self._update_path_display()
+        # The presence title follows the mode (devices vs connected members).
+        self._update_peers_label_title()
+        self._adopt_log_share()
+
+    def _apply_app_preferences(self) -> None:
+        """Re-apply the application preferences: theme, fonts, notifications, log.
+
+        Nothing here reads the active share, so a temporary session (whose
+        folder is not the flat ``path/local``) keeps its own folder on screen.
         """
         app = QApplication.instance()
         if app:
@@ -1016,36 +1028,6 @@ class StartMixin:
             self._notifier.enabled = are_notifications_enabled()
             self._notifier.categories = get_enabled_notification_categories()
         self._apply_log_visibility()
-        # The Simulation Mode badge/title/tray and the backup-policy badge
-        # follow the saved settings too.
-        self._refresh_simulation_state()
-        self._refresh_deletion_badge()
-        # Reload path in case it changed in settings
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        new_path = str(s.value("path/local", "", str))
-        if new_path != self._local_path:
-            self._set_path(new_path)
-            if new_path:
-                self._load_local_files(new_path)
-        # The Settings dialog and the wizard both land here: adopt the flat keys
-        # into the active share's record before rebuilding the header, because the
-        # share name and its tooltip are rendered from that record (adopting after
-        # would leave them showing the values from before the edit).
-        conflict = self._share_store.sync_from_flat()
-        if conflict is not None:
-            # Only a direct write can reach this: every entry point refuses a
-            # folder another share claims, so the share kept its own folder and
-            # the log names the claim that was discarded.
-            self._append_desktop_log(
-                "WARNING",
-                f"[SHARE] {tr('shares.error.folder_duplicate')} ({conflict.name})",
-            )
-        self._sync_shares_button()
-        # Refresh path display (settings may have changed p2p/server/direction)
-        self._update_path_display()
-        # The presence title follows the mode (devices vs connected members).
-        self._update_peers_label_title()
-        self._adopt_log_share()
 
     def _open_setup_wizard(self) -> None:
         """Open the guided setup wizard (stop a running sync first)."""
@@ -1060,8 +1042,10 @@ class StartMixin:
             # The wizard may start the engine right after, so the child must
             # really be gone: this path waits instead of showing "Stopping…".
             self._engine.stop_and_wait()
-        capability_problem = getattr(self, "_temporary_capability_problem", None)
-        reason = capability_problem() if callable(capability_problem) else ""
+        # The wizard writes the active share's flat keys: an open editor stores
+        # its pending values first and is rebuilt from what the wizard leaves.
+        self._commit_shares_editor()
+        reason = self._temporary_capability_problem()
         dlg = SetupWizard(
             self,
             folder_in_use=self._folder_is_taken,
@@ -1074,6 +1058,7 @@ class StartMixin:
             dlg.exec()
         finally:
             self._setup_wizard = None
+            self._rebuild_shares_editor()
         if dlg.temporary_requested:
             if self._run_temporary_create(back_to_setup=True):
                 self._open_setup_wizard()
@@ -1100,7 +1085,7 @@ class StartMixin:
         """Auto-open the wizard once on a first run (no folder configured)."""
         if self._setup_wizard is not None:
             return
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if not should_auto_open(s):
             return
         mark_auto_shown(s)

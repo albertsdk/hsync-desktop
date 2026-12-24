@@ -19,7 +19,7 @@ from hsync_desktop import docs_links
     [
         docs_links.SETTINGS_SYNC_GUIDE,
         docs_links.SETTINGS_CONNECTION_GUIDE,
-        docs_links.SETTINGS_GENERAL_GUIDE,
+        docs_links.PREFERENCES_GUIDE,
         docs_links.SETTINGS_ADVANCED_GUIDE,
         docs_links.CONNECTION_MODES,
         docs_links.CONTRIBUTORS,
@@ -59,7 +59,7 @@ def test_one_guide_per_settings_tab():
     indices = {
         tab_indices._SYNC_TAB_INDEX,
         tab_indices._CONNECTION_TAB_INDEX,
-        tab_indices._GENERAL_TAB_INDEX,
+        tab_indices._DELETED_FILES_TAB_INDEX,
         tab_indices._ADVANCED_TAB_INDEX,
     }
 

@@ -2,16 +2,19 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Widget builders for the SettingsDialog tabs.
+"""Widget builders for the ShareEditor tabs, and the sizing both windows share.
 
-Split out of ``SettingsDialog._load_ui`` (which only orchestrates them); each
-builder operates on the dialog instance and sets its widget attributes.
+Split out of ``ShareEditor._load_ui`` (which only orchestrates them); each
+builder operates on the editor instance and sets its widget attributes. The
+sizing helpers (``finalize_size``, ``fit_current_tab``) also serve the
+Preferences window: both keep their pages in ``_tabs``.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from hsync_common.defaults import MAX_CONCURRENT_TRANSFERS_MAX
 from PySide6.QtCore import QSize
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
@@ -27,28 +30,25 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QStyle,
-    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from hsync_desktop.config import (
-    BANDWIDTH_MAX_MBPS,
-    FONT_SCALE_COMPACT,
-    FONT_SCALE_STANDARD,
+    DEFAULT_MAX_CONCURRENT_TRANSFERS,
     GUI_TRASH_MAX_SIZE_GB_MAX,
+    MASS_DELETE_PERCENT_MAX,
+    MASS_DELETE_THRESHOLD_MAX,
     MAX_INBOUND_SIZE_MB_MAX,
     MAX_INBOUND_SIZE_MB_MIN,
     MIN_FREE_DISK_SPACE_MB_MAX,
     MIN_FREE_DISK_SPACE_MB_MIN,
-    NOTIFICATION_CATEGORIES,
     TRASH_RETENTION_DAYS_MAX,
 )
-from hsync_desktop.i18n import AUTO_LANGUAGE, SUPPORTED_LANGUAGES, auto_entry_label, tr
+from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon
 from hsync_desktop.settings.form_helpers import (
-    _double_spin_box,
     _replace_checkbox_with_combo,
     _replace_checkbox_with_toggle,
     _spin_box,
@@ -58,15 +58,16 @@ from hsync_desktop.settings.form_helpers import (
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
-    _GENERAL_TAB_INDEX,
+    _DELETED_FILES_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
 from hsync_desktop.settings.tab_layout import (
     _CONTENT_MAX_WIDTH,
     _CenteredColumn,
-    install_advanced_footer,
+    reorganize_advanced_tab,
+    reorganize_connection_tab,
+    reorganize_sync_tab,
 )
-from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.rendezvous_suggestions import (
     add_rendezvous_suggestions,
@@ -77,7 +78,7 @@ from hsync_desktop.widgets.sidebar_pages import SidebarPages
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 
 if TYPE_CHECKING:
-    from hsync_desktop.settings.dialog import SettingsDialog
+    from hsync_desktop.settings.share_editor import ShareEditor
 
 
 def style_browse_button(button: QToolButton) -> None:
@@ -91,7 +92,7 @@ def style_browse_button(button: QToolButton) -> None:
     button.setIcon(icon("folder-open"))
 
 
-def _browse_button(dlg: SettingsDialog, name: str) -> QToolButton:
+def _browse_button(dlg: ShareEditor, name: str) -> QToolButton:
     """A new browse button for a path field (see ``style_browse_button``)."""
     button = QToolButton(dlg)
     button.setObjectName(name)
@@ -99,7 +100,7 @@ def _browse_button(dlg: SettingsDialog, name: str) -> QToolButton:
     return button
 
 
-def build_connection_banner(dlg: SettingsDialog) -> None:
+def build_connection_banner(dlg: ShareEditor) -> None:
     """Create the warning banner shown at the top while a sync is active."""
 
     # Create info banner for when connection is active (hidden by default)
@@ -121,10 +122,9 @@ def build_connection_banner(dlg: SettingsDialog) -> None:
         main_layout.insertWidget(0, dlg._connection_banner)
 
 
-def build_sync_tab(dlg: SettingsDialog) -> None:
+def build_sync_tab(dlg: ShareEditor) -> None:
     """Build the Sync-tab widgets and their dynamic rows."""
 
-    # Sync tab widgets (now first tab, index 0)
     dlg.shared_path = dlg.findChild(QLineEdit, "sharedPath")
     dlg.btn_browse_shared = dlg.findChild(QToolButton, "btnBrowseShared")
     style_browse_button(dlg.btn_browse_shared)
@@ -201,15 +201,15 @@ def build_sync_tab(dlg: SettingsDialog) -> None:
     dlg.btn_reset_state.setObjectName("btnResetState")
 
     # Reorganize sync tab into grouped sections
-    dlg._reorganize_sync_tab()
+    reorganize_sync_tab(dlg)
 
 
-def build_connection_tab(dlg: SettingsDialog) -> None:
+def build_connection_tab(dlg: ShareEditor) -> None:
     """Build the connection tab: the mode choice plus both modes' fields.
 
     The two ways of reaching the other devices are one decision, so they share
     one page: the radio pair says which one is in use and the matching half of
-    the page is the only one shown (see ``SettingsDialog._apply_connection_mode``).
+    the page is the only one shown (see ``ShareEditor._apply_connection_mode``).
     """
     dlg.mode_direct = QRadioButton(dlg)
     dlg.mode_direct.setObjectName("modeDirect")
@@ -223,10 +223,10 @@ def build_connection_tab(dlg: SettingsDialog) -> None:
     _build_server_fields(dlg)
     _build_direct_fields(dlg)
 
-    dlg._reorganize_connection_tab()
+    reorganize_connection_tab(dlg)
 
 
-def _build_server_fields(dlg: SettingsDialog) -> None:
+def _build_server_fields(dlg: ShareEditor) -> None:
     """Create the server-mode fields and the action row they carry."""
 
     dlg.server_url = dlg.findChild(QLineEdit, "serverUrl")
@@ -256,7 +256,7 @@ def _build_server_fields(dlg: SettingsDialog) -> None:
     dlg.btn_manage_trusted_keys_server.clicked.connect(dlg._open_server_trusted_keys)
 
 
-def _build_direct_fields(dlg: SettingsDialog) -> None:
+def _build_direct_fields(dlg: ShareEditor) -> None:
     """Create the direct-mode fields (placed by ``reorganize_connection_tab``)."""
 
     dlg.p2p_group = dlg.findChild(QLineEdit, "p2pGroup")
@@ -319,7 +319,7 @@ def _build_direct_fields(dlg: SettingsDialog) -> None:
 
     # "Exclude the local network": disable mDNS discovery and rely on the
     # configured discovery server(s) only; enabled only while a discovery server
-    # is configured (see ``SettingsDialog._refresh_no_mdns_enabled``).
+    # is configured (see ``ShareEditor._refresh_no_mdns_enabled``).
     dlg.no_mdns, dlg._lbl_no_mdns = _toggle_field(dlg, "noMdns")
 
     # NTP hosts (ADR-0023) – comma-separated SNTP servers passed to
@@ -352,8 +352,12 @@ def _build_direct_fields(dlg: SettingsDialog) -> None:
     dlg._lbl_peer_sources_max = QLabel(dlg)
 
 
-def build_advanced_tab(dlg: SettingsDialog) -> None:
-    """Build the Advanced-tab widgets (engine tuning + logging)."""
+def build_advanced_tab(dlg: ShareEditor) -> None:
+    """Build the Advanced-tab widgets and the deletion guard's controls.
+
+    The guard's switch and thresholds are laid out on the Deleted files tab
+    (``tab_layout.reorganize_deleted_files_tab``), built after every tab.
+    """
 
     dlg.autotune, dlg._lbl_autotune = _replace_checkbox_with_toggle(dlg, "autotuneEnabled")
     dlg.delta_enabled, dlg._lbl_delta_enabled = _replace_checkbox_with_toggle(dlg, "deltaEnabled")
@@ -361,175 +365,52 @@ def build_advanced_tab(dlg: SettingsDialog) -> None:
         dlg, "massDeleteGuard"
     )
 
-    dlg.verbose, dlg._lbl_verbose = _replace_checkbox_with_toggle(dlg, "verbose")
-    # NOTE: Quiet mode is hidden because hsync-desktop depends on parsing
-    # stdout for status updates, file transfers, auth errors, etc.
-    dlg.quiet, dlg._lbl_quiet = _replace_checkbox_with_toggle(dlg, "quiet")
-    dlg.quiet.hide()
-    dlg._lbl_quiet.hide()
     dlg.logfile = dlg.findChild(QLineEdit, "logfile")
     dlg.btn_browse_logfile = _browse_button(dlg, "btnBrowseLogfile")
 
     disabled = tr("settings.disabled")
     dlg.max_concurrent_transfers = _spin_box(
-        dlg, "maxConcurrentTransfers", 0, 20, special_text=tr("settings.auto")
+        dlg,
+        "maxConcurrentTransfers",
+        DEFAULT_MAX_CONCURRENT_TRANSFERS,
+        MAX_CONCURRENT_TRANSFERS_MAX,
+        special_text=tr("settings.auto"),
     )
     dlg.delta_min_file_size = _spin_box(dlg, "deltaMinFileSize", 0, 10_000_000, suffix=" KB")
     dlg.delta_min_file_size_p2p = _spin_box(dlg, "deltaMinFileSizeP2p", 0, 10_000_000, suffix=" KB")
     dlg.mass_delete_threshold = _spin_box(
-        dlg, "massDeleteThreshold", 0, 1_000_000, special_text=disabled
+        dlg, "massDeleteThreshold", 0, MASS_DELETE_THRESHOLD_MAX, special_text=disabled
     )
     dlg.mass_delete_percent = _spin_box(
-        dlg, "massDeletePercent", 0, 100, suffix=" %", special_text=disabled
+        dlg, "massDeletePercent", 0, MASS_DELETE_PERCENT_MAX, suffix=" %", special_text=disabled
     )
-    unlimited = tr("settings.unlimited")
-    dlg.bandwidth_upload = _double_spin_box(
-        dlg,
-        "bandwidthUpload",
-        BANDWIDTH_MAX_MBPS,
-        decimals=2,
-        suffix=" MB/s",
-        special_text=unlimited,
-    )
-    dlg.bandwidth_download = _double_spin_box(
-        dlg,
-        "bandwidthDownload",
-        BANDWIDTH_MAX_MBPS,
-        decimals=2,
-        suffix=" MB/s",
-        special_text=unlimited,
-    )
-
-    # The deletion-risk notice can be silenced from its own dialog; this is the
-    # way back to it, so it lives with the other deletion-protection controls.
-    dlg._lbl_deletion_risk_reset = muted_label()
-    dlg.btn_deletion_risk_reset = QPushButton(dlg)
-    dlg.btn_deletion_risk_reset.setObjectName("btnDeletionRiskReset")
+    # Both thresholds mean nothing with the guard off: they follow its switch.
+    dlg.mass_delete_guard.toggled.connect(dlg._set_guard_controls_enabled)
     dlg._lbl_reset_state = muted_label()
 
-    dlg._reorganize_advanced_tab()
+    reorganize_advanced_tab(dlg)
 
 
-def build_general_tab(dlg: SettingsDialog) -> None:
-    """Build the General-tab widgets (interface + startup)."""
-
-    dlg.theme_combo = dlg.findChild(QComboBox, "themeCombo")
-    dlg.lang_combo = dlg.findChild(QComboBox, "langCombo")
-    # Theme items: Light (0) and Dark (1) keep their indices; append "System
-    # default" (2) with stable item data.
-    dlg.theme_combo.setItemData(0, THEME_LIGHT)
-    dlg.theme_combo.setItemData(1, THEME_DARK)
-    dlg.theme_combo.addItem("", THEME_SYSTEM)
-    dlg.notifications_enabled, dlg._lbl_notifications = _replace_checkbox_with_toggle(
-        dlg, "notificationsEnabled"
-    )
-    dlg.tooltips_enabled, dlg._lbl_tooltips = _replace_checkbox_with_toggle(dlg, "tooltipsEnabled")
-    dlg.show_log_panel, dlg._lbl_show_log_panel = _replace_checkbox_with_toggle(dlg, "showLogPanel")
-    dlg.start_at_login, dlg._lbl_start_at_login = _replace_checkbox_with_toggle(dlg, "startAtLogin")
-
-    # "Notifications for": the heading and one row per category are flattened
-    # into the group's own form by ``reorganize_general_tab``, so every caption
-    # and every switch shares the page's two columns like the rest of the form.
-    dlg._lbl_notifications_categories = muted_label(tr("settings.notifications_categories"))
-    dlg.notification_toggles = {}
-    for category in NOTIFICATION_CATEGORIES:
-        toggle = ToggleSwitch(dlg)
-        toggle.setObjectName(f"notification{category.replace('_', ' ').title().replace(' ', '')}")
-        label = QLabel(dlg)
-        dlg.notification_toggles[category] = (toggle, label)
-    dlg._set_notification_categories_enabled(dlg.notifications_enabled.isChecked())
-    dlg.notifications_enabled.toggled.connect(dlg._set_notification_categories_enabled)
-
-    dlg.font_scale_combo = QComboBox(dlg)
-    dlg.font_scale_combo.setObjectName("fontScaleCombo")
-    dlg.font_scale_combo.addItem("", FONT_SCALE_STANDARD)
-    dlg.font_scale_combo.addItem("", FONT_SCALE_COMPACT)
-    dlg._lbl_font_scale = QLabel(dlg)
-
-    # "Check for updates at startup" (ADR-0048): the same preference the Help
-    # dialog exposes, edited here too so the two surfaces cannot diverge. Its
-    # state lives in ``updates`` (one QSettings key), not in this dialog.
-    dlg.update_check, dlg._lbl_update_check = _toggle_field(dlg, "updateCheck")
-
-    # "Show advanced options" toggle (no .ui counterpart): hides the Advanced tab
-    # and the advanced sections in the Sync/p2p/Server tabs. It is stored with
-    # the General preferences but shown under the page list.
-    dlg.show_advanced, dlg._lbl_show_advanced = _toggle_field(dlg, "showAdvanced")
-    # The page is rebuilt into grouped sections (``tab_layout.py::
-    # reorganize_general_tab``): this builder only creates the widgets.
-    dlg._reorganize_general_tab()
-    install_advanced_footer(dlg)
-
-
-# Sidebar sections: the active share's own pages, then the app-wide ones. The
-# share pages are what a share switch reloads (``shares/keys.py::SHARE_PREFIXES``:
-# Advanced is per share too), so grouping them tells the user what follows the
-# share and what does not.
-_SECTION_SHARE = "share"
-_SECTION_APP = "app"
-_PAGE_SECTIONS = {
-    _SYNC_TAB_INDEX: _SECTION_SHARE,
-    _CONNECTION_TAB_INDEX: _SECTION_SHARE,
-    _ADVANCED_TAB_INDEX: _SECTION_SHARE,
-    _GENERAL_TAB_INDEX: _SECTION_APP,
-}
-SECTION_TITLE_KEYS = {
-    _SECTION_SHARE: "settings.section.share",
-    _SECTION_APP: "settings.section.app",
-}
-
-
-def install_sidebar(dlg: SettingsDialog) -> SidebarPages:
-    """Move the ``.ui`` tab pages into a sidebar navigation, same page indices."""
-    tabs: QTabWidget = dlg.findChild(QTabWidget, "tabWidget")  # type: ignore[assignment]
-    pages = [tabs.widget(index) for index in range(tabs.count())]
-    sidebar = SidebarPages(dlg)
-    for key in SECTION_TITLE_KEYS:
-        sidebar.add_section(key)
-    for index, page in enumerate(pages):
-        if page is None:
-            raise RuntimeError(f"settings_dialog.ui has no page {index}")
-        sidebar.add_page(page, section=_PAGE_SECTIONS[index])
-    main_layout = dlg.findChild(QVBoxLayout, "mainLayout")
-    if main_layout is not None:
-        main_layout.replaceWidget(tabs, sidebar)
-        main_layout.setStretchFactor(sidebar, 1)
-    tabs.setParent(None)
-    tabs.deleteLater()
-    return sidebar
-
-
-def align_toggles_trailing(dlg: SettingsDialog) -> None:
+def align_toggles_trailing(dlg: QWidget) -> None:
     """Put every switch at the end of its row, where settings pages keep them."""
     for toggle in dlg.findChildren(ToggleSwitch):
         toggle.set_trailing(True)
 
 
-def set_tab_icons(dlg: SettingsDialog) -> None:
+def set_tab_icons(dlg: ShareEditor) -> None:
     """Set the tab icons programmatically (theme icons are not portable)."""
 
     # Set tab icons programmatically (theme icons don't work cross-platform)
     dlg._tabs.setTabIcon(_SYNC_TAB_INDEX, icon("emblem-synchronizing"))
     dlg._tabs.setTabIcon(_CONNECTION_TAB_INDEX, icon("network-cloud"))
-    dlg._tabs.setTabIcon(_GENERAL_TAB_INDEX, icon("preferences-system"))
+    dlg._tabs.setTabIcon(_DELETED_FILES_TAB_INDEX, icon("edit-delete"))
     dlg._tabs.setTabIcon(_ADVANCED_TAB_INDEX, icon("preferences-other"))
-
-
-def setup_language_combo(dlg: SettingsDialog) -> None:
-    """Populate the language combo: the automatic entry, then the endonyms."""
-
-    # Setup language combo with proper data. The first entry follows the system
-    # locale (the default); the rest are the language endonyms, never translated.
-    dlg.lang_combo.clear()
-    dlg.lang_combo.addItem(auto_entry_label(), AUTO_LANGUAGE)
-    for code, name in SUPPORTED_LANGUAGES.items():
-        dlg.lang_combo.addItem(name, code)
 
 
 _SCREEN_SIZE_FRACTION = 0.9
 
 
-def _available_screen_size(dlg: SettingsDialog) -> QSize | None:
+def _available_screen_size(dlg: QWidget) -> QSize | None:
     """The dialog screen's usable size, or ``None`` when the platform reports none."""
 
     screen = dlg.screen() or QGuiApplication.primaryScreen()
@@ -546,21 +427,21 @@ def _available_screen_size(dlg: SettingsDialog) -> QSize | None:
 _CONTENT_WIDTH_MARGIN = 40
 
 
-def _chrome_width(dlg: SettingsDialog, scroll: QScrollArea) -> int:
-    """Width the dialog spends outside the page viewport (frame, bars, tabs).
+def _chrome_width(host: QWidget, scroll: QScrollArea) -> int:
+    """Width the window spends outside the page viewport (frame, bars, tabs, list).
 
     Style- and font-dependent, so take it from the live geometry: the constant
-    above is only the pre-show estimate, and it under-sizes the dialog where the
+    above is only the pre-show estimate, and it under-sizes the window where the
     platform rounds its metrics up, leaving the widest row clipped.
     """
 
     viewport = scroll.viewport().width()
     if viewport <= 0:
         return _CONTENT_WIDTH_MARGIN
-    return max(_CONTENT_WIDTH_MARGIN, dlg.width() - viewport)
+    return max(_CONTENT_WIDTH_MARGIN, host.width() - viewport)
 
 
-def _content_width(dlg: SettingsDialog) -> int:
+def _content_width(dlg: QWidget) -> int:
     """Widest tab column plus the scroll chrome, or 0 when not measurable.
 
     Each column reports ``min(content hint, measure)``, and the measure itself is
@@ -582,7 +463,7 @@ def _content_width(dlg: SettingsDialog) -> int:
     return widest + _CONTENT_WIDTH_MARGIN + _sidebar_width(dlg) if widest else 0
 
 
-def _sidebar_width(dlg: SettingsDialog) -> int:
+def _sidebar_width(dlg: QWidget) -> int:
     """Width of the page navigation beside the content column."""
     tabs = dlg._tabs
     return tabs.navigation_width() if isinstance(tabs, SidebarPages) else 0
@@ -611,7 +492,7 @@ def _horizontal_insets(widget: QWidget) -> int:
     return insets
 
 
-def _action_button_floor(dlg: SettingsDialog) -> int:
+def _action_button_floor(dlg: QWidget) -> int:
     """Width the reading column needs to seat the widest action button whole."""
     floor = 0
     for index in range(dlg._tabs.count()):
@@ -639,7 +520,7 @@ def _scrollbar_allowance() -> int:
     return style.pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent) if style else 0
 
 
-def fit_column_width(dlg: SettingsDialog) -> None:
+def fit_column_width(dlg: QWidget) -> None:
     """Set every page's reading column to the one measure the content needs.
 
     The measure is ``_CONTENT_MAX_WIDTH`` unless an action button is wider: a
@@ -657,13 +538,15 @@ def fit_column_width(dlg: SettingsDialog) -> None:
         column.set_max_width(cap)
 
 
-def finalize_size(dlg: SettingsDialog, *, allow_shrink: bool = True) -> None:
-    """Fit the dialog to its content, clamped to the screen so it stays usable.
+def finalize_size(dlg: QWidget, *, allow_shrink: bool = True) -> None:
+    """Fit *dlg* to its content, clamped to the screen so it stays usable.
 
-    Each tab page scrolls (see ``tab_layout``), so a tall page no longer forces a
-    tall, fixed window: the dialog is resizable and never larger than the screen.
-    Pass ``allow_shrink=False`` when re-fitting after a change (the advanced
-    toggle) so a size the user chose is never reduced or de-maximized.
+    Each tab page scrolls (see ``tab_layout``), so a tall page never forces a
+    tall, fixed window: the window is resizable and never larger than the
+    screen. A widget embedded in a window (the share editor) only sets its
+    minimum size; its window owns the geometry. Pass ``allow_shrink=False`` when
+    re-fitting after a change (the advanced toggle) so a size the user chose is
+    never reduced or de-maximized.
     """
 
     hint = dlg.sizeHint()
@@ -679,6 +562,8 @@ def finalize_size(dlg: SettingsDialog, *, allow_shrink: bool = True) -> None:
         height = min(hint.height(), int(available.height() * _SCREEN_SIZE_FRACTION))
     dlg.setMinimumWidth(width)
     dlg.setMinimumHeight(min(480, height))
+    if not dlg.isWindow():
+        return
     # Never disturb a maximized window; when re-fitting, never shrink a size the
     # user chose (only grow a too-small dialog) and skip no-op resizes.
     if dlg.isMaximized():
@@ -690,15 +575,18 @@ def finalize_size(dlg: SettingsDialog, *, allow_shrink: bool = True) -> None:
     dlg.resize(width, height)
 
 
-def fit_current_tab(dlg: SettingsDialog) -> None:
-    """Grow the dialog for the current tab when its content fits on screen.
+def fit_current_tab(dlg: QWidget, *, grow_height: bool = True) -> None:
+    """Grow the window for the current tab when its content fits on screen.
 
     The scroll area shows its vertical bar as soon as the client area is a few
     pixels shorter than the page (wrapped description, frame). Re-measure after
-    the layout settles and grow once, bounded by the same screen fraction as
-    ``finalize_size``. Never shrink or disturb a maximized window.
+    the layout settles and grow the window holding *dlg* once, bounded by the
+    same screen fraction as ``finalize_size``. Never shrink or disturb a
+    maximized window. With ``grow_height=False`` only the width follows the
+    content and a tall page scrolls (the Shares window keeps its height).
     """
-    if not dlg.isVisible() or dlg.isMaximized():
+    host = dlg.window()
+    if not dlg.isVisible() or host.isMaximized():
         return
     fit_column_width(dlg)
     page = dlg._tabs.currentWidget()
@@ -709,7 +597,7 @@ def fit_current_tab(dlg: SettingsDialog) -> None:
     scroll = viewport.parentWidget() if viewport is not None else None
     if not isinstance(scroll, QScrollArea):
         return
-    layout = dlg.layout()
+    layout = host.layout()
     if layout is not None:
         layout.activate()
     available = _available_screen_size(dlg)
@@ -717,20 +605,32 @@ def fit_current_tab(dlg: SettingsDialog) -> None:
     limit_h = int(available.height() * _SCREEN_SIZE_FRACTION) if available is not None else None
 
     # Width first: a wider viewport can change the wrapped height.
-    needed_w = max(column.sizeHint().width(), column.max_width) + _chrome_width(dlg, scroll)
-    target_w = min(needed_w, limit_w) if limit_w is not None else needed_w
-    if target_w > dlg.width():
-        dlg.resize(target_w, dlg.height())
-    dlg.setMinimumWidth(max(dlg.minimumWidth(), target_w))
+    chrome = _chrome_width(host, scroll)
+    needed_w = max(column.sizeHint().width(), column.max_width) + chrome
+    if limit_w is not None and host.width() <= limit_w:
+        target_w = min(needed_w, limit_w)
+    else:
+        # The window already sits past the screen fraction: capping the growth
+        # there would leave the column narrower than its measure and clip an
+        # action button (which has no horizontal scroll to reveal it).
+        target_w = needed_w
+    if target_w > host.width():
+        host.resize(target_w, host.height())
+    # *dlg*'s own share of that width: what is left once the window's other
+    # parts (the share list beside an editor) are taken out.
+    outside = host.width() - dlg.width()
+    dlg.setMinimumWidth(max(dlg.minimumWidth(), target_w - outside))
     if layout is not None:
         layout.activate()
 
+    if not grow_height:
+        return
     overflow = scroll.verticalScrollBar().maximum()
     if overflow <= 0:
         return
-    frame = max(0, dlg.frameGeometry().height() - dlg.geometry().height())
-    target_h = dlg.height() + overflow + frame + 4
+    frame = max(0, host.frameGeometry().height() - host.geometry().height())
+    target_h = host.height() + overflow + frame + 4
     if limit_h is not None:
         target_h = min(target_h, limit_h)
-    if target_h > dlg.height():
-        dlg.resize(dlg.width(), target_h)
+    if target_h > host.height():
+        host.resize(host.width(), target_h)

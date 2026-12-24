@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import cache
 
 from hsync_common.labels import LABEL_STYLES
 from hsync_common.logger import LEVEL_STYLES, LOG_LINE_RE
@@ -125,6 +126,10 @@ _LABEL_RE = re.compile(
 )
 
 
+#: (color applied, bold) -> the format ``_format`` copies; a handful of entries.
+_FORMAT_PROTOTYPES: dict[tuple[str | None, bool], QTextCharFormat] = {}
+
+
 @dataclass(frozen=True)
 class StyledRun:
     """A piece of a log line plus the format to render it with."""
@@ -188,6 +193,8 @@ def _fallback_runs(line: str, colors: dict[str, str]) -> list[StyledRun]:
     return [run for run in runs if run.text]
 
 
+# Pure function of an immutable pair, called once per styled span: memoized.
+@cache
 def _tag_style(tags: tuple[str, str]) -> tuple[str | None, bool]:
     """Translate a loguru tag pair (``<bold><red>``) to (name, bold)."""
 
@@ -202,9 +209,17 @@ def _tag_style(tags: tuple[str, str]) -> tuple[str | None, bool]:
 def _format(colors: dict[str, str], name: str | None, *, bold: bool = False) -> QTextCharFormat:
     """Build the char format for a semantic color name."""
 
-    fmt = QTextCharFormat()
-    if name is not None and (hex_color := colors.get(name)):
-        fmt.setForeground(QColor(hex_color))
-    if bold:
-        fmt.setFontWeight(QFont.Weight.Bold)
-    return fmt
+    hex_color = colors.get(name) if name is not None else None
+    key = (hex_color or None, bold)
+    prototype = _FORMAT_PROTOTYPES.get(key)
+    if prototype is None:
+        prototype = QTextCharFormat()
+        if key[0]:
+            prototype.setForeground(QColor(key[0]))
+        if bold:
+            prototype.setFontWeight(QFont.Weight.Bold)
+        _FORMAT_PROTOTYPES[key] = prototype
+    # A copy per run: parsing the color and setting the properties once per
+    # distinct format, while every caller still owns an independent format
+    # (Qt detaches the shared data on the first write).
+    return QTextCharFormat(prototype)

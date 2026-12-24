@@ -51,6 +51,12 @@ class TransferStatus(Enum):
     TO_DOWNLOAD_BLOCKED = "to_download_blocked"
     TO_UPLOAD_BLOCKED = "to_upload_blocked"
 
+    # ``Enum.__hash__`` is Python code (``hash(self._name_)``) and every
+    # status-keyed dict/set lookup of the folder aggregation pays it per row.
+    # Members are singletons compared by identity, so the C identity hash is
+    # consistent with equality (the old value was a per-process salted str hash).
+    __hash__ = object.__hash__
+
 
 # Per-file status label i18n keys, resolved with ``tr()`` per row so a live
 # language change is reflected without rebuilding the table or detail view.
@@ -321,6 +327,15 @@ class FolderRateMeter:
         self.work.note(work_done, now)
 
 
+# Direction glyphs a row carries (main-window code and tests compare the literals).
+DIR_DOWN = "↓"
+DIR_UP = "↑"
+DIR_BOTH = "↕"  # a folder moving data both ways
+DIR_DELETE = "✕"
+DIR_RENAME = "⇄"
+DIR_NONE = "—"
+
+
 @dataclass(slots=True)
 class FileTransfer:
     """Represents a file transfer (download or upload).
@@ -331,10 +346,9 @@ class FileTransfer:
     """
 
     filepath: str
-    direction: str  # "↓" or "↑"
+    direction: str  # DIR_DOWN or DIR_UP
     size: int = 0
     bytes_transferred: int = 0
-    start_time: float = field(default_factory=time)
     # Wall clock of the last progress sample (0 = none yet). A row in flight
     # whose engine stopped reporting on it is stale: the panel asks for a status
     # refresh instead of leaving a frozen bar forever.
@@ -408,13 +422,19 @@ class FileTransfer:
         The wire fraction scaled onto the plan size; a settled row moved all of
         it. A transfer with an unknown wire total has no measurable fraction.
         """
-        weight = self.work_bytes
+        return self._work_done_of(self.work_bytes)
+
+    def _work_done_of(self, weight: int) -> float:
+        """``work_done`` for an already computed ``work_bytes`` (*weight*)."""
         if weight <= 0:
             return 0.0
-        if self.status in _DONE_STATUSES:
+        status = self.status
+        if status in _DONE_STATUSES:
             return float(weight)
-        if self.status in MOVING_STATUSES and self.total_bytes > 0:
-            return weight * min(1.0, self.bytes_transferred / self.total_bytes)
+        if status in MOVING_STATUSES:
+            total = self.progress_total or self.size
+            if total > 0:
+                return weight * min(1.0, self.bytes_transferred / total)
         return 0.0
 
     def pin_plan(self) -> None:
@@ -426,10 +446,11 @@ class FileTransfer:
         """Mark a (re)started transfer and restart rate sampling."""
         ts = time() if now is None else now
         self.direction = direction
-        self.status = TransferStatus.UPLOADING if direction == "↑" else TransferStatus.DOWNLOADING
+        self.status = (
+            TransferStatus.UPLOADING if direction == DIR_UP else TransferStatus.DOWNLOADING
+        )
         self.bytes_transferred = 0
         self.progress_total = 0
-        self.start_time = ts
         self.last_progress_at = ts
         if self._meter is not None:
             self._meter.reset()
@@ -512,7 +533,8 @@ class FolderWork:
         weight = transfer.work_bytes
         if weight > 0:
             self.total += weight
-            self.done += transfer.work_done
+            # ``work_done`` without recomputing ``work_bytes``.
+            self.done += transfer._work_done_of(weight)
             self.wire_moved += max(0, transfer.bytes_transferred)
             if transfer.status in MOVING_STATUSES and transfer.total_bytes <= 0:
                 self.unmeasured += weight

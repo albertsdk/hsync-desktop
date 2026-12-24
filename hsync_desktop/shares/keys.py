@@ -6,7 +6,7 @@
 A saved share stores the values of exactly these keys. The type is required
 because ``QSettings``' INI backend returns strings unless a type is requested:
 ``"false"`` re-read as a bool would be truthy, so a snapshot without the type
-would corrupt booleans and integers. ``settings/dialog.py::SettingsDialog._persist``
+would corrupt booleans and integers. ``settings/share_editor.py::ShareEditor._persist``
 (and its per-area writers) is the reference for which keys exist and what they
 hold.
 """
@@ -42,7 +42,6 @@ from hsync_desktop.config import (
     DEFAULT_MAX_WAIT,
     DEFAULT_MIN_FREE_DISK_SPACE,
     DEFAULT_NEVER_MASTER,
-    DEFAULT_NO_COMPRESSION,
     DEFAULT_NTP_HOSTS,
     DEFAULT_P2P_ENABLED,
     DEFAULT_P2P_FETCH_FROM_PEERS,
@@ -86,7 +85,6 @@ SHARE_KEYS: dict[str, tuple[object, type]] = {
     "sync/filter_path": (DEFAULT_FILTER_PATH, str),
     "sync/ignore_patterns": (DEFAULT_IGNORE_PATTERNS, str),
     "sync/compression_enabled": (DEFAULT_COMPRESSION_ENABLED, bool),
-    "sync/no_compression": (DEFAULT_NO_COMPRESSION, bool),
     "sync/deletion_policy": (DEFAULT_DELETION_POLICY, str),
     "sync/dry_run": (DEFAULT_DRY_RUN, bool),
     "sync/auto_sync": (DEFAULT_AUTO_SYNC, bool),
@@ -94,12 +92,9 @@ SHARE_KEYS: dict[str, tuple[object, type]] = {
     "sync/trash_enabled": (DEFAULT_TRASH_ENABLED, bool),
     "sync/trash_retention": (DEFAULT_TRASH_RETENTION_DAYS, int),
     "sync/trash_max_size_gb": (DEFAULT_TRASH_MAX_SIZE_GB, int),
-    "sync/bandwidth_upload": (0.0, float),
-    "sync/bandwidth_download": (0.0, float),
     "p2p/enabled": (DEFAULT_P2P_ENABLED, bool),
     "p2p/group": (DEFAULT_GROUP, str),
     "p2p/key": (DEFAULT_P2P_KEY, str),
-    "p2p/key_mode": ("raw", str),
     "p2p/port": (DEFAULT_P2P_PORT, int),
     "p2p/rendezvous_timeout": (DEFAULT_RENDEZVOUS_TIMEOUT, int),
     "p2p/prefer_master": (DEFAULT_PREFER_MASTER, bool),
@@ -133,8 +128,8 @@ SHARE_KEYS: dict[str, tuple[object, type]] = {
     "output/logfile": (DEFAULT_LOGFILE, str),
 }
 
-#: Prefixes a share may write on apply. A hand-edited or future blob can never
-#: clobber a global setting (``appearance/*``, ``ui/*``…).
+#: Prefixes a share may write on apply. A hand-edited blob can never clobber a
+#: global setting (``appearance/*``, ``ui/*``, ``network/*``…).
 SHARE_PREFIXES = ("path/", "sync/", "p2p/", "connection/", "advanced/")
 
 # ``connection/api_key`` and ``p2p/key`` hold ``keyring::`` references

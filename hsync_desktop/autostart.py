@@ -14,7 +14,7 @@ The generated entry always launches ``hsync-desktop --minimized`` so the app
 stays in the tray; a later manual launch is handled by the running instance's
 single-instance activation. ``is_enabled`` validates the stored command against
 the *current* installation and rewrites a stale entry (a channel switch leaves
-the previous launcher behind). Consumed by ``settings/dialog.py`` (the
+the previous launcher behind). Consumed by ``preferences/dialog.py`` (the
 Appearance toggle); nothing else imports it.
 """
 
@@ -228,10 +228,7 @@ def _linux_registered() -> bool:
 
 
 def _linux_remove() -> None:
-    try:
-        _linux_entry_path().unlink()
-    except FileNotFoundError:
-        pass
+    _linux_entry_path().unlink(missing_ok=True)
 
 
 # ── macOS ────────────────────────────────────────────────────────────────────
@@ -256,10 +253,7 @@ def _macos_write() -> None:
 
 
 def _macos_remove() -> None:
-    try:
-        _macos_plist_path().unlink()
-    except FileNotFoundError:
-        pass
+    _macos_plist_path().unlink(missing_ok=True)
 
 
 def _macos_registered() -> bool:

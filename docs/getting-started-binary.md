@@ -64,8 +64,8 @@ warns on the first run (choose **More info → Run anyway**).
 
 ## Update
 
-Download the archive for the new version and repeat the install step; settings
-and secrets are kept separately by Qt `QSettings`.
+Download the archive for the new version and repeat the install step. Your
+settings and saved passwords are stored elsewhere and are kept.
 
 ## Remove
 
@@ -73,8 +73,9 @@ Delete what you extracted (the archive holds a folder with `hsync-desktop`, or
 `hsync-desktop.exe` on Windows), plus the `~/.local/bin/hsync-desktop` link if you
 created one.
 
-A login item created by **Launch at login** is not part of those files: disable the
-toggle in Settings first, or follow the removal step for
+A login item created by **Launch at login** is not part of those files: turn
+the option off in [Preferences → General](preferences.md#general) first, or
+follow the removal step for
 [macOS](getting-started-macos.md) / the
 [Windows installer](getting-started-windows.md).
 

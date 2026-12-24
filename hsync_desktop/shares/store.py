@@ -3,14 +3,15 @@
 
 """Persistence for named shares: the store and its flat-key projection.
 
-The flat ``QSettings`` keys stay the *active projection* (the running config),
-so the engine argument builder and every reader are untouched. The store keeps a
-list of shares in a single versioned JSON blob and swaps the projection when the
-user switches share.
+The flat ``QSettings`` keys are the *active projection* (the running config),
+which the engine argument builder and every reader use. The store keeps the
+shares in a single versioned JSON blob and swaps the projection when the user
+switches share.
 
-Snapshot points: at startup and right before a switch, so the flat keys remain
-the live source of truth and a crash never loses edits. Only the active share is
-refreshed from the flat keys; the others are read from the blob.
+Snapshot points: at startup, after every settings commit and right before a
+switch, so the flat keys are the live source of truth for the active share and
+a crash never loses edits. The other shares are read and edited in the blob
+(``read_value`` / ``write_values`` / ``remove_keys``).
 """
 
 from __future__ import annotations
@@ -23,8 +24,8 @@ from hsync_common.time_utils import quarantine_timestamp
 from loguru import logger as log
 from PySide6.QtCore import QSettings
 
-from hsync_desktop.app_settings import is_p2p_enabled
-from hsync_desktop.config import DEFAULT_BUCKET, SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
+from hsync_desktop.config import DEFAULT_BUCKET
 from hsync_desktop.crypto import (
     CredentialStoreUnavailable,
     credential_ref,
@@ -47,6 +48,8 @@ _SECRET_KEYS = ("connection/api_key", "p2p/key")
 
 def _share_account(share_id: str, key: str) -> str:
     """The credential-store account holding a share's own copy of *key*."""
+    if key not in _SECRET_KEYS:
+        raise KeyError(key)
     return f"shares/{share_id}/{key}"
 
 
@@ -74,7 +77,7 @@ class ShareStore:
     """CRUD over the saved shares plus the active-projection swap."""
 
     def __init__(self, settings: QSettings | None = None) -> None:
-        self._s = settings if settings is not None else QSettings(SETTINGS_ORG, SETTINGS_APP)
+        self._s = settings if settings is not None else app_settings()
 
     # ── blob IO ─────────────────────────────────────────────────────────────
     def _read(self) -> ShareBook | None:
@@ -92,7 +95,7 @@ class ShareStore:
         self._s.sync()
 
     def _quarantine(self, raw: str) -> None:
-        """Move an unreadable blob aside so the next migration can rebuild it."""
+        """Move an unreadable blob aside; the store then reads as empty."""
         stamp = quarantine_timestamp()
         self._s.setValue(f"{BOOK_KEY}.corrupt-{stamp}", raw)
         self._s.remove(BOOK_KEY)
@@ -106,6 +109,32 @@ class ShareStore:
         elif book.active not in ids:
             book.active = book.shares[0].id
         return book
+
+    def flat_settings(self) -> QSettings:
+        """The settings holding the flat keys (the active share's projection)."""
+        return self._s
+
+    # ── identity ────────────────────────────────────────────────────────────
+    @staticmethod
+    def new_share_id() -> str:
+        """A fresh share id, taken before the share's first secret is stored."""
+        return uuid.uuid4().hex
+
+    def secret_account(self, key: str, share_id: str | None = None) -> str:
+        """The credential-store account that holds *share_id*'s *key*.
+
+        Every writer of a share secret (the share editor, the wizard, the
+        credential prompts) names its account here, so each entry has exactly
+        one owner. *share_id* defaults to the active share.
+
+        Raises:
+            LookupError: no share id was given and there is no active share.
+            KeyError: *key* is not a secret key.
+        """
+        owner = share_id if share_id is not None else self.active_id()
+        if not owner:
+            raise LookupError("no share owns the secret")
+        return _share_account(owner, key)
 
     # ── queries ─────────────────────────────────────────────────────────────
     def shares(self) -> list[Share]:
@@ -201,15 +230,13 @@ class ShareStore:
         return values
 
     def _scope_secrets(self, share_id: str, values: dict[str, object]) -> None:
-        """Re-point the two secret keys at this share's own credential entries.
+        """Point the two secret keys at this share's own credential entries.
 
-        The flat keys are the active projection, so their secret is the *live*
-        one; with a single shared account two shares holding different keys
-        would overwrite each other. Every share owns ``shares/<id>/<key>``
-        entries and its record references them, so the value travels with the
-        share. An empty or unresolvable value stays as it is, and so does the
-        record when the store refuses the copy: it keeps referencing the live
-        entry, which still holds the secret.
+        Each share owns ``shares/<id>/<key>``. A record built from another one
+        (New, Duplicate) or from flat keys still references its source's entry,
+        so the secret is copied into the share's own entry and the record
+        references that. An empty or unresolvable value stays as it is, and so
+        does the record when the store refuses the copy.
         """
         for key in _SECRET_KEYS:
             stored = str(values.get(key, ""))
@@ -277,7 +304,7 @@ class ShareStore:
         self.ensure_first_share()
         return self.snapshot_active()
 
-    # ── migration ───────────────────────────────────────────────────────────
+    # ── first share ─────────────────────────────────────────────────────────
     def _is_configured(self) -> bool:
         return bool(str(self._s.value("path/local", "", str)).strip()) or self._s.contains(
             "sync/bucket"
@@ -292,28 +319,66 @@ class ShareStore:
             return default_share_name(folder)
         return bucket or default_share_name("")
 
-    def migrate_if_needed(self) -> None:
-        """Turn an existing flat config into share #1; leave a fresh install empty.
+    def ensure_first_share(self, share_id: str | None = None) -> None:
+        """Create share #1 from configured flat keys while the store is empty.
 
-        The flat keys are never touched, so every reader behaves as before.
+        Configured flat keys always have a share: startup and every settings
+        commit call this. *share_id* is the id a writer already stored the
+        share's first secret under (``new_share_id``); a fresh id otherwise.
         """
-        if self._read() is not None:
-            return
-        if not self._is_configured():
-            return  # fresh install: the first configuration creates the share
-        share = Share(id=uuid.uuid4().hex, name=self._default_name(), values=self._capture())
-        self._write(ShareBook(active=share.id, shares=[share]))
-
-    def ensure_first_share(self) -> None:
-        """Create share #1 from the flat keys when the store is still empty."""
         book = self._book()
         if book.shares or not self._is_configured():
             return
         values = self._capture()
-        share = Share(id=uuid.uuid4().hex, name=self._default_name(), values=values)
+        share = Share(id=share_id or self.new_share_id(), name=self._default_name(), values=values)
         self._scope_secrets(share.id, values)
         book.shares = [share]
         book.active = share.id
+        self._write(book)
+
+    # ── record editing ──────────────────────────────────────────────────────
+    def _record(self, book: ShareBook, share_id: str) -> Share:
+        share = next((s for s in book.shares if s.id == share_id), None)
+        if share is None:
+            raise KeyError(share_id)
+        return share
+
+    def read_value(self, share_id: str, key: str) -> object | None:
+        """*share_id*'s stored value for *key*, ``None`` when the record has none.
+
+        Raises:
+            KeyError: unknown share, or *key* is not a per-share key.
+        """
+        if key not in SHARE_KEYS:
+            raise KeyError(key)
+        return self._record(self._book(), share_id).values.get(key)
+
+    def write_values(self, share_id: str, mapping: dict[str, object]) -> None:
+        """Store *mapping* into *share_id*'s record in one write.
+
+        Raises:
+            KeyError: unknown share, or a key that is not a per-share key.
+        """
+        unknown = [key for key in mapping if key not in SHARE_KEYS]
+        if unknown:
+            raise KeyError(unknown[0])
+        book = self._book()
+        self._record(book, share_id).values.update(mapping)
+        self._write(book)
+
+    def remove_keys(self, share_id: str, keys: list[str]) -> None:
+        """Drop *keys* from *share_id*'s record (an absent key is fine).
+
+        Raises:
+            KeyError: unknown share, or a key that is not a per-share key.
+        """
+        unknown = [key for key in keys if key not in SHARE_KEYS]
+        if unknown:
+            raise KeyError(unknown[0])
+        book = self._book()
+        values = self._record(book, share_id).values
+        for key in keys:
+            values.pop(key, None)
         self._write(book)
 
     # ── CRUD ────────────────────────────────────────────────────────────────
@@ -340,7 +405,7 @@ class ShareStore:
         values = copy.deepcopy(source.values) if source is not None else self._capture()
         values["path/local"] = folder
         values["sync/bucket"] = self.bucket_for(name, folder)
-        share = Share(id=uuid.uuid4().hex, name=name.strip(), values=values)
+        share = Share(id=self.new_share_id(), name=name.strip(), values=values)
         self._scope_secrets(share.id, values)
         book.shares.append(share)
         self._write(book)
@@ -361,7 +426,7 @@ class ShareStore:
         values = copy.deepcopy(source.values)
         values["path/local"] = folder
         values["sync/bucket"] = self.bucket_for(name, folder)
-        share = Share(id=uuid.uuid4().hex, name=name.strip(), values=values)
+        share = Share(id=self.new_share_id(), name=name.strip(), values=values)
         self._scope_secrets(share.id, values)
         book.shares.append(share)
         self._write(book)

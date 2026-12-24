@@ -25,18 +25,15 @@ from PySide6.QtCore import (
     QMutexLocker,
     QPersistentModelIndex,
     QRect,
-    QSettings,
     QSize,
     Qt,
     QTimer,
-    QUrl,
     Signal,
     Slot,
 )
 from PySide6.QtGui import (
     QAction,
     QColor,
-    QDesktopServices,
     QDragEnterEvent,
     QDragLeaveEvent,
     QDragMoveEvent,
@@ -62,16 +59,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.date_format import format_mtime, format_time
 from hsync_desktop.engine import AsyncCall, TrashAddResult, find_hsync_binary, trash_add
 from hsync_desktop.file_panel.delegates import ProgressBarDelegate, progress_text
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
 from hsync_desktop.file_panel.exclusions import rule_label
-from hsync_desktop.file_panel.filter import has_dot_segment
 from hsync_desktop.file_panel.import_ops import target_rel_dir, validate_sources
 from hsync_desktop.file_panel.models import (
     _NO_PROGRESS_STATUSES,
+    DIR_BOTH,
+    DIR_DELETE,
+    DIR_DOWN,
+    DIR_NONE,
+    DIR_RENAME,
+    DIR_UP,
     IN_FLIGHT_STALE_SECONDS,
     IN_FLIGHT_STATUSES,
     RESTING_STATUSES,
@@ -103,6 +105,7 @@ from hsync_desktop.icons import icon as get_icon
 from hsync_desktop.settings.cli_args import get_deletion_policy
 from hsync_desktop.subprocess_utils import no_console_kwargs
 from hsync_desktop.widgets.name_dialog import ask_name
+from hsync_desktop.widgets.open_path import open_local_path
 
 # Folder aggregation status priority (lower wins) and the matching i18n keys.
 _STATUS_PRIORITY = {
@@ -124,6 +127,22 @@ _STATUS_PRIORITY = {
     TransferStatus.SYNCED: 5,
     TransferStatus.LOCAL: 6,
 }
+# Priorities the folder aggregation and the row renderers compare against.
+_PRIORITY_ACTIVE = 2
+_PRIORITY_LOCAL = 6
+_PRIORITY_NONE = 100  # no child contributed a status yet
+# Engine status verdict -> (row status, direction glyph). The remote delete
+# (``to_delete_remote``) is a different act from a local one and shows no arrow.
+_VERDICTS = {
+    "synced": (TransferStatus.SYNCED, DIR_NONE),
+    "to_download": (TransferStatus.TO_DOWNLOAD, DIR_DOWN),
+    "to_upload": (TransferStatus.TO_UPLOAD, DIR_UP),
+    "to_delete": (TransferStatus.TO_DELETE, DIR_DELETE),
+    "to_delete_remote": (TransferStatus.TO_DELETE, DIR_NONE),
+    "to_rename": (TransferStatus.TO_RENAME, DIR_RENAME),
+    "to_download_blocked": (TransferStatus.TO_DOWNLOAD_BLOCKED, DIR_NONE),
+    "to_upload_blocked": (TransferStatus.TO_UPLOAD_BLOCKED, DIR_NONE),
+}
 _FOLDER_STATUS_KEYS = {
     1: "folder.status.error",
     2: "folder.status.syncing",
@@ -140,6 +159,13 @@ _PRIORITY_TO_STATUS = {
     5: TransferStatus.SYNCED,
     6: TransferStatus.LOCAL,
 }
+_PLANNED_OP_LABELS = (
+    (TransferStatus.TO_UPLOAD, "detail.to_upload"),
+    (TransferStatus.TO_DOWNLOAD, "detail.to_download"),
+    (TransferStatus.TO_DELETE, "detail.to_delete"),
+    (TransferStatus.TO_RENAME, "detail.to_rename"),
+)
+_ACTIVE_COUNT_LABELS = (("sending", "detail.uploading"), ("receiving", "detail.downloading"))
 # Planned (not-yet-started) statuses a comparison pass reports. They must never
 # downgrade a row that is actively transferring: flipping ``UPLOADING`` to
 # ``TO_UPLOAD`` hides the ETA (``speed_bps`` needs an in-flight status) while the
@@ -263,6 +289,23 @@ _OP_GLYPH_PX = 12
 # Cache key for the share-wide pending list (a NUL never appears in a path).
 _PENDING_SCOPE_CACHE_KEY = "\x00pending"
 
+# ``data()`` runs for every visible cell and role on each repaint: the roles are
+# bound once instead of two attribute lookups per comparison, and the numeric
+# alignment is computed once instead of a Python-level ``Flag.__or__`` per cell.
+_DISPLAY_ROLE = Qt.ItemDataRole.DisplayRole
+_DECORATION_ROLE = Qt.ItemDataRole.DecorationRole
+_TEXT_ALIGNMENT_ROLE = Qt.ItemDataRole.TextAlignmentRole
+_USER_ROLE = Qt.ItemDataRole.UserRole
+_ACCESSIBLE_TEXT_ROLE = Qt.ItemDataRole.AccessibleTextRole
+_FOREGROUND_ROLE = Qt.ItemDataRole.ForegroundRole
+_FONT_ROLE = Qt.ItemDataRole.FontRole
+_TOOLTIP_ROLE = Qt.ItemDataRole.ToolTipRole
+_RIGHT_ALIGNMENT = int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+_LEFT_ALIGNMENT = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+_CENTER_ALIGNMENT = int(Qt.AlignmentFlag.AlignCenter)
+# Miss marker for a status palette lookup (a palette value may be anything).
+_NO_COLOUR = object()
+
 
 def _folder_status_key(status_priority: int, sending: int, receiving: int) -> str:
     """Status label for a folder, naming the direction when it is unambiguous.
@@ -272,7 +315,7 @@ def _folder_status_key(status_priority: int, sending: int, receiving: int) -> st
     used only while the folder is actually transferring (priority 2); every other
     priority keeps its own label.
     """
-    if status_priority == 2:
+    if status_priority == _PRIORITY_ACTIVE:
         if sending and receiving:
             return "folder.status.syncing_both"
         if sending:
@@ -437,10 +480,8 @@ class FileTransferModel(QAbstractTableModel):
             # cell, so its title is centred, which also keeps it apart from
             # the right-aligned Modified next to it.
             if section == COL_PROGRESS:
-                return int(Qt.AlignmentFlag.AlignCenter)
-            return self._alignment(section) or int(
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-            )
+                return _CENTER_ALIGNMENT
+            return self._alignment(section) or _LEFT_ALIGNMENT
         return None
 
     def data(self, index: QModelIndex | QPersistentModelIndex, role=Qt.ItemDataRole.DisplayRole):
@@ -450,27 +491,27 @@ class FileTransferModel(QAbstractTableModel):
         display_name, transfer, folder_data = self._rows[row]
         is_folder = transfer is None or transfer.filepath.endswith("/")
 
-        if role == Qt.ItemDataRole.DisplayRole:
+        if role == _DISPLAY_ROLE:
             return self._display_value(display_name, transfer, folder_data, is_folder, col)
-        if role == Qt.ItemDataRole.DecorationRole:
+        if role == _DECORATION_ROLE:
             return self._row_icon(transfer, folder_data, is_folder) if col == COL_NAME else None
-        if role == Qt.ItemDataRole.TextAlignmentRole:
+        if role == _TEXT_ALIGNMENT_ROLE:
             return self._alignment(col)
-        if role == Qt.ItemDataRole.UserRole:
+        if role == _USER_ROLE:
             return (
                 self._row_progress(transfer, folder_data, is_folder)
                 if col == COL_PROGRESS
                 else None
             )
-        if role == Qt.ItemDataRole.AccessibleTextRole and col == COL_PROGRESS:
+        if role == _ACCESSIBLE_TEXT_ROLE and col == COL_PROGRESS:
             # The bar is painted, not displayed: give a screen reader the number.
             progress = self._row_progress(transfer, folder_data, is_folder)
             return progress_text(progress) if progress >= 0 else ""
-        if role == Qt.ItemDataRole.ForegroundRole:
+        if role == _FOREGROUND_ROLE:
             return self._foreground(transfer, folder_data, is_folder, col)
-        if role == Qt.ItemDataRole.FontRole:
+        if role == _FONT_ROLE:
             return None
-        if role == Qt.ItemDataRole.ToolTipRole:
+        if role == _TOOLTIP_ROLE:
             return self._tooltip(transfer, folder_data, is_folder, col)
         return None
 
@@ -568,21 +609,13 @@ class FileTransferModel(QAbstractTableModel):
                 return format_bytes(transfer.size)
             return ""
         if col == COL_MODIFIED:
-            mtime = (
-                folder_data.get("mtime", 0.0)
-                if folder_data
-                else (transfer.mtime if transfer else 0.0)
-            )
-            return format_mtime(mtime)
+            return format_mtime(self._row_mtime(transfer, folder_data))
         if col == COL_ETA:
             return format_duration(self._row_eta(transfer, folder_data, is_folder), style="compact")
         if col == COL_STATUS:
             return self._row_status(transfer, folder_data, is_folder)[0]
         if col == COL_SPEED:
-            if is_folder:
-                rate = folder_data.get("speed") if folder_data else None
-            else:
-                rate = transfer.speed_bps if transfer else None
+            rate = self._row_speed(transfer, folder_data, is_folder)
             return f"{format_bytes(rate)}/s" if rate else ""
         return ""
 
@@ -603,11 +636,11 @@ class FileTransferModel(QAbstractTableModel):
             sending = (folder_data or {}).get("sending", 0)
             receiving = (folder_data or {}).get("receiving", 0)
             if sending and receiving:
-                return "↕"
+                return DIR_BOTH
             if sending:
-                return "↑"
+                return DIR_UP
             if receiving:
-                return "↓"
+                return DIR_DOWN
             return ""
         if transfer is None or transfer.direction in ("", "—"):
             return ""
@@ -657,9 +690,8 @@ class FileTransferModel(QAbstractTableModel):
 
     @staticmethod
     def _alignment(col: int) -> int | None:
-        right = int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         if col in (COL_SIZE, COL_MODIFIED, COL_ETA, COL_SPEED):
-            return right
+            return _RIGHT_ALIGNMENT
         return None
 
     def _foreground(
@@ -679,7 +711,7 @@ class FileTransferModel(QAbstractTableModel):
             return self._status_colour(transfer, folder_data, is_folder)
         _, status = self._row_status(transfer, folder_data, is_folder)
         if status in _MUTED_ROW_STATUSES:
-            return self._status_palette.get(status, QColor(128, 128, 128))
+            return self._palette_colour(status)
         return self._default_text_color
 
     def _status_colour(
@@ -691,8 +723,18 @@ class FileTransferModel(QAbstractTableModel):
         if status is TransferStatus.LOCAL and not self._connected:
             return self._default_text_color
         if self._synced_is_stale(status):
-            return self._status_palette.get(TransferStatus.LOCAL, QColor(128, 128, 128))
-        return self._status_palette.get(status, QColor(128, 128, 128))
+            return self._palette_colour(TransferStatus.LOCAL)
+        return self._palette_colour(status)
+
+    def _palette_colour(self, status: TransferStatus) -> QColor:
+        """The palette colour of *status*, grey when the palette has none.
+
+        The fallback is built only on a miss (``dict.get``'s default argument
+        allocated a ``QColor`` on every cell paint) and is a fresh object each
+        time, as before.
+        """
+        colour = self._status_palette.get(status, _NO_COLOUR)
+        return QColor(128, 128, 128) if colour is _NO_COLOUR else colour
 
     def _tooltip(
         self,
@@ -730,25 +772,30 @@ class FileTransferModel(QAbstractTableModel):
             return None
         parts = [folder_count_text(count)] if count else []
         ops = folder_data.get("ops") or {}
-        for op_status, label_key in (
-            (TransferStatus.TO_UPLOAD, "detail.to_upload"),
-            (TransferStatus.TO_DOWNLOAD, "detail.to_download"),
-            (TransferStatus.TO_DELETE, "detail.to_delete"),
-            (TransferStatus.TO_RENAME, "detail.to_rename"),
-        ):
-            n = ops.get(op_status, 0)
-            if n:
-                parts.append(tr("folder.ops_item").format(operation=tr(label_key), count=n))
         # Planned operations and transfers in progress are different facts: the
         # tooltip names both, so "3 to upload" cannot be mistaken for "3 moving".
-        for key, label_key in (
-            ("sending", "detail.uploading"),
-            ("receiving", "detail.downloading"),
-        ):
-            n = folder_data.get(key, 0)
-            if n:
-                parts.append(tr("folder.ops_item").format(operation=tr(label_key), count=n))
+        counted = [(ops.get(op, 0), key) for op, key in _PLANNED_OP_LABELS]
+        counted += [(folder_data.get(field, 0), key) for field, key in _ACTIVE_COUNT_LABELS]
+        parts += [
+            tr("folder.ops_item").format(operation=tr(key), count=n) for n, key in counted if n
+        ]
         return ", ".join(parts) if parts else None
+
+    @staticmethod
+    def _row_mtime(transfer: FileTransfer | None, folder_data: dict | None) -> float:
+        """Modification time of a row: a folder's newest child, or the file's own."""
+        if folder_data:
+            return folder_data.get("mtime", 0.0)
+        return transfer.mtime if transfer else 0.0
+
+    @staticmethod
+    def _row_speed(
+        transfer: FileTransfer | None, folder_data: dict | None, is_folder: bool
+    ) -> float | None:
+        """Bytes per second of a row: a file's own rate, a folder's aggregate."""
+        if is_folder:
+            return folder_data.get("speed") if folder_data else None
+        return transfer.speed_bps if transfer else None
 
     @staticmethod
     def _row_eta(
@@ -772,8 +819,8 @@ class FileTransferModel(QAbstractTableModel):
         if is_folder:
             if not folder_data:
                 return -1
-            status_priority = folder_data.get("status_priority", 100)
-            return folder_data.get("progress", -1) if status_priority == 2 else -1
+            status_priority = folder_data.get("status_priority", _PRIORITY_NONE)
+            return folder_data.get("progress", -1) if status_priority == _PRIORITY_ACTIVE else -1
         if not transfer or transfer.status in _NO_PROGRESS_STATUSES:
             return -1
         if transfer.total_bytes <= 0:
@@ -796,16 +843,16 @@ class FileTransferModel(QAbstractTableModel):
                 # Not a folder verdict: the row exists only to show the rule.
                 return tr("detail.excluded"), TransferStatus.EXCLUDED
             if folder_data:
-                status_priority = folder_data.get("status_priority", 6)
+                status_priority = folder_data.get("status_priority", _PRIORITY_LOCAL)
                 status_key = folder_data.get("status_key", "folder.status.local")
             elif transfer is not None:
                 # Empty folder: use its own status. A folder created by a remote
                 # peer is marked SYNCED by _on_directory_created; without this it
                 # would default to "Local" because it has no children to aggregate.
-                status_priority = _STATUS_PRIORITY.get(transfer.status, 6)
+                status_priority = _STATUS_PRIORITY.get(transfer.status, _PRIORITY_LOCAL)
                 status_key = _FOLDER_STATUS_KEYS.get(status_priority, "folder.status.local")
             else:
-                status_priority = 6
+                status_priority = _PRIORITY_LOCAL
                 status_key = "folder.status.local"
             status = _PRIORITY_TO_STATUS.get(status_priority, TransferStatus.LOCAL)
             text = tr(status_key)
@@ -880,8 +927,7 @@ class FileTransferTable(QTableView):
     # Persisted header layout: one QHeaderView state blob carrying the section
     # widths, the visual order and the hidden sections. Bump the version suffix
     # whenever the column set changes: restoreState does not validate the section
-    # count and would apply a stale blob to the wrong sections (v4 = eight
-    # columns, after the Direction column was dropped).
+    # count and would apply a stale blob to the wrong sections.
     _HEADER_STATE_SETTINGS_KEY = "ui/file_table_header_state_v4"
     # Persisted "show hidden files" view option (display only).
     _SHOW_HIDDEN_SETTINGS_KEY = "ui/show_hidden_files"
@@ -929,7 +975,7 @@ class FileTransferTable(QTableView):
         # unverified tooltip reports it. Kept across a disconnect on purpose.
         self._last_verified_at: float | None = None
         self._show_hidden: bool = bool(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value(self._SHOW_HIDDEN_SETTINGS_KEY, False, bool)
+            app_settings().value(self._SHOW_HIDDEN_SETTINGS_KEY, False, bool)
         )
         # Rows the ignore rules keep out, keyed like ``_transfers``. They live in
         # their own map so no engine path can ever see them: the aggregation,
@@ -937,17 +983,13 @@ class FileTransferTable(QTableView):
         # built from ``_transfers`` alone.
         self._excluded: dict[str, FileTransfer] = {}
         self._show_excluded: bool = bool(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value(
-                self._SHOW_EXCLUDED_SETTINGS_KEY, False, bool
-            )
+            app_settings().value(self._SHOW_EXCLUDED_SETTINGS_KEY, False, bool)
         )
         # Direction-blocked rows (a transfer a one-way direction refuses): a
         # diagnostic map like ``_excluded``, never part of ``_transfers``.
         self._blocked: dict[str, FileTransfer] = {}
         self._show_not_applied: bool = bool(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value(
-                self._SHOW_NOT_APPLIED_SETTINGS_KEY, False, bool
-            )
+            app_settings().value(self._SHOW_NOT_APPLIED_SETTINGS_KEY, False, bool)
         )
         # Column-layout state: the first populated refresh seeds sensible widths
         # from the content until the user saves a layout; `_restoring_columns`
@@ -1194,8 +1236,8 @@ class FileTransferTable(QTableView):
         a stretch section to the global minimum with no scroll range, so
         ``_stretch_name_column`` gives it the leftover width down to a readable
         floor and the horizontal scrollbar reports the shortage. Re-applied after
-        ``restoreState`` because a blob saved by a build where Name was
-        ``Stretch`` carries that mode and would otherwise undo the floor.
+        ``restoreState``: a saved blob carries resize modes too, and the code, not
+        the blob, owns them.
         """
         header = self.horizontalHeader()
         header.setSectionResizeMode(COL_NAME, QHeaderView.ResizeMode.Fixed)
@@ -1218,9 +1260,7 @@ class FileTransferTable(QTableView):
         Falls back to the defaults when nothing is stored or the blob cannot be
         restored. Name is always shown: it carries the row identity.
         """
-        raw = QSettings(SETTINGS_ORG, SETTINGS_APP).value(
-            self._HEADER_STATE_SETTINGS_KEY, QByteArray()
-        )
+        raw = app_settings().value(self._HEADER_STATE_SETTINGS_KEY, QByteArray())
         if isinstance(raw, QByteArray):
             state = raw
         elif isinstance(raw, (bytes, bytearray)):
@@ -1232,8 +1272,7 @@ class FileTransferTable(QTableView):
             restored = self.horizontalHeader().restoreState(state)
         if not restored:
             self._apply_default_columns()
-        # A blob saved when Name was a ``Stretch`` section restores that mode and
-        # would undo the floor-and-scroll behaviour: re-assert the mode policy.
+        # The blob restores resize modes as well: re-assert the code's policy.
         self._apply_resize_modes()
         # A restored layout is the user's choice: never fit the data columns to
         # their content afterwards, or the first refresh would overwrite the
@@ -1258,7 +1297,7 @@ class FileTransferTable(QTableView):
         """Persist the whole header layout in one blob."""
         if self._restoring_columns:
             return
-        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(
+        app_settings().setValue(
             self._HEADER_STATE_SETTINGS_KEY, self.horizontalHeader().saveState()
         )
 
@@ -1292,9 +1331,7 @@ class FileTransferTable(QTableView):
     @staticmethod
     def _has_persisted_state() -> bool:
         """Whether this profile already stored a header layout."""
-        raw = QSettings(SETTINGS_ORG, SETTINGS_APP).value(
-            FileTransferTable._HEADER_STATE_SETTINGS_KEY, QByteArray()
-        )
+        raw = app_settings().value(FileTransferTable._HEADER_STATE_SETTINGS_KEY, QByteArray())
         if isinstance(raw, QByteArray):
             return not raw.isEmpty()
         return isinstance(raw, (bytes, bytearray)) and bool(raw)
@@ -1506,7 +1543,7 @@ class FileTransferTable(QTableView):
 
     def _reset_columns(self) -> None:
         """Restore the default column layout: order, visibility and widths."""
-        QSettings(SETTINGS_ORG, SETTINGS_APP).remove(self._HEADER_STATE_SETTINGS_KEY)
+        app_settings().remove(self._HEADER_STATE_SETTINGS_KEY)
         header = self.horizontalHeader()
         was_restoring = self._restoring_columns
         self._restoring_columns = True
@@ -1530,7 +1567,7 @@ class FileTransferTable(QTableView):
         if show == self._show_hidden:
             return
         self._show_hidden = show
-        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(self._SHOW_HIDDEN_SETTINGS_KEY, show)
+        app_settings().setValue(self._SHOW_HIDDEN_SETTINGS_KEY, show)
         self._cached_items = None
         self.refresh_view()
 
@@ -1544,7 +1581,7 @@ class FileTransferTable(QTableView):
         if show == self._show_excluded:
             return
         self._show_excluded = show
-        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(self._SHOW_EXCLUDED_SETTINGS_KEY, show)
+        app_settings().setValue(self._SHOW_EXCLUDED_SETTINGS_KEY, show)
         if not show:
             # Only this view needs the rows: dropping them keeps a stale walk
             # from resurfacing when the option comes back on.
@@ -1573,7 +1610,7 @@ class FileTransferTable(QTableView):
         if show == self._show_not_applied:
             return
         self._show_not_applied = show
-        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(self._SHOW_NOT_APPLIED_SETTINGS_KEY, show)
+        app_settings().setValue(self._SHOW_NOT_APPLIED_SETTINGS_KEY, show)
         if not show:
             self._blocked.clear()
         self._cached_items = None
@@ -1637,7 +1674,7 @@ class FileTransferTable(QTableView):
         devices: int,
     ) -> None:
         """Record a direction-blocked verdict in its own diagnostic map."""
-        glyph = "↓" if status is TransferStatus.TO_DOWNLOAD_BLOCKED else "↑"
+        glyph = DIR_DOWN if status is TransferStatus.TO_DOWNLOAD_BLOCKED else DIR_UP
         with QMutexLocker(self._transfers_mutex):
             # A path is either synchronised or blocked, never both.
             self._transfers.pop(filepath, None)
@@ -2142,6 +2179,7 @@ class FileTransferTable(QTableView):
         items: dict[str, tuple[FileTransfer | None, dict]] = {}
         folder_files: dict[str, list[FileTransfer]] = {}
         nested_dirs: set[str] = set()
+        show_hidden = self._show_hidden
 
         for filepath, transfer in self._transfers.items():
             if prefix and not filepath.startswith(prefix):
@@ -2151,20 +2189,29 @@ class FileTransferTable(QTableView):
             if not remainder_clean:
                 continue
             head, sep, _rest = remainder_clean.partition("/")
-            if not self._show_hidden and head.startswith("."):
+            if not show_hidden and head.startswith("."):
                 # Dot-prefixed item: hidden by name, together with its subtree.
                 continue
             # Every ancestor of this row holds it (the row itself is a parent
-            # only when something lives below it).
-            parent, parent_sep, _tail = remainder_clean.rpartition("/")
-            while parent_sep:
-                nested_dirs.add(f"{prefix}{parent}")
-                parent, parent_sep, _tail = parent.rpartition("/")
+            # only when something lives below it). A directory enters the set
+            # only together with all of its ancestors, so the walk stops at the
+            # first one already recorded: each directory is visited once
+            # instead of once per descendant. ``filepath[:prefix_len + end]`` is
+            # ``prefix + remainder_clean[:end]`` without building two strings.
+            end = remainder_clean.rfind("/")
+            while end != -1:
+                ancestor = filepath[: prefix_len + end]
+                if ancestor in nested_dirs:
+                    break
+                nested_dirs.add(ancestor)
+                end = remainder_clean.rfind("/", 0, end)
             if sep:
                 # The folder row exists even when every child is view-hidden;
                 # only visible children contribute to its counts and size.
                 children = folder_files.setdefault(head, [])
-                if self._show_hidden or not has_dot_segment(remainder_clean):
+                # ``head`` passed the dot test above, so ``has_dot_segment``
+                # reduces to a dot after a separator.
+                if show_hidden or "/." not in remainder_clean:
                     children.append(transfer)
             else:
                 items[head] = (transfer, {})
@@ -2272,7 +2319,7 @@ class FileTransferTable(QTableView):
         size_bytes = 0
         work = FolderWork()
         max_mtime = 0.0
-        status_priority = 100
+        status_priority = _PRIORITY_NONE
         uploading = False
         sending = 0
         receiving = 0
@@ -2283,33 +2330,45 @@ class FileTransferTable(QTableView):
             TransferStatus.TO_RENAME: 0,
         }
 
+        # Runs once per child on every refresh: plain comparisons instead of the
+        # ``max``/``min`` builtins (same result, ties and int/float included) and
+        # one read of ``f.status``.
+        priority_of = _STATUS_PRIORITY.get
+        add_work = work.add
         for f in files:
-            is_folder = f.filepath.endswith("/")
-            max_mtime = max(max_mtime, f.mtime)
-            if is_folder and f.filepath.rstrip("/") in nested_dirs:
+            filepath = f.filepath
+            is_folder = filepath.endswith("/")
+            mtime = f.mtime
+            if mtime > max_mtime:  # noqa: PLR1730 - see the loop comment
+                max_mtime = mtime
+            if is_folder and filepath.rstrip("/") in nested_dirs:
                 continue
             if not is_folder:
-                size_bytes += max(0, f.size)
-                work.add(f)
-            p = _STATUS_PRIORITY.get(f.status, 100)
-            status_priority = min(status_priority, p)
-            if f.status is TransferStatus.UPLOADING:
+                size = f.size
+                if size > 0:
+                    size_bytes += size
+                add_work(f)
+            status = f.status
+            p = priority_of(status, _PRIORITY_NONE)
+            if p < status_priority:  # noqa: PLR1730 - see the loop comment
+                status_priority = p
+            if status is TransferStatus.UPLOADING:
                 uploading = True
-            if f.status in ops:
-                ops[f.status] += 1
-            if f.status in IN_FLIGHT_STATUSES:
+            if status in ops:
+                ops[status] += 1
+            if status in IN_FLIGHT_STATUSES:
                 # Direction of the activity in progress: the arrow the row carries,
                 # or the status when the row was built without one. A row with
                 # neither (a queued entry with no direction yet) is not counted.
                 direction = f.direction
-                if direction not in ("↑", "↓"):
-                    if f.status is TransferStatus.UPLOADING:
-                        direction = "↑"
-                    elif f.status is TransferStatus.DOWNLOADING:
-                        direction = "↓"
-                if direction == "↑":
+                if direction not in (DIR_UP, DIR_DOWN):
+                    if status is TransferStatus.UPLOADING:
+                        direction = DIR_UP
+                    elif status is TransferStatus.DOWNLOADING:
+                        direction = DIR_DOWN
+                if direction == DIR_UP:
                     sending += 1
-                elif direction == "↓":
+                elif direction == DIR_DOWN:
                     receiving += 1
 
         status_key = _folder_status_key(status_priority, sending, receiving)
@@ -2424,11 +2483,17 @@ class FileTransferTable(QTableView):
 
         # The share-wide count feeds the panel's "Pending (n)" label even while
         # the browser is showing a folder.
-        self._pending_count = sum(
-            1
-            for path, transfer in self._transfers.items()
-            if not path.endswith("/") and row_is_change(transfer)
-        )
+        # ``row_is_change`` inlined: this walks every row of the share on each
+        # refresh, and a call per row costs more than the test itself.
+        pending = 0
+        for path, transfer in self._transfers.items():
+            if (
+                not path.endswith("/")
+                and transfer is not None
+                and transfer.status not in RESTING_STATUSES
+            ):
+                pending += 1
+        self._pending_count = pending
         self._release_finished_plan()
         cache_key = (
             _PENDING_SCOPE_CACHE_KEY
@@ -2574,8 +2639,9 @@ class FileTransferTable(QTableView):
         """True when the engine owns ``transfer``'s path, or any below a folder.
 
         Resting rows (``LOCAL``/``SYNCED``/``ERROR``/``COMPLETED``) are safe to
-        mutate; planned (``TO_*``), in-flight (``DOWNLOADING``/``UPLOADING``)
-        and legacy (``QUEUED``/``TRANSFERRING``) ones must wait for the engine.
+        mutate; planned (``TO_*``), queued (``QUEUED``) and in-flight
+        (``DOWNLOADING``/``UPLOADING``/``TRANSFERRING``) ones must wait for the
+        engine.
         A folder row's transfer carries an aggregate status that can look
         resting while a descendant is transferring, so a folder is checked
         against every entry below it.
@@ -2707,73 +2773,76 @@ class FileTransferTable(QTableView):
         # unless asked, and a greyed row with no reason is what made "Move to
         # trash" look randomly unavailable.
         menu.setToolTipsVisible(True)
-        for text, handler in (
-            (tr("ctx.open"), lambda: self._ctx_open(primary)),
-            (tr("ctx.open_containing"), lambda: self._ctx_open_containing(primary)),
-        ):
+
+        def add(text, handler, *, enabled=True, tip=None):
             action = menu.addAction(text, handler)
-            action.setEnabled(single)
+            action.setEnabled(enabled)
+            if tip:
+                action.setToolTip(tip)
+            return action
+
+        add(tr("ctx.open"), lambda: self._ctx_open(primary), enabled=single)
+        add(tr("ctx.open_containing"), lambda: self._ctx_open_containing(primary), enabled=single)
         if not is_dir:
-            action = menu.addAction(tr("ctx.open_with"), lambda: self._ctx_open_with(primary))
-            action.setEnabled(single)
+            add(tr("ctx.open_with"), lambda: self.open_with(primary), enabled=single)
         menu.addSeparator()
-        send_action = menu.addAction(
+        # A refusal is explained instead of leaving a mute grey row.
+        if any_excluded:
+            send_receive_tip = tr("tip.excluded_action")
+        elif not same_scope:
+            send_receive_tip = tr("tip.send_receive_same_folder")
+        else:
+            send_receive_tip = None
+        send_receive_enabled = not self._sync_active and same_scope and not any_excluded
+        add(
             tr("action.send_now"),
             lambda: self.send_selection_requested.emit(primary.filepath),
+            enabled=send_receive_enabled,
+            tip=send_receive_tip,
         )
-        receive_action = menu.addAction(
+        add(
             tr("action.receive_now"),
             lambda: self.receive_selection_requested.emit(primary.filepath),
+            enabled=send_receive_enabled,
+            tip=send_receive_tip,
         )
-        send_enabled = not self._sync_active and same_scope and not any_excluded
-        send_action.setEnabled(send_enabled)
-        receive_action.setEnabled(send_enabled)
-        if any_excluded:
-            # Explain the refusal instead of leaving a mute grey row.
-            send_action.setToolTip(tr("tip.excluded_action"))
-            receive_action.setToolTip(tr("tip.excluded_action"))
-        elif not same_scope:
-            # Explain the refusal instead of leaving a mute grey row.
-            send_action.setToolTip(tr("tip.send_receive_same_folder"))
-            receive_action.setToolTip(tr("tip.send_receive_same_folder"))
         menu.addSeparator()
         # A policy change, not a file operation: it edits the folder's ignore
         # rules, which is why it sits with the run controls rather than among the
         # actions that move bytes.
         label_key, ignore_enabled, ignore_tip = self._ignore_action_state(targets)
-        ignore_action = menu.addAction(
-            tr(label_key), lambda: self.ignore_rule_toggle_requested.emit(list(targets))
+        add(
+            tr(label_key),
+            lambda: self.ignore_rule_toggle_requested.emit(list(targets)),
+            enabled=ignore_enabled,
+            tip=tr(ignore_tip) if ignore_tip else None,
         )
-        ignore_action.setEnabled(ignore_enabled)
-        if ignore_tip:
-            ignore_action.setToolTip(tr(ignore_tip))
         menu.addSeparator()
-        copy_to_action = menu.addAction(tr("ctx.copy_to"), lambda: self._copy_to_many(targets))
         # ``_copy_enabled`` already refuses only the cases a snapshot cannot be
         # taken from (missing entry, folder with busy children); a busy single
         # file stays copyable, so this must not add an "any busy" veto.
-        copy_to_action.setEnabled(
-            not any_excluded and all(self._copy_enabled(transfer) for transfer in targets)
+        add(
+            tr("ctx.copy_to"),
+            lambda: self._copy_to_many(targets),
+            enabled=not any_excluded and all(self._copy_enabled(t) for t in targets),
         )
-        menu.addAction(tr("ctx.copy_path"), lambda: self.copy_paths(targets))
-        menu.addAction(
-            tr("ctx.copy_path_relative"), lambda: self.copy_paths(targets, relative=True)
-        )
-        rename_action = menu.addAction(tr("ctx.rename"), lambda: self._ctx_rename(primary))
-        rename_action.setEnabled(
-            single and not any_busy and not any_excluded and self._mutations_enabled
+        add(tr("ctx.copy_path"), lambda: self.copy_paths(targets))
+        add(tr("ctx.copy_path_relative"), lambda: self.copy_paths(targets, relative=True))
+        add(
+            tr("ctx.rename"),
+            lambda: self._ctx_rename(primary),
+            enabled=single and not any_busy and not any_excluded and self._mutations_enabled,
         )
         menu.addSeparator()
-        trash_action = menu.addAction(tr("ctx.trash"), lambda: self._trash_many(targets))
         trash_enabled, trash_reason = self.trash_availability(targets)
-        trash_action.setEnabled(trash_enabled)
-        if trash_reason:
-            trash_action.setToolTip(tr(trash_reason))
-        menu.addSeparator()
-        properties_action = menu.addAction(
-            tr("ctx.properties"), lambda: self._ctx_properties(primary)
+        add(
+            tr("ctx.trash"),
+            lambda: self._trash_many(targets),
+            enabled=trash_enabled,
+            tip=tr(trash_reason) if trash_reason else None,
         )
-        properties_action.setEnabled(single)
+        menu.addSeparator()
+        add(tr("ctx.properties"), lambda: self._ctx_properties(primary), enabled=single)
         return menu
 
     def _ctx_open(self, transfer: FileTransfer) -> None:
@@ -2783,26 +2852,15 @@ class FileTransferTable(QTableView):
             # (same as a double-click), not by launching the OS file manager.
             self.navigate_to(transfer.filepath)
             return
-        abs_path = self._absolute_path(transfer)
-        try:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(abs_path))
-        except Exception as exc:
-            QMessageBox.warning(
-                self, tr("ctx.error_title"), tr("ctx.error_open").format(error=str(exc))
-            )
+        open_local_path(self, self._absolute_path(transfer))
 
     def _ctx_open_containing(self, transfer: FileTransfer) -> None:
         """Reveal the entry in the OS file manager (its containing folder)."""
         abs_path = self._absolute_path(transfer)
         containing = os.path.dirname(abs_path.rstrip("/"))
-        try:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(containing))
-        except Exception as exc:
-            QMessageBox.warning(
-                self, tr("ctx.error_title"), tr("ctx.error_open").format(error=str(exc))
-            )
+        open_local_path(self, containing)
 
-    def _ctx_open_with(self, transfer: FileTransfer) -> None:
+    def open_with(self, transfer: FileTransfer) -> None:
         """Open the system 'Open With' dialog for the file."""
         abs_path = self._absolute_path(transfer)
         system = platform.system()
@@ -2824,7 +2882,7 @@ class FileTransferTable(QTableView):
                     **no_console_kwargs(),
                 )
             else:
-                QDesktopServices.openUrl(QUrl.fromLocalFile(abs_path))
+                open_local_path(self, abs_path)
         except Exception as exc:
             QMessageBox.warning(
                 self, tr("ctx.error_title"), tr("ctx.error_open_with").format(error=str(exc))
@@ -3271,8 +3329,7 @@ class FileTransferTable(QTableView):
         record of when this device agreed on the path (epoch seconds, 0 = none):
         the row's "last synced" is that value, never a clock read here, so it
         survives a restart and cannot claim a sync the engine does not hold. A
-        status that must not
-        downgrade an in-flight row is ignored: ``preview`` names a dry-run status
+        status that must not downgrade an in-flight row is ignored: ``preview`` names a dry-run status
         (it must never hide the live progress of a transfer a reconnect-triggered
         preview would otherwise override), and any *planned* status
         (``_PLANNED_STATUSES``) is a comparison claim about a transfer that has
@@ -3281,17 +3338,7 @@ class FileTransferTable(QTableView):
         ``IN_FLIGHT_STALE_SECONDS``): then its engine event was lost, so any
         status answer, preview included, is allowed to resolve the frozen row.
         """
-        status_mapping = {
-            "synced": TransferStatus.SYNCED,
-            "to_download": TransferStatus.TO_DOWNLOAD,
-            "to_upload": TransferStatus.TO_UPLOAD,
-            "to_delete": TransferStatus.TO_DELETE,
-            "to_delete_remote": TransferStatus.TO_DELETE,
-            "to_rename": TransferStatus.TO_RENAME,
-            "to_download_blocked": TransferStatus.TO_DOWNLOAD_BLOCKED,
-            "to_upload_blocked": TransferStatus.TO_UPLOAD_BLOCKED,
-        }
-        transfer_status = status_mapping.get(status, TransferStatus.LOCAL)
+        transfer_status, direction = _VERDICTS.get(status, (TransferStatus.LOCAL, DIR_NONE))
 
         # A direction-blocked verdict is diagnostic (never planned): it lives in
         # its own map, shown only behind the "show not applied" view option, and
@@ -3302,17 +3349,6 @@ class FileTransferTable(QTableView):
         ):
             self._store_blocked(filepath, transfer_status, size, mtime, holders, devices)
             return
-
-        if status == "to_download":
-            direction = "↓"
-        elif status == "to_upload":
-            direction = "↑"
-        elif status == "to_delete":
-            direction = "✕"
-        elif status == "to_rename":
-            direction = "⇄"
-        else:
-            direction = "—"
 
         with QMutexLocker(self._transfers_mutex):
             # A path is either synchronised or blocked, never both: a real
@@ -3406,7 +3442,7 @@ class FileTransferTable(QTableView):
             if transfer is None:
                 return
             transfer.status = TransferStatus.DELETED
-            transfer.direction = "✕"
+            transfer.direction = DIR_DELETE
         # A mass deletion marks thousands of rows in one burst; a full rebuild
         # per row would be quadratic, so coalesce through the same debounce the
         # per-file status path uses.
@@ -3469,7 +3505,7 @@ class FileTransferTable(QTableView):
             if new_path in self._transfers:
                 t = self._transfers[new_path]
                 t.status = TransferStatus.SYNCED
-                t.direction = "⇄"
+                t.direction = DIR_RENAME
                 if old_size:
                     t.size = old_size
                 if mtime:
@@ -3481,7 +3517,7 @@ class FileTransferTable(QTableView):
             else:
                 t = FileTransfer(
                     filepath=new_path,
-                    direction="⇄",
+                    direction=DIR_RENAME,
                     size=old_size,
                     status=TransferStatus.SYNCED,
                     mtime=mtime or old_mtime,
@@ -3523,7 +3559,7 @@ class FileTransferTable(QTableView):
                 a compressed upload, payload size for a delta download)
             op: ``download``/``upload`` from the client; empty when unknown
         """
-        direction = "↑" if op == "upload" else "↓"
+        direction = DIR_UP if op == "upload" else DIR_DOWN
         with QMutexLocker(self._transfers_mutex):
             t = self._transfers.get(filepath)
             if t is None:
@@ -3534,7 +3570,7 @@ class FileTransferTable(QTableView):
                 return
             if op:
                 t.direction = direction
-            elif t.direction not in ("↓", "↑"):
+            elif t.direction not in (DIR_DOWN, DIR_UP):
                 # Older clients send no ``op``: fall back to the row's arrow.
                 t.direction = direction
             if t.status not in (TransferStatus.DOWNLOADING, TransferStatus.UPLOADING):

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.config import (
     DEFAULT_BUCKET,
     DEFAULT_DELETION_POLICY,
@@ -32,8 +33,6 @@ from hsync_desktop.config import (
     DEFAULT_START_AT_LOGIN,
     DEFAULT_SYNC_DIRECTION,
     DELETION_POLICIES,
-    SETTINGS_APP,
-    SETTINGS_ORG,
 )
 from hsync_desktop.credential_store_ui import warn_credential_store_unavailable
 from hsync_desktop.crypto import CredentialStoreUnavailable, load_secret
@@ -105,7 +104,7 @@ class SetupWizard(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("wizard.title"))
         self.setModal(True)
-        self._settings = settings or QSettings(SETTINGS_ORG, SETTINGS_APP)
+        self._settings = settings or app_settings()
         # Validators supplied by the window: a folder is owned by exactly one
         # share, and a Direct-mode share name by at most one share.
         self._folder_in_use = folder_in_use

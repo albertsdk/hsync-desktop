@@ -80,7 +80,7 @@ def _patch_store(
         def value(self, key, default=None, _type=None):
             return p2p_enabled if key == "p2p/enabled" else default
 
-    monkeypatch.setattr(mod, "QSettings", lambda *a, **k: _FakeSettings())
+    monkeypatch.setattr(mod, "app_settings", lambda: _FakeSettings())
     monkeypatch.setattr(mod, "is_p2p_enabled", lambda settings=None: p2p_enabled)
     monkeypatch.setattr(mod, "find_hsync_binary", lambda: "/fake/hsync")
     monkeypatch.setattr(mod, "list_rendezvous_trust", lambda binary: list(rendezvouss))
@@ -116,9 +116,9 @@ class TestTrustedKeysDialog:
         )
         dlg = TrustedKeysDialog()
         qtbot.addWidget(dlg)
-        assert dlg._rendezvous_table.rowCount() == 1
-        assert dlg._rendezvous_table.item(0, 0).text() == "rdv.example.net:443"
-        assert dlg._rendezvous_table.item(0, 1).text() == "a" * 64
+        assert dlg._rendezvous.table.rowCount() == 1
+        assert dlg._rendezvous.table.item(0, 0).text() == "rdv.example.net:443"
+        assert dlg._rendezvous.table.item(0, 1).text() == "a" * 64
 
     def test_peer_list_is_populated(self, qtbot, monkeypatch):
         _patch_store(
@@ -172,8 +172,8 @@ class TestTrustedKeysDialog:
         monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
         dlg = TrustedKeysDialog()
         qtbot.addWidget(dlg)
-        dlg._rendezvous_table.selectRow(0)
-        dlg._remove_rendezvous()
+        dlg._rendezvous.table.selectRow(0)
+        dlg._remove_host(dlg._rendezvous)
         assert removed == [("rdv.example.net", 443)]
 
     def test_peer_add_rejects_an_invalid_fingerprint(self, qtbot, monkeypatch):
@@ -211,8 +211,8 @@ class TestServerTrustTab:
         )
         dlg = TrustedKeysDialog()
         qtbot.addWidget(dlg)
-        assert dlg._server_table.rowCount() == 1
-        assert dlg._server_table.item(0, 0).text() == "server.example.com:9753"
+        assert dlg._server.table.rowCount() == 1
+        assert dlg._server.table.item(0, 0).text() == "server.example.com:9753"
 
     def test_remove_server_flow(self, qtbot, monkeypatch):
         _patch_store(
@@ -235,8 +235,8 @@ class TestServerTrustTab:
         monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
         dlg = TrustedKeysDialog()
         qtbot.addWidget(dlg)
-        dlg._server_table.selectRow(0)
-        dlg._remove_server()
+        dlg._server.table.selectRow(0)
+        dlg._remove_host(dlg._server)
         assert removed == [("server.example.com", 9753)]
 
 
@@ -429,7 +429,7 @@ class TestSourceLabel:
         )
         dlg = TrustedKeysDialog()
         qtbot.addWidget(dlg)
-        assert dlg._rendezvous_table.item(0, 2).text() == tr("trusted_keys.source_tofu")
+        assert dlg._rendezvous.table.item(0, 2).text() == tr("trusted_keys.source_tofu")
 
 
 class TestLocalTimeFormatting:
@@ -471,7 +471,7 @@ class TestLocalTimeFormatting:
         )
         dlg = TrustedKeysDialog()
         qtbot.addWidget(dlg)
-        assert dlg._rendezvous_table.item(0, 3).text() == _format_local_time(iso)
+        assert dlg._rendezvous.table.item(0, 3).text() == _format_local_time(iso)
 
 
 class TestDevicesTerminology:

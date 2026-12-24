@@ -3,7 +3,7 @@
 
 """Blocking server reachability probes for the desktop GUI.
 
-Shared by the Settings dialog "Test connection" action, the setup wizard and the
+Shared by the share editor "Test connection" action, the setup wizard and the
 temporary-share reach step. They must interpret a result identically, so the
 HTTP call, the REST paths and the reason codes live here instead of being
 duplicated.
@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import ssl
-import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
@@ -38,7 +37,6 @@ __all__ = [
     "REASON_TRY_LATER",
     "REASON_UNREACHABLE",
     "ServerProbeResult",
-    "certificate_ssl_context",
     "create_server_bucket",
     "fetch_server_certificate",
     "probe_server_bucket",
@@ -70,18 +68,14 @@ class ServerProbeResult:
     """Outcome of a server probe.
 
     ``ok`` is True only on HTTP 200. ``status`` is the HTTP status or ``None``
-    when the request never completed (network/TLS error). ``authenticated`` is
-    True when an API key was exercised (the bucket probe), so the caller can
-    distinguish "reachable but unauthenticated" from "reachable and authorized".
-    ``limit`` carries the server's per-account bucket cap when it refused a
-    creation for that reason; ``retry_after_s`` the server's ``Retry-After``
-    when it asked the caller to wait.
+    when the request never completed (network/TLS error). ``limit`` carries the
+    server's per-account bucket cap when it refused a creation for that reason;
+    ``retry_after_s`` the server's ``Retry-After`` when it asked the caller to
+    wait.
     """
 
     ok: bool
     status: int | None
-    latency_ms: int
-    authenticated: bool
     reason: str = ""
     limit: int | None = None
     retry_after_s: int | None = None
@@ -103,37 +97,19 @@ def fetch_server_certificate(host: str, port: int, timeout: float) -> tuple[str,
     return fingerprint_from_der(der), ssl.DER_cert_to_PEM_cert(der)
 
 
-def certificate_ssl_context(pem: str) -> ssl.SSLContext:
-    """An SSLContext that trusts exactly *pem* as its anchor.
-
-    Used for the authenticated probe of a self-signed or pinned server: the
-    request is only sent when the peer presents that certificate, so the API key
-    never travels over an unverified connection.
-    """
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_REQUIRED
-    context.load_verify_locations(cadata=pem)
-    return context
-
-
 def _probe(
     url: str, api_key: str, ssl_context: ssl.SSLContext, timeout: float
 ) -> ServerProbeResult:
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     request = Request(url, headers=headers, method="GET")
-    started = time.monotonic()
     try:
         with urlopen(request, timeout=timeout, context=ssl_context) as response:
             status = getattr(response, "status", None)
-            latency = int((time.monotonic() - started) * 1000)
-            return ServerProbeResult(status == 200, status, latency, bool(api_key))
+            return ServerProbeResult(status == 200, status)
     except HTTPError as exc:
-        latency = int((time.monotonic() - started) * 1000)
-        return ServerProbeResult(False, exc.code, latency, bool(api_key))
+        return ServerProbeResult(False, exc.code)
     except (URLError, ssl.SSLError, OSError, ValueError):
-        latency = int((time.monotonic() - started) * 1000)
-        return ServerProbeResult(False, None, latency, bool(api_key), REASON_UNREACHABLE)
+        return ServerProbeResult(False, None, REASON_UNREACHABLE)
 
 
 def probe_server_health(
@@ -183,38 +159,30 @@ def create_server_bucket(
     url = f"{base_url.rstrip('/')}{REST_BUCKETS_PREFIX}?bucket={quote(bucket, safe='')}"
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     request = Request(url, headers=headers, method="POST")
-    started = time.monotonic()
     try:
         with urlopen(request, timeout=timeout, context=ssl_context) as response:
             status = getattr(response, "status", None)
-            latency = int((time.monotonic() - started) * 1000)
-            return ServerProbeResult(status in (200, 201), status, latency, bool(api_key))
+            return ServerProbeResult(status in (200, 201), status)
     except HTTPError as exc:
-        latency = int((time.monotonic() - started) * 1000)
         if exc.code == 409:
             if _json_body(exc).get("reason") == _BUCKET_UNAVAILABLE:
-                return ServerProbeResult(False, 409, latency, bool(api_key), REASON_NAME_TAKEN)
-            return ServerProbeResult(True, 409, latency, bool(api_key))
+                return ServerProbeResult(False, 409, REASON_NAME_TAKEN)
+            return ServerProbeResult(True, 409)
         if exc.code == 429:
             return ServerProbeResult(
                 False,
                 429,
-                latency,
-                bool(api_key),
                 REASON_TRY_LATER,
                 retry_after_s=_retry_after_s(exc),
             )
         if exc.code == 403:
             limit = _quota_limit(exc)
             if limit is not None:
-                return ServerProbeResult(
-                    False, 403, latency, bool(api_key), REASON_QUOTA, limit=limit
-                )
-            return ServerProbeResult(False, 403, latency, bool(api_key), REASON_UNAUTHORIZED)
-        return ServerProbeResult(False, exc.code, latency, bool(api_key))
+                return ServerProbeResult(False, 403, REASON_QUOTA, limit=limit)
+            return ServerProbeResult(False, 403, REASON_UNAUTHORIZED)
+        return ServerProbeResult(False, exc.code)
     except (URLError, ssl.SSLError, OSError, ValueError):
-        latency = int((time.monotonic() - started) * 1000)
-        return ServerProbeResult(False, None, latency, bool(api_key), REASON_UNREACHABLE)
+        return ServerProbeResult(False, None, REASON_UNREACHABLE)
 
 
 def _quota_limit(exc: HTTPError) -> int | None:
@@ -276,7 +244,7 @@ def probe_server_bucket_access(
     (404 — the bucket does not exist **or** the account is not a member; the
     server deliberately does not tell the two apart).
 
-    Shared by the wizard's Test connection and the Settings dialog's
+    Shared by the wizard's Test connection and the share editor's
     bucket-change check so both read a server answer identically.
     """
     health = probe_server_health(base_url, ssl_context=ssl_context, timeout=timeout)

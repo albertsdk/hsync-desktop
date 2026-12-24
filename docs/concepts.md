@@ -5,10 +5,12 @@ page that goes deeper.
 
 ## Share
 
-A **share** is one folder kept in sync, under a name — the folder name on an
-HSYNC server, or the name devices use in Direct mode. Devices that must see the
-same content use the **same share name**. The folder on *this* computer can be
-somewhere else: that location is the **Local folder** (**Settings → Sync**).
+A **share** is one folder kept in sync, under an identifier, the **Share ID** —
+the folder name on an HSYNC server, or the name devices use in Direct mode.
+Devices that must see the same content use the **same Share ID**. The **share
+label** is the name this device shows in its share list; it is local and can
+differ on every device. The folder on *this* computer can be somewhere else:
+that location is the **Local folder** (**Shares → Sync**).
 
 ## Connection mode
 
@@ -27,7 +29,7 @@ group" set. The group name is not a secret — the shared password is.
 In Direct mode one device serves the files to the others: the **primary**. The
 others are **secondary**. **Prefer primary role** asks for that role and
 **Never become primary** removes the device from the election (both are advanced
-options: turn on **Show advanced options** under the Settings page list). The role
+options: turn on **Show advanced options** in the Shares window). The role
 appears in the status bar's **Details ▾** popover once it is decided. The log
 still calls this role "master".
 
@@ -42,7 +44,7 @@ networks find each other. It never carries or stores your files. Without one,
 the app finds devices on the local network.
 
 A protected search server only lets in devices that know the group's key: the
-**Shared password** in **Settings → Connection** (Direct mode). See
+**Shared password** in **Shares → Connection** (Direct mode). See
 [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
 
 ## Trust and fingerprints
@@ -64,7 +66,7 @@ other is kept next to it as `_conflicted_copy_`, so nothing is lost. See
 For each folder, outside the synced directory, the app keeps a small database
 used to merge changes and track deletions. When it becomes inconsistent the
 folder keeps re-syncing or reports phantom conflicts; see
-[Reset the sync state](reset-sync-state.md).
+[Reset the sync history](reset-sync-state.md).
 
 ## Simulation mode
 

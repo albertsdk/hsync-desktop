@@ -19,9 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from time import time
 
-from PySide6.QtCore import QSettings
-
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.date_format import format_datetime
 from hsync_desktop.i18n import tr
 
@@ -153,7 +151,7 @@ def to_display(stamp: SyncStamp, now: float | None = None) -> tuple[str, str]:
 
 def save_stamp(stamp: SyncStamp, share: str) -> None:
     """Persist *stamp* for *share*, so the claim survives a restart."""
-    settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    settings = app_settings()
     settings.setValue(_KEY_SHARE, share)
     settings.setValue(_KEY, stamp.last_success_at)
     settings.setValue(_KEY_ATTEMPT, stamp.last_attempt_at)
@@ -190,7 +188,7 @@ def _stored_int(value: object) -> int:
 
 def load_stamp(share: str) -> SyncStamp:
     """Read the stamp recorded for *share* (empty when the share is different)."""
-    settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    settings = app_settings()
     if str(settings.value(_KEY_SHARE, "", str)) != share:
         return SyncStamp()
     return SyncStamp(

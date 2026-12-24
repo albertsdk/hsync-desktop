@@ -5,8 +5,8 @@
 
 The desktop shells out to ``hsync`` and cannot import the client package, so
 both sides read ``hsync_common.defaults``. These assertions fail as soon as a
-value is written back as a literal in ``config.py`` — the copy that used to
-drift from the engine.
+value is written back as a literal in ``config.py``, a copy that would drift
+from the engine.
 """
 
 from __future__ import annotations
@@ -68,10 +68,8 @@ class TestSharedDefaultsAreAliases:
 
     def test_validation_bounds_are_the_shared_ones(self):
         """The GUI clamps to the same ranges the CLI validates against."""
-        assert config.RETRY_DELAY_MIN is defaults.RECONNECT_DELAY_MIN
         assert config.RETRY_DELAY_MAX is defaults.RECONNECT_DELAY_MAX
         assert config.STABILITY_DELAY_MAX is defaults.STABILITY_DELAY_MAX
-        assert config.MAX_WAIT_MIN is defaults.MAX_WAIT_TIMEOUT_MIN
         assert config.MAX_WAIT_MAX is defaults.MAX_WAIT_TIMEOUT_MAX
         assert config.RESYNC_MAX is defaults.RESYNC_MAX
         # The GUI bounds are the byte SSOT expressed in whole MB.
@@ -87,15 +85,16 @@ class TestUiResourceDefaults:
     _TIMING_SPINBOXES = {
         "maxWait": (config.GUI_MAX_WAIT_MIN, defaults.MAX_WAIT_TIMEOUT_MAX),
         "retryDelay": (config.GUI_RETRY_DELAY_MIN, defaults.RECONNECT_DELAY_MAX),
-        "stabilityDelay": (0, defaults.STABILITY_DELAY_MAX),
+        "stabilityDelay": (config.STABILITY_DELAY_AUTO, defaults.STABILITY_DELAY_MAX),
+        "rendezvousTimeout": (config.RENDEZVOUS_TIMEOUT_MIN, config.RENDEZVOUS_TIMEOUT_MAX),
     }
 
     def _spinbox(self, name: str) -> ET.Element:
-        ui = Path(hsync_desktop.__file__).parent / "ui" / "settings_dialog.ui"
+        ui = Path(hsync_desktop.__file__).parent / "ui" / "share_editor.ui"
         for widget in ET.parse(ui).iter("widget"):
             if widget.get("name") == name:
                 return widget
-        raise AssertionError(f"{name} widget not found in settings_dialog.ui")
+        raise AssertionError(f"{name} widget not found in share_editor.ui")
 
     def _number(self, widget: ET.Element, prop: str) -> int:
         node = widget.find(f"./property[@name='{prop}']/number")

@@ -19,17 +19,17 @@ from PySide6.QtGui import QDesktopServices
 
 _GITHUB_ORG_PATH = "/albertsdk/hsync-"
 
-# One contextual entry point per Settings tab. Each page mirrors its tab (same
-# groups, same order), so a link inside every group would repeat one destination
-# and add a row per group. Ordered like the tabs
+# One contextual entry point per share-editor tab. Each page mirrors its tab
+# (same groups, same order), so a link inside every group would repeat one
+# destination and add a row per group. Ordered like the tabs
 # (``hsync_desktop/settings/tab_indices.py``): the F1 action indexes this tuple
 # with the current tab.
 SETTINGS_SYNC_GUIDE = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/settings-sync.md"
 SETTINGS_CONNECTION_GUIDE = (
     "https://github.com/albertsdk/hsync-desktop/blob/main/docs/settings-connection.md"
 )
-SETTINGS_GENERAL_GUIDE = (
-    "https://github.com/albertsdk/hsync-desktop/blob/main/docs/settings-general.md"
+SETTINGS_DELETED_FILES_GUIDE = (
+    "https://github.com/albertsdk/hsync-desktop/blob/main/docs/settings-deleted-files.md"
 )
 SETTINGS_ADVANCED_GUIDE = (
     "https://github.com/albertsdk/hsync-desktop/blob/main/docs/settings-advanced.md"
@@ -37,8 +37,18 @@ SETTINGS_ADVANCED_GUIDE = (
 SETTINGS_TAB_GUIDES = (
     SETTINGS_SYNC_GUIDE,
     SETTINGS_CONNECTION_GUIDE,
-    SETTINGS_GENERAL_GUIDE,
+    SETTINGS_DELETED_FILES_GUIDE,
     SETTINGS_ADVANCED_GUIDE,
+)
+# The Preferences window: one page documents it, one section per sidebar page,
+# ordered like ``hsync_desktop/preferences/dialog.py`` (General, Notifications,
+# Network, Advanced).
+PREFERENCES_GUIDE = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/preferences.md"
+PREFERENCES_GUIDES = (
+    f"{PREFERENCES_GUIDE}#general",
+    f"{PREFERENCES_GUIDE}#notifications",
+    f"{PREFERENCES_GUIDE}#network",
+    f"{PREFERENCES_GUIDE}#advanced",
 )
 CONNECTION_MODES = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/choose-connection.md"
 # Contextual help of the dialogs that own a procedure: one link per window, to
@@ -49,9 +59,7 @@ RESET_SYNC_STATE = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/re
 IGNORE_RULES = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/ignore-rules.md"
 SECRETS = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/secrets.md"
 GROUP_KEY = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/secrets.md#the-search-server-uses-the-same-password"
-BANDWIDTH_LIMITS = (
-    "https://github.com/albertsdk/hsync-desktop/blob/main/docs/settings-advanced.md#network"
-)
+BANDWIDTH_LIMITS = PREFERENCES_GUIDES[2]
 COMPARE_PREVIEW = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/sync-basics.md#compare"
 SHARES = "https://github.com/albertsdk/hsync-desktop/blob/main/docs/shares.md"
 # Linked from every persistent warning banner as the generic symptom guide
@@ -110,6 +118,8 @@ __all__ = [
     "GROUP_KEY",
     "IGNORE_RULES",
     "LATEST_RELEASE",
+    "PREFERENCES_GUIDE",
+    "PREFERENCES_GUIDES",
     "RELEASES",
     "RELEASES_DOWNLOAD_PREFIX",
     "RELEASES_TAG_PREFIX",
@@ -117,7 +127,7 @@ __all__ = [
     "SECRETS",
     "SETTINGS_ADVANCED_GUIDE",
     "SETTINGS_CONNECTION_GUIDE",
-    "SETTINGS_GENERAL_GUIDE",
+    "SETTINGS_DELETED_FILES_GUIDE",
     "SETTINGS_SYNC_GUIDE",
     "SETTINGS_TAB_GUIDES",
     "SHARES",

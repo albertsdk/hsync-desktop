@@ -1,7 +1,7 @@
 # HSYNC Desktop — Setup wizard
 
 Guided, re-runnable configuration assistant (desktop-only). It configures a
-**subset** of QSettings from four use-case choices; the Settings dialog stays the
+**subset** of QSettings from four use-case choices; the Shares window stays the
 full reference and the only place for advanced options.
 
 ## Map

@@ -26,14 +26,14 @@ from hsync_desktop.widgets.forms import add_row
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
 
 if TYPE_CHECKING:
-    from hsync_desktop.settings.dialog import SettingsDialog
+    from hsync_desktop.settings.share_editor import ShareEditor
 
 
-def add_advanced_row(dlg: SettingsDialog, form: QFormLayout, label: QLabel, field: QWidget) -> None:
+def add_advanced_row(dlg: ShareEditor, form: QFormLayout, label: QLabel, field: QWidget) -> None:
     """Add a form row revealed only while the advanced options are shown.
 
     The row is a normal form row (label + field); it is registered on the dialog
-    so ``SettingsDialog._apply_advanced_visibility`` can hide/show the pair in
+    so ``ShareEditor._apply_advanced_visibility`` can hide/show the pair in
     place, inside the group it belongs to, instead of a separate "advanced" box.
     """
     add_row(form, label, field)
@@ -78,6 +78,32 @@ def _set_field_tooltip(widget: QWidget, text: str) -> None:
 def _maybe_tip(widget: QWidget, key: str, enabled: bool) -> None:
     """Set tooltip on *widget* (and its paired label) from *key* when *enabled*."""
     _set_field_tooltip(widget, tr(key) if enabled else "")
+
+
+def apply_capability_gate(
+    widget: QWidget,
+    label: QLabel | None,
+    unsupported_widgets: set[QWidget],
+    unsupported_labels: set[QLabel] | None = None,
+) -> None:
+    """Disable a control the engine binary cannot honour and say why.
+
+    The widget (and its label) are recorded so later enable-state refreshes and
+    tooltip passes keep honouring the gate (``refresh_capability_tooltips``).
+    """
+    unsupported_widgets.add(widget)
+    widget.setEnabled(False)
+    if label is not None:
+        if unsupported_labels is not None:
+            unsupported_labels.add(label)
+        label.setEnabled(False)
+    _set_field_tooltip(widget, tr("tip.capability_unsupported"))
+
+
+def refresh_capability_tooltips(unsupported_widgets: set[QWidget]) -> None:
+    """Re-apply the "unsupported" tooltip after a pass that cleared the tooltips."""
+    for widget in unsupported_widgets:
+        _set_field_tooltip(widget, tr("tip.capability_unsupported"))
 
 
 class _ActionRow(QWidget):
@@ -146,6 +172,14 @@ class _ActionRow(QWidget):
         hint = super().sizeHint()
         return QSize(max(hint.width(), self._row_width()), hint.height())
 
+    def minimumSizeHint(self) -> QSize:
+        # ``QPushButton.minimumSizeHint()`` can be a pixel shorter than its
+        # size hint; the layout would then give the row that shorter height and
+        # squeeze the buttons. The row's minimum height is the height of the
+        # buttons it holds, in whichever direction they are laid out.
+        hint = super().minimumSizeHint()
+        return QSize(hint.width(), max(hint.height(), self.sizeHint().height()))
+
     def _apply_direction(self) -> None:
         stacked = self._needs_stack()
         direction = (
@@ -153,6 +187,11 @@ class _ActionRow(QWidget):
         )
         if self._box.direction() != direction:
             self._box.setDirection(direction)
+            # The flip lands inside the parent form's own layout pass (the row
+            # resizes while the form places it), so the buttons must be laid
+            # out here: waiting for the next pass leaves them with the other
+            # direction's geometry and clips both labels.
+            self._box.activate()
             self.updateGeometry()
         # Horizontal: the leading stretch holds the pair against the content's
         # trailing edge. Stacked: drop it so the pair stays top-aligned.

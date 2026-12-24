@@ -209,12 +209,13 @@ class NotificationManager:
             batch.clear()
             return
         now = self._now()
-        if self._last_sync_notification_at is not None:
-            if now - self._last_sync_notification_at < SYNC_NOTIFY_MIN_INTERVAL_S:
-                # Too soon: keep accumulating instead of stacking a second
-                # summary on the first.
-                self._arm_flush()
-                return
+        if (
+            self._last_sync_notification_at is not None
+            and now - self._last_sync_notification_at < SYNC_NOTIFY_MIN_INTERVAL_S
+        ):
+            # Too soon: keep accumulating instead of stacking a second summary.
+            self._arm_flush()
+            return
         name = batch.lone_download
         if name is not None:
             self.download_complete(name)

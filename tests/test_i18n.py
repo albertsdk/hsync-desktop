@@ -6,6 +6,7 @@
 import pytest
 from PySide6.QtWidgets import QDialogButtonBox
 
+import hsync_desktop.config as config
 import hsync_desktop.i18n as i18n
 
 
@@ -31,10 +32,10 @@ class TestConstants:
     """Test module constants."""
 
     def test_settings_org(self):
-        assert i18n.SETTINGS_ORG == "HSYNC"
+        assert config.SETTINGS_ORG == "HSYNC"
 
     def test_settings_app(self):
-        assert i18n.SETTINGS_APP == "HSYNCDesktop"
+        assert config.SETTINGS_APP == "HSYNCDesktop"
 
     def test_language_codes(self):
         assert i18n.P2PG_EN == "en"
@@ -299,10 +300,10 @@ class TestSettingsSandbox:
         """An app module nobody patched in this test opens the sandbox store."""
         import os
 
-        from hsync_desktop.main_window import start
+        from hsync_desktop.app_settings import app_settings
         from tests.conftest import _SETTINGS_SANDBOX
 
-        store = start.QSettings(start.SETTINGS_ORG, start.SETTINGS_APP)
+        store = app_settings()
 
         # ``normcase`` folds the separators and the case Windows tolerates, and
         # unlike ``realpath`` it never touches the filesystem: the store file is
@@ -548,7 +549,7 @@ class TestAutoLanguage:
             def contains(self, key):
                 return key in data
 
-        monkeypatch.setattr(i18n, "QSettings", lambda *a, **k: _S())
+        monkeypatch.setattr(i18n, "app_settings", lambda *a, **k: _S())
         return data
 
     @staticmethod
@@ -729,3 +730,13 @@ class TestOptionalLabel:
     def test_japanese_uses_full_width_brackets_without_a_space(self, monkeypatch):
         monkeypatch.setattr(i18n, "_current_lang", i18n.P2PG_JA)
         assert i18n.optional_label("settings.p2p_key") == "共有パスワード（任意）"
+
+
+class TestTrf:
+    def test_fills_named_placeholders(self):
+        i18n.set_language("en")
+        assert i18n.trf("ctx.error_open", error="boom") == "Cannot open file: boom"
+
+    def test_ignores_fields_the_text_does_not_use(self):
+        i18n.set_language("en")
+        assert i18n.trf("ctx.error_title", unused="x") == i18n.tr("ctx.error_title")

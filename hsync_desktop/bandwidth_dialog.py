@@ -4,9 +4,10 @@
 """
 Bandwidth settings dialog for HSYNC Desktop.
 
-Configures the upload and download speed limits. Uses the same 0 = unlimited
-strategy as the Advanced tab's Network section, so both entry points share one
-set of values (`sync/bandwidth_upload` / `sync/bandwidth_download`).
+Configures the device's upload and download speed limits. Uses the same
+0 = unlimited strategy as Preferences → Network, and both entry points read and
+write through ``settings/cli_args.py::get_bandwidth_limits`` /
+``save_bandwidth_limits``.
 """
 
 from __future__ import annotations

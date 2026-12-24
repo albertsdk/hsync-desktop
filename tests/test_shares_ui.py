@@ -132,9 +132,14 @@ class TestCreateRenameDelete:
         window._share_store._s.setValue("sync/direction", "upload-only")
         window._share_store.snapshot_active()
 
-        assert window._create_share("Backup casa", str(tmp_path / "backup"))
+        active = window._share_store.active_id()
+        created: list[str] = []
 
-        share = window._share_store.active()
+        assert window._create_share("Backup casa", str(tmp_path / "backup"), on_done=created.append)
+
+        # The active share stays as it is: creating is not switching.
+        assert window._share_store.active_id() == active
+        share = window._share_store.get(created[0])
         assert share.name == "Backup casa"
         assert share.values["sync/bucket"] == "backup-casa"
         assert share.values["path/local"] == str(tmp_path / "backup")
@@ -283,7 +288,7 @@ class TestManageDialog:
         qtbot.addWidget(dialog)
 
         names = [dialog._list.item(i).text() for i in range(dialog._list.count())]
-        assert names == ["Beta", "team"]
+        assert names == ["Beta", "✓ team"]
 
     def test_current_row_follows_the_active_share(self, window, tmp_path, qtbot):
         """Qt makes row 0 current on focus: the highlight and the action must agree."""
@@ -294,6 +299,7 @@ class TestManageDialog:
         dialog = self._dialog(window, qtbot)
 
         assert dialog._list.item(0).text() == "alberto"
+        assert dialog._list.item(1).text() == "✓ barbara"
         assert dialog._current_id() == barbara.id
         assert dialog._current_name() == "barbara"
 
@@ -400,33 +406,53 @@ class TestReviewFixes:
         assert window._share_store.active_id() == beta.id
         assert shown == []
 
-    def test_create_declined_stop_creates_nothing(self, window, tmp_path, monkeypatch):
-        _configure(window, tmp_path, bucket="team")
-        before = len(window._share_store.shares())
-        monkeypatch.setattr("hsync_desktop.main_window.shares.confirm", lambda *a, **k: False)
-
-        with _running(monkeypatch):
-            assert window._create_share("Beta", str(tmp_path / "beta")) is False
-
-        assert len(window._share_store.shares()) == before
-
-    def test_delete_non_active_with_clear_state_requires_stopping(
+    def test_create_while_syncing_asks_nothing_and_keeps_the_run(
         self, window, tmp_path, monkeypatch
     ):
         _configure(window, tmp_path, bucket="team")
+        active = window._share_store.active_id()
+        asked: list[bool] = []
+        monkeypatch.setattr(
+            "hsync_desktop.main_window.shares.confirm", lambda *a, **k: asked.append(True)
+        )
+
+        with _running(monkeypatch):
+            assert window._create_share("Beta", str(tmp_path / "beta")) is True
+
+        assert asked == []
+        assert window._share_store.active_id() == active
+        assert any(share.name == "Beta" for share in window._share_store.shares())
+
+    def test_delete_non_active_with_clear_state_keeps_the_run(self, window, tmp_path, monkeypatch):
+        """Another share's folder is never the one syncing: no stop is needed."""
+        _configure(window, tmp_path, bucket="team")
         beta = _add_share(window, "Beta", tmp_path / "beta")
         reset: list[str] = []
+        asked: list[bool] = []
         monkeypatch.setattr(window, "_reset_sync_state", lambda folder: reset.append(folder))
+        monkeypatch.setattr(
+            "hsync_desktop.main_window.shares.confirm", lambda *a, **k: asked.append(True)
+        )
+
+        with _running(monkeypatch):
+            assert window._delete_share(beta.id, True) is True
+
+        assert asked == []
+        assert reset == [str(tmp_path / "beta")]
+        assert window._share_store.get(beta.id) is None
+
+    def test_deleting_the_active_share_while_syncing_asks_to_stop(
+        self, window, tmp_path, monkeypatch
+    ):
+        _configure(window, tmp_path, bucket="team")
+        _add_share(window, "Beta", tmp_path / "beta")
+        active = window._share_store.active_id()
         monkeypatch.setattr("hsync_desktop.main_window.shares.confirm", lambda *a, **k: False)
 
         with _running(monkeypatch):
-            assert window._delete_share(beta.id, True) is False
-            assert window._share_store.get(beta.id) is not None
+            assert window._delete_share(active, False) is False
 
-            monkeypatch.setattr("hsync_desktop.main_window.shares.confirm", lambda *a, **k: True)
-            assert window._delete_share(beta.id, True) is True
-
-        assert reset == [str(tmp_path / "beta")]
+        assert window._share_store.get(active) is not None
 
     def test_the_state_reset_runs_while_the_share_still_exists(self, window, tmp_path, monkeypatch):
         """A failed reset must leave the share in place so it can be retried."""
@@ -478,9 +504,12 @@ class TestSelectorChrome:
 
 
 class TestManageDialogChrome:
-    """The manager dialog labels its actions with app icons, not Qt's defaults."""
+    """The Shares window labels its actions with app icons, not Qt's defaults."""
 
-    def test_the_action_buttons_carry_icons_and_no_ellipsis(self, window, tmp_path, qtbot):
+    def test_the_action_buttons_carry_icons_and_an_ellipsis_when_they_prompt(
+        self, window, tmp_path, qtbot
+    ):
+        """New, Duplicate and Rename open a prompt; Delete only confirms."""
         from hsync_desktop.shares.dialog import SharesDialog
 
         _configure(window, tmp_path, bucket="team")
@@ -488,17 +517,20 @@ class TestManageDialogChrome:
         qtbot.addWidget(dialog)
 
         expected = {
-            dialog._btn_new: tr("shares.manage.new"),
-            dialog._btn_duplicate: tr("shares.manage.duplicate"),
-            dialog._btn_rename: tr("shares.manage.rename"),
-            dialog._btn_delete: tr("shares.manage.delete"),
+            dialog._btn_new: tr("shares.action.new"),
+            dialog._btn_duplicate: tr("shares.action.duplicate"),
+            dialog._btn_rename: tr("shares.action.rename"),
         }
         for button, label in expected.items():
             assert button.text() == label
-            assert "…" not in button.text()
+            assert button.text().endswith("…")
             assert not button.icon().isNull()
+        assert dialog._btn_delete.text() == tr("shares.manage.delete")
+        assert "…" not in dialog._btn_delete.text()
+        assert not dialog._btn_delete.icon().isNull()
 
-    def test_close_is_localized_and_iconed(self, window, tmp_path, qtbot):
+    def test_the_window_has_no_commit_or_close_button(self, window, tmp_path, qtbot):
+        """Every change is stored as made: the window closes from its title bar."""
         from PySide6.QtWidgets import QDialogButtonBox
 
         from hsync_desktop.shares.dialog import SharesDialog
@@ -507,13 +539,7 @@ class TestManageDialogChrome:
         dialog = SharesDialog(window, window)
         qtbot.addWidget(dialog)
 
-        box = dialog.findChild(QDialogButtonBox)
-        assert box is not None
-        buttons = box.buttons()
-        assert len(buttons) == 1
-        assert buttons[0].text() == tr("action.close")
-        assert not buttons[0].icon().isNull()
-        assert box.button(QDialogButtonBox.StandardButton.Close) is None
+        assert dialog.findChildren(QDialogButtonBox) == []
 
 
 class TestServerShareCreation:
@@ -527,7 +553,12 @@ class TestServerShareCreation:
     def _server_mode(self, window, settings) -> None:
         settings.setValue("p2p/enabled", False)
         settings.setValue("connection/server_url", "https://host")
-        store_secret("connection/api_key", "key", settings=settings)
+        store_secret(
+            "connection/api_key",
+            "key",
+            settings=settings,
+            account=window._share_store.secret_account("connection/api_key"),
+        )
         window._share_store.sync_from_flat()
 
     def test_the_record_waits_for_the_server(self, window, settings, tmp_path, monkeypatch):
@@ -537,7 +568,7 @@ class TestServerShareCreation:
         monkeypatch.setattr(
             window, "_start_share_probe", lambda *, provision: checked.append(provision)
         )
-        created: list[bool] = []
+        created: list[str] = []
 
         accepted = window._create_share("Beta", str(tmp_path / "beta"), on_done=created.append)
 
@@ -548,8 +579,8 @@ class TestServerShareCreation:
 
         window._on_share_access_outcome(ProbeOutcome(True, 200))
 
-        assert created == [True]
-        assert any(share.name == "Beta" for share in window._share_store.shares())
+        beta = next(share for share in window._share_store.shares() if share.name == "Beta")
+        assert created == [beta.id]
 
     def test_a_missing_bucket_offers_to_create_it(self, window, settings, tmp_path, monkeypatch):
         _configure(window, tmp_path)
@@ -573,13 +604,13 @@ class TestServerShareCreation:
             "hsync_desktop.main_window.shares.show_warning",
             lambda _parent, *, title, text: warned.append(text),
         )
-        created: list[bool] = []
+        created: list[str] = []
 
         window._create_share("Beta", str(tmp_path / "beta"), on_done=created.append)
         window._on_share_access_outcome(ProbeOutcome(False, 401, reason="unauthorized"))
 
         assert warned == [probe_reason_text("unauthorized")]
-        assert created == [False]
+        assert created == [""]
         assert all(share.name != "Beta" for share in window._share_store.shares())
 
 
@@ -606,10 +637,10 @@ class TestTheBusyState:
         assert dlg._btn_new.text() == tr("common.checking")
         assert deferred  # the host kept the continuation for the outcome
 
-        dlg._after_creation(True)
+        dlg._after_creation("")
 
         assert dlg._btn_new.isEnabled() is True
-        assert dlg._btn_new.text() == tr("shares.manage.new")
+        assert dlg._btn_new.text() == tr("shares.action.new")
 
     def test_a_refused_creation_releases_the_actions(self, qtbot, window, monkeypatch):
         from hsync_desktop.shares.dialog import SharesDialog
@@ -622,4 +653,4 @@ class TestTheBusyState:
         dlg._on_new()
 
         assert dlg._btn_new.isEnabled() is True
-        assert dlg._btn_new.text() == tr("shares.manage.new")
+        assert dlg._btn_new.text() == tr("shares.action.new")

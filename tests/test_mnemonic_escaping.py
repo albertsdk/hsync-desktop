@@ -4,8 +4,8 @@
 """Literal ampersands in widgets that parse ``&`` as a mnemonic.
 
 ``QGroupBox``, ``QAbstractButton`` and the tab bar underline the character after
-an ampersand, so a translated "Share & Path" used to render as "Share_Path" (the
-space was underlined). Every locale is scanned, so a new translation cannot
+an ampersand, so an unescaped "Share & Path" renders as "Share_Path" (the
+space is underlined). Every locale is scanned, so a new translation cannot
 reintroduce the artefact.
 """
 
@@ -17,8 +17,8 @@ from PySide6.QtWidgets import QAbstractButton, QGroupBox
 from hsync_desktop import i18n
 from hsync_desktop.i18n import SUPPORTED_LANGUAGES
 from hsync_desktop.settings.credential_dialogs import ApiKeyDialog, P2PKeyDialog
-from hsync_desktop.settings.dialog import SettingsDialog
 from hsync_desktop.widgets.text import escape_mnemonics
+from tests._helpers import make_share_editor
 
 
 def has_unescaped_ampersand(text: str) -> bool:
@@ -73,7 +73,7 @@ class TestSettingsWidgets:
     """No mnemonic-aware widget in the dialog renders a bare ``&``."""
 
     def test_group_titles_are_escaped(self, language, qtbot):
-        dialog = SettingsDialog()
+        dialog = make_share_editor(qtbot)
         qtbot.addWidget(dialog)
         titles = [group.title() for group in dialog.findChildren(QGroupBox)]
         assert titles
@@ -81,7 +81,7 @@ class TestSettingsWidgets:
             assert not has_unescaped_ampersand(title), f"{language}: {title!r}"
 
     def test_button_texts_are_escaped(self, language, qtbot):
-        dialog = SettingsDialog()
+        dialog = make_share_editor(qtbot)
         qtbot.addWidget(dialog)
         buttons = [button.text() for button in dialog.findChildren(QAbstractButton)]
         assert buttons
@@ -89,31 +89,31 @@ class TestSettingsWidgets:
             assert not has_unescaped_ampersand(text), f"{language}: {text!r}"
 
     def test_tab_titles_are_escaped(self, language, qtbot):
-        dialog = SettingsDialog()
+        dialog = make_share_editor(qtbot)
         qtbot.addWidget(dialog)
         for index in range(dialog._tabs.count()):
             assert not has_unescaped_ampersand(dialog._tabs.tabText(index)), language
 
 
-class TestKnownProseTitles:
-    """The two locales whose prose uses a real ampersand show it verbatim."""
+class TestProseTitles:
+    """A translation whose prose uses a real ampersand shows it verbatim."""
 
     @pytest.mark.parametrize(
-        ("code", "attribute", "expected"),
+        ("key", "attribute"),
         [
-            ("en", "_grp_path", "Share && path"),
-            ("en", "_grp_timing", "Timing && intervals"),
-            ("en", "_grp_p2p_role", "Role && security"),
-            ("de", "_grp_timing", "Zeiten && Intervalle"),
+            ("settings.group.path_bucket", "_grp_path"),
+            ("settings.group.timing", "_grp_timing"),
+            ("settings.group.p2p_role", "_grp_p2p_role"),
         ],
     )
-    def test_ampersand_is_displayed(self, qtbot, code, attribute, expected):
+    def test_ampersand_is_displayed(self, qtbot, monkeypatch, key, attribute):
         previous = i18n.get_language()
-        i18n.set_language(code)
+        i18n.set_language("en")
+        monkeypatch.setitem(i18n._translations["en"], key, "Alpha & beta")
         try:
-            dialog = SettingsDialog()
+            dialog = make_share_editor(qtbot)
             qtbot.addWidget(dialog)
-            assert getattr(dialog, attribute).title() == expected
+            assert getattr(dialog, attribute).title() == "Alpha && beta"
         finally:
             i18n.set_language(previous)
 

@@ -11,15 +11,16 @@ Supported languages: English, Italian, German, French, Spanish, Portuguese
 
 from __future__ import annotations
 
+import contextlib
 import locale
 import os
 import weakref
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QLibraryInfo, QLocale, QSettings, QTranslator
+from PySide6.QtCore import QCoreApplication, QLibraryInfo, QLocale, QTranslator
 
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
 
 # Weak references to the callbacks notified when the language changes. A bound
 # method of a QWidget must not keep the Python wrapper alive after Qt destroys
@@ -226,10 +227,8 @@ def _qt_translations_dir() -> Path | None:
     the distro path are fallbacks for a platform that reports none.
     """
     candidates: list[Path] = []
-    try:
+    with contextlib.suppress(Exception):
         candidates.append(Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)))
-    except Exception:
-        pass
     try:
         import PySide6
 
@@ -279,12 +278,9 @@ def init_language() -> None:
     follows the system locale).
     """
     global _current_lang
-    s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+    s = app_settings()
     saved = str(s.value("appearance/language", AUTO_LANGUAGE, str))
-    if saved in SUPPORTED_LANGUAGES:
-        _current_lang = saved
-    else:
-        _current_lang = _detect_system_language()
+    _current_lang = saved if saved in SUPPORTED_LANGUAGES else _detect_system_language()
     _install_qt_translator(_current_lang)
 
 
@@ -299,7 +295,7 @@ def set_language(lang: str) -> None:
     if lang != AUTO_LANGUAGE and lang not in SUPPORTED_LANGUAGES:
         return
     resolved = _detect_system_language() if lang == AUTO_LANGUAGE else lang
-    QSettings(SETTINGS_ORG, SETTINGS_APP).setValue("appearance/language", lang)
+    app_settings().setValue("appearance/language", lang)
     if resolved == _current_lang:
         return
     _current_lang = resolved
@@ -310,10 +306,9 @@ def set_language(lang: str) -> None:
         if callback is None:
             continue
         alive.append(holder)
-        try:
+        # One failing callback must not stop the others.
+        with contextlib.suppress(Exception):
             callback()
-        except Exception:
-            pass  # Don't let one callback break others
     _language_change_callbacks[:] = alive
 
 
@@ -325,9 +320,8 @@ def get_language() -> str:
 def system_language_name() -> str:
     """Endonym of the language the automatic preference resolves to.
 
-    Consumers: the settings language combo
-    (`hsync_desktop/settings/tab_builders.py::setup_language_combo`,
-    `hsync_desktop/settings/tab_translations.py`), so a fresh install reads which
+    Consumer: the Preferences language combo
+    (`hsync_desktop/preferences/dialog.py::PreferencesDialog`), so a fresh install reads which
     language the host asked for instead of an opaque "System default".
     """
     return SUPPORTED_LANGUAGES.get(_detect_system_language(), SUPPORTED_LANGUAGES[P2PG_EN])
@@ -408,6 +402,18 @@ def tr(key: str, count: int | None = None) -> str:
     if text is None:
         return key
     return text if count is None else text.replace("{count}", format_count(count))
+
+
+def trf(key: str, **fields: object) -> str:
+    """:func:`tr` with each ``{name}`` placeholder replaced by ``fields[name]``.
+
+    Plain substitution rather than ``str.format``: a translation may contain
+    other braces, and a placeholder a translator dropped must not raise.
+    """
+    text = tr(key)
+    for name, value in fields.items():
+        text = text.replace(f"{{{name}}}", str(value))
+    return text
 
 
 def locale_for(language: str) -> QLocale:

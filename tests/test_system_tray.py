@@ -10,6 +10,7 @@ from collections.abc import Iterator
 import pytest
 
 from hsync_desktop.i18n import tr
+from hsync_desktop.platform_ui import preferences_entry
 from hsync_desktop.system_tray import SystemTray, tray_is_reachable
 
 
@@ -176,7 +177,8 @@ class TestMenuEntries:
             tr("tray.stop"),
             tr("tray.preview_changes"),
             tr("tray.notifications"),
-            tr("tray.settings"),
+            tr("tray.shares"),
+            tr(preferences_entry().label_key),
             tr("tray.setup_wizard"),
             tr("menu.help.about"),
             tr("tray.quit"),

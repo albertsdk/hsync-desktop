@@ -46,7 +46,7 @@ hsync-common = {path = "../hsync-common", develop = true}
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.1.1"
 pytest-qt = "^4.5.0"
-ruff = "0.17.6"
+ruff = "0.17.8"
 mypy = "^2.3.1"
 pre-commit = "^4.6.2"
 pytest-cov = "^7.1.0"
@@ -101,8 +101,10 @@ select = [
 ignore = [
     # pre-existing
     "E501", "E402", "B904", "B008", "B017",
-    "SIM115", "SIM117", "SIM102", "SIM105", "SIM101", "SIM103", "SIM108", "SIM118",
     # deliberate patterns / opinionated rules
+    # SIM115: process-lifetime handles (a reattached Windows console stdout) and
+    # files a test closes on purpose cannot live in a ``with`` block.
+    "SIM115",
     "ARG002", "EM101", "EM102", "TRY003", "N818",
     "PLC0415", "PLW0603", "PLR2004",
     "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917",

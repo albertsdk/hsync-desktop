@@ -19,6 +19,7 @@ is always inherited — including across the PyInstaller one-file bootloader.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
@@ -37,7 +38,6 @@ from hsync_common.protocol.events import (
     UiEventName,
     parse_event_line,
 )
-from hsync_common.protocol.rdv_tokens import MIN_GROUP_KEY_CHARS
 from PySide6.QtCore import (
     QObject,
     QProcess,
@@ -46,6 +46,7 @@ from PySide6.QtCore import (
     QSocketNotifier,
     QTimer,
     Signal,
+    SignalInstance,
     Slot,
 )
 
@@ -56,7 +57,6 @@ from hsync_desktop.config import (
     DEFAULT_P2P_PEER_SOURCES_MAX,
     DEFAULT_P2P_RENDEZVOUS_TRUST,
     DEFAULT_SERVER_TRUST,
-    normalize_trust_value,
 )
 from hsync_desktop.crypto import load_secret
 from hsync_desktop.engine.cli import find_hsync_binary
@@ -70,7 +70,6 @@ from hsync_desktop.engine.secret_env import (
 from hsync_desktop.engine.transport import (
     API_KEY_FD_OPTION,
     EVENTS_JSON_FD_OPTION,
-    P2P_KEY_FD_OPTION,
     P2P_PASSPHRASE_FD_OPTION,
 )
 from hsync_desktop.i18n import tr
@@ -216,10 +215,8 @@ def _signal_process_tree(pid: int, signum: int) -> None:
     the rest of the tree untouched. Windows is handled by ``_taskkill_tree``.
     """
     for target in (*list_process_descendants(pid), pid):
-        try:
+        with contextlib.suppress(OSError, ValueError):
             os.kill(target, signum)
-        except (OSError, ValueError):
-            pass
 
 
 def _taskkill_tree(pid: int) -> None:
@@ -236,7 +233,7 @@ def _taskkill_tree(pid: int) -> None:
     import subprocess
 
     cmd = ["taskkill", "/PID", str(pid), "/T", "/F"]
-    try:
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(
             cmd,
             capture_output=True,
@@ -244,8 +241,6 @@ def _taskkill_tree(pid: int) -> None:
             timeout=5,
             **no_console_kwargs(),
         )
-    except (OSError, subprocess.SubprocessError):
-        pass
 
 
 def write_secret_pipe(secret: str) -> int:
@@ -257,7 +252,7 @@ def write_secret_pipe(secret: str) -> int:
     parent must close the returned fd after the child has started.
 
     Consumers: ``HsyncEngine.start`` (``API_KEY_FD_OPTION`` /
-    ``P2P_KEY_FD_OPTION``).
+    ``P2P_PASSPHRASE_FD_OPTION``).
     """
     read_fd, write_fd = os.pipe()
     os.set_inheritable(read_fd, True)
@@ -272,10 +267,8 @@ def _close_fd_quietly(fd: int | None) -> None:
     """Close *fd* if set; an already-closed descriptor is not an error here."""
     if fd is None:
         return
-    try:
+    with contextlib.suppress(OSError):
         os.close(fd)
-    except OSError:
-        pass
 
 
 def _forward_secret(
@@ -296,6 +289,9 @@ def _forward_secret(
     pipe_args.extend([option, str(read_fd)])
 
 
+_TRANSFER_ARROWS = {"download": "↓", "upload": "↑"}
+
+
 # ─── Stats dataclass ────────────────────────────────────────────────────────
 
 
@@ -304,17 +300,23 @@ class TransferStats:
     """Cumulative transfer statistics for the current engine session.
 
     ``files_sent`` / ``files_received`` count the *distinct* file paths moved
-    (a repeated or renamed transfer of the same file stays one); the path sets
-    are the source of truth for that count. ``bytes_sent`` / ``bytes_received``
-    sum every completed content transfer, repeats included.
+    (a repeated or renamed transfer of the same file stays one), derived from
+    the path sets. ``bytes_sent`` / ``bytes_received`` sum every completed
+    content transfer, repeats included.
     """
 
-    files_sent: int = 0
-    files_received: int = 0
     bytes_sent: int = 0
     bytes_received: int = 0
     sent_paths: set[str] = field(default_factory=set)
     received_paths: set[str] = field(default_factory=set)
+
+    @property
+    def files_sent(self) -> int:
+        return len(self.sent_paths)
+
+    @property
+    def files_received(self) -> int:
+        return len(self.received_paths)
 
     def record_content(self, op: str, key: str, size: int) -> None:
         """Record one completed content transfer of *key*.
@@ -327,12 +329,10 @@ class TransferStats:
             self.bytes_received += size
             if key:
                 self.received_paths.add(key)
-            self.files_received = len(self.received_paths)
         elif op == "upload":
             self.bytes_sent += size
             if key:
                 self.sent_paths.add(key)
-            self.files_sent = len(self.sent_paths)
 
     def follow_rename(self, src_key: str, dst_key: str) -> None:
         """Move tracked identity from *src_key* to *dst_key* after a rename.
@@ -349,55 +349,11 @@ class TransferStats:
             for old in moved:
                 paths.discard(old)
                 paths.add(dst_key + old[len(src_key) :])
-        self.files_sent = len(self.sent_paths)
-        self.files_received = len(self.received_paths)
 
     def reset(self) -> None:
-        self.files_sent = self.files_received = 0
         self.bytes_sent = self.bytes_received = 0
         self.sent_paths.clear()
         self.received_paths.clear()
-
-
-def p2p_secret_mode(secret: str, stored_mode: str) -> str:
-    """Return the input mode to use for *secret*: ``"passphrase"`` or ``"raw"``.
-
-    A raw group key must reach the client's floor
-    (``hsync_common.protocol.rdv_tokens::MIN_GROUP_KEY_CHARS``, enforced on
-    ``--p2p-key-fd``/``HSYNC_P2P_KEY``), so a secret shorter than that cannot be
-    one: it is a shared password and must travel as ``--p2p-passphrase-fd`` so
-    the client derives the group key from it. Legacy installs that stored a short
-    secret with ``key_mode=raw`` (written before passphrases existed) therefore
-    keep working instead of aborting at startup with the engine's
-    "group key must be at least 32 characters" error.
-
-    A secret that is neither long enough for a raw key nor an acceptable
-    passphrase (``MIN_GROUP_PASSPHRASE_CHARS``, plus the weak-value rules) is
-    still reported by the client, whose message is the actionable one.
-    """
-    if stored_mode == "passphrase":
-        return "passphrase"
-    return "raw" if len(secret) >= MIN_GROUP_KEY_CHARS else "passphrase"
-
-
-def p2p_secret_option(key_mode: str) -> str:
-    """Return the CLI fd flag matching the resolved secret input mode.
-
-    ``passphrase`` sends the user password (the client derives the group key);
-    ``raw`` sends the group key itself. Use
-    :func:`p2p_secret_mode` to resolve the mode from the stored value.
-    """
-    return P2P_PASSPHRASE_FD_OPTION if key_mode == "passphrase" else P2P_KEY_FD_OPTION
-
-
-def p2p_secret_env_var(key_mode: str) -> str:
-    """Return the environment variable matching the resolved secret input mode.
-
-    The Windows transport delivers the p2p secret through the environment
-    instead of an fd; this mirrors :func:`p2p_secret_option` so the two
-    transport mappings stay in lockstep.
-    """
-    return P2P_PASSPHRASE_ENV_VAR if key_mode == "passphrase" else P2P_KEY_ENV_VAR
 
 
 # The client's explicit acknowledgement for a p2p run without a shared
@@ -428,7 +384,7 @@ def apply_settings_env(env: QProcessEnvironment, s: QSettings) -> None:
     # pin itself lives in the shared server known-hosts store.
     env.insert(
         "HSYNC_SERVER_TRUST",
-        normalize_trust_value(str(s.value("connection/server_trust", DEFAULT_SERVER_TRUST, str))),
+        str(s.value("connection/server_trust", DEFAULT_SERVER_TRUST, str)),
     )
     # ADR-0023: SNTP host list for p2p-mode clock correction.
     ntp_hosts = str(s.value("p2p/ntp_hosts", "", str)).strip()
@@ -453,9 +409,7 @@ def apply_settings_env(env: QProcessEnvironment, s: QSettings) -> None:
         # "Manage trusted keys" dialog), not in a GUI-only setting.
         env.insert(
             "HSYNC_RENDEZVOUS_SERVER_TRUST",
-            normalize_trust_value(
-                str(s.value("p2p/rendezvous_server_trust", DEFAULT_P2P_RENDEZVOUS_TRUST, str))
-            ),
+            str(s.value("p2p/rendezvous_server_trust", DEFAULT_P2P_RENDEZVOUS_TRUST, str)),
         )
     # The p2p serving caps are env-only (no CLI flag); the three role switches
     # travel as --no-serve-peer-blocks/--no-fetch-from-peers/
@@ -545,6 +499,9 @@ class HsyncEngine(QObject):
     # ``kill()``: the engine declared the run stopped itself. The window restores
     # its stopped UI and warns instead of staying on "Stopping…" forever.
     stop_timeout = Signal()
+    # ``is_running`` changed: emitted wherever the run state flips (start, the
+    # process end, the stop timeout), so a view can follow it live.
+    running_changed = Signal(bool)
     # The process exited before it reported readiness (exit code, captured
     # stdout/stderr tail). A config error exits *normally* with a non-zero code,
     # so ``process_finished`` alone cannot tell it apart from a clean stop.
@@ -629,6 +586,9 @@ class HsyncEngine(QObject):
         # window from the selected local path (empty in unit tests, where event
         # paths are already treated as keys).
         self.local_root = ""
+        # ``_relative_key`` normalizes ``local_root`` once per value, not once
+        # per event: (raw value, normalized root, normalized root + "/").
+        self._root_norm: tuple[str, str, str] = ("", "", "/")
         # The Time-servers list this run was launched with (empty when none): the
         # settings dialog compares against it to say a change needs a restart.
         self.ntp_hosts_applied = ""
@@ -667,6 +627,12 @@ class HsyncEngine(QObject):
     @property
     def is_running(self) -> bool:
         return self._running
+
+    def _set_running(self, running: bool) -> None:
+        if running == self._running:
+            return
+        self._running = running
+        self.running_changed.emit(running)
 
     @property
     def is_master(self) -> bool:
@@ -726,37 +692,36 @@ class HsyncEngine(QObject):
         """Inject the API/p2p secret through an inherited pipe fd (POSIX) or env.
 
         The secret transport is subcommand-specific: the server reads the API key
-        and the p2p subcommand the p2p key. On POSIX the values travel through an
-        inherited pipe fd (never in argv or the environment); Windows cannot
+        and the p2p subcommand the shared password. On POSIX the values travel
+        through an inherited pipe fd (never in argv or the environment); Windows cannot
         inherit those fds, so the value goes through the environment instead.
         """
-        api_key = load_secret("connection/api_key", settings=settings)
-        if api_key and mode == "server":
-            _forward_secret(
-                api_key,
-                env_var=API_KEY_ENV_VAR,
-                option=API_KEY_FD_OPTION,
-                env=env,
-                pipe_args=pipe_args,
-                pipe_fds=pipe_fds,
-            )
-
-        p2p_key = load_secret("p2p/key", settings=settings)
-        p2p_key_mode = str(settings.value("p2p/key_mode", "raw", str)) or "raw"
-        if p2p_key and mode == "p2p":
-            secret_mode = p2p_secret_mode(p2p_key, p2p_key_mode)
+        if mode == "server":
+            api_key = load_secret("connection/api_key", settings=settings)
+            if api_key:
+                _forward_secret(
+                    api_key,
+                    env_var=API_KEY_ENV_VAR,
+                    option=API_KEY_FD_OPTION,
+                    env=env,
+                    pipe_args=pipe_args,
+                    pipe_fds=pipe_fds,
+                )
+        elif mode == "p2p":
+            p2p_key = load_secret("p2p/key", settings=settings)
+            if not p2p_key:
+                # Keyless P2P: the desktop already confirmed via its own pre-flight
+                # dialog, so acknowledge the posture for the CLI subprocess.
+                pipe_args.append(KEYLESS_P2P_FLAG)
+                return
             _forward_secret(
                 p2p_key,
-                env_var=p2p_secret_env_var(secret_mode),
-                option=p2p_secret_option(secret_mode),
+                env_var=P2P_PASSPHRASE_ENV_VAR,
+                option=P2P_PASSPHRASE_FD_OPTION,
                 env=env,
                 pipe_args=pipe_args,
                 pipe_fds=pipe_fds,
             )
-        elif not p2p_key and mode == "p2p":
-            # Keyless P2P: the desktop already confirmed via its own pre-flight
-            # dialog, so acknowledge the posture for the CLI subprocess.
-            pipe_args.append(KEYLESS_P2P_FLAG)
 
     def start(self, args: list[str], *, profile: EngineLaunchProfile | None = None) -> bool:
         """Start the hsync-client with the given CLI arguments.
@@ -791,7 +756,7 @@ class HsyncEngine(QObject):
         proc.errorOccurred.connect(self._on_error)
 
         # The secret transport is subcommand-specific: the server subcommand
-        # reads the API key and the p2p subcommand the p2p key.
+        # reads the API key and the p2p subcommand the shared password.
         mode = args[0] if args else ""
 
         pipe_fds: list[int] = []
@@ -804,8 +769,8 @@ class HsyncEngine(QObject):
             s = app_settings()
             apply_settings_env(env, s)
             self.ntp_hosts_applied = env.value("HSYNC_NTP_HOSTS", "")
-            # The GUI value wins: never let an exported variable conflict with
-            # the selected mode (the client rejects both forms being set).
+            # The GUI value wins: an exported group key or password must never
+            # reach the client next to it (the client rejects both forms set).
             env.remove(P2P_KEY_ENV_VAR)
             env.remove(P2P_PASSPHRASE_ENV_VAR)
             # See ``_inject_secrets``.
@@ -815,7 +780,7 @@ class HsyncEngine(QObject):
             # variables are sanitized so an exported value cannot alter the
             # session, then only the session's own inputs are inserted.
             env = QProcessEnvironment.systemEnvironment()
-            inherited_keys = env.keys() if hasattr(env, "keys") else []
+            inherited_keys = env.keys()
             for key in inherited_keys:
                 if key.startswith("HSYNC_"):
                     env.remove(key)
@@ -853,7 +818,7 @@ class HsyncEngine(QObject):
         # Build final args with the transport flags at the end.
         args = [*args, *pipe_args]
 
-        env_keys = env.keys() if hasattr(env, "keys") else []
+        env_keys = env.keys()
         self.last_launch = LaunchSnapshot.capture(
             self._binary, args, {key: env.value(key) for key in env_keys}
         )
@@ -881,7 +846,7 @@ class HsyncEngine(QObject):
             self._open_events_channel(events_read_fd)
 
         self._process = proc
-        self._running = True
+        self._set_running(True)
         return True
 
     def request_stop(self) -> None:
@@ -988,7 +953,7 @@ class HsyncEngine(QObject):
         abandoned = self._process
         self._process = None
         self._detach_abandoned_process(abandoned)
-        self._running = False
+        self._set_running(False)
         self._stopping = False
         self._set_status("disconnected")
         self.stop_timeout.emit()
@@ -1012,10 +977,8 @@ class HsyncEngine(QObject):
             signal = getattr(proc, name, None)
             if signal is None:
                 continue
-            try:
+            with contextlib.suppress(RuntimeError, TypeError):
                 signal.disconnect()
-            except (RuntimeError, TypeError):
-                pass
 
     def sync(self) -> None:
         """Send SYNC command to the running process.
@@ -1110,7 +1073,7 @@ class HsyncEngine(QObject):
 
     @Slot(int, QProcess.ExitStatus)
     def _on_finished(self, exit_code: int, exit_status: QProcess.ExitStatus) -> None:
-        self._running = False
+        self._set_running(False)
         self._stop_grace_timer.stop()
         self._stop_safety_timer.stop()
         self._close_events_channel()
@@ -1248,6 +1211,11 @@ class HsyncEngine(QObject):
         non-JSON output (crash tracebacks, pre-logging fatal prints), which must
         not vanish from the panel.
         """
+        if "\n" not in chunk:
+            # No record completes: re-splitting the whole pending buffer would
+            # only hand it back (and grows quadratic with a long partial line).
+            self._events_buf += chunk
+            return
         self._events_buf += chunk
         *lines, self._events_buf = self._events_buf.split("\n")
         for line in lines:
@@ -1320,8 +1288,13 @@ class HsyncEngine(QObject):
     def _on_status_event(self, event: UiEventDict) -> None:
         self._set_status(str(event.get("status", "")))
 
+    @staticmethod
+    def _emit_strs(sig: SignalInstance, event: UiEventDict, *keys: str) -> None:
+        """Emit *sig* with each *keys* value of *event* as a string (missing or null → "")."""
+        sig.emit(*(str(event.get(key) or "") for key in keys))
+
     def _on_activity_event(self, event: UiEventDict) -> None:
-        self.activity_changed.emit(str(event.get("activity", "")))
+        self._emit_strs(self.activity_changed, event, "activity")
 
     def _on_progress_event(self, event: UiEventDict) -> None:
         self.file_progress.emit(
@@ -1437,10 +1410,7 @@ class HsyncEngine(QObject):
         )
 
     def _on_conflict_resolved_event(self, event: UiEventDict) -> None:
-        self.conflict_resolved.emit(
-            str(event.get("file", "")),
-            str(event.get("conflict_copy", "")),
-        )
+        self._emit_strs(self.conflict_resolved, event, "file", "conflict_copy")
 
     def _on_error_event(self, event: UiEventDict) -> None:
         self.error_occurred.emit(
@@ -1471,7 +1441,7 @@ class HsyncEngine(QObject):
         )
 
     def _on_warning_cleared_event(self, event: UiEventDict) -> None:
-        self.warning_cleared.emit(str(event.get("source", "")))
+        self._emit_strs(self.warning_cleared, event, "source")
 
     def _on_sync_paused_event(self, event: UiEventDict) -> None:
         self.sync_paused.emit(
@@ -1482,11 +1452,7 @@ class HsyncEngine(QObject):
         )
 
     def _on_security_rejected_event(self, event: UiEventDict) -> None:
-        self.security_rejected.emit(
-            str(event.get("op", "")),
-            str(event.get("path", "")),
-            str(event.get("message", "")),
-        )
+        self._emit_strs(self.security_rejected, event, "op", "path", "message")
 
     def _on_peers_event(self, event: UiEventDict) -> None:
         connected = int(event.get("connected", 0))
@@ -1503,13 +1469,13 @@ class HsyncEngine(QObject):
             self.master_changed.emit(is_master)
 
     def _on_bucket_event(self, event: UiEventDict) -> None:
-        self.bucket_detected.emit(str(event.get("bucket", "")))
+        self._emit_strs(self.bucket_detected, event, "bucket")
 
     def _on_group_event(self, event: UiEventDict) -> None:
-        self.group_detected.emit(str(event.get("group", "")))
+        self._emit_strs(self.group_detected, event, "group")
 
     def _on_rendezvous_event(self, event: UiEventDict) -> None:
-        self.rendezvous_changed.emit(str(event.get("plan", "")), str(event.get("rendezvous", "")))
+        self._emit_strs(self.rendezvous_changed, event, "plan", "rendezvous")
 
     def _on_session_event(self, event: UiEventDict) -> None:
         self._cid = str(event.get("cid", ""))
@@ -1518,60 +1484,43 @@ class HsyncEngine(QObject):
         self._server_ip = urlparse(str(event.get("url", ""))).hostname or ""
 
     def _on_auth_error_event(self, event: UiEventDict) -> None:
-        self.auth_error_occurred.emit(
-            str(event.get("message", "")),
-            str(event.get("comparison_id") or ""),
-        )
+        self._emit_strs(self.auth_error_occurred, event, "message", "comparison_id")
         self._set_status("error")
 
     def _on_auth_required_event(self, event: UiEventDict) -> None:
-        self.auth_required_occurred.emit(str(event.get("message", "")))
+        self._emit_strs(self.auth_required_occurred, event, "message")
         self._set_status("error")
 
     def _on_path_not_found_event(self, event: UiEventDict) -> None:
-        self.path_not_found.emit(str(event.get("path", "")))
+        self._emit_strs(self.path_not_found, event, "path")
         self._set_status("error")
 
     def _on_master_conflict_event(self, event: UiEventDict) -> None:
-        self.master_conflict.emit(
-            str(event.get("conflict_type", "")),
-            str(event.get("peer_cid", "")),
-            str(event.get("peer_address", "")),
-        )
+        self._emit_strs(self.master_conflict, event, "conflict_type", "peer_cid", "peer_address")
 
     def _on_no_master_event(self, event: UiEventDict) -> None:
         # ``reason`` names the cause the client diagnosed: no other device
         # (``no_peers``) or no device allowed to serve (``no_eligible``). The two
         # need different wording and different advice.
-        self.no_master_warning.emit(str(event.get("message", "")), str(event.get("reason", "")))
+        self._emit_strs(self.no_master_warning, event, "message", "reason")
 
     def _on_no_peers_event(self, event: UiEventDict) -> None:
-        self.no_peers_warning.emit(str(event.get("message", "")))
+        self._emit_strs(self.no_peers_warning, event, "message")
 
     def _on_duplicate_identity_event(self, event: UiEventDict) -> None:
-        self.duplicate_identity.emit(
-            str(event.get("peer_cid", "")),
-            str(event.get("peer_address", "")),
-        )
+        self._emit_strs(self.duplicate_identity, event, "peer_cid", "peer_address")
 
     def _on_pairing_needed_event(self, event: UiEventDict) -> None:
-        self.pairing_needed.emit(
-            str(event.get("scope", "")),
-            str(event.get("peer_cid", "")),
-            str(event.get("peer_address", "")),
-            str(event.get("fingerprint", "")),
-        )
+        self._emit_pairing(self.pairing_needed, event)
 
     def _on_fingerprint_changed_event(self, event: UiEventDict) -> None:
-        self.fingerprint_changed.emit(
-            str(event.get("scope", "")),
-            str(event.get("peer_cid", "")),
-            str(event.get("peer_address", "")),
-            str(event.get("fingerprint", "")),
-        )
+        self._emit_pairing(self.fingerprint_changed, event)
+
+    def _emit_pairing(self, sig: SignalInstance, event: UiEventDict) -> None:
+        self._emit_strs(sig, event, "scope", "peer_cid", "peer_address", "fingerprint")
 
     def _on_temporary_host_ready_event(self, event: UiEventDict) -> None:
-        self.temporary_host_ready.emit(str(event.get("cid", "")), str(event.get("fingerprint", "")))
+        self._emit_strs(self.temporary_host_ready, event, "cid", "fingerprint")
 
     def _on_group_presence_event(self, event: UiEventDict) -> None:
         presence = event.get("presence")
@@ -1593,10 +1542,10 @@ class HsyncEngine(QObject):
             self.status_pass_ended.emit(dict(event))
 
     def _on_sync_plan_start_event(self, event: UiEventDict) -> None:
-        self.sync_plan_started.emit(str(event.get("plan_id") or ""))
+        self._emit_strs(self.sync_plan_started, event, "plan_id")
 
     def _on_sync_plan_end_event(self, event: UiEventDict) -> None:
-        self.sync_plan_ended.emit(str(event.get("plan_id") or ""))
+        self._emit_strs(self.sync_plan_ended, event, "plan_id")
 
     _EVENT_HANDLERS: ClassVar[dict[str, Callable[[HsyncEngine, UiEventDict], None]]] = {
         UiEventName.status: _on_status_event,
@@ -1658,8 +1607,13 @@ class HsyncEngine(QObject):
         which is what unit tests rely on.
         """
         key = path.replace("\\", "/")
-        root = self.local_root.replace("\\", "/").rstrip("/")
-        if root and (key == root or key.startswith(root + "/")):
+        raw_root, root, root_dir = self._root_norm
+        if raw_root != self.local_root:
+            raw_root = self.local_root
+            root = raw_root.replace("\\", "/").rstrip("/")
+            root_dir = root + "/"
+            self._root_norm = (raw_root, root, root_dir)
+        if root and (key == root or key.startswith(root_dir)):
             key = key[len(root) :]
         while key.startswith("./"):
             key = key[2:]
@@ -1672,11 +1626,8 @@ class HsyncEngine(QObject):
         op = str(event.get("op", ""))
         size = int(event.get("size", 0))
         transfer_id = str(event.get("transfer_id") or "")
-        if op == "download":
-            self.stats.record_content("download", rel, size)
-            self.file_transferred.emit("↓", rel, size, transfer_id)
-        elif op == "upload":
-            self.stats.record_content("upload", rel, size)
-            self.file_transferred.emit("↑", rel, size, transfer_id)
+        if op in _TRANSFER_ARROWS:
+            self.stats.record_content(op, rel, size)
+            self.file_transferred.emit(_TRANSFER_ARROWS[op], rel, size, transfer_id)
         elif op == "delete":
             self.file_transferred.emit("✕", rel, 0, transfer_id)

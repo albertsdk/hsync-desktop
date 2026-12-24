@@ -52,8 +52,8 @@ After that it opens normally.
 ## Run
 
 Open **HSYNC** from Launchpad or Applications — it runs in the menu bar with a
-tray icon. On first launch open **Settings** and configure a connection; see
-[The Connection settings](settings-connection.md).
+tray icon. On first launch the [setup wizard](setup-wizard.md) opens and walks
+you through the first share.
 
 ## Update and remove
 
@@ -61,7 +61,8 @@ Download the newer `.dmg` and replace the app in **Applications**. To remove it,
 drag **hsync-desktop.app** to the Trash.
 
 A login item created by **Launch at login** lives outside the app bundle, so
-remove it too — disable the toggle in Settings first, or delete the entry:
+remove it too — turn the option off in **Settings… → General** first, or
+delete the entry:
 
 ```bash
 rm -f "$HOME/Library/LaunchAgents/io.hsync.desktop.plist"
@@ -71,8 +72,9 @@ On macOS 13 and later macOS also lists the item under **System Settings → Gene
 → Login Items**, where it may need to be allowed in the background; a leftover
 entry keeps pointing at the deleted app until it is removed.
 
-Settings and secrets are stored outside the bundle as well (Qt `QSettings` under
-`~/Library/Preferences`); deleting them resets the app to its first-run state.
+Your settings and saved passwords are stored outside the app as well, so they
+survive an update; to start from scratch see
+[Configuration → Where settings are stored](configuration.md#where-settings-are-stored).
 
 ## Next
 

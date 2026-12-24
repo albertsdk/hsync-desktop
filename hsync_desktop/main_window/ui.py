@@ -12,7 +12,7 @@ from collections import deque
 
 from hsync_common.format import format_bytes
 from hsync_common.logger import LOG_LEVELS, LOG_LINE_RE, format_log_line
-from PySide6.QtCore import QPoint, QSettings, Qt, QTimer, Slot
+from PySide6.QtCore import QPoint, QSignalBlocker, Qt, QTimer, Slot
 from PySide6.QtGui import (
     QAction,
     QKeySequence,
@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.ansi import strip_sgr
-from hsync_desktop.app_settings import is_p2p_enabled
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.busy import BusyText
 from hsync_desktop.config import (
     SYNC_STAMP_REFRESH_MS,
@@ -52,14 +52,13 @@ from hsync_desktop.docs_links import (
 )
 from hsync_desktop.file_panel import FilePanel
 from hsync_desktop.fonts import log_monospace_font
-from hsync_desktop.i18n import register_language_callback, tr
+from hsync_desktop.i18n import register_language_callback, tr, trf
 from hsync_desktop.icons import TEMPORARY_SHARE_ICON
 from hsync_desktop.log_style import styled_runs
-from hsync_desktop.platform_ui import uses_native_menu_bar
+from hsync_desktop.platform_ui import preferences_entry, uses_native_menu_bar
+from hsync_desktop.platform_ui import quit_entry as platform_quit_entry
 from hsync_desktop.problems import FAILURE, WARNING, Problem
 from hsync_desktop.settings import (
-    SETTINGS_APP,
-    SETTINGS_ORG,
     get_deletion_policy,
     is_log_panel_visible,
     is_simulation_mode,
@@ -67,12 +66,12 @@ from hsync_desktop.settings import (
 )
 from hsync_desktop.sync_stamp import format_absolute, to_display
 from hsync_desktop.themes import (
-    THEME_LIGHT,
     on_accent_color,
 )
 from hsync_desktop.ui.loader import load_ui_widget
 from hsync_desktop.warnings import remedy_text, warning_text
 from hsync_desktop.widgets.accessibility import label_icon_button, label_line_edit
+from hsync_desktop.widgets.dialogs import MessageButton, build_message_box
 from hsync_desktop.widgets.links import help_link, set_help_link_url
 from hsync_desktop.widgets.style import set_style_property
 
@@ -242,20 +241,20 @@ class UiBuildMixin:
         self._apply_log_visibility()
 
         # Restore saved path and load files
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         saved_path = str(s.value("path/local", "", str))
         self._set_path(saved_path)
         if saved_path:
             self._load_local_files(saved_path)
+
+        # Create classic menu bar (``_apply_translations`` retitles its entries)
+        self._create_menu_bar()
 
         # Apply translations
         self._apply_translations()
 
         # Apply initial button styles (Start green, Stop idle)
         self._apply_button_styles()
-
-        # Create classic menu bar
-        self._create_menu_bar()
 
         # Wire the header share selector (SharesMixin).
         self._init_shares_ui()
@@ -436,15 +435,13 @@ class UiBuildMixin:
 
     def _load_log_levels(self) -> set[str]:
         """The enabled levels, defaulting to every level but ``DEBUG``."""
-        raw = QSettings(SETTINGS_ORG, SETTINGS_APP).value(_LOG_LEVELS_SETTING, None)
+        raw = app_settings().value(_LOG_LEVELS_SETTING, None)
         if raw is None:
             return set(_LOG_DEFAULT_LEVELS)
         return {level for level in str(raw).split(",") if level in _LOG_ALL_LEVELS}
 
     def _persist_log_levels(self) -> None:
-        QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(
-            _LOG_LEVELS_SETTING, ",".join(sorted(self._log_levels))
-        )
+        app_settings().setValue(_LOG_LEVELS_SETTING, ",".join(sorted(self._log_levels)))
 
     def _build_log_levels_menu(self) -> None:
         """(Re)build the levels menu; safe to call on a language change."""
@@ -467,9 +464,8 @@ class UiBuildMixin:
     def _sync_log_level_actions(self) -> None:
         for group, levels in _LOG_LEVEL_GROUPS:
             action = self._log_level_actions[group]
-            action.blockSignals(True)
-            action.setChecked(all(level in self._log_levels for level in levels))
-            action.blockSignals(False)
+            with QSignalBlocker(action):
+                action.setChecked(all(level in self._log_levels for level in levels))
 
     def _update_log_levels_button(self) -> None:
         groups_on = sum(
@@ -564,7 +560,7 @@ class UiBuildMixin:
         filtered by level) and, when a search is set, one of its lines contains the
         search text. Returns *lines* untouched when nothing is filtered.
         """
-        search = getattr(self, "_log_search_text", "")
+        search = self._log_search_text
         if self._log_levels == _LOG_ALL_LEVELS and not search:
             return lines
         kept: list[str] = []
@@ -614,7 +610,6 @@ class UiBuildMixin:
         self._share_size_label = QLabel(self.centralWidget())
         self._share_size_label.setForegroundRole(self.palette().ColorRole.PlaceholderText)
         self._share_local_bytes: int = -1
-        self._share_total_bytes: int = -1
         # Sync state: the link status on the left says whether a device is
         # reachable, never whether the file sets match. This label answers that
         # second question (set by the preview/file-status flow in events.py).
@@ -672,21 +667,16 @@ class UiBuildMixin:
         self._sync_state_label.installEventFilter(self)
 
         # Make bandwidth labels clickable (both the label header and value)
-        self._lbl_sent.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._lbl_sent.setToolTip(tr("bandwidth.click_to_edit"))
-        self._sent_label.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._sent_label.setToolTip(tr("bandwidth.click_to_edit"))
-        self._lbl_recv.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._lbl_recv.setToolTip(tr("bandwidth.click_to_edit"))
-        self._recv_label.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._recv_label.setToolTip(tr("bandwidth.click_to_edit"))
+        # (their tooltip is set by ``_apply_translations``)
+        for label in (self._lbl_sent, self._sent_label, self._lbl_recv, self._recv_label):
+            label.setCursor(Qt.CursorShape.PointingHandCursor)
 
         # Connect bandwidth label click handlers using event filter
         for label in [self._lbl_sent, self._sent_label, self._lbl_recv, self._recv_label]:
             label.installEventFilter(self)
 
     def _build_details_card(self, bottom_layout: QHBoxLayout | None) -> None:
-        """Build the level-2 popover with the diagnostics the bar used to show.
+        """Build the level-2 popover with the status bar's detailed diagnostics.
 
         The same widget instances are reparented into the card, so every renderer
         (role icon/label, share size, peers, session totals and the bandwidth
@@ -733,8 +723,6 @@ class UiBuildMixin:
 
         self._btn_details = QToolButton(self)
         self._btn_details.setObjectName("btnDetails")
-        self._btn_details.setText(f"{tr('details.button')} ▾")
-        self._btn_details.setToolTip(tr("tip.details_button"))
         self._btn_details.setAutoRaise(True)
         self._btn_details.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._btn_details.setMenu(self._details_menu)
@@ -813,9 +801,7 @@ class UiBuildMixin:
         self._render_status_label()
         # Seed the active share name from the configured share; the window title
         # stays the app name (the share is shown next to the folder icon).
-        self._on_bucket_detected(
-            str(QSettings(SETTINGS_ORG, SETTINGS_APP).value("sync/bucket", "", str)).strip()
-        )
+        self._on_bucket_detected(str(app_settings().value("sync/bucket", "", str)).strip())
         self._retranslate_role()
         self._update_peers_label_title()
         self._share_size_label.setToolTip(tr("tip.share_size"))
@@ -830,53 +816,55 @@ class UiBuildMixin:
         self._file_panel.retranslate_columns()
         self._file_panel.retranslate_view_filter()
         # Bandwidth label tooltips
-        self._lbl_sent.setToolTip(tr("bandwidth.click_to_edit"))
-        self._sent_label.setToolTip(tr("bandwidth.click_to_edit"))
-        self._lbl_recv.setToolTip(tr("bandwidth.click_to_edit"))
-        self._recv_label.setToolTip(tr("bandwidth.click_to_edit"))
-        # Menu bar translations
-        if hasattr(self, "_menu_sync"):
-            self._menu_sync.setTitle(tr("menu.sync"))
-            self._act_start.setText(tr("menu.sync.start"))
-            self._act_preview_changes.setText(tr("menu.sync.preview"))
-            self._act_trash.setText(tr("menu.sync.trash"))
-            self._act_stop.setText(tr("menu.sync.stop"))
-            # The action bar mirrors these three, so a language change must
-            # re-translate the buttons too (they are no longer icon-only).
-            self._btn_start.setText(tr("menu.sync.start"))
-            self._btn_preview_changes.setText(tr("menu.sync.preview"))
-            self._btn_stop.setText(tr("menu.sync.stop"))
-            # The menu shows these, so a language change must re-translate them
-            # like the labels above. The preview wording is state-dependent and
-            # owned by ``_update_preview_changes_tooltip``.
-            self._act_start.setToolTip(tr("tip.start"))
-            self._act_quit.setText(tr("menu.sync.quit"))
-            self._menu_file.setTitle(tr("menu.file"))
-            self._act_file_new_share.setText(tr("shares.menu.new"))
-            self._act_file_open.setText(tr("menu.file.open"))
-            self._act_file_open_containing.setText(tr("menu.file.open_containing"))
-            self._act_file_open_folder.setText(tr("ctx.open_folder"))
-            self._act_file_open_with.setText(tr("menu.file.open_with"))
-            self._act_file_copy_to.setText(tr("menu.file.copy_to"))
-            self._act_file_copy_path.setText(tr("menu.file.copy_path"))
-            self._act_file_copy_path_relative.setText(tr("menu.file.copy_path_relative"))
-            self._act_file_rename.setText(tr("menu.file.rename"))
-            self._act_file_send.setText(tr("action.send_now"))
-            self._act_file_receive.setText(tr("action.receive_now"))
-            self._act_file_trash.setText(tr("menu.file.trash"))
-            self._act_file_properties.setText(tr("menu.file.properties"))
-            self._act_settings.setText(tr("menu.file.settings"))
-            self._act_setup_wizard.setText(tr("menu.setup_wizard"))
-            self._menu_help.setTitle(tr("menu.help"))
-            self._act_help_docs.setText(tr("menu.help.docs"))
-            self._act_help_github.setText(tr("menu.help.github"))
-            self._act_help_updates.setText(tr("menu.help.updates"))
-            self._act_help_engine_command.setText(tr("menu.help.engine_command"))
-            self._act_help_about.setText(tr("menu.help.about"))
-        if hasattr(self, "_btn_details"):
-            self._btn_details.setText(f"{tr('details.button')} ▾")
-            self._btn_details.setToolTip(tr("tip.details_button"))
-            self._act_bandwidth.setText(tr("bandwidth.title"))
+        for widget in (self._lbl_sent, self._sent_label, self._lbl_recv, self._recv_label):
+            widget.setToolTip(tr("bandwidth.click_to_edit"))
+        # Menu bar translations. The action bar mirrors Start/Preview/Stop, so
+        # their buttons are re-translated too (they are no longer icon-only). The
+        # preview tooltip is state-dependent and owned by
+        # ``_update_preview_changes_tooltip``.
+        menu_titles = [(self._menu_sync, "menu.sync"), (self._menu_file, "menu.file")]
+        if self._menu_settings is not None:
+            menu_titles.append((self._menu_settings, "menu.settings"))
+        menu_titles.append((self._menu_help, "menu.help"))
+        for menu, key in menu_titles:
+            menu.setTitle(tr(key))
+        texts = [
+            (self._act_start, "menu.sync.start"),
+            (self._act_preview_changes, "menu.sync.preview"),
+            (self._act_trash, "menu.sync.trash"),
+            (self._act_stop, "menu.sync.stop"),
+            (self._btn_start, "menu.sync.start"),
+            (self._btn_preview_changes, "menu.sync.preview"),
+            (self._btn_stop, "menu.sync.stop"),
+            (self._act_quit, platform_quit_entry().label_key),
+            (self._act_file_new_share, "shares.menu.new"),
+            (self._act_file_open, "menu.file.open"),
+            (self._act_file_open_containing, "menu.file.open_containing"),
+            (self._act_file_open_folder, "ctx.open_folder"),
+            (self._act_file_open_with, "menu.file.open_with"),
+            (self._act_file_copy_to, "menu.file.copy_to"),
+            (self._act_file_copy_path, "menu.file.copy_path"),
+            (self._act_file_copy_path_relative, "menu.file.copy_path_relative"),
+            (self._act_file_rename, "menu.file.rename"),
+            (self._act_file_send, "action.send_now"),
+            (self._act_file_receive, "action.receive_now"),
+            (self._act_file_trash, "menu.file.trash"),
+            (self._act_file_properties, "menu.file.properties"),
+            (self._act_shares, "menu.file.shares"),
+            (self._act_preferences, preferences_entry().label_key),
+            (self._act_setup_wizard, "menu.setup_wizard"),
+            (self._act_help_docs, "menu.help.docs"),
+            (self._act_help_github, "menu.help.github"),
+            (self._act_help_updates, "menu.help.updates"),
+            (self._act_help_engine_command, "menu.help.engine_command"),
+            (self._act_help_about, "menu.help.about"),
+            (self._act_bandwidth, "bandwidth.title"),
+        ]
+        for target, key in texts:
+            target.setText(tr(key))
+        self._act_start.setToolTip(tr("tip.start"))
+        self._btn_details.setText(f"{tr('details.button')} ▾")
+        self._btn_details.setToolTip(tr("tip.details_button"))
 
         # Simulation Mode and backup-policy badges follow the language too.
         self._refresh_simulation_state()
@@ -898,7 +886,7 @@ class UiBuildMixin:
         if not problems:
             self._problems_badge.hide()
             return
-        self._problems_badge.setText(tr("problems.badge").replace("{count}", str(len(problems))))
+        self._problems_badge.setText(trf("problems.badge", count=len(problems)))
         self._problems_badge.setToolTip(self._problems_tooltip(problems))
         self._problems_badge.setProperty(
             "severity", "error" if self._problems.failure_count else "warning"
@@ -981,18 +969,19 @@ class UiBuildMixin:
         if not self._engine.is_running:
             self._notify_warning(tr("guard.override_title"), tr("guard.override_needs_run"))
             return
-        msg = QMessageBox(self)
-        msg.setIcon(QMessageBox.Icon.Warning)
-        msg.setWindowTitle(tr("guard.override_title"))
-        msg.setText(tr("guard.override_msg", self._guard_pause_deletes))
-        apply_btn = msg.addButton(
-            tr("guard.override_apply"), QMessageBox.ButtonRole.DestructiveRole
+        msg, (apply_btn, _keep) = build_message_box(
+            self,
+            title=tr("guard.override_title"),
+            text=tr("guard.override_msg", self._guard_pause_deletes),
+            buttons=[
+                MessageButton(tr("guard.override_apply"), QMessageBox.ButtonRole.DestructiveRole),
+                MessageButton(tr("guard.override_keep"), QMessageBox.ButtonRole.RejectRole),
+            ],
+            # Keeping the files is the default and the Esc answer: an ambiguous
+            # click must never be the destructive one.
+            default_index=1,
+            escape_index=1,
         )
-        keep_btn = msg.addButton(tr("guard.override_keep"), QMessageBox.ButtonRole.RejectRole)
-        # Keeping the files is the default and the Esc answer: an ambiguous click
-        # must never be the destructive one.
-        msg.setDefaultButton(keep_btn)
-        msg.setEscapeButton(keep_btn)
         msg.exec()
         if msg.clickedButton() is not apply_btn:
             return
@@ -1070,7 +1059,7 @@ class UiBuildMixin:
         with a live WebSocket, so "Devices" would overstate it when two devices
         share one account.
         """
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         p2p_enabled = is_p2p_enabled(s)
         self._lbl_peers.setText(tr("label.peers" if p2p_enabled else "label.users"))
 
@@ -1101,7 +1090,6 @@ class UiBuildMixin:
         # F9 runs and F5 compares, the pair sync tools (FreeFileSync) use; the
         # chord serves keyboards whose function keys are media keys first.
         self._act_start.setShortcuts([QKeySequence("F9"), QKeySequence("Ctrl+Shift+S")])
-        self._act_start.setToolTip(tr("tip.start"))
         self._act_start.triggered.connect(self._on_start)
         self._menu_sync.addAction(self._act_start)
 
@@ -1158,6 +1146,10 @@ class UiBuildMixin:
         self._act_file_new_share = QAction(tr("shares.menu.new"), self)
         self._act_file_new_share.triggered.connect(self._on_new_share)
         self._menu_file.addAction(self._act_file_new_share)
+        # The per-share settings: on macOS, File holds per-document settings.
+        self._act_shares = QAction(tr("menu.file.shares"), self)
+        self._act_shares.triggered.connect(lambda _checked=False: self._open_shares())
+        self._menu_file.addAction(self._act_shares)
 
         self._menu_file.addSeparator()
 
@@ -1230,23 +1222,29 @@ class UiBuildMixin:
 
         self._menu_file.addSeparator()
 
-        # Settings sits above Quit, where Windows and Linux applications keep
-        # it (a bare action on the bar opens no menu and reads as one). On
-        # macOS the role moves it to the application menu instead.
-        self._act_settings = QAction(tr("menu.file.settings"), self)
-        self._act_settings.setShortcuts(
-            _standard_shortcuts(QKeySequence.StandardKey.Preferences, "Ctrl+,")
+        # The application preferences sit where each platform keeps them
+        # (``platform_ui.preferences_entry``): above Quit in File, in a KDE
+        # Settings menu, or in the macOS application menu through the role.
+        entry = preferences_entry()
+        self._act_preferences = QAction(tr(entry.label_key), self)
+        self._act_preferences.setShortcuts(
+            _standard_shortcuts(QKeySequence.StandardKey.Preferences, entry.shortcut)
         )
-        self._act_settings.triggered.connect(self._open_settings)
-        self._act_settings.setMenuRole(QAction.MenuRole.PreferencesRole)
-        self._menu_file.addAction(self._act_settings)
+        self._act_preferences.triggered.connect(lambda _checked=False: self._open_preferences())
+        self._act_preferences.setMenuRole(QAction.MenuRole.PreferencesRole)
+        self._menu_settings: QMenu | None = None
+        if entry.menu != "settings":
+            self._menu_file.addAction(self._act_preferences)
+            self._menu_file.addSeparator()
 
-        self._menu_file.addSeparator()
-
-        # Leaving the app is a File-menu command everywhere else, never a sync
-        # control: a stray click on the run menu must not close the window.
-        self._act_quit = QAction(tr("menu.sync.quit"), self)
-        self._act_quit.setShortcuts(_standard_shortcuts(QKeySequence.StandardKey.Quit, "Ctrl+Q"))
+        # Leaving the app is the last File command, never a sync control: a
+        # stray click on the run menu must not close the window.
+        quit_entry = platform_quit_entry()
+        self._act_quit = QAction(tr(quit_entry.label_key), self)
+        if quit_entry.has_shortcut:
+            self._act_quit.setShortcuts(
+                _standard_shortcuts(QKeySequence.StandardKey.Quit, "Ctrl+Q")
+            )
         self._act_quit.setMenuRole(QAction.MenuRole.QuitRole)
         self._act_quit.triggered.connect(self._quit)
         self._menu_file.addAction(self._act_quit)
@@ -1260,6 +1258,11 @@ class UiBuildMixin:
 
         self._act_setup_wizard = QAction(tr("menu.setup_wizard"), self)
         self._act_setup_wizard.triggered.connect(self._open_setup_wizard)
+
+        # ── Settings menu (KDE Plasma) ────────────────────────────────
+        if entry.menu == "settings":
+            self._menu_settings = menubar.addMenu(tr("menu.settings"))
+            self._menu_settings.addAction(self._act_preferences)
 
         # ── Help menu ─────────────────────────────────────────────────
         # External links first, then a separator and the local app-info
@@ -1370,9 +1373,7 @@ class UiBuildMixin:
         # A temporary share owns the run: ordinary Start/Stop/Compare, scoped
         # Send/Receive, trash recovery and settings saves are locked while it is
         # active (the banner's End action is the only way out).
-        apply_temporary_lock = getattr(self, "_apply_temporary_lock", None)
-        if callable(apply_temporary_lock):
-            apply_temporary_lock()
+        self._apply_temporary_lock()
 
     def _update_preview_changes_tooltip(self) -> None:
         """Explain the comparison entry point in its current state.
@@ -1400,7 +1401,7 @@ class UiBuildMixin:
                 # A comparison is a moment, not a run: the stamp outlives the
                 # engine and saves a click that would answer the same.
                 stamp = format_absolute(self._sync_stamp.last_check_at)
-                tooltip = f"{tooltip} · {tr('tip.compare_last').replace('{time}', stamp)}"
+                tooltip = f"{tooltip} · {trf('tip.compare_last', time=stamp)}"
         button.setToolTip(tooltip)
         # The menu is built after this helper's first run (see ``_load_ui``).
         act = getattr(self, "_act_preview_changes", None)
@@ -1480,10 +1481,14 @@ class UiBuildMixin:
         cursor = self._log_view.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
         text_document = self._log_view.document()
-        theme = getattr(self, "_log_theme", THEME_LIGHT)
+        theme = self._log_theme
         cursor.beginEditBlock()
+        # Once the document holds anything it cannot become empty again while
+        # lines are inserted, so the two Qt queries stop after the first hit.
+        has_content = False
         for line in lines:
-            if text_document.blockCount() > 1 or not text_document.isEmpty():
+            if has_content or text_document.blockCount() > 1 or not text_document.isEmpty():
+                has_content = True
                 cursor.insertBlock()
             _insert_log_line(cursor, line, theme)
         cursor.endEditBlock()
@@ -1571,9 +1576,7 @@ class UiBuildMixin:
         notification. An engine launch failure is skipped here — ``_start_engine``
         reports it once with its own dialog.
         """
-        if comparison_id and (
-            not self._comparison_in_flight or comparison_id != self._comparison_id
-        ):
+        if not self._comparison_is_current(comparison_id):
             # A scoped error from a comparison that no longer owns the UI is
             # not a current outcome.
             return
@@ -1648,7 +1651,7 @@ class UiBuildMixin:
         share = self._share_store.active()
         name = share.name if share is not None else ""
         title = tr("notif.share_missing_title")
-        text = tr("notif.share_missing_msg").replace("{name}", name)
+        text = trf("notif.share_missing_msg", name=name)
         # The preview fails before the sync does, so the same condition arrives
         # twice per cycle: notify once per episode (the warning clears on the
         # first cycle that completes).
@@ -1664,9 +1667,7 @@ class UiBuildMixin:
         """True when Server Mode has an endpoint (engine-reported or configured)."""
         if getattr(self._engine, "server_ip", ""):
             return True
-        configured = str(
-            QSettings(SETTINGS_ORG, SETTINGS_APP).value("connection/server_url", "", str)
-        )
+        configured = str(app_settings().value("connection/server_url", "", str))
         return bool(configured.strip())
 
     def _connection_problem_key(self, p2p: bool) -> str:
@@ -1700,7 +1701,7 @@ class UiBuildMixin:
 
     def _derived_connection_badge(self, p2p: bool) -> tuple[str, str]:
         """Derive (state, reason key) from the shared link facts (first match wins)."""
-        status = getattr(self, "_link_status", "")
+        status = self._link_status
         # Rule 1: a finished/stopped run is neutral, before ``_ever_connected``
         # (reset at process end) can make "disconnected" look like a loss. A
         # never-started app keeps the endpoint's own tooltip: nothing to announce.
@@ -1726,17 +1727,18 @@ class UiBuildMixin:
         # precedes the ``_ever_connected`` one that calls silence a loss.
         if status in ("", "waiting") and self._link_is_resting():
             return "connecting", "conn.state.waiting_device"
+        searching = "conn.state.searching" if p2p else "conn.state.connecting"
         if status == "connecting":
-            return "connecting", "conn.state.searching" if p2p else "conn.state.connecting"
+            return "connecting", searching
         if status in ("", "waiting") and not self._ever_connected:
             if p2p and status == "waiting":
                 return "connecting", "conn.state.waiting_device"
-            return "connecting", "conn.state.searching" if p2p else "conn.state.connecting"
+            return "connecting", searching
         if status in ("waiting", "disconnected") and self._ever_connected:
             if self._link_loss_pending:
                 # Suspected, not confirmed: the client is already retrying, so
                 # the badge stays in the searching state until the window ends.
-                return "connecting", "conn.state.searching" if p2p else "conn.state.connecting"
+                return "connecting", searching
             return "lost", "conn.state.lost"
         return "stopped", "conn.state.stopped"
 
@@ -1753,7 +1755,7 @@ class UiBuildMixin:
 
     def _discovery_tip(self) -> str:
         """The localized discovery line of the badge tooltip ("" when unknown)."""
-        plan = getattr(self, "_discovery_plan", "")
+        plan = self._discovery_plan
         if not plan:
             return ""
         key = f"conn.discovery.{plan.replace('+', '_')}"
@@ -1761,7 +1763,7 @@ class UiBuildMixin:
         if channel.startswith("conn.discovery."):
             # An unknown plan value must not leak a key into the UI.
             return ""
-        servers = getattr(self, "_discovery_servers", "")
+        servers = self._discovery_servers
         if servers and plan != "mdns":
             channel = f"{channel}: {servers}"
         return tr("conn.tip.discovery").format(plan=channel)
@@ -1857,7 +1859,6 @@ class UiBuildMixin:
         if not self._local_path or (not p2p and not self._server_configured()):
             # Nothing to announce: `_update_path_display` owns the hidden widgets.
             self._conn_state = "stopped"
-            self._conn_badge_replaces_icon = False
             return
         from hsync_desktop.icons import HEADER_ICON_PX
         from hsync_desktop.icons import icon as get_icon
@@ -1868,7 +1869,6 @@ class UiBuildMixin:
         base.setDevicePixelRatio(dpr)
         label = getattr(self, "_remote_label", None)
         if state == "healthy":
-            self._conn_badge_replaces_icon = False
             icon.setPixmap(base)
             tip = getattr(self, "_remote_base_tip", "") or ""
             icon.setToolTip(tip)
@@ -1881,7 +1881,6 @@ class UiBuildMixin:
         # never visible underneath the badge; only the in-progress dot overlays it.
         # Clearing the warning (healthy above) brings the mode icon back.
         replace_base = state in ("problem", "lost", "stopped")
-        self._conn_badge_replaces_icon = replace_base
         icon.setPixmap(
             self._compose_status_badge(base, state, dpr, HEADER_ICON_PX, replace_base=replace_base)
         )
@@ -1907,7 +1906,7 @@ class UiBuildMixin:
         elif act_settings is not None and chosen is act_settings:
             from hsync_desktop.settings.tab_indices import _CONNECTION_TAB_INDEX
 
-            self._open_settings(initial_tab=_CONNECTION_TAB_INDEX)
+            self._open_shares(page=_CONNECTION_TAB_INDEX)
 
     def _connection_badge_menu_available(self) -> bool:
         """Whether the badge menu has something to offer.
@@ -2373,10 +2372,10 @@ class UiBuildMixin:
         total = self._share_total_bytes
         # The caption stays while a size is unknown: the Details card has no
         # label column for this row, so a bare dash would not say what it is.
-        text = (
-            tr("label.share_size_fmt")
-            .replace("{local}", format_bytes(local) if local >= 0 else "—")
-            .replace("{total}", format_bytes(total) if total >= 0 else "—")
+        text = trf(
+            "label.share_size_fmt",
+            local=format_bytes(local) if local >= 0 else "—",
+            total=format_bytes(total) if total >= 0 else "—",
         )
         self._share_size_label.setText(text)
 

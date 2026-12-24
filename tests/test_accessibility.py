@@ -50,7 +50,7 @@ def test_main_window_controls_are_named(window):
 
 
 def test_settings_controls_are_named(dialog):
-    dialog.show_advanced.setChecked(True)
+    dialog.set_show_advanced(True)
     missing = _unnamed(dialog)
     assert missing == [], "\n".join(missing)
 

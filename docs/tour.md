@@ -10,10 +10,14 @@ using the app — it is here to answer "what is that icon?".
 
 <img src="assets/screens/03-menu-bar.png" alt="The menu bar: File, Sync, Help" width="720">
 
-- **File** — **New share…**, then the actions on the selected file or folder
-  (open, copy, rename, …), **Settings…** (`Ctrl+,`) and **Quit**. **Settings…**
-  opens the configuration dialog; see [Configuration](configuration.md). The
-  [sync direction](choose-sync-direction.md) is set there, on the **Sync** page.
+- **File** — **New share…** and **Manage shares…**, then the actions on the selected
+  file or folder (open, copy, rename, …), the application preferences and
+  **Quit** (**Exit** on Windows). **Manage shares…** opens the Shares window where every share
+  is edited; the [sync direction](choose-sync-direction.md) is set there, on a
+  share's **Sync** tab. The preferences entry is **Preferences** (`Ctrl+,`),
+  **Settings** on Windows; see [Configuration](configuration.md).
+- **Settings** (KDE Plasma only) — **Configure HSYNC…** (`Ctrl+Shift+,`), the
+  application preferences.
 - **Sync** — start, stop and compare, **Send now** / **Receive now** for one
   selection, the **Temporary sharing** submenu and the trash of files this
   device deleted. A running temporary session adds a banner below the toolbar
@@ -22,7 +26,8 @@ using the app — it is here to answer "what is that icon?".
   project on GitHub, update checks and **About** (application information,
   credits, license, and the app and engine versions).
 
-On macOS the same items live in the application menu.
+On macOS the application menu holds **Settings…** (`⌘,`), **About** and
+**Quit**.
 
 ## The toolbar
 
@@ -79,7 +84,7 @@ with a **Default levels** preset that shows everything but verbose; remembered
 across sessions) and a **close** button. Right-click the panel for **Select
 All**, **Copy** and **Clear log**. The labels are explained in
 [Log Labels](log-labels.md). The close button turns off **Show log panel**;
-turn it back on in **Settings → General** (or use **Show log** on the
+turn it back on in **Preferences → General** (or use **Show log** on the
 connection badge).
 
 ## The status bar
@@ -102,19 +107,21 @@ On the right are the badges that explain an active behaviour — **Simulation �
 no changes**, **Deletions kept** — the **⚠ problems** badge, and **Details ▾**,
 which opens the share size, the primary/secondary role in Direct mode, the
 group, the participating devices and the session totals (`↑ Sent` /
-`↓ Received`). Bandwidth limits are editable from there too.
+`↓ Received`). The bandwidth limits of [Preferences → Network](preferences.md#network)
+are editable from there too.
 
 ## Closing the window and the tray
 
-<img src="assets/screens/04-tray-menu.png" alt="The tray icon menu: the connection state, Show, Open synced folder, Start, Stop, Compare, Notifications, Settings, Setup wizard, About and Quit" width="200">
+<img src="assets/screens/04-tray-menu.png" alt="The tray icon menu: the connection state, Show, Open synced folder, Start, Stop, Compare, Notifications, Shares, Preferences, Setup wizard, About and Quit" width="200">
 
 Closing the window **does not stop a running sync**: the app keeps working from
 the system-tray icon. The icon shows the state: the app icon while the devices
 are linked, a yellow dot while connecting or waiting, a red dot on an error, and
 grey while no sync runs (on macOS the menu-bar icon is monochrome). The menu
-shows the current state and offers **Show**, **Open synced folder…**, the run
-controls, **Notifications** (to pause them for a while), **Settings**, **Setup
-wizard…**, **About**, and **Quit** (which asks for confirmation while a sync
+shows the current state and offers **Show**, **Open synced folder**, the run
+controls, **Notifications** (to pause them for a while), **Manage shares…**, the
+preferences entry (**Preferences**, **Settings** on Windows and macOS,
+**Configure HSYNC…** on KDE Plasma), **Setup wizard…**, **About**, and **Quit** (which asks for confirmation while a sync
 runs). On a desktop without a system tray, closing the window really closes the
 app (and still asks before stopping a run).
 

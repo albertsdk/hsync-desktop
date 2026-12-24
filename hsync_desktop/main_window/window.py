@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 
-from PySide6.QtCore import QSettings, QTimer, Slot
+from PySide6.QtCore import QTimer, Slot
 from PySide6.QtGui import (
     QGuiApplication,
     QShowEvent,
@@ -27,10 +27,10 @@ from PySide6.QtWidgets import (
     QMainWindow,
 )
 
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.engine import (
     HsyncEngine,
 )
-from hsync_desktop.group_roster import GroupRosterView
 from hsync_desktop.main_window.actions import ActionsMixin
 from hsync_desktop.main_window.events import EventsMixin
 from hsync_desktop.main_window.lifecycle import LifecycleMixin
@@ -45,9 +45,6 @@ from hsync_desktop.portal_appearance import AppearanceWatcher
 from hsync_desktop.preview_summary_dialog import PreviewStats
 from hsync_desktop.problems import ProblemRegistry
 from hsync_desktop.settings import (
-    SETTINGS_APP,
-    SETTINGS_ORG,
-    SettingsDialog,
     are_notifications_enabled,
     get_enabled_notification_categories,
     get_saved_theme,
@@ -55,14 +52,12 @@ from hsync_desktop.settings import (
     is_auto_sync_enabled,
 )
 from hsync_desktop.shares import ShareStore
-from hsync_desktop.sync_stamp import SyncStamp
 from hsync_desktop.system_tray import SystemTray
 from hsync_desktop.themes import (
     THEME_SYSTEM,
     apply_theme,
     reset_system_accent,
 )
-from hsync_desktop.wizard import SetupWizard
 
 
 class MainWindow(
@@ -96,12 +91,9 @@ class MainWindow(
         # Connection badge next to the endpoint: the client's stable transport
         # code on a connection error, a transient override (``no_peers``), and
         # the derived state/reason rendered on the icon.
-        self._conn_reason_code = ""
-        self._conn_reason_override = ""
         self._conn_state = "stopped"
         self._conn_reason = ""
         # True while an alert/error badge replaces the endpoint mode icon.
-        self._conn_badge_replaces_icon = False
         # Last engine link status (``connected``/``waiting``/…) and the endpoint's
         # own tooltip, restored when the badge is healthy.
         self._link_status = ""
@@ -148,7 +140,7 @@ class MainWindow(
         # the previous roster's membership (to detect a staleness-triggering
         # change). See EventsMixin._on_group_presence.
         self._group_devices: dict[str, dict] = {}
-        self._group_roster: GroupRosterView | None = None
+        self._group_roster = None
         self._self_cid = ""
         self._roster_fingerprint: frozenset[str] | None = None
         # The serving stint (authority CID/instance) and membership generation the
@@ -157,75 +149,24 @@ class MainWindow(
         self._presence_authority_instance = ""
         self._presence_generation = 0
         self._awaiting_preview_for_sync = False  # True when waiting for preview before sync
-        self._plan_in_flight = False  # True while an applied cycle lists its queue
-        self._plan_id: str | None = None  # identity of that applied-cycle queue
         self._pending_sync_path: str = ""  # Path saved for actual sync after preview
         self._is_dry_run_preview = False  # True when running in dry-run mode for initial preview
         # Which action started that dry-run: "start" (confirm, then apply) or
         # "preview" (show the plan, apply only on "Sync now"). See
         # StartMixin._begin_start and ActionsMixin._show_preview_summary.
         self._preview_intent = "start"
-        # True between an accepted "Preview changes" plan and its cycle: the
-        # run exists only to apply that plan, so it stops as soon as the cycle
-        # completes instead of staying up as a daemon nobody asked for.
-        self._preview_run_to_stop = False
-        self._deferred_link_status: str | None = None
-        self._deferred_peers: tuple[int, int] | None = None
-        # Whether nobody is watching the dry-run in flight. A per-dry-run value,
-        # not the run's origin: an auth retry after a credential prompt is
-        # watched again, so its plan must be confirmed (see
-        # MainWindow._retry_after_auth_fix).
-        self._dry_run_unattended = False
-        # True between a dry-run start and its plan: the progress toast and the
-        # log marker make that wait visible (StartMixin._enter_preparing_plan_ui).
-        self._preparing_plan = False
-        # The "nothing to sync" result of that phase is reported once, even when
-        # the SYNC has to be retried (see _show_preview_summary).
-        self._dry_run_preview_reported = False
-        # A comparison (preview or serving pass) is in flight: the manual check
-        # stays disabled until its end marker clears it, so a click can never
-        # queue a second full re-hash behind the running one.
-        self._comparison_in_flight = False
-        # Which marker pair opened the comparison (``preview`` or ``pass``); the
-        # end marker must match it. Rows are additionally attributed by their
-        # own comparison_id/plan_id.
-        self._comparison_kind: str | None = None
-        # Bumped by every comparison start: a modal plan is applied only if no
-        # other comparison began while it was open.
-        self._comparison_seq = 0
-        # True while the plan dialog runs its nested event loop: automatic
-        # previews are suppressed so they cannot invalidate the plan on screen.
-        self._plan_dialog_open = False
-        # The engine reported an error while that comparison ran: a failed preview
-        # still emits its end marker, so only a clean one may claim a last check.
-        self._comparison_errored = False
-        self._pending_verdicts: dict[str, tuple[str, int, int, int, int]] = {}
-        # Paths a terminal event settled while the current comparison ran: its
-        # stale plan must not downgrade them (see EventsMixin._flush_verdicts).
-        self._settled_during_comparison: set[str] = set()
-        # The engine reported a connection failure: the link is down until the
-        # client says otherwise (see UiBuildMixin._on_engine_error).
-        self._link_down = False
-        # A live link that goes silent is only *suspected* to be lost until this
-        # one-shot window expires (see EventsMixin._start_link_loss_confirm).
-        self._link_loss_pending = False
+        # Per-run defaults (comparison, link, role, peers, last-sync stamp): the
+        # same owner resets them when a run starts.
+        self._reset_run_state()
         self._link_loss_timer = QTimer(self)
         self._link_loss_timer.setSingleShot(True)
         self._link_loss_timer.timeout.connect(self._on_link_loss_confirmed)
-        # When the last sync ran and whether it worked, plus the last comparison
-        # that answered (see ``hsync_desktop/sync_stamp.py``): one value for the
-        # status bar, the details card and the tray tooltip.
-        self._sync_stamp = SyncStamp()
-        # Devices in the group, self included (0 until the client reports it): a
-        # lone device has nothing to compare, and the summary says so.
-        self._peers_total = 0
-        self._peers_connected = 0
         # Simulation Mode: read from settings and reflected in badge/title/tray.
         self._simulation_mode = False
         # Theme the log panel's colors are rendered with (updated on a theme change).
         self._log_theme = get_saved_theme()
         # Send/Receive sync pending confirmation: (subdir, direction) or None.
-        self._pending_selection_sync: tuple[str, str] | None = None
+        self._pending_selection_sync = None
         # Folder/row to restore after the scoped op reloads the file panel.
         self._selection_sync_view: tuple[str, str | None] | None = None
         # Scoped Send/Receive state: a user-invoked one-shot is in flight.
@@ -242,23 +183,8 @@ class MainWindow(
         # How many files the last outgoing guard pause refused, so the
         # confirmation the user is offered names what it would delete.
         self._guard_pause_deletes = 0
-        self._ever_connected = False  # engine reached "connected" this process
-        # A lost connection is notified once per loss: the latch re-arms on the
-        # next "connected" so the drop cannot raise the toast twice (a "waiting"
-        # followed by the terminal "disconnected").
-        self._link_lost_notified = False
         self._p2p_enabled = False  # p2p mode for the current engine run
-        self._initial_reconcile_done = False  # post-initial-sync catch-up ran
-        # A catch-up requested but not yet answered: the one-shot is credited
-        # only when its preview comes back (see EventsMixin._on_preview_ended).
-        self._pending_initial_reconcile = False
-        self._last_scan_preview_at = 0.0  # cooldown for scan-triggered previews
         self._table_width_fitted = False  # one-shot startup fit for saved columns
-        # p2p role: unknown until the first role event; the text is shown only
-        # once connected (see MainWindow._apply_role_visibility).
-        self._role_known = False
-        self._is_master: bool | None = None
-        self._connected = False
         self._last_engine_error: str = ""
         # ^ Last error the engine reported this run. Also the "already reported"
         #   marker for a fatal exit after start (see ``_on_fatal_exit``).
@@ -276,23 +202,24 @@ class MainWindow(
         self._startup_error_message = ""
         self._startup_failure_tail = ""
 
-        # Open settings dialog, if any (tray/menu re-clicks raise it instead).
-        self._settings_dialog: SettingsDialog | None = None
+        # The two modeless configuration windows, if open (menu/tray re-clicks
+        # raise them instead).
+        self._preferences_dialog = None
+        self._shares_dialog = None
         # Open setup wizard, if any (menu/tray re-clicks raise it instead).
-        self._setup_wizard: SetupWizard | None = None
+        self._setup_wizard = None
 
         # Named shares: the store keeps every saved share and writes the active
-        # one into the flat keys. Migration runs before the UI reads them (it
-        # never touches the flat keys, so every reader behaves as before).
-        self._share_store = ShareStore(QSettings(SETTINGS_ORG, SETTINGS_APP))
-        self._share_store.migrate_if_needed()
+        # one into the flat keys. Configured flat keys always have a share.
+        self._share_store = ShareStore(app_settings())
+        self._share_store.ensure_first_share()
 
         self._load_ui()
         self._connect_signals()
         self._file_panel.table.model().rowsInserted.connect(self._schedule_table_fit)
 
         # Restore window geometry
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         geo = s.value("window/geometry")
         if geo:
             self.restoreGeometry(geo)

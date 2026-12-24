@@ -5,9 +5,10 @@ bundles the GUI, the Qt runtime and the `hsync` client engine: no root and no
 package manager involved.
 
 > Only **x86_64** is provided. On Linux arm64 use the
-> [Debian package](getting-started-deb.md)/[RPM package](getting-started-rpm.md)
-> or the Raspberry Pi binary; on other systems use the
-> [standalone binary](getting-started-binary.md).
+> [Debian package](getting-started-deb.md), the
+> [RPM package](getting-started-rpm.md) or the
+> [standalone binary](getting-started-binary.md); on a Raspberry Pi build it
+> [from source](getting-started-source.md).
 
 ## Prerequisites
 

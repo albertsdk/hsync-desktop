@@ -39,10 +39,16 @@ class TestKeyringBackedSecrets:
     def test_store_secret_keeps_only_a_reference_in_settings(self, store):
         settings = _FakeSettings()
 
-        crypto.store_secret("connection/api_key", "s3cr3t", settings=settings)
+        crypto.store_secret(
+            "connection/api_key",
+            "s3cr3t",
+            settings=settings,
+            account="shares/s1/connection/api_key",
+        )
 
-        assert settings.values["connection/api_key"] == "keyring::connection/api_key"
-        assert store.entries[("hsync-desktop", "connection/api_key")] == "s3cr3t"
+        assert settings.values["connection/api_key"] == "keyring::shares/s1/connection/api_key"
+        assert store.entries[("hsync-desktop", "shares/s1/connection/api_key")] == "s3cr3t"
+        assert ("hsync-desktop", "connection/api_key") not in store.entries
         assert "s3cr3t" not in str(settings.values)
 
     def test_load_secret_reads_the_store_through_the_reference(self, store):
@@ -52,12 +58,14 @@ class TestKeyringBackedSecrets:
         assert crypto.load_secret("p2p/key", settings=settings) == "group-key"
 
     def test_store_secret_with_an_empty_value_withdraws_both(self, store):
-        store.entries[("hsync-desktop", "connection/api_key")] = "old"
-        settings = _FakeSettings({"connection/api_key": "keyring::connection/api_key"})
+        store.entries[("hsync-desktop", "shares/s1/connection/api_key")] = "old"
+        settings = _FakeSettings({"connection/api_key": "keyring::shares/s1/connection/api_key"})
 
-        crypto.store_secret("connection/api_key", "", settings=settings)
+        crypto.store_secret(
+            "connection/api_key", "", settings=settings, account="shares/s1/connection/api_key"
+        )
 
-        assert ("hsync-desktop", "connection/api_key") not in store.entries
+        assert ("hsync-desktop", "shares/s1/connection/api_key") not in store.entries
         assert settings.values["connection/api_key"] == ""
 
     def test_a_dangling_reference_yields_the_default(self, store):
@@ -97,7 +105,12 @@ class TestUnavailableCredentialStore:
         settings = _FakeSettings({"connection/api_key": "keyring::connection/api_key"})
 
         with pytest.raises(crypto.CredentialStoreUnavailable):
-            crypto.store_secret("connection/api_key", "s3cr3t", settings=settings)
+            crypto.store_secret(
+                "connection/api_key",
+                "s3cr3t",
+                settings=settings,
+                account="shares/s1/connection/api_key",
+            )
 
         assert settings.values == {"connection/api_key": "keyring::connection/api_key"}
 
@@ -105,7 +118,7 @@ class TestUnavailableCredentialStore:
         monkeypatch.setattr(crypto, "_keyring", None)
         settings = _FakeSettings({"p2p/key": "keyring::p2p/key"})
 
-        crypto.store_secret("p2p/key", "", settings=settings)
+        crypto.store_secret("p2p/key", "", settings=settings, account="shares/s1/p2p/key")
 
         assert settings.values["p2p/key"] == ""
 
@@ -129,7 +142,7 @@ class TestPlatformCredentialStore:
             pytest.skip("the platform credential store is unavailable")
         try:
             settings = _FakeSettings()
-            crypto.store_secret(key, "probe-secret", settings=settings)
+            crypto.store_secret(key, "probe-secret", settings=settings, account=key)
             assert settings.values[key] == f"keyring::{key}"
             assert crypto.load_secret(key, settings=settings) == "probe-secret"
         finally:

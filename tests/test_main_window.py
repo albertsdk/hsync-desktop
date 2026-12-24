@@ -17,7 +17,6 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QFont, QGuiApplication, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -30,7 +29,7 @@ from hsync_desktop.busy import SPINNER_FRAMES
 from hsync_desktop.docs_links import TROUBLESHOOTING, UPNP_PORT_MAPPING, WATCHER_LIMITS
 from hsync_desktop.fonts import ui_font
 from hsync_desktop.i18n import tr
-from hsync_desktop.settings import InvalidSubdirFilter, SettingsDialog
+from hsync_desktop.settings import InvalidSubdirFilter
 from hsync_desktop.sync_stamp import SyncStamp
 from tests._helpers import _isolate_startup_sweep, _patch_all, _resolve_dialog, _settings
 
@@ -68,6 +67,23 @@ def _engine_running(window):
         window._engine._running = False
 
 
+def _badge_replaces_icon(window) -> bool:
+    """True when the endpoint badge shows a warning glyph instead of the mode icon."""
+    from hsync_desktop.icons import HEADER_ICON_PX
+    from hsync_desktop.icons import icon as get_icon
+    from hsync_desktop.main_window.ui import UiBuildMixin
+
+    label = window._remote_icon
+    dpr = label.devicePixelRatioF() or 1.0
+    side = round(HEADER_ICON_PX * dpr)
+    base = get_icon(window._endpoint_icon_name()).pixmap(side, side)
+    base.setDevicePixelRatio(dpr)
+    replaced = UiBuildMixin._compose_status_badge(
+        base, window._conn_state, dpr, HEADER_ICON_PX, replace_base=True
+    )
+    return label.pixmap().toImage() == replaced.toImage()
+
+
 def _pending_text(downloads: int, uploads: int) -> str:
     """The bar's pending wording: only the directions that have work."""
     parts = [
@@ -91,37 +107,57 @@ def _spy_connection_notices(monkeypatch, window) -> list[tuple]:
     return calls
 
 
-class TestOpenSettings:
-    def test_second_open_raises_existing_dialog(self, window, monkeypatch, qtbot):
-        """A tray re-click raises the open dialog instead of stacking a new one."""
+@pytest.fixture(autouse=True)
+def _gnome_desktop(monkeypatch):
+    """Build every window under one desktop family, whatever the host runs."""
+    from hsync_desktop import platform_ui
 
-        created: list[object] = []
-        real_dialog = SettingsDialog
+    monkeypatch.setattr(platform_ui, "desktop", lambda: platform_ui.GNOME)
 
-        class _SpyDialog(real_dialog):  # type: ignore[misc]
-            def __init__(self, *args, **kwargs):
-                super().__init__(*args, **kwargs)
-                created.append(self)
 
+class TestConfigurationWindows:
+    def test_preferences_is_single_instance(self, window, monkeypatch):
+        window._open_preferences()
+        first = window._preferences_dialog
         raised: list[str] = []
-        _patch_all(monkeypatch, "SettingsDialog", _SpyDialog)
-        monkeypatch.setattr(_SpyDialog, "raise_", lambda self: raised.append("raise"))
-        monkeypatch.setattr(_SpyDialog, "activateWindow", lambda self: raised.append("activate"))
-        monkeypatch.setattr(_SpyDialog, "exec", lambda self: 0)
+        monkeypatch.setattr(first, "raise_", lambda: raised.append("raise"))
 
-        # Simulate a dialog already open (non-blocking show instead of exec).
-        window._settings_dialog = _SpyDialog(window)
-        qtbot.addWidget(window._settings_dialog)
-        window._open_settings()
-        assert len(created) == 1
-        assert raised == ["raise", "activate"]
+        window._open_preferences()
 
-    def test_reference_cleared_after_exec(self, window, monkeypatch):
-        """The guard resets once the modal dialog closes."""
+        assert window._preferences_dialog is first
+        assert raised == ["raise"]
 
-        monkeypatch.setattr(SettingsDialog, "exec", lambda self: 0)
-        window._open_settings()
-        assert window._settings_dialog is None
+    def test_closing_preferences_forgets_the_instance(self, window):
+        window._open_preferences()
+        window._preferences_dialog.close()
+        assert window._preferences_dialog is None
+
+    def test_preferences_stays_available_during_a_temporary_session(self, window):
+        window._temporary_session = object()
+        try:
+            window._open_preferences()
+        finally:
+            window._temporary_session = None
+        assert window._preferences_dialog is not None
+
+    def test_a_preferences_change_reaches_the_window(self, window, monkeypatch):
+        """A preference re-applies the app look, never the active share's state."""
+        applied: list[str] = []
+        monkeypatch.setattr(window, "_apply_app_preferences", lambda: applied.append("app"))
+        monkeypatch.setattr(window, "_apply_settings_changes", lambda: applied.append("share"))
+        window._open_preferences()
+
+        window._preferences_dialog.preferences_applied.emit("appearance")
+
+        assert applied == ["app"]
+
+    def test_a_network_change_reaches_a_running_sync(self, window, monkeypatch):
+        sent: list[tuple] = []
+        monkeypatch.setattr(window._engine, "set_bandwidth", lambda *a: sent.append(a))
+        with _engine_running(window):
+            window._open_preferences()
+            window._preferences_dialog.preferences_applied.emit("network")
+        assert len(sent) == 1
 
 
 class TestRemoteIcon:
@@ -248,10 +284,7 @@ class TestRemoteIcon:
         _patch_all(monkeypatch, "QSettings", lambda *a, **k: s)
         window._local_path = str(tmp_path)
         self._run_and_record(window, monkeypatch)
-        if expected_label == "no-group":
-            label = tr("label.remote_p2p_no_group")
-        else:
-            label = expected_label
+        label = tr("label.remote_p2p_no_group") if expected_label == "no-group" else expected_label
         assert window._remote_label.text() == label
         assert window._remote_label.toolTip() == tr(expected_tip_key)
 
@@ -270,10 +303,7 @@ class TestRemoteIcon:
         s = _settings(tmp_path)
         _patch_all(monkeypatch, "QSettings", lambda *a, **k: s)
         window._on_group_detected(detected)
-        if expected == "no-group":
-            label = tr("label.remote_p2p_no_group")
-        else:
-            label = expected
+        label = tr("label.remote_p2p_no_group") if expected == "no-group" else expected
         assert window._remote_label.text() == label
 
 
@@ -1852,15 +1882,18 @@ class TestModalSurvivesTheTrayRoundTrip:
         window._tray = tray
         return window, tray
 
-    def test_hiding_closes_the_owned_settings_flow(self, window_with_tray):
+    def test_hiding_closes_the_configuration_windows(self, window_with_tray):
         window, _tray = window_with_tray
-        dialog = _TrackingDialog(window)
-        window._settings_dialog = dialog
+        window.show()
+        window._open_preferences()
+        window._open_shares()
+        preferences = window._preferences_dialog
 
         window.close()
 
-        assert dialog.rejected is True
-        assert window._settings_dialog is None
+        assert not preferences.isVisible()
+        assert window._preferences_dialog is None
+        assert window._shares_dialog is None
         assert window.isHidden()
 
     def test_no_tray_host_means_closing_quits_instead_of_hiding(
@@ -1881,32 +1914,32 @@ class TestModalSurvivesTheTrayRoundTrip:
         # Declined here (the stub does not quit): the window must stay on screen.
         assert window.isVisible()
 
-    def test_bring_to_front_dismisses_the_owned_modal_on_hide(self, window_with_tray):
-        # Hiding closes the owned flow; showing afterwards reaches the window.
+    def test_bring_to_front_after_a_hide_reaches_the_window(self, window_with_tray):
+        # Hiding closes the configuration windows; showing reaches the window.
         window, tray = window_with_tray
-        dialog = _TrackingDialog(window)
-        window._settings_dialog = dialog
+        window.show()
+        window._open_preferences()
 
         # Hiding through the tray path is what runs the dismiss (a bare
         # ``QWidget.hide`` bypasses ``closeEvent`` by design).
         window.close()
         window._bring_to_front()
 
-        assert dialog.rejected is True
-        assert window._settings_dialog is None
+        assert window._preferences_dialog is None
+        assert window.isVisible()
         assert tray.visible is True
 
-    def test_bring_to_front_resurfaces_a_surviving_flow(self, window_with_tray):
-        # A flow that survived the hide (its dialog still open) is brought back
-        # instead of leaving the window visible but deaf.
+    def test_bring_to_front_keeps_an_open_configuration_window_on_top(
+        self, window_with_tray, monkeypatch
+    ):
         window, tray = window_with_tray
-        dialog = _TrackingDialog(window)
-        window._settings_dialog = dialog
+        window._open_preferences()
+        raised: list[str] = []
+        monkeypatch.setattr(window._preferences_dialog, "raise_", lambda: raised.append("raise"))
 
         window._bring_to_front()
 
-        assert dialog.rejected is False
-        assert window._settings_dialog is None
+        assert raised == ["raise"]
         assert tray.visible is True
 
     def test_no_settings_flow_is_an_ordinary_show(self, window_with_tray):
@@ -1917,17 +1950,6 @@ class TestModalSurvivesTheTrayRoundTrip:
 
         assert window.isVisible()
         assert tray.visible is True
-
-
-class _TrackingDialog(QDialog):
-    """A modal that records ``reject`` without needing an event loop."""
-
-    def __init__(self, parent) -> None:
-        super().__init__(parent)
-        self.rejected = False
-
-    def reject(self) -> None:
-        self.rejected = True
 
 
 class TestBreadcrumbMenu:
@@ -1947,7 +1969,7 @@ class TestBreadcrumbMenu:
     @staticmethod
     def _file_manager(monkeypatch, *, accepts: bool = True):
         """Stub ``QDesktopServices`` and record the folders handed over."""
-        from hsync_desktop.file_panel import panel as panel_mod
+        from hsync_desktop.widgets import open_path as open_path_mod
 
         handed_over: list[str] = []
 
@@ -1956,7 +1978,7 @@ class TestBreadcrumbMenu:
                 handed_over.append(url.toLocalFile())
                 return accepts
 
-        monkeypatch.setattr(panel_mod, "QDesktopServices", _FileManager())
+        monkeypatch.setattr(open_path_mod, "QDesktopServices", _FileManager())
         return handed_over
 
     @staticmethod
@@ -2090,7 +2112,7 @@ class TestBreadcrumbMenu:
         assert handed_over == []
 
     def test_a_refused_hand_over_is_reported(self, window, tmp_path, monkeypatch):
-        from hsync_desktop.file_panel import panel as panel_mod
+        from hsync_desktop.widgets import open_path as open_path_mod
 
         panel = window._file_panel
         self._share(panel, tmp_path, "docs")
@@ -2102,7 +2124,7 @@ class TestBreadcrumbMenu:
             def warning(_parent, _title, message) -> None:
                 reported.append(message)
 
-        monkeypatch.setattr(panel_mod, "QMessageBox", _Warning)
+        monkeypatch.setattr(open_path_mod, "QMessageBox", _Warning)
         panel.open_current_folder()
 
         assert reported == [tr("ctx.error_open").format(error=str(tmp_path / "docs"))]
@@ -3700,6 +3722,7 @@ class TestInitialReconcile:
         stub._end_comparison = EventsMixin._end_comparison.__get__(stub)
         stub._flush_verdicts = EventsMixin._flush_verdicts.__get__(stub)
         stub._set_comparison_in_flight = EventsMixin._set_comparison_in_flight.__get__(stub)
+        stub._clear_comparison_identity = EventsMixin._clear_comparison_identity.__get__(stub)
         # ``_end_comparison`` re-renders the state after clearing the flag; this
         # stub has no label/tooltip machinery, and the assertions here are about
         # the catch-up credit, so the render is a no-op.
@@ -3760,13 +3783,33 @@ class TestOpenShareFolder:
 
         opened: list[str] = []
         monkeypatch.setattr(
-            QDesktopServices, "openUrl", staticmethod(lambda url: opened.append(url.toLocalFile()))
+            QDesktopServices,
+            "openUrl",
+            staticmethod(lambda url: opened.append(url.toLocalFile()) or True),
         )
         window._local_path = str(tmp_path)
 
         window._open_share_folder()
 
         assert opened == [tmp_path.as_posix()]
+
+    def test_a_refused_hand_over_is_reported(self, window, tmp_path, monkeypatch):
+        from PySide6.QtGui import QDesktopServices
+
+        from hsync_desktop.widgets import open_path as open_path_mod
+
+        reported: list[str] = []
+        monkeypatch.setattr(QDesktopServices, "openUrl", staticmethod(lambda url: False))
+        monkeypatch.setattr(
+            open_path_mod.QMessageBox,
+            "warning",
+            staticmethod(lambda _parent, _title, message: reported.append(message)),
+        )
+        window._local_path = str(tmp_path)
+
+        window._open_share_folder()
+
+        assert reported == [tr("ctx.error_open").format(error=str(tmp_path))]
 
     def test_it_stays_silent_without_a_reachable_folder(self, window, monkeypatch):
         from PySide6.QtGui import QDesktopServices
@@ -4434,17 +4477,17 @@ class TestSetupWizardIntegration:
         window._local_path = ""
         opened: list[str] = []
         monkeypatch.setattr(window, "_open_setup_wizard", lambda: opened.append("wizard"))
-        monkeypatch.setattr(window, "_open_settings", lambda *a, **k: opened.append("settings"))
+        monkeypatch.setattr(window, "_open_shares", lambda *a, **k: opened.append("shares"))
         window._on_share_name_clicked()
         assert opened == ["wizard"]
 
-    def test_placeholder_opens_settings_when_configured(self, window, monkeypatch, tmp_path):
+    def test_placeholder_opens_shares_when_configured(self, window, monkeypatch, tmp_path):
         window._local_path = str(tmp_path)
         opened: list[str] = []
         monkeypatch.setattr(window, "_open_setup_wizard", lambda: opened.append("wizard"))
-        monkeypatch.setattr(window, "_open_settings", lambda *a, **k: opened.append("settings"))
+        monkeypatch.setattr(window, "_open_shares", lambda *a, **k: opened.append("shares"))
         window._on_share_name_clicked()
-        assert opened == ["settings"]
+        assert opened == ["shares"]
 
 
 class TestResetSyncState:
@@ -4474,10 +4517,9 @@ class TestResetSyncState:
         window._reset_sync_state("/data/photos")
 
         assert calls == [(window._engine.binary_path, "/data/photos")]
-        assert info == [
-            tr("settings.reset_state.done").replace("{versions}", "7").replace("{tombstones}", "2")
-        ]
+        assert info == [tr("settings.reset_state.done")]
         assert "[STATE RESET]" in window._log_view.toPlainText()
+        assert "versions=7, tombstones=2" in window._log_view.toPlainText()
 
     def test_reports_an_empty_folder_as_a_noop(self, window, monkeypatch):
         from hsync_desktop.engine import ResetStateResult
@@ -4524,7 +4566,7 @@ class TestResetSyncState:
         assert warnings == ["Another hsync process is already syncing '/data/photos'"]
         assert "[STATE RESET]" in window._log_view.toPlainText()
 
-    def test_refuses_while_a_sync_is_running(self, window, monkeypatch):
+    def test_refuses_while_that_folder_syncs(self, window, monkeypatch):
         called: list[str] = []
         warnings: list[str] = []
         monkeypatch.setattr(
@@ -4532,6 +4574,7 @@ class TestResetSyncState:
             lambda binary, folder: called.append(folder),
         )
         self._patch_dialogs(monkeypatch, warning=lambda *a: warnings.append(a[2]))
+        window._local_path = "/data/photos"
         monkeypatch.setattr(type(window._engine), "is_running", property(lambda self: True))
         try:
             window._reset_sync_state("/data/photos")
@@ -4753,6 +4796,7 @@ class TestPreviewChanges:
             _report_result=lambda *_a, **_k: None,
             _mark_files_verified=lambda *_a, **_k: None,
         )
+        stub._finish_preview_run = EventsMixin._finish_preview_run.__get__(stub)
         EventsMixin._on_sync_completed(stub, {"uploaded": 2})
 
         assert stops == ["stop"]
@@ -6425,15 +6469,20 @@ class TestMenuConventions:
         assert self._bar_texts(window) == [tr("menu.file"), tr("menu.sync"), tr("menu.help")]
         assert all(action.menu() for action in window.menuBar().actions())
 
-    def test_settings_sits_above_quit_in_the_file_menu(self, window):
+    def test_preferences_sits_above_quit_in_the_file_menu(self, window):
         texts = self._texts(window._menu_file)
-        assert texts[-2:] == [tr("menu.file.settings"), tr("menu.sync.quit")]
+        assert texts[-2:] == [tr("menu.preferences.gnome"), tr("menu.file.quit")]
         # Its own group: neither a file action nor the way out.
         actions = window._menu_file.actions()
         assert actions[-2].isSeparator()
         assert actions[-4].isSeparator()
 
-    def test_the_settings_entry_follows_the_language(self, window):
+    def test_shares_follows_new_share_at_the_top_of_the_file_menu(self, window):
+        texts = self._texts(window._menu_file)
+        assert texts[:2] == [tr("shares.menu.new"), tr("menu.file.shares")]
+        assert window._act_shares.shortcuts() == []
+
+    def test_the_preferences_entry_follows_the_language(self, window):
         import hsync_desktop.i18n as i18n
         from hsync_desktop.locales import de
 
@@ -6441,15 +6490,41 @@ class TestMenuConventions:
         try:
             i18n.set_language("de")
             window._apply_translations()
-            assert window._act_settings.text() == de.translations["menu.file.settings"]
+            assert window._act_preferences.text() == de.translations["menu.preferences.gnome"]
+            assert window._act_shares.text() == de.translations["menu.file.shares"]
+            assert window._act_quit.text() == de.translations["menu.file.quit"]
         finally:
             i18n.set_language(previous)
             window._apply_translations()
 
     def test_quit_lives_in_the_file_menu(self, window):
         """A run menu must not be able to close the window."""
-        assert tr("menu.sync.quit") in self._texts(window._menu_file)
-        assert tr("menu.sync.quit") not in self._texts(window._menu_sync)
+        assert tr("menu.file.quit") in self._texts(window._menu_file)
+        assert tr("menu.file.quit") not in self._texts(window._menu_sync)
+
+    def test_kde_has_a_settings_menu_before_help(self, request, monkeypatch):
+        from hsync_desktop import platform_ui
+
+        monkeypatch.setattr(platform_ui, "desktop", lambda: platform_ui.KDE)
+        window = request.getfixturevalue("window")
+
+        assert self._bar_texts(window) == [
+            tr("menu.file"),
+            tr("menu.sync"),
+            tr("menu.settings"),
+            tr("menu.help"),
+        ]
+        assert self._texts(window._menu_settings) == [tr("menu.preferences.kde")]
+        assert tr("menu.preferences.kde") not in self._texts(window._menu_file)
+
+    def test_every_menu_shortcut_is_unique(self, window):
+        seen: dict[str, str] = {}
+        for menu in window.menuBar().findChildren(QMenu):
+            for action in menu.actions():
+                for shortcut in action.shortcuts():
+                    key = shortcut.toString()
+                    assert key not in seen or seen[key] == action.text(), (key, action.text())
+                    seen[key] = action.text()
 
     def test_the_scoped_runs_live_with_the_run_controls(self, window):
         """Send/Receive now act on the selection but are one-shot runs."""
@@ -6549,9 +6624,11 @@ class TestFileMenuCopyPath:
         assert texts.index(tr("menu.file.open_containing")) + 1 == texts.index(
             tr("ctx.open_folder")
         )
-        assert texts.index(tr("menu.file.properties")) + 1 == texts.index(tr("menu.file.settings"))
-        assert texts.index(tr("menu.file.settings")) + 1 == texts.index(tr("menu.sync.quit"))
-        assert texts[-1] == tr("menu.sync.quit")
+        assert texts.index(tr("menu.file.properties")) + 1 == texts.index(
+            tr("menu.preferences.gnome")
+        )
+        assert texts.index(tr("menu.preferences.gnome")) + 1 == texts.index(tr("menu.file.quit"))
+        assert texts[-1] == tr("menu.file.quit")
 
     def test_macos_uses_the_finder_keys(self):
         from hsync_desktop.main_window.ui import _file_action_shortcuts
@@ -6580,7 +6657,7 @@ class TestFileMenuCopyPath:
 
         # Platform-native chords: Qt maps them to Cmd on macOS and keeps the
         # conventional Ctrl chord when the platform theme reports no binding.
-        assert {s.toString() for s in window._act_settings.shortcuts()} == {"Ctrl+,"}
+        assert {s.toString() for s in window._act_preferences.shortcuts()} == {"Ctrl+,"}
         assert {s.toString() for s in window._act_quit.shortcuts()} == {"Ctrl+Q"}
 
     def test_copy_path_writes_the_selected_row(self, window):
@@ -8185,11 +8262,11 @@ class TestConnectionBadge:
             window._link_status = "waiting"
             window._render_connection_badge()
             assert window._conn_state == "lost"
-            assert window._conn_badge_replaces_icon is True
+            assert _badge_replaces_icon(window)
 
             window._on_engine_error("Sync failed", "connection", "refused")
             assert window._conn_state == "problem"
-            assert window._conn_badge_replaces_icon is True
+            assert _badge_replaces_icon(window)
 
     def test_a_stopped_run_replaces_the_mode_icon(self, window, settings, tmp_path):
         """A stopped/finished run shows the grey badge alone, not over the mode icon."""
@@ -8200,7 +8277,7 @@ class TestConnectionBadge:
         window._update_path_display()
 
         assert window._conn_state == "stopped"
-        assert window._conn_badge_replaces_icon is True
+        assert _badge_replaces_icon(window)
 
     def test_the_mode_icon_returns_after_a_stopped_run(
         self, window, settings, tmp_path, monkeypatch
@@ -8212,13 +8289,13 @@ class TestConnectionBadge:
             window._link_status = "stopping"
             window._render_connection_badge()
             assert window._conn_state == "stopped"
-            assert window._conn_badge_replaces_icon is True
+            assert _badge_replaces_icon(window)
 
             window._user_stopped = False
             window._link_status = "connected"
             window._render_connection_badge()
             assert window._conn_state == "healthy"
-            assert window._conn_badge_replaces_icon is False
+            assert not _badge_replaces_icon(window)
 
     def test_the_mode_icon_returns_when_the_problem_clears(
         self, window, settings, tmp_path, monkeypatch
@@ -8228,12 +8305,12 @@ class TestConnectionBadge:
 
             window._link_status = "waiting"
             window._on_engine_error("Sync failed", "connection", "refused")
-            assert window._conn_badge_replaces_icon is True
+            assert _badge_replaces_icon(window)
 
             window._link_status = "connected"
             window._render_connection_badge()
             assert window._conn_state == "healthy"
-            assert window._conn_badge_replaces_icon is False
+            assert not _badge_replaces_icon(window)
             assert window._remote_icon.toolTip() == tr("label.remote_server_tip")
 
     def test_connecting_keeps_the_mode_icon(self, window, settings, tmp_path, monkeypatch):
@@ -8245,7 +8322,7 @@ class TestConnectionBadge:
             window._link_status = "waiting"
             window._render_connection_badge()
             assert window._conn_state == "connecting"
-            assert window._conn_badge_replaces_icon is False
+            assert not _badge_replaces_icon(window)
 
     def test_the_overlay_dot_is_smaller_and_out_of_the_way(self, qapp):
         """The in-progress dot annotates the icon; a warning replaces it fully."""
@@ -8469,13 +8546,12 @@ class TestSettingsAppliedRefresh:
     def test_a_theme_change_keeps_the_settings_section_titles_bold(self, window, qtbot):
         """The font reset re-polishes, so the stylesheet bold on the sections stays.
 
-        The dialog is a child of the window, so the window's font reset reaches
-        it: clearing the fonts without re-polishing left every section title in
-        the open Settings tabs at normal weight as soon as the theme changed.
+        The Preferences window is a child of the window, so the window's font
+        reset reaches it: clearing the fonts without re-polishing would leave
+        every section title at normal weight as soon as the theme changed.
         """
-        dlg = SettingsDialog(window)
-        qtbot.addWidget(dlg)
-        dlg.show()
+        window._open_preferences()
+        dlg = window._preferences_dialog
         QApplication.instance().processEvents()
         groups = dlg.findChildren(QGroupBox)
         assert groups
@@ -8673,7 +8749,15 @@ class TestMenuRoles:
     def test_application_menu_roles(self, window):
         from PySide6.QtGui import QAction
 
-        assert window._act_settings.menuRole() == QAction.MenuRole.PreferencesRole
+        assert window._act_preferences.menuRole() == QAction.MenuRole.PreferencesRole
+        assert window._act_shares.menuRole() == QAction.MenuRole.NoRole
+        roles = [
+            action
+            for menu in window.menuBar().findChildren(QMenu)
+            for action in menu.actions()
+            if action.menuRole() == QAction.MenuRole.PreferencesRole
+        ]
+        assert roles == [window._act_preferences]
         assert window._act_quit.menuRole() == QAction.MenuRole.QuitRole
         assert window._act_help_about.menuRole() == QAction.MenuRole.AboutRole
 
@@ -8782,3 +8866,75 @@ class TestRunControlSlot:
         window._update_menu_state()
         height = window._btn_preview_changes.sizeHint().height()
         assert window._btn_start.height() == window._btn_stop.height() == height
+
+
+class TestComparisonStateOwnership:
+    """One owner resets the comparison, plan and per-run defaults."""
+
+    def test_a_fresh_window_has_no_comparison_identity(self, window):
+        assert window._comparison_id is None
+        assert window._comparison_generation is None
+        assert window._comparison_authority_instance is None
+        assert window._comparison_kind is None
+        assert window._comparison_in_flight is False
+
+    def test_a_new_run_clears_what_the_last_one_left(self, window, tmp_path):
+        window._begin_comparison("pass", {"comparison_id": "c1", "authority_instance": "i1"})
+        window._peers_total = 3
+        window._role_known = True
+        window._plan_in_flight = True
+        window._preview_run_to_stop = True
+
+        window._prepare_engine_run(str(tmp_path))
+
+        assert window._comparison_in_flight is False
+        assert window._comparison_id is None
+        assert window._comparison_authority_instance is None
+        assert window._comparison_seq == 0
+        assert window._plan_in_flight is False
+        assert window._preview_run_to_stop is False
+        assert window._peers_total == 0
+        assert window._role_known is False
+
+    def test_a_finished_process_closes_its_comparison(self, window):
+        window._begin_comparison("preview", {"comparison_id": "c2"})
+        window._comparison_errored = True
+        window._pending_verdicts["a.txt"] = ("synced", 1, -1, -1, 0)
+
+        window._on_process_finished(1, "crashed")
+
+        assert window._comparison_in_flight is False
+        assert window._comparison_id is None
+        assert window._comparison_errored is False
+        assert window._pending_verdicts == {}
+
+    def test_an_event_of_another_comparison_is_not_current(self, window):
+        window._begin_comparison("preview", {"comparison_id": "mine"})
+
+        assert window._comparison_is_current("")
+        assert window._comparison_is_current("mine")
+        assert not window._comparison_is_current("other")
+
+        window._end_comparison()
+
+        assert not window._comparison_is_current("mine")
+        assert window._comparison_is_current("")
+
+    def test_a_plan_event_needs_the_applied_queue(self, window):
+        assert window._plan_is_current("")
+        assert not window._plan_is_current("p1")
+
+        window._on_sync_plan_started("p1")
+
+        assert window._plan_is_current("p1")
+        assert not window._plan_is_current("p2")
+
+    def test_a_skipped_preview_row_of_another_comparison_is_ignored(self, window):
+        window._begin_comparison("preview", {"comparison_id": "mine"})
+        window._preview_stats.skipped_deletes = 0
+
+        window._on_preview_skipped("policy", 4, 0, "other")
+        assert window._preview_stats.skipped_deletes == 0
+
+        window._on_preview_skipped("policy", 4, 0, "mine")
+        assert window._preview_stats.skipped_deletes == 4

@@ -66,8 +66,8 @@ class TestSyncDefaults:
     def test_default_filter_path(self):
         assert config.DEFAULT_FILTER_PATH == ""
 
-    def test_default_no_compression(self):
-        assert config.DEFAULT_NO_COMPRESSION is False
+    def test_default_compression_enabled(self):
+        assert config.DEFAULT_COMPRESSION_ENABLED is True
 
     def test_default_dry_run(self):
         assert config.DEFAULT_DRY_RUN is False
@@ -103,9 +103,6 @@ class TestOutputDefaults:
 
     def test_default_verbose(self):
         assert config.DEFAULT_VERBOSE is False
-
-    def test_default_quiet(self):
-        assert config.DEFAULT_QUIET is False
 
     def test_default_logfile(self):
         assert config.DEFAULT_LOGFILE == ""

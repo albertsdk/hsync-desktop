@@ -3,7 +3,7 @@
 
 """Secure TLS resolution for the authenticated bucket probe.
 
-The Settings dialog and the setup wizard send the API key to ``/api/v1``
+The share editor and the setup wizard send the API key to ``/api/v1``
 resources, so the connection must be CA-verified or pinned to the server's
 certificate: an unverified context would leak the key to a man-in-the-middle.
 
@@ -30,12 +30,15 @@ from hsync_common.protocol.tls_trust import (
     evaluate_tls_trust,
     resolve_auto_policy,
 )
-from hsync_common.tls_context import unverified_ssl_context, verified_ssl_context
+from hsync_common.tls_context import (
+    pinned_ssl_context,
+    unverified_ssl_context,
+    verified_ssl_context,
+)
 
 from hsync_desktop.engine.cli import add_server_trust, list_server_trust
 from hsync_desktop.engine.probes import (
     REASON_UNREACHABLE,
-    certificate_ssl_context,
     fetch_server_certificate,
     probe_server_health,
 )
@@ -119,10 +122,10 @@ def resolve_bucket_trust(
     action = evaluate_tls_trust(resolved, stored, observed)
 
     if action is TrustAction.proceed:
-        context = verified if chain_trusted else certificate_ssl_context(pem)
+        context = verified if chain_trusted else pinned_ssl_context(pem)
         return BucketTrust(context, fingerprint=observed)
     if action is TrustAction.pin_and_proceed:
-        return BucketTrust(certificate_ssl_context(pem), fingerprint=observed, needs_pin=True)
+        return BucketTrust(pinned_ssl_context(pem), fingerprint=observed, needs_pin=True)
     if action is TrustAction.prompt:
         return BucketTrust(None, reason=REASON_TRUST_MISSING, fingerprint=observed)
     reason = REASON_TRUST_CHANGED if stored else REASON_TRUST_MISSING
@@ -168,7 +171,7 @@ def pin_observed_fingerprint(binary: str | None, base_url: str, fingerprint: str
     The caller uses it after a probe that resolved the trust and then passed, so a
     settings change only remembers an identity that was really reached and
     authorised — a failed check leaves the store untouched. Consumers:
-    ``hsync_desktop/settings/dialog.py`` (the bucket check and the share creation).
+    ``hsync_desktop/settings/share_editor.py`` (the bucket check and the share creation).
     """
     if not fingerprint:
         return False

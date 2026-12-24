@@ -2,7 +2,7 @@
 
 HSYNC Desktop reaches your files in one of two **modes**. Pick the one that
 matches where your devices are and who should hold the authoritative copy. The
-choice sits at the top of **Settings → Connection**, which shows only the
+choice sits at the top of **Shares → Connection**, which shows only the
 selected mode's settings.
 
 | | **Server mode** | **Direct mode** |
@@ -27,8 +27,8 @@ selected mode's settings.
   shared password — see
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
   On a network that filters UDP, set **Connection to the search server** to
-  **Compatible only (TCP)** (**Settings → Connection → Direct mode → Finding
-  devices**; turn on **Show advanced options** under the Settings page list first).
+  **Compatible only (TCP)** (**Shares → Connection → Direct mode → Finding
+  devices**; turn on **Show advanced options** in the Shares window first).
 - **Not sure yet** → in the [Setup wizard](setup-wizard.md), press **Not sure? Help me
   choose**: it asks a few short questions and preselects the matching mode.
 
@@ -38,7 +38,7 @@ The words used here (primary, secondary, search server) are explained in
 ## Where the mode is chosen
 
 The [Setup wizard](setup-wizard.md) asks first. To change it later, use the
-wizard again or the mode choice at the top of **Settings → Connection** — every
+wizard again or the mode choice at the top of **Shares → Connection** — every
 field is documented in [The Connection settings](settings-connection.md).
 
 ## Where to go next

@@ -15,12 +15,13 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from hsync_common.endpoint import format_authority, parse_host_port
 from hsync_common.protocol.pairing import parse_fingerprint
 from hsync_common.time_utils import parse_iso_dt
-from PySide6.QtCore import QSettings, Qt, Slot
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -39,8 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop.app_settings import is_p2p_enabled
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.date_format import format_mtime
 from hsync_desktop.docs_links import TRUST_STORE
 from hsync_desktop.engine import (
@@ -254,9 +254,7 @@ class _PeerAddDialog(QDialog):
         self.fingerprint_edit = QLineEdit(self)
         self.fingerprint_edit.setPlaceholderText("sha256:...")
         self.bucket_edit = QLineEdit(self)
-        self.bucket_edit.setText(
-            str(QSettings(SETTINGS_ORG, SETTINGS_APP).value("sync/bucket", "", str))
-        )
+        self.bucket_edit.setText(str(app_settings().value("sync/bucket", "", str)))
 
         form = QFormLayout()
         form.addRow(tr("trusted_keys.device_id"), self.cid_edit)
@@ -291,6 +289,19 @@ class _PeerAddDialog(QDialog):
             QMessageBox.warning(self, tr("trusted_keys.add"), tr("trusted_keys.failed"))
 
 
+@dataclass(frozen=True)
+class _HostStore:
+    """One ``host:port`` trust store tab: its table and the helpers behind it."""
+
+    table: QTableWidget
+    tab_title: str
+    placeholder: str
+    list_entries: Callable[[str], list[dict[str, Any]] | None]
+    fetch_fingerprint: Callable[..., str | None]
+    add_trust: Callable[..., bool]
+    remove_trust: Callable[..., bool]
+
+
 class TrustedKeysDialog(QDialog):
     """Manage the rendezvous/server known-hosts stores and the P2P known-peers store."""
 
@@ -304,19 +315,28 @@ class TrustedKeysDialog(QDialog):
         self._binary = find_hsync_binary()
 
         self._tabs = QTabWidget(self)
-        self._rendezvous_table = QTableWidget(0, 4, self)
-        self._server_table = QTableWidget(0, 4, self)
         self._peer_table = QTableWidget(0, 3, self)
-        self._tabs.addTab(
-            self._build_host_tab(
-                self._rendezvous_table, self._add_rendezvous, self._remove_rendezvous
-            ),
+        self._rendezvous = _HostStore(
+            QTableWidget(0, 4, self),
             tr("trusted_keys.tabs_rendezvouss"),
+            "rdv.example.net",
+            list_rendezvous_trust,
+            fetch_rendezvous_fingerprint,
+            add_rendezvous_trust,
+            remove_rendezvous_trust,
         )
-        self._tabs.addTab(
-            self._build_host_tab(self._server_table, self._add_server, self._remove_server),
+        self._server = _HostStore(
+            QTableWidget(0, 4, self),
             tr("trusted_keys.tabs_servers"),
+            "server.example.com:9753",
+            list_server_trust,
+            fetch_server_fingerprint,
+            add_server_trust,
+            remove_server_trust,
         )
+        self._hosts = (self._rendezvous, self._server)
+        for store in self._hosts:
+            self._tabs.addTab(self._build_host_tab(store), store.tab_title)
         self._tabs.addTab(self._build_peer_tab(), tr("trusted_keys.tabs_peers"))
         self._apply_mode_tab_visibility(initial_tab)
 
@@ -381,18 +401,18 @@ class TrustedKeysDialog(QDialog):
         layout.addLayout(row)
         return widget
 
-    def _build_host_tab(self, table: QTableWidget, on_add, on_remove) -> QWidget:
+    def _build_host_tab(self, store: _HostStore) -> QWidget:
         """Build a rendezvous/server-style tab: a ``host:port`` table + buttons."""
         return self._build_table_tab(
-            table,
+            store.table,
             [
                 tr("trusted_keys.host"),
                 tr("trusted_keys.fingerprint"),
                 tr("trusted_keys.source"),
                 tr("trusted_keys.first_seen"),
             ],
-            on_add,
-            on_remove,
+            lambda: self._add_host(store),
+            lambda: self._remove_host(store),
         )
 
     def _build_peer_tab(self) -> QWidget:
@@ -410,22 +430,18 @@ class TrustedKeysDialog(QDialog):
     # ── Population ─────────────────────────────────────────────────────────
 
     def _refresh(self) -> None:
-        self._reload_hosts(self._rendezvous_table)
-        self._reload_hosts(self._server_table)
+        for store in self._hosts:
+            self._reload_hosts(store)
         self._load_peers()
 
-    def _reload_hosts(self, table: QTableWidget) -> None:
-        """Reload the rendezvous or server table from its store."""
+    def _reload_hosts(self, store: _HostStore) -> None:
+        """Reload a rendezvous or server table from its store."""
         if self._binary is None:
             return
-        lister = list_server_trust if table is self._server_table else list_rendezvous_trust
-        self._load_hosts(table, lister(self._binary))
+        self._load_hosts(store.table, store.list_entries(self._binary))
 
     def _load_hosts(self, table: QTableWidget, entries: list[dict[str, Any]] | None) -> None:
         table.setRowCount(0)
-        if not self._binary:
-            self._set_empty(table, tr("trusted_keys.empty"))
-            return
         if entries is None:
             self._set_empty(table, tr("trusted_keys.failed"))
             return
@@ -486,25 +502,15 @@ class TrustedKeysDialog(QDialog):
 
     # ── Actions ────────────────────────────────────────────────────────────
 
-    def _add_rendezvous(self) -> None:
+    def _add_host(self, store: _HostStore) -> None:
         dialog = _HostAddDialog(
-            fetch_fingerprint=fetch_rendezvous_fingerprint,
-            add_trust=add_rendezvous_trust,
-            placeholder="rdv.example.net",
+            fetch_fingerprint=store.fetch_fingerprint,
+            add_trust=store.add_trust,
+            placeholder=store.placeholder,
             parent=self,
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._reload_hosts(self._rendezvous_table)
-
-    def _add_server(self) -> None:
-        dialog = _HostAddDialog(
-            fetch_fingerprint=fetch_server_fingerprint,
-            add_trust=add_server_trust,
-            placeholder="server.example.com:9753",
-            parent=self,
-        )
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._reload_hosts(self._server_table)
+            self._reload_hosts(store)
 
     def _add_peer(self) -> None:
         if not self._binary or not supports_peer_trust(self._binary):
@@ -515,31 +521,21 @@ class TrustedKeysDialog(QDialog):
         if _PeerAddDialog(self).exec() == QDialog.DialogCode.Accepted:
             self._load_peers()
 
-    def _remove_rendezvous(self) -> None:
-        self._remove_host(self._rendezvous_table, remove_rendezvous_trust)
-
-    def _remove_server(self) -> None:
-        self._remove_host(self._server_table, remove_server_trust)
-
-    def _remove_host(self, table: QTableWidget, remove_trust: Callable[..., bool]) -> None:
-        row = table.currentRow()
+    def _remove_host(self, store: _HostStore) -> None:
+        row = store.table.currentRow()
         if row < 0 or self._binary is None:
             return
-        item = table.item(row, 0)
+        item = store.table.item(row, 0)
+        # Rows carry their structured (host, port); the empty/failed placeholder
+        # row does not, and there is nothing to remove from it.
         stored = item.data(Qt.ItemDataRole.UserRole) if item else None
-        if isinstance(stored, tuple) and len(stored) == 2:
-            host, port = stored
-            authority = format_authority(host, port)
-        else:
-            authority = item.text() if item else ""
-            endpoint = parse_host_port(authority)
-            if endpoint is None:
-                return
-            host, port = endpoint.host, endpoint.port
-        if not self._confirm_remove(authority):
+        if not isinstance(stored, tuple):
             return
-        if remove_trust(self._binary, host, port):
-            self._reload_hosts(table)
+        host, port = stored
+        if not self._confirm_remove(format_authority(host, port)):
+            return
+        if store.remove_trust(self._binary, host, port):
+            self._reload_hosts(store)
         else:
             QMessageBox.warning(self, tr("trusted_keys.title"), tr("trusted_keys.failed"))
 

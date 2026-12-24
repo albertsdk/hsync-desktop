@@ -43,7 +43,7 @@ def _build_args(values: dict[str, Any], local_path: str = "") -> list[str]:
     from hsync_desktop.settings import cli_args
 
     with (
-        patch.object(cli_args, "QSettings", lambda *a, **kw: _FakeQSettings(values)),
+        patch.object(cli_args, "app_settings", lambda *a, **kw: _FakeQSettings(values)),
         patch.object(cli_args, "get_bandwidth_limits", return_value=(None, None)),
     ):
         return cli_args.build_hsync_args(local_path=local_path)
@@ -219,8 +219,8 @@ class TestP2PTrustFlag:
             assert args.count("--p2p-trust") == 1
             assert args[args.index("--p2p-trust") + 1] == policy
 
-    def test_removed_policies_fall_back_to_auto(self):
-        """Legacy ``chain``/``accept-new`` are normalized to the new default."""
+    def test_unsupported_policies_fall_back_to_auto(self):
+        """A value the master check does not accept falls back to the default."""
         for policy in ("chain", "accept-new", "bogus"):
             args = _build_args({"p2p/enabled": True, "p2p/trust": policy})
 
@@ -386,14 +386,16 @@ class TestDeletionPolicyEmission:
         from hsync_desktop.settings import cli_args
 
         with patch.object(
-            cli_args, "QSettings", lambda *a, **kw: _FakeQSettings({"sync/deletion_policy": "keep"})
+            cli_args,
+            "app_settings",
+            lambda *a, **kw: _FakeQSettings({"sync/deletion_policy": "keep"}),
         ):
             assert cli_args.get_deletion_policy() == "keep"
 
     def test_get_deletion_policy_defaults_when_unset(self):
         from hsync_desktop.settings import cli_args
 
-        with patch.object(cli_args, "QSettings", lambda *a, **kw: _FakeQSettings({})):
+        with patch.object(cli_args, "app_settings", lambda *a, **kw: _FakeQSettings({})):
             assert cli_args.get_deletion_policy() == "propagate"
 
 
@@ -581,7 +583,7 @@ class TestSecureConfigFile:
         path = store.fileName()
         assert path and os.path.exists(path)
         # secure_config_file() opens the app's own store: hand it this file.
-        monkeypatch.setattr(cli_args, "QSettings", lambda *a, **k: store)
+        monkeypatch.setattr(cli_args, "app_settings", lambda *a, **k: store)
         # Simulate the umask-derived world-readable default.
         os.chmod(path, 0o644)
 

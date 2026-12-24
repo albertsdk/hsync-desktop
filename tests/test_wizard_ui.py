@@ -459,6 +459,20 @@ class TestProbeStatus:
         assert not page.create_server_share.isHidden()
         assert page.create_server_share.text() == tr("settings.bucket_probe.create")
 
+    @pytest.mark.parametrize("mode", [WizardMode.BACKUP, WizardMode.TEAM_SHARE])
+    def test_a_missing_share_blocks_finish(self, wizard, mode):
+        """The client never creates the share, so no server mode can finish without it."""
+        from hsync_desktop.engine import ProbeOutcome
+
+        page = wizard.connection_page
+        page.set_mode(mode)
+        page._active_target = "server"
+        page._on_probe_done(ProbeOutcome(False, 404, reason="share_missing"))
+        assert page.blocks_progress()
+
+        page._on_probe_done(ProbeOutcome(True, 200))
+        assert not page.blocks_progress()
+
     def test_a_verified_share_hides_the_create_action(self, wizard):
         from hsync_desktop.engine import ProbeOutcome
 

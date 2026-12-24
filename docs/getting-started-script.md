@@ -53,14 +53,16 @@ If the command is not found, `~/.local/bin` is not on your `PATH`.
 ## Update and uninstall
 
 Re-running the installer with the same directories replaces the app with the
-new version (settings and secrets are kept separately by Qt `QSettings`):
+new version. Your settings and saved passwords are stored elsewhere and are
+kept:
 
 ```bash
 ./install.sh
 ```
 
 To uninstall, remove the app directory, the command link and the Linux login
-entry that **Launch at login** creates (disable the toggle in Settings first):
+entry that **Launch at login** creates (or turn the option off in
+[Preferences → General](preferences.md#general) first):
 
 ```bash
 rm -rf "$HOME/.local/share/hsync-desktop" "$HOME/.local/bin/hsync-desktop"

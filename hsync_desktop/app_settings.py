@@ -14,6 +14,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSettings
 
 from hsync_desktop.config import DEFAULT_P2P_ENABLED, SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.crypto import SettingsLike
 
 
 def app_settings() -> QSettings:
@@ -21,7 +22,7 @@ def app_settings() -> QSettings:
     return QSettings(SETTINGS_ORG, SETTINGS_APP)
 
 
-def is_p2p_enabled(settings: QSettings | None = None) -> bool:
+def is_p2p_enabled(settings: SettingsLike | None = None) -> bool:
     """Return whether direct (p2p) mode is selected; a fresh install defaults to it."""
     s = app_settings() if settings is None else settings
     return bool(s.value("p2p/enabled", DEFAULT_P2P_ENABLED, bool))

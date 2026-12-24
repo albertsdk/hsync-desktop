@@ -2,18 +2,19 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2025 Alberto Basso
 
-"""Regroup the Sync/p2p/Server tabs into ``QGroupBox`` sections.
+"""Regroup the share editor's tabs into ``QGroupBox`` sections.
 
-Each mode tab also opens with its one-line purpose label. Split out of
-``SettingsDialog`` (the methods are pure UI construction on the dialog
-instance); ``SettingsDialog`` keeps thin wrappers calling these.
+Split out of ``ShareEditor`` (pure UI construction on the editor instance);
+``ShareEditor`` keeps thin wrappers calling these. The page scaffolding
+(``_scrollable_page``, ``_group_box``, ``_tab_help_row``, ``apply_label_column``)
+also builds the Preferences pages.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
@@ -28,7 +29,7 @@ from PySide6.QtWidgets import (
 from hsync_desktop.docs_links import (
     SETTINGS_ADVANCED_GUIDE,
     SETTINGS_CONNECTION_GUIDE,
-    SETTINGS_GENERAL_GUIDE,
+    SETTINGS_DELETED_FILES_GUIDE,
     SETTINGS_SYNC_GUIDE,
 )
 from hsync_desktop.i18n import tr
@@ -39,16 +40,16 @@ from hsync_desktop.settings.form_helpers import (
 from hsync_desktop.settings.tab_indices import (
     _ADVANCED_TAB_INDEX,
     _CONNECTION_TAB_INDEX,
-    _GENERAL_TAB_INDEX,
+    _DELETED_FILES_TAB_INDEX,
     _SYNC_TAB_INDEX,
 )
 from hsync_desktop.widgets.forms import add_row
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.links import help_link
-from hsync_desktop.widgets.text import escape_mnemonics, two_line_width
+from hsync_desktop.widgets.text import escape_mnemonics
 
 if TYPE_CHECKING:
-    from hsync_desktop.settings.dialog import SettingsDialog
+    from hsync_desktop.settings.share_editor import ShareEditor
 
 # Desktop settings pages never stretch a form across the whole window: the
 # content keeps one bounded column, centred in the page, so controls stay a
@@ -148,13 +149,19 @@ class _CenteredColumn(QWidget):
             height = max(height, self._child.heightForWidth(width))
         return height
 
+    def _required_child_height(self) -> int:
+        """The height the wrapper must give the child, hint or minimum.
+
+        A child's preferred height can be smaller than what it requires (a
+        label with a reserved minimum height, a style whose buttons report a
+        minimum one pixel below their hint): never advertise less than the
+        child's minimum, or the wrapper clips it.
+        """
+        return max(self._child_height(), self._child.minimumSizeHint().height())
+
     def sizeHint(self) -> QSize:
         hint = self._child.sizeHint()
-        # A child's preferred height can be smaller than what it requires (a
-        # label with a reserved minimum height): never advertise less than the
-        # child's minimum, or the wrapper clips it.
-        height = max(self._child_height(), self._child.minimumSizeHint().height())
-        return QSize(min(hint.width(), self._max_child_width()), height)
+        return QSize(min(hint.width(), self._max_child_width()), self._required_child_height())
 
     def minimumSizeHint(self) -> QSize:
         # The scroll area sizes this wrapper to its minimum height when the
@@ -162,7 +169,7 @@ class _CenteredColumn(QWidget):
         # fit — clipping wrapped labels and action buttons. Demand the height
         # the content actually needs so the page scrolls instead of squashing;
         # the width stays 0 so the column can still shrink horizontally.
-        return QSize(0, self._child_height())
+        return QSize(0, self._required_child_height())
 
     def event(self, event) -> bool:
         # A child layout change (a revealed row, a re-wrapped label) raises this
@@ -177,7 +184,7 @@ class _CenteredColumn(QWidget):
         return super().event(event)
 
 
-def apply_label_column(dlg: SettingsDialog) -> None:
+def apply_label_column(dlg: QWidget) -> None:
     """Give every settings form a wider caption column and a narrower field one.
 
     Called once after the tabs are built: QFormLayout sizes the caption column
@@ -298,109 +305,7 @@ def _scrollable_page(tab: QWidget) -> tuple[QVBoxLayout, QVBoxLayout]:
     return outer, inner
 
 
-def reorganize_general_tab(dlg: SettingsDialog) -> None:
-    """Reorganize the General tab into grouped sections using QGroupBox.
-
-    Three sections, the grouping every HIG recommends (2–4 groups, none with a
-    single row): appearance first (what a first run needs), then notifications,
-    then the window/startup behaviour. The advanced disclosure is not on this
-    page: it changes what every page shows, so it sits under the page list
-    (``install_advanced_footer``).
-    """
-    general_tab = dlg._tabs.widget(_GENERAL_TAB_INDEX)
-    if not general_tab:
-        return
-
-    lbl_language: QLabel = dlg.findChild(QLabel, "lblLanguage")  # type: ignore[assignment]
-    lbl_theme: QLabel = dlg.findChild(QLabel, "lblTheme")  # type: ignore[assignment]
-
-    # Detach the original form layout.
-    _detach_layout(general_tab)
-
-    _outer, vbox = _scrollable_page(general_tab)
-
-    dlg._lbl_help_general = _tab_help_row(vbox, "help.settings_general", SETTINGS_GENERAL_GUIDE)
-
-    # Group 1: appearance and language (what a first launch needs).
-    dlg._grp_general_appearance = _group_box("settings.group.appearance")
-    f1 = QFormLayout(dlg._grp_general_appearance)
-    add_row(f1, lbl_language, dlg.lang_combo)
-    add_row(f1, lbl_theme, dlg.theme_combo)
-    add_row(f1, dlg._lbl_font_scale, dlg.font_scale_combo)
-    vbox.addWidget(dlg._grp_general_appearance)
-
-    # Group 2: the master switch and the per-event rows it gates. The category
-    # rows are flattened into this same form, so their captions and switches
-    # share the page's two columns instead of a nested, differently-indented
-    # block.
-    dlg._grp_general_notifications = _group_box("settings.group.notifications")
-    f2 = QFormLayout(dlg._grp_general_notifications)
-    add_row(f2, dlg._lbl_notifications, dlg.notifications_enabled)
-    f2.addRow(dlg._lbl_notifications_categories)
-    for toggle, label in dlg.notification_toggles.values():
-        # Indented under "Notify me about": the master switch above gates them.
-        label.setContentsMargins(_NESTED_ROW_INDENT, 0, 0, 0)
-        add_row(f2, label, toggle)
-    vbox.addWidget(dlg._grp_general_notifications)
-
-    # Group 3: window behaviour and startup.
-    dlg._grp_general_window = _group_box("settings.group.window")
-    f3 = QFormLayout(dlg._grp_general_window)
-    add_row(f3, dlg._lbl_tooltips, dlg.tooltips_enabled)
-    add_row(f3, dlg._lbl_show_log_panel, dlg.show_log_panel)
-    add_row(f3, dlg._lbl_start_at_login, dlg.start_at_login)
-    add_row(f3, dlg._lbl_update_check, dlg.update_check)
-    vbox.addWidget(dlg._grp_general_window)
-
-    vbox.addStretch()
-
-
-def install_advanced_footer(dlg: SettingsDialog) -> None:
-    """Put the advanced disclosure under the page list.
-
-    It adds a page to that list and rows to the others, so it belongs beside the
-    navigation, reachable from every page: on the General page it was a switch
-    the user had to find before knowing the Advanced page existed.
-    """
-    footer = QWidget()
-    footer.setObjectName("settingsSidebarFooter")
-    row = QHBoxLayout(footer)
-    row.setContentsMargins(16, 8, 8, 12)
-    dlg._lbl_show_advanced.setWordWrap(True)
-    dlg._lbl_show_advanced.setBuddy(dlg.show_advanced)
-    row.addWidget(dlg._lbl_show_advanced, 1)
-    row.addWidget(dlg.show_advanced, 0, Qt.AlignmentFlag.AlignVCenter)
-    fit_advanced_caption(dlg)
-    _RefitCaptionOnFontChange(dlg)
-    dlg._tabs.set_footer(footer)
-
-
-def fit_advanced_caption(dlg: SettingsDialog) -> None:
-    """Let the advanced caption wrap to two lines at most.
-
-    Squeezed to the page list's width it broke into a column of single words;
-    its minimum width widens the navigation pane just enough
-    (``SidebarPages._fit_sidebar``). Call again after the text changes.
-    """
-    label = dlg._lbl_show_advanced
-    label.setMinimumWidth(two_line_width(label.fontMetrics(), label.text()))
-
-
-class _RefitCaptionOnFontChange(QObject):
-    """Refit the advanced caption when its font changes (the app font scale is live)."""
-
-    def __init__(self, dlg: SettingsDialog) -> None:
-        super().__init__(dlg._lbl_show_advanced)
-        self._dlg = dlg
-        dlg._lbl_show_advanced.installEventFilter(self)
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if event.type() == QEvent.Type.FontChange:
-            fit_advanced_caption(self._dlg)
-        return False
-
-
-def reorganize_sync_tab(dlg: SettingsDialog) -> None:
+def reorganize_sync_tab(dlg: ShareEditor) -> None:
     """Reorganize the Sync tab into grouped sections using QGroupBox."""
     sync_tab = dlg._tabs.widget(_SYNC_TAB_INDEX)
     if not sync_tab:
@@ -452,32 +357,24 @@ def reorganize_sync_tab(dlg: SettingsDialog) -> None:
     f3.addRow(_action_row(dlg.btn_edit_hsyncignore))
     vbox.addWidget(dlg._grp_scope)
 
-    # Group 4: the local trash a deletion keeps its bytes in.
-    dlg._grp_trash = _group_box("settings.group.trash")
-    f4 = QFormLayout(dlg._grp_trash)
-    add_row(f4, dlg._lbl_trash_enabled, dlg.trash_enabled)
-    add_row(f4, dlg._lbl_trash_retention, dlg.trash_retention)
-    add_row(f4, dlg._lbl_trash_max_size, dlg.trash_max_size)
-    vbox.addWidget(dlg._grp_trash)
-
-    # Group 5 (advanced): Timing & Intervals.
+    # Group 4 (advanced): timing and intervals.
     dlg._grp_timing = _group_box("settings.group.timing")
-    f5 = QFormLayout(dlg._grp_timing)
-    add_row(f5, lbl_resync, dlg.resync)
-    add_row(f5, lbl_retry, dlg.retry_delay)
-    add_row(f5, lbl_stability, dlg.stability_delay)
-    add_row(f5, lbl_max_wait, dlg.max_wait)
+    f4 = QFormLayout(dlg._grp_timing)
+    add_row(f4, lbl_resync, dlg.resync)
+    add_row(f4, lbl_retry, dlg.retry_delay)
+    add_row(f4, lbl_stability, dlg.stability_delay)
+    add_row(f4, lbl_max_wait, dlg.max_wait)
     dlg._advanced_groups.append(dlg._grp_timing)
     vbox.addWidget(dlg._grp_timing)
 
-    # Group 6 (advanced): transfer constraints.
+    # Group 5 (advanced): transfer constraints.
     dlg._grp_transfer = _group_box("settings.group.transfer")
-    f6 = QFormLayout(dlg._grp_transfer)
-    add_row(f6, dlg._lbl_compression_enabled, dlg.compression_enabled)
+    f5 = QFormLayout(dlg._grp_transfer)
+    add_row(f5, dlg._lbl_compression_enabled, dlg.compression_enabled)
     dlg._lbl_min_free_disk_space = QLabel(tr("settings.min_free_disk_space"))
-    add_row(f6, dlg._lbl_min_free_disk_space, dlg.min_free_disk_space)
+    add_row(f5, dlg._lbl_min_free_disk_space, dlg.min_free_disk_space)
     dlg._lbl_max_inbound_size = QLabel(tr("settings.max_inbound_size"))
-    add_row(f6, dlg._lbl_max_inbound_size, dlg.max_inbound_size)
+    add_row(f5, dlg._lbl_max_inbound_size, dlg.max_inbound_size)
     dlg._advanced_groups.append(dlg._grp_transfer)
     vbox.addWidget(dlg._grp_transfer)
 
@@ -495,12 +392,12 @@ def _mode_line(key: str) -> QLabel:
     return label
 
 
-def reorganize_connection_tab(dlg: SettingsDialog) -> None:
+def reorganize_connection_tab(dlg: ShareEditor) -> None:
     """Reorganize the connection tab: the mode choice, then its options.
 
     Both modes keep their own group boxes and the page shows one of them, so it
     is never as tall as the two together (see
-    ``SettingsDialog._apply_connection_mode``): the mode not in use is a single
+    ``ShareEditor._apply_connection_mode``): the mode not in use is a single
     muted line naming what it holds.
     """
 
@@ -556,7 +453,7 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     dlg._lbl_p2p_key_rdv_warning.setVisible(False)
     # The group key is derived from the shared password, so its action sits
     # right under that field; it only matters to a protected search server and
-    # is hidden until one is configured (``SettingsDialog._refresh_group_key_button``).
+    # is hidden until one is configured (``ShareEditor._refresh_group_key_button``).
     g1.addRow(_action_row(dlg.btn_show_group_key))
     # The listening port is a protocol detail: advanced, in place under Group.
     add_advanced_row(dlg, g1, lbl_port, dlg.p2p_port)
@@ -565,7 +462,7 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     # Clock (ADR-0023): the OS time service is the primary source; this row is an
     # explicit override. It is shown without the advanced switch exactly when no
     # search server is configured — the only case where SNTP is the anchor — and
-    # joins the advanced rows when one is (SettingsDialog._refresh_clock_group).
+    # joins the advanced rows when one is (ShareEditor._refresh_clock_group).
     dlg._grp_p2p_clock = _group_box("settings.group.p2p_clock")
     gc = QFormLayout(dlg._grp_p2p_clock)
     add_row(gc, dlg._lbl_ntp_hosts, dlg.ntp_hosts)
@@ -640,7 +537,7 @@ def reorganize_connection_tab(dlg: SettingsDialog) -> None:
     vbox.addStretch()
 
 
-def reorganize_advanced_tab(dlg: SettingsDialog) -> None:
+def reorganize_advanced_tab(dlg: ShareEditor) -> None:
     """Reorganize the Advanced tab into grouped sections using QGroupBox."""
     advanced_tab = dlg._tabs.widget(_ADVANCED_TAB_INDEX)
     if not advanced_tab:
@@ -669,47 +566,62 @@ def reorganize_advanced_tab(dlg: SettingsDialog) -> None:
     dlg._lbl_delta_min = QLabel(tr("settings.delta_min_file_size"))
     add_row(f2, dlg._lbl_delta_min, dlg.delta_min_file_size)
     # One threshold per connection mode, one label: only the selected mode's row
-    # is shown (``SettingsDialog._apply_connection_mode``).
+    # is shown (``ShareEditor._apply_connection_mode``).
     dlg._lbl_delta_min_p2p = QLabel(tr("settings.delta_min_file_size"))
     add_row(f2, dlg._lbl_delta_min_p2p, dlg.delta_min_file_size_p2p)
     vbox.addWidget(dlg._grp_advanced_delta)
 
-    # Group 3: deletion protection
-    dlg._grp_advanced_guard = _group_box("settings.group.deletion_protection")
-    f3 = QFormLayout(dlg._grp_advanced_guard)
-    add_row(f3, dlg._lbl_mass_delete_guard, dlg.mass_delete_guard)
-    dlg._lbl_guard_threshold = QLabel(tr("settings.mass_delete_threshold"))
-    add_row(f3, dlg._lbl_guard_threshold, dlg.mass_delete_threshold)
-    dlg._lbl_guard_percent = QLabel(tr("settings.mass_delete_percent"))
-    add_row(f3, dlg._lbl_guard_percent, dlg.mass_delete_percent)
-    vbox.addWidget(dlg._grp_advanced_guard)
-
-    # Group 4: network
-    dlg._grp_advanced_network = _group_box("settings.group.network")
-    f4 = QFormLayout(dlg._grp_advanced_network)
-    dlg._lbl_bandwidth_upload = QLabel(tr("settings.bandwidth_upload"))
-    add_row(f4, dlg._lbl_bandwidth_upload, dlg.bandwidth_upload)
-    dlg._lbl_bandwidth_download = QLabel(tr("settings.bandwidth_download"))
-    add_row(f4, dlg._lbl_bandwidth_download, dlg.bandwidth_download)
-    vbox.addWidget(dlg._grp_advanced_network)
-
-    # Group 5: logging
+    # Group 3: this share's log file.
     dlg._grp_advanced_logging = _group_box("settings.group.logging")
-    f5 = QFormLayout(dlg._grp_advanced_logging)
-    add_row(f5, dlg._lbl_verbose, dlg.verbose)
-    _add_path_row(f5, lbl_logfile, dlg.logfile, dlg.btn_browse_logfile)
+    f3 = QFormLayout(dlg._grp_advanced_logging)
+    _add_path_row(f3, lbl_logfile, dlg.logfile, dlg.btn_browse_logfile)
     vbox.addWidget(dlg._grp_advanced_logging)
 
-    # Group 6: maintenance. The reset actions (bring back the deletion-risk
-    # notice, forget the folder's sync history) live together: neither is a
-    # tuning knob, both are rare "undo/forget" operations. Each one is its own
-    # sentence followed by its button, so no button is left unexplained.
+    # Group 4: maintenance. Forgetting the folder's sync history is a rare
+    # "forget" operation, not a tuning knob: its sentence explains the button.
     dlg._grp_advanced_maintenance = _group_box("settings.group.maintenance")
-    f6 = QFormLayout(dlg._grp_advanced_maintenance)
-    _spanning_row(f6, dlg._lbl_deletion_risk_reset)
-    f6.addRow(_action_row(dlg.btn_deletion_risk_reset))
-    _spanning_row(f6, dlg._lbl_reset_state)
-    f6.addRow(_action_row(dlg.btn_reset_state))
+    f4 = QFormLayout(dlg._grp_advanced_maintenance)
+    _spanning_row(f4, dlg._lbl_reset_state)
+    f4.addRow(_action_row(dlg.btn_reset_state))
     vbox.addWidget(dlg._grp_advanced_maintenance)
+
+    vbox.addStretch()
+
+
+def reorganize_deleted_files_tab(dlg: ShareEditor) -> None:
+    """Lay out the Deleted files tab: how a deleted file is kept, and the guard.
+
+    One page answers "what happens when a file is deleted, and how do I get it
+    back": the local trash and the mass-deletion guard. Both groups are always
+    shown, so a deletion-protection notice points at a visible page. The choice
+    to apply deletions at all stays with the sync mode on the Sync tab.
+    """
+    tab = dlg._tabs.widget(_DELETED_FILES_TAB_INDEX)
+    if not tab:
+        return
+
+    _, vbox = _scrollable_page(tab)
+
+    dlg._lbl_help_deleted_files = _tab_help_row(
+        vbox, "help.settings_deleted_files", SETTINGS_DELETED_FILES_GUIDE
+    )
+
+    # Group 1: the local trash a deletion keeps its bytes in.
+    dlg._grp_trash = _group_box("settings.group.trash")
+    f1 = QFormLayout(dlg._grp_trash)
+    add_row(f1, dlg._lbl_trash_enabled, dlg.trash_enabled)
+    add_row(f1, dlg._lbl_trash_retention, dlg.trash_retention)
+    add_row(f1, dlg._lbl_trash_max_size, dlg.trash_max_size)
+    vbox.addWidget(dlg._grp_trash)
+
+    # Group 2: the guard that pauses a cycle deleting too many files at once.
+    dlg._grp_deletion_guard = _group_box("settings.group.deletion_protection")
+    f2 = QFormLayout(dlg._grp_deletion_guard)
+    add_row(f2, dlg._lbl_mass_delete_guard, dlg.mass_delete_guard)
+    dlg._lbl_guard_threshold = QLabel(tr("settings.mass_delete_threshold"))
+    add_row(f2, dlg._lbl_guard_threshold, dlg.mass_delete_threshold)
+    dlg._lbl_guard_percent = QLabel(tr("settings.mass_delete_percent"))
+    add_row(f2, dlg._lbl_guard_percent, dlg.mass_delete_percent)
+    vbox.addWidget(dlg._grp_deletion_guard)
 
     vbox.addStretch()

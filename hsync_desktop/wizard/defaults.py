@@ -16,7 +16,11 @@ import secrets
 import unicodedata
 from pathlib import Path
 
-from hsync_common.path_validation import is_valid_bucket_name
+from hsync_common.path_validation import (
+    MAX_BUCKET_NAME_LENGTH,
+    MAX_GROUP_NAME_LENGTH,
+    is_valid_bucket_name,
+)
 from PySide6.QtCore import QStandardPaths
 
 __all__ = [
@@ -30,20 +34,18 @@ __all__ = [
 _PASSWORD_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 _PASSWORD_LENGTH = 24
 
-_MAX_NAME = 63  # matches MAX_BUCKET_NAME_LENGTH
 
-
-def _slug(text: str) -> str:
-    """Fold *text* into ``[a-z0-9]`` words separated by single hyphens."""
+def _slug(text: str, max_length: int) -> str:
+    """Fold *text* into ``[a-z0-9]`` words separated by single hyphens, up to *max_length*."""
     base = os.path.basename(text.rstrip("/\\"))
     base = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode("ascii")
     base = re.sub(r"[^a-zA-Z0-9]+", "-", base).strip("-_").lower()
-    return base[:_MAX_NAME].strip("-_")
+    return base[:max_length].strip("-_")
 
 
 def default_share_name(folder: str) -> str:
     """Derive a valid share name from a folder path (random fallback)."""
-    slug = _slug(folder)
+    slug = _slug(folder, MAX_BUCKET_NAME_LENGTH)
     if slug and is_valid_bucket_name(slug):
         return slug
     return f"hsync-{secrets.token_hex(3)}"
@@ -51,9 +53,9 @@ def default_share_name(folder: str) -> str:
 
 def generate_group_name(folder: str) -> str:
     """Derive a group name from a folder path, suffixed for uniqueness."""
-    base = _slug(folder) or "hsync"
+    base = _slug(folder, MAX_GROUP_NAME_LENGTH) or "hsync"
     suffix = secrets.token_hex(2)
-    name = f"{base}-{suffix}"[:_MAX_NAME].strip("-_")
+    name = f"{base}-{suffix}"[:MAX_GROUP_NAME_LENGTH].strip("-_")
     return name or f"hsync-{suffix}"
 
 

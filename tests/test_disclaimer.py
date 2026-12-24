@@ -8,7 +8,6 @@ from __future__ import annotations
 from hsync_desktop.i18n import tr
 from hsync_desktop.main_window.start import (
     _DISCLAIMER_VERSION_KEY,
-    _LEGACY_DISCLAIMER_KEY,
     DISCLAIMER_VERSION,
     _accepted_disclaimer_version,
 )
@@ -81,7 +80,5 @@ def test_an_accepted_version_skips_the_dialog(window, settings, monkeypatch):
     assert built == []
 
 
-def test_legacy_boolean_counts_as_version_one(window, settings):
-    settings.setValue(_LEGACY_DISCLAIMER_KEY, True)
-
-    assert _accepted_disclaimer_version(settings) == 1
+def test_nothing_stored_means_not_accepted(window, settings):
+    assert _accepted_disclaimer_version(settings) == 0

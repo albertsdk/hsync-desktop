@@ -11,7 +11,7 @@ they never appear in logs or process listings.
 - Entered in a **dedicated dialog** (see
   [The Connection settings](settings-connection.md)), masked by default, with a
   **show/hide (eye) toggle** to check or copy the value. It is masked again the
-  next time you open Settings.
+  next time you open the share in **Shares**.
 - Stored in your **operating system's credential store** — Secret Service on
   Linux, Keychain on macOS, Credential Manager on Windows. The settings file
   keeps only a reference, so a copied profile or backup carries no usable key.
@@ -23,8 +23,8 @@ they never appear in logs or process listings.
 - A saved value that cannot be read back (a damaged entry, an unavailable store
   or a hand-edited settings file) opens as an empty field: enter the secret
   again.
-- Handed to the sync engine over a **private channel**, so it is not visible as
-  a command-line argument or in the log, nor in **Help → Engine command…**.
+- Handed to the sync engine directly: it never appears on the command line, in
+  the log or in **Help → Engine command…**.
 - Replaceable at any time: reopen the dialog and enter a new value. It applies
   to the **next** run — stop the running sync and start it again. After an
   authentication failure the app stops the engine, shows the dialog and retries
@@ -36,8 +36,9 @@ The shared password is what authorises changes in a group. The same password on
 every device yields the same group key, so **every device in the group must use
 the exact same string**.
 
-- A **shared password** must be at least **12 characters**.
-- A **raw group key** must be at least **32 characters**.
+- A **shared password** must be at least **12 characters**; 16 or more is
+  safer.
+- A password that is too easy to guess is refused: choose another one.
 
 To generate a strong one on the command line (the one case where a terminal
 helps):
@@ -56,12 +57,12 @@ If your devices find each other across networks, your setup may include a
 protected search server only introduces devices that know the group's key.
 
 There is **no separate token to type**: the app derives the key from the
-**Shared password** in **Settings → Connection** (Direct mode). It only has to
+**Shared password** in **Shares → Connection** (Direct mode). It only has to
 match the key the operator configured on the server:
 
 - The password must be the **same one used when the server's key was created**
   (ideally the same as the rest of the group).
-- To get the value to give the operator, use **Settings → Connection → Direct
+- To get the value to give the operator, use **Shares → Connection → Direct
   mode → Group → Show group key…** (shown only when a search server
   is configured). The `bucket=<key>` line stays **masked** until you reveal it
   with the eye icon, and the Copy button puts it on the clipboard.
@@ -71,9 +72,9 @@ match the key the operator configured on the server:
 - The operator should create the key from the shared password with
   `hsync derive-group-key` — see the
   [client's cross-network guide](https://github.com/albertsdk/hsync-client/blob/main/docs/p2p-rendezvous.md).
-- If the operator generated a random raw key instead (for example with
-  `openssl rand -hex 32`), the password field cannot be made to match it. Ask
-  the operator to reconfigure the server with a key derived from your password.
+- A key the operator generated at random (for example with
+  `openssl rand -hex 32`) cannot match any password. Ask the operator to set up
+  the server with a key derived from your password.
 
 If the password does not match, the app shows a warning that names
 `token_required` — see
@@ -82,7 +83,7 @@ If the password does not match, the app shows a warning that names
 ## Server mode: the account key
 
 The server account key looks like `hs_<id>_<secret>`; your HSYNC server issues
-it. Enter it in **Settings → Connection** (Server mode) with the **API key**
+it. Enter it in **Shares → Connection** (Server mode) with the **API key**
 dialog.
 
 Paste **only the token**: the `Token (save now, not recoverable):` label the

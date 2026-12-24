@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hsync_desktop.config import SETTINGS_APP, SETTINGS_ORG
+from hsync_desktop.app_settings import app_settings
 from hsync_desktop.credential_store_ui import warn_credential_store_unavailable
 from hsync_desktop.crypto import CredentialStoreUnavailable, load_secret, store_secret
 from hsync_desktop.docs_links import GROUP_KEY, SECRETS
@@ -54,8 +54,6 @@ class _SecretDialog(QDialog):
     _SECRET_SETTING: str = ""
     #: ``objectName`` of the secret ``QLineEdit`` inside the ``.ui`` resource.
     _FIELD_NAME: str = ""
-    #: ``QSettings`` key recording how the secret was entered (subclass-specific).
-    _MODE_SETTING: str | None = None
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -88,7 +86,7 @@ class _SecretDialog(QDialog):
         self._lbl_key_label.setText(self._tr("label"))
         self._secret_edit.setPlaceholderText(self._tr("label"))
 
-        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        settings = app_settings()
         self._loaded_secret = load_secret(self._SECRET_SETTING, settings=settings)
         self._secret_edit.setText(self._loaded_secret)
 
@@ -128,6 +126,14 @@ class _SecretDialog(QDialog):
         self.accept()
 
 
+def _active_share_account(settings: QSettings, key: str) -> str:
+    """The active share's own credential-store account for *key*."""
+    # ``shares.store`` imports the wizard package, which imports this module.
+    from hsync_desktop.shares.store import ShareStore
+
+    return ShareStore(settings).secret_account(key)
+
+
 class ApiKeyDialog(_SecretDialog):
     """Dialog to prompt for API key when authentication fails."""
 
@@ -137,9 +143,14 @@ class ApiKeyDialog(_SecretDialog):
     _FIELD_NAME = "editApiKey"
 
     def _store_secret(self, secret: str) -> None:
-        """Save the API key."""
-        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        store_secret(self._SECRET_SETTING, secret, settings=settings)
+        """Save the API key in the active share's own account."""
+        settings = app_settings()
+        store_secret(
+            self._SECRET_SETTING,
+            secret,
+            settings=settings,
+            account=_active_share_account(settings, self._SECRET_SETTING),
+        )
 
 
 # ─── p2p Key Dialog ─────────────────────────────────────────────────────────
@@ -152,7 +163,6 @@ class P2PKeyDialog(_SecretDialog):
     _TR_PREFIX = "p2pauth"
     _SECRET_SETTING = "p2p/key"
     _FIELD_NAME = "editP2PKey"
-    _MODE_SETTING = "p2p/key_mode"
 
     def _validate_secret(self, secret: str) -> str | None:
         """Reject an empty value and a password below the client's strength floor."""
@@ -165,10 +175,14 @@ class P2PKeyDialog(_SecretDialog):
         return None
 
     def _store_secret(self, secret: str) -> None:
-        """Save the password, remember it is a passphrase and remind about the key."""
-        settings = QSettings(SETTINGS_ORG, SETTINGS_APP)
-        store_secret(self._SECRET_SETTING, secret, settings=settings)
-        settings.setValue(self._MODE_SETTING or "p2p/key_mode", "passphrase")
+        """Save the password and remind about the discovery-server key."""
+        settings = app_settings()
+        store_secret(
+            self._SECRET_SETTING,
+            secret,
+            settings=settings,
+            account=_active_share_account(settings, self._SECRET_SETTING),
+        )
         # A changed password invalidates the key a configured discovery server
         # was provisioned with; point the user at the new line before closing.
         if secret != self._loaded_secret:
@@ -181,7 +195,7 @@ class P2PKeyDialog(_SecretDialog):
         file to keep in sync). The reminder offers to open the masked
         group-key dialog with the new ``bucket=<key>`` line.
         """
-        s = QSettings(SETTINGS_ORG, SETTINGS_APP)
+        s = app_settings()
         if not str(s.value("p2p/rendezvous_server_endpoints", "", str)).strip():
             return
         box = QMessageBox(self)
@@ -197,23 +211,18 @@ class P2PKeyDialog(_SecretDialog):
         box.exec()
         if box.clickedButton() is show_btn:
             bucket = str(s.value("sync/bucket", "", str)).strip()
-            GroupKeyDialog(resolve_group_key(p2p_key, "passphrase"), bucket, self).exec()
+            GroupKeyDialog(resolve_group_key(p2p_key), bucket, self).exec()
 
 
-def resolve_group_key(secret: str, key_mode: str) -> str:
-    """Return the group key a discovery server expects for this shared secret.
+def resolve_group_key(password: str) -> str:
+    """Return the group key a discovery server expects for this shared password.
 
-    The desktop field always accepts a *shared password* (the group key is
-    derived with scrypt) except for legacy installs that stored a raw 32+
-    character key (``key_mode == "raw"``), which is already the key itself.
-    The server derives its bucket tokens from this same 64-hex key, so this is
+    The key is derived from the password with scrypt. The server derives its bucket tokens from this same 64-hex key, so this is
     the exact value an operator needs in the ``bucket=<key>`` line of a
     protected or private discovery server — see
     ``hsync_common.protocol.rdv_tokens::derive_group_key``.
     """
-    if key_mode == "raw":
-        return secret
-    return derive_group_key(secret)
+    return derive_group_key(password)
 
 
 class GroupKeyDialog(QDialog):

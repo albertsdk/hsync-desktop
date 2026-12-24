@@ -82,5 +82,6 @@ sudo snap remove hsync-desktop
 Your settings, saved secrets and sync folder live in your home directory and are
 kept.
 
-> Install **either** the Snap **or** the `.deb`/`.rpm`, not both: the packages
-> share the same settings directory and single-instance socket.
+> Install **either** the Snap **or** the `.deb`/`.rpm`, not both: they share the
+> same settings but do not see each other, so both could run at the same time
+> on the same folders.

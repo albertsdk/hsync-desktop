@@ -27,7 +27,8 @@ import base64
 import binascii
 import json
 import re
-from typing import cast
+from collections.abc import Callable
+from typing import Any
 
 from hsync_common.ids import is_valid_cid
 from hsync_common.path_validation import is_valid_group_name
@@ -113,12 +114,8 @@ def encode_invite(session: TemporaryShareSession) -> str:
     return INVITE_PREFIX + _b64encode(raw)
 
 
-def decode_invite(text: str) -> TemporarySharePlan:  # noqa: C901
-    """Parse and validate a pasted invite into a participant plan.
-
-    Raises :class:`InviteError` with a stable reason code; the caller renders a
-    localized message and never echoes the secret or the input.
-    """
+def _read_payload(text: str) -> dict[str, Any]:
+    """Unwrap an invite into its JSON object, checking only the envelope."""
     if not isinstance(text, str):
         raise InviteError("not_text")
     candidate = text.strip()
@@ -149,43 +146,36 @@ def decode_invite(text: str) -> TemporarySharePlan:  # noqa: C901
     # itself rather than as a generic field error.
     if not all(isinstance(decoded[key], str) for key in keys - {"bytes", "endpoints"}):
         raise InviteError("invalid_fields")
+    return decoded
 
-    name = decoded["name"]
-    if not _valid_share_name(name):
-        raise InviteError("invalid_name")
-    direction = decoded["direction"]
-    if direction not in SHARE_DIRECTIONS:
-        raise InviteError("invalid_direction")
-    creator_cid = decoded["creator_cid"]
-    if not is_valid_cid(creator_cid):
-        raise InviteError("invalid_creator_cid")
-    fingerprint = parse_fingerprint(decoded["creator_fingerprint"])
-    if fingerprint is None:
-        raise InviteError("invalid_fingerprint")
-    password = decoded["password"]
-    if not _valid_password(password):
-        raise InviteError("invalid_password")
+
+def decode_invite(text: str) -> TemporarySharePlan:
+    """Parse and validate a pasted invite into a participant plan.
+
+    Raises :class:`InviteError` with a stable reason code; the caller renders a
+    localized message and never echoes the secret or the input.
+    """
+    decoded = _read_payload(text)
+    for field, is_valid, reason in _REQUIRED_FIELD_CHECKS:
+        if not is_valid(decoded[field]):
+            raise InviteError(reason)
     code = decoded.get("code")
-    if code is not None and (not isinstance(code, str) or not _CODE_RE.match(code)):
+    if code is not None and not _CODE_RE.match(code):
         raise InviteError("invalid_code")
     required_bytes: int | None = None
     if "bytes" in decoded:
-        raw_bytes = decoded["bytes"]
-        if not _valid_bytes(raw_bytes):
+        if not _valid_bytes(decoded["bytes"]):
             raise InviteError("invalid_bytes")
-        required_bytes = cast(int, raw_bytes)
-    endpoints: tuple[str, ...] = ()
-    if "endpoints" in decoded:
-        endpoints = _valid_endpoints(decoded["endpoints"])
-
+        required_bytes = decoded["bytes"]
+    endpoints = _valid_endpoints(decoded["endpoints"]) if "endpoints" in decoded else ()
     return TemporarySharePlan(
         role="joiner",
-        direction=direction,
-        password=password,
+        direction=decoded["direction"],
+        password=decoded["password"],
         code=code,
-        share_name=name,
-        creator_cid=creator_cid,
-        creator_fingerprint=fingerprint,
+        share_name=decoded["name"],
+        creator_cid=decoded["creator_cid"],
+        creator_fingerprint=parse_fingerprint(decoded["creator_fingerprint"]),
         required_bytes=required_bytes,
         endpoints=endpoints,
     )
@@ -250,6 +240,20 @@ def _valid_password(password: object) -> bool:
     except WeakGroupPassphrase:
         return False
     return True
+
+
+# Checked in this order: tests and the dialog rely on the first failing field.
+_REQUIRED_FIELD_CHECKS: tuple[tuple[str, Callable[[Any], bool], str], ...] = (
+    ("name", _valid_share_name, "invalid_name"),
+    ("direction", lambda value: value in SHARE_DIRECTIONS, "invalid_direction"),
+    ("creator_cid", is_valid_cid, "invalid_creator_cid"),
+    (
+        "creator_fingerprint",
+        lambda value: parse_fingerprint(value) is not None,
+        "invalid_fingerprint",
+    ),
+    ("password", _valid_password, "invalid_password"),
+)
 
 
 def qr_available() -> bool:

@@ -5,15 +5,17 @@ device to device with no server (**Direct mode**) or through a central **HSYNC
 server** (**Server mode**). A setup uses one of them; switching later keeps every
 value of the other, so nothing has to be typed again.
 
-Open it with **Settings → Connection**. The page shows the groups of the selected
-mode only. The controls that change the connection are disabled while a run is
-in progress — except **Time servers**, which apply at the next start.
+Open it with **Shares → <share> → Connection** (**File → Manage shares…**, select the
+share, then the **Connection** tab). The tab shows the groups of the selected
+mode only. On the active share, the controls that change the connection are
+disabled while its sync runs — except **Time servers**, which apply at the next
+start. Another share stays editable meanwhile.
 
 The groups appear in this order: **Connection mode**, then the Direct mode
-groups — **Group**, **Clock**, **Finding devices**, **Role & security** and
+groups — **Group**, **Clock**, **Finding devices**, **Role and security** and
 **Sharing with devices** — or the Server mode groups — **Server** and
-**Certificates**. Role & security, Sharing with devices and Certificates appear
-only when **Show advanced options** is on (under the Settings page list); a few
+**Certificates**. Role and security, Sharing with devices and Certificates appear
+only when **Show advanced options** is on (in the Shares window footer); a few
 extra rows appear *inside* Group, Finding devices and Server when it is on.
 
 > Not sure which mode to use? See
@@ -21,7 +23,7 @@ extra rows appear *inside* Group, Finding devices and Server when it is on.
 
 ## Connection mode
 
-<img src="assets/screens/06a-connection-mode.png" alt="Settings, Connection page: the two connection modes" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/06a-connection-mode.png" alt="Shares window, Connection tab: the two connection modes" width="616" style="background: #f0f0f0;">
 
 Two exclusive options:
 
@@ -32,11 +34,11 @@ Two exclusive options:
 
 On a fresh install the app starts in **Direct mode**.
 
-<img src="assets/screens/06-settings-p2p.png" alt="Settings, Connection page in Direct mode" width="640">
+<img src="assets/screens/06-settings-p2p.png" alt="Shares window, Connection tab in Direct mode" width="640">
 
 ### Direct mode · Group
 
-<img src="assets/screens/06b-connection-group.png" alt="Settings, Connection page: the Group section of Direct mode" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/06b-connection-group.png" alt="Shares window, Connection tab: the Group section of Direct mode" width="616" style="background: #f0f0f0;">
 
 Your devices sync only with devices that use the **same group name**, and the
 shared password is what authorises changes in the group.
@@ -66,31 +68,6 @@ Without a shared password the app asks for confirmation before every start:
 devices are not authenticated and reads are open to anyone who can reach this
 one.
 
-### Direct mode · Finding devices
-
-<img src="assets/screens/06c-connection-finding-devices.png" alt="Settings, Connection page: the Finding devices section" width="616" style="background: #f0f0f0;">
-
-This is where devices on **different networks** are told how to find each other.
-
-- **Search servers (optional)** — the address of one or more search servers (an
-  HSYNC Rendezvous): `host`, `host:port`, `[IPv6]` or `[IPv6]:port`, several
-  separated by commas. Leave it empty to find devices on the local network only
-  (mDNS). While you type, the field suggests the search servers this device
-  already knows: those your other Direct-mode configurations use and those it
-  already trusts. The cloud button inside the field lists them all; the setup
-  wizard's search-server field offers the same list.
-- **Identity check** — how the app checks the search server's identity before
-  trusting it: `Automatic (recommended)` (default: uses a saved fingerprint, else
-  a certificate the system trusts, else remembers the first one it sees),
-  `Ask on first use`, `Require the saved identity`, or `Don't verify
-  (insecure)`. See [Trust, fingerprints and identity checks](choose-trust.md).
-- **Manage trusted servers & devices** — list, add and remove the search servers,
-  the server and the device fingerprints the app trusts. The `hsync` command line
-  uses the same store.
-- **Test connection** — contacts the configured search servers and shows the
-  certificate fingerprint they present. It proves the address is reachable and
-  saves nothing.
-
 ### Direct mode · Clock
 
 The operating system's time service is the normal clock source; this section is
@@ -106,7 +83,32 @@ air-gapped network).
 The section is always visible while **no search server** is configured;
 otherwise it is behind **Show advanced options**.
 
-When **Show advanced options** is on, these rows appear here too:
+### Direct mode · Finding devices
+
+<img src="assets/screens/06c-connection-finding-devices.png" alt="Shares window, Connection tab: the Finding devices section" width="616" style="background: #f0f0f0;">
+
+This is where devices on **different networks** are told how to find each other.
+
+- **Search servers (optional)** — the address of one or more search servers (an
+  HSYNC Rendezvous): `host`, `host:port`, `[IPv6]` or `[IPv6]:port`, several
+  separated by commas. Leave it empty to find devices on the local network only
+  (mDNS). While you type, the field suggests the search servers this device
+  already knows: those your other Direct-mode configurations use and those it
+  already trusts. The cloud button inside the field lists them all; the setup
+  wizard's search-server field offers the same list.
+- **Identity check** — how the app checks the search server's identity before
+  trusting it: `Automatic (recommended)` (default: uses a saved fingerprint, else
+  a certificate the system trusts, else remembers the first one it sees),
+  `Ask on first use`, `Require the saved identity`, or `Don't verify
+  (insecure)`. See [Trust, fingerprints and identity checks](choose-trust.md).
+- **Manage trusted servers & devices…** — list, add and remove the search servers,
+  the server and the device fingerprints the app trusts. The `hsync` command line
+  uses the same store.
+- **Test connection** — contacts the configured search servers and shows the
+  certificate fingerprint they present. It proves the address is reachable and
+  saves nothing.
+
+When **Show advanced options** is on, this group also shows:
 
 - **Device search timeout** — how long to wait for device discovery.
 - **Connection to the search server** — `Automatic (recommended)` races the fast
@@ -123,12 +125,11 @@ When **Show advanced options** is on, these rows appear here too:
   ignoring the local network (mDNS). Useful on a shared network or when the local
   interface is a VPN; it requires a search server.
 
-### Direct mode · Role & security
+### Direct mode · Role and security
 
-This group appears only when **Show advanced options** is on (under the
-Settings page list).
+This group appears only when **Show advanced options** is on (in the Shares window).
 
-<img src="assets/screens/06d-connection-role-security.png" alt="Settings, Connection page: the Role & security section" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/06d-connection-role-security.png" alt="Shares window, Connection tab: the Role and security section" width="616" style="background: #f0f0f0;">
 
 In a group, one device is the **primary** (it serves the files) and the others are
 **secondary**. See [Key concepts](concepts.md#primary-and-secondary-role-direct-mode).
@@ -143,14 +144,13 @@ In a group, one device is the **primary** (it serves the files) and the others a
   the first one it sees), `Ask on first use` (confirm the fingerprint on first
   contact) or `Require the saved identity` (refuse until you pin it). There is
   no "don't verify" option here, and a changed fingerprint is always refused.
-  Pins are reviewed under **Manage trusted servers & devices**.
+  Pins are reviewed under **Manage trusted servers & devices…**.
 
 ### Direct mode · Sharing with devices
 
-This group appears only when **Show advanced options** is on (under the
-Settings page list).
+This group appears only when **Show advanced options** is on (in the Shares window).
 
-<img src="assets/screens/06e-connection-direct-advanced.png" alt="Settings, Connection page: the Sharing with devices section" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/06e-connection-direct-advanced.png" alt="Shares window, Connection tab: the Sharing with devices section" width="616" style="background: #f0f0f0;">
 
 These options let the other devices help move the files instead of always going
 through the primary.
@@ -163,11 +163,11 @@ through the primary.
 - **Max simultaneous reads from other devices** — 1 to 32.
 - **Max devices per file** — 1 to 8.
 
-<img src="assets/screens/07-settings-server.png" alt="Settings, Connection page in Server mode" width="640">
+<img src="assets/screens/07-settings-server.png" alt="Shares window, Connection tab in Server mode" width="640">
 
 ### Server mode · Server
 
-<img src="assets/screens/07a-connection-server.png" alt="Settings, Connection page: the Server section" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/07a-connection-server.png" alt="Shares window, Connection tab: the Server section" width="616" style="background: #f0f0f0;">
 
 - **Server address** — hostname, IP or `host:port` of the HSYNC server, e.g.
   `my-nas` or `my-nas:9753`: `https://` and port 9753 are implied. Leave it empty
@@ -180,14 +180,14 @@ through the primary.
   trusts, else remembers the first one it sees), `Ask on first use`, `Require the
   saved identity` or `Don't check (not recommended)`. See
   [Trust, fingerprints and identity checks](choose-trust.md).
-- **Manage trusted servers & devices** — the **HSYNC servers** store: the
+- **Manage trusted servers & devices…** — the **HSYNC servers** store: the
   fingerprints this device trusts.
 - **Test connection** — checks that the server answers. It saves nothing and
   sends no credentials.
 - **Request timeout** (advanced) — how long to wait for one HTTP request to the
   server, in seconds. Raise it on a slow or high-latency link.
 
-**What happens when you save.** Changing the share name or the API key makes the
+**What happens when you save.** Changing the Share ID or the API key makes the
 app ask the server about the share before saving. When the share does not exist,
 or your account cannot access it, you can **create the share on the server**,
 save without creating it, or cancel. A share is never created implicitly: the
@@ -203,10 +203,9 @@ for the server side.
 
 ### Server mode · Certificates
 
-This group appears only when **Show advanced options** is on (under the
-Settings page list).
+This group appears only when **Show advanced options** is on (in the Shares window).
 
-<img src="assets/screens/07b-connection-certificates.png" alt="Settings, Connection page: the Certificates section" width="616" style="background: #f0f0f0;">
+<img src="assets/screens/07b-connection-certificates.png" alt="Shares window, Connection tab: the Certificates section" width="616" style="background: #f0f0f0;">
 
 A fresh server answers with a **self-signed certificate** unless you installed a
 real one. Two options cover that:
@@ -239,4 +238,4 @@ real one. Two options cover that:
   deletions.
 - [Choose how your devices connect](choose-connection.md) — if you are still
   choosing between the two modes.
-- [Configuration](configuration.md) — the four pages and where settings are kept.
+- [Configuration](configuration.md) — the Shares and Preferences windows, and where settings are kept.

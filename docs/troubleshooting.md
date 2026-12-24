@@ -45,8 +45,8 @@ is UTC. Attach the whole panel (or the log file) to a bug report.
 
 ## A control is greyed out
 
-Your sync engine does not support that feature; the tooltip names the option it
-is missing. Update the app (every package ships a matching engine).
+The installed sync engine does not support that option, and its tooltip says
+so. Update the app (every package ships a matching engine).
 
 ## The file watcher degrades to polling (inotify limits)
 
@@ -89,18 +89,17 @@ while hsync still tracks files** in it.
   **Delete the files on the other devices…** and confirm: the removal is
   propagated for a single cycle, and each device moves its copy into its own
   trash first (see [Warnings and notifications](warnings.md#the-problems-badge)).
-  Raising the limits under **Settings → Advanced → Deletion protection** does
+  Raising the limits under **Shares → Deleted files → Deletion protection** does
   **not** unlock this case.
 
 ## Devices are not found in Direct mode
 
 - Every device must use the **same group name** (a device with no group only sees
-  other no-group devices) and the **same share name** — see
+  other no-group devices) and the **same Share ID** — see
   [Key concepts → Share](concepts.md#share).
 - The devices must be on the same network, with mDNS allowed through the
   firewall.
-- Devices on different networks need **search servers** set in **Settings →
-  Connection → Direct mode → Finding devices**. If the server cannot be reached,
+- Devices on different networks need **search servers** set in **Shares → Connection → Direct mode → Finding devices**. If the server cannot be reached,
   the app warns you and devices on this network are still found.
 - The connection icon's tooltip names the **discovery channel** in use (local
   network, search server, or both): check it before changing anything.
@@ -125,10 +124,10 @@ introduces the peers, so the two devices must be able to reach each other.
 Common causes, in order:
 
 1. **Better to enable the link through a public endpoint.** On the device that
-   acts as **primary**, open **Settings → Connection → Direct mode → Finding
+   acts as **primary**, open **Shares → Connection → Direct mode → Finding
    devices** and make sure **Open the port on my router automatically** (UPnP) is
    on — it is on by default when a search server is set (advanced option: turn on
-   **Show advanced options** under the Settings page list first). Without a port
+   **Show advanced options** in the Shares window first). Without a port
    the router can forward, devices on other networks cannot dial in. If the
    router refuses the mapping, the warning names the port to forward by hand; see
    [The router refused the automatic port mapping](#the-router-refused-the-automatic-port-mapping-upnp_refused).
@@ -163,8 +162,8 @@ router.** Enable **UPnP / IGD** (some routers call the switch *Universal Plug an
 Play*, *NAT-PMP* or *UPnP IGD*) and turn off its *secure mode* / ACL. If the
 firmware does not offer it, or keeps refusing, forward the port yourself:
 
-- choose a fixed **Port** in **Settings → Connection → Direct mode → Group →
-  Port** (advanced: turn on **Show advanced options** under the Settings page list
+- choose a fixed **Port** in **Shares → Connection → Direct mode → Group →
+  Port** (advanced: turn on **Show advanced options** in the Shares window
   first); an automatic port (`0`) changes at every start;
 - create the forward `TCP PORT → this computer's LAN IP`, port `PORT`, and
   reserve that address with a DHCP reservation so the forward keeps pointing at
@@ -185,7 +184,7 @@ Allow the app and `PORT` for inbound traffic in the local firewall. On Windows t
 permission: grant it for the **private** network and add an inbound rule for the
 app in Defender Firewall; on macOS allow it under **System Settings → Network →
 Firewall → Options**. A VPN client or a virtual adapter (Docker, VirtualBox) can make the app
-use an interface the router does not know: turn on **Settings → Connection →
+use an interface the router does not know: turn on **Shares → Connection →
 Direct mode → Finding devices → Exclude the local network** (advanced option),
 or disconnect the VPN, then check again.
 
@@ -206,7 +205,7 @@ the group.
 
 ## The shared password is rejected
 
-The **Shared password** field (**Settings → Connection → Direct mode → Group**)
+The **Shared password** field (**Shares → Connection → Direct mode → Group**)
 takes a shared password of at least 12 characters; a shorter value is refused at
 startup. Generate one with `openssl rand -hex 16` and use the exact same string
 on every device in the group.
@@ -243,12 +242,12 @@ configured on the search server.
 
 To fix it:
 
-1. Open **Settings → Connection → Direct mode → Group → Shared password**.
+1. Open **Shares → Connection → Direct mode → Group → Shared password**.
 2. Enter the **same password** that was used to create the key on the server
    (ideally the password the rest of the group already uses).
 3. Start the sync again. If the warning returns, the server's key was not
    derived from that password. To get the value to give the operator, use
-   **Settings → Connection → Direct mode → Group → Show group key…**
+   **Shares → Connection → Direct mode → Group → Show group key…**
    (only shown when a search server is configured): it shows the `bucket=<key>`
    line masked, with a reveal toggle and a Copy button, ready to add to the
    server's key file (see
@@ -261,9 +260,9 @@ These are trust prompts for a new or changed certificate. What to do is in
 
 ## TLS errors in Server mode
 
-Verify the server address and its certificate. Enable **Skip certificate check**
-only on a trusted network, for a self-signed server; for a permanent setup use the
-**Certificate authority file** setting instead.
+Verify the server address and its certificate. Enable **Skip certificate check
+(insecure)** only on a trusted network, for a self-signed server; for a
+permanent setup use the **Certificate authority file** setting instead.
 
 ## What command does the app run?
 
@@ -287,9 +286,9 @@ The copy buttons copy each block as displayed; nothing is uploaded.
 ## Where are the logs?
 
 The **Log** panel in the main window is the live view. To keep a file, set
-**Settings → Advanced → Log file** (turn on **Show advanced options** under the
-Settings page list first); enable **Detailed log output** for verbose
-lines. The action labels are documented in [Log Labels](log-labels.md).
+**Shares → Advanced → Logging → Log file** (turn on **Show advanced options** in
+the Shares window first); for verbose lines, turn on **Preferences → Advanced →
+Detailed log output**. The action labels are documented in [Log Labels](log-labels.md).
 
 ## Advanced: from source and unusual platforms
 

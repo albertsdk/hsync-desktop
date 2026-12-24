@@ -3,9 +3,9 @@
 The **Sync direction** decides which way changes travel between this computer and
 the others. It is the first setting to get right.
 
-<img src="assets/screens/05-settings-sync.png" alt="Settings, Sync page, with the Sync direction selector and the Deletions choice" width="640">
+<img src="assets/screens/05-settings-sync.png" alt="Shares window, Sync tab, with the Sync direction selector and the Deletions choice" width="640">
 
-Open it from **Settings → Sync → Sync direction**.
+Open it from **Shares → Sync → Sync direction**.
 
 ## The three choices
 
@@ -19,7 +19,7 @@ Open it from **Settings → Sync → Sync direction**.
 direction only for a deliberate one-way flow.
 
 In **Direct mode**, a one-way direction conflicts with **Prefer primary role** (an
-advanced option: turn on **Show advanced options** under the Settings page list).
+advanced option: turn on **Show advanced options** in the Shares window).
 The app offers to turn it off, and turning it on while a one-way direction is
 active offers to go back to **Keep aligned**.
 

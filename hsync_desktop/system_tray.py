@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import ICONS_DIR
-from hsync_desktop.platform_ui import uses_native_menu_bar
+from hsync_desktop.platform_ui import preferences_entry, uses_native_menu_bar
 from hsync_desktop.themes import COLOR_DISCONNECTED, COLOR_WAITING
 
 _APP_ICON_FILE = "hsync-desktop.svg"
@@ -164,7 +164,8 @@ class SystemTray(QSystemTrayIcon):
     start_requested = Signal()
     preview_changes_requested = Signal()
     stop_requested = Signal()
-    settings_requested = Signal()
+    shares_requested = Signal()
+    preferences_requested = Signal()
     wizard_requested = Signal()
     about_requested = Signal()
     open_folder_requested = Signal()
@@ -263,9 +264,13 @@ class SystemTray(QSystemTrayIcon):
         self._pause_timer.timeout.connect(self.clear_notifications_paused)
 
         menu.addSeparator()
-        self._act_settings = QAction(tr("tray.settings"), menu)
-        self._act_settings.triggered.connect(self.settings_requested.emit)
-        menu.addAction(self._act_settings)
+        self._act_shares = QAction(tr("tray.shares"), menu)
+        self._act_shares.triggered.connect(self.shares_requested.emit)
+        menu.addAction(self._act_shares)
+
+        self._act_preferences = QAction(tr(preferences_entry().label_key), menu)
+        self._act_preferences.triggered.connect(self.preferences_requested.emit)
+        menu.addAction(self._act_preferences)
 
         self._act_setup_wizard = QAction(tr("tray.setup_wizard"), menu)
         self._act_setup_wizard.triggered.connect(self.wizard_requested.emit)
@@ -377,17 +382,18 @@ class SystemTray(QSystemTrayIcon):
         """Gate the tray controls while a temporary share owns the engine.
 
         Start exists only to restart an exited session; Stop enters the typed end
-        flow; Preview, Settings and the setup wizard stay disabled.
+        flow; Preview, Shares and the setup wizard stay disabled. The
+        preferences stay available: nothing in them affects the session.
         """
         if not locked:
             self._act_preview_changes.setEnabled(True)
-            self._act_settings.setEnabled(True)
+            self._act_shares.setEnabled(True)
             self._act_setup_wizard.setEnabled(True)
             return
         self._act_start.setEnabled(can_restart)
         self._act_stop.setEnabled(True)
         self._act_preview_changes.setEnabled(False)
-        self._act_settings.setEnabled(False)
+        self._act_shares.setEnabled(False)
         self._act_setup_wizard.setEnabled(False)
 
     def set_start_enabled(self, enabled: bool) -> None:
@@ -429,7 +435,8 @@ class SystemTray(QSystemTrayIcon):
         self._act_pause_60.setText(tr("tray.notifications_pause_60"))
         self._act_resume.setText(tr("tray.notifications_resume"))
         self._act_stop.setText(tr("tray.stop"))
-        self._act_settings.setText(tr("tray.settings"))
+        self._act_shares.setText(tr("tray.shares"))
+        self._act_preferences.setText(tr(preferences_entry().label_key))
         self._act_setup_wizard.setText(tr("tray.setup_wizard"))
         self._act_open_folder.setText(tr("tray.open_folder"))
         self._act_about.setText(tr("menu.help.about"))

@@ -12,14 +12,16 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 
 | Component | Entry points | Role |
 | --- | --- | --- |
-| Window shell | `hsync_desktop/main_window/window.py::MainWindow`, `hsync_desktop/main_window/window.py::MainWindow._connect_signals`, `hsync_desktop/main_window/window.py::MainWindow.attach_notifier` | owns engine + tray; binds every engine `Signal` to a slot; single open `SettingsDialog` |
+| Window shell | `hsync_desktop/main_window/window.py::MainWindow`, `hsync_desktop/main_window/window.py::MainWindow._connect_signals`, `hsync_desktop/main_window/window.py::MainWindow.attach_notifier` | owns engine + tray; binds every engine `Signal` to a slot; holds the single Shares and Preferences windows |
 | UI build | `hsync_desktop/main_window/ui.py::UiBuildMixin._load_ui`, `::UiBuildMixin._create_menu_bar`, `::UiBuildMixin._apply_translations`, `::UiBuildMixin._update_menu_state`, `::UiBuildMixin._set_run_controls` | central UI, menus, retranslation, action enablement by run state; Start and Stop share one slot (`::UiBuildMixin._apply_button_styles`) |
 | Engine-signal slots | `hsync_desktop/main_window/events.py::EventsMixin` | status/link/sync-state, verdict buffering, problems, notifications |
 | Start/stop/compare | `hsync_desktop/main_window/start.py::StartMixin._begin_start`, `::StartMixin._on_preview_changes`, `::StartMixin._on_stop`, `::StartMixin._continue_start_after_disclaimer` | pre-flight gates, dry-run, stop flow |
 | Actions | `hsync_desktop/main_window/actions.py::ActionsMixin._show_preview_summary`, `::ActionsMixin._sync_selection`, `::ActionsMixin._prepare_engine_run` | plan confirmation, scoped Send/Receive, update check, file actions |
+| Shared state | `hsync_desktop/main_window/_state.py::MainWindowState`, `hsync_desktop/main_window/events.py::EventsMixin._reset_run_state` | annotations of the attributes several mixins touch, and the single owner of the per-run/comparison defaults |
 | Trust | `hsync_desktop/main_window/trust.py::TrustMixin._ensure_trust`, `::TrustMixin._trust_prompt` | SSH-style trust dialogs and the start pre-flight |
 | Lifecycle | `hsync_desktop/main_window/lifecycle.py::LifecycleMixin` | tray, quit/shutdown, `eventFilter` clicks, notification click |
-| Shares | `hsync_desktop/main_window/shares.py::SharesMixin`, `hsync_desktop/shares/dialog.py::SharesDialog` | header selector, switch flow, management dialog (thin view) |
+| Shares | `hsync_desktop/main_window/shares.py::SharesMixin`, `hsync_desktop/shares/dialog.py::SharesDialog` | header selector, switch flow, the modeless Shares window (list + `ShareEditor` of the selected share) |
+| Configuration windows | `hsync_desktop/widgets/config_window.py::ConfigurationWindow`, `hsync_desktop/preferences/dialog.py::PreferencesDialog`, `hsync_desktop/main_window/start.py::StartMixin._open_preferences`, `hsync_desktop/main_window/shares.py::SharesMixin._open_shares` | the two modeless, instant-apply windows (below) |
 | File panel | `hsync_desktop/file_panel/panel.py::FilePanel`, `hsync_desktop/file_panel/transfer_table.py::FileTransferTable`, `::FileTransferModel`, `hsync_desktop/file_panel/models.py::FileTransfer` | live per-file view (models in [data-models.md](../data-models.md)) |
 | Workers | `hsync_desktop/file_panel/workers.py::DirectoryScanWorker`, `::ImportWorker`, `::ExclusionScanWorker` | off-thread scan / drag-drop import / exclusion walk |
 | Dialogs | `hsync_desktop/preview_summary_dialog.py::PreviewSummaryDialog`, `hsync_desktop/trash_dialog.py::TrashDialog`, `hsync_desktop/trusted_keys.py::TrustedKeysDialog`, `hsync_desktop/engine_command_dialog.py::EngineCommandDialog`, `hsync_desktop/about_dialog.py::AboutDialog`, `hsync_desktop/splash_screen.py::SplashScreen` | modal/secondary surfaces |
@@ -281,13 +283,20 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   and anything already reported via `error_occurred`; both delegate to
   `_report_engine_failure` so the modal-vs-banner policy lives in one place.
 - Menu conventions are locked by `tests/test_main_window.py::TestMenuConventions`: File ·
-  Sync · Help; **Settings…** (`menu.file.settings`) and **Quit** close File; **New share…** first in File (same slot as the dropdown);
+  Sync · (Settings on KDE) · Help; **New share…** then **Manage shares…** (`_act_shares`, no shortcut) open File;
+  the preferences entry and **Quit**/**Exit** close File;
   **Trash…** closes Sync; Setup wizard and About live in Help; sync direction has **no menu
-  entry** (Settings → Sync page only; the `settings.sync_direction.*` labels are the only
-  direction wording). Keyboard shortcuts live only on menu-bar actions (a context menu is
+  entry** (a share's Sync tab only; the `settings.sync_direction.*` labels are the only
+  direction wording).
+- **Preferences entry per platform** (`hsync_desktop/platform_ui.py::preferences_entry`, desktop from
+  `hsync_desktop/platform_ui.py::desktop`): label key, window-title key, menu (`file`, `settings` = a
+  KDE Settings menu before Help, or the macOS application menu through `PreferencesRole`) and the
+  fallback chord for `QKeySequence.StandardKey.Preferences`. One action, `_act_preferences`, the only
+  one with `PreferencesRole`. Quit label/shortcut: `hsync_desktop/platform_ui.py::quit_entry` (Exit with
+  no shortcut on Windows). Theme system option label: `hsync_desktop/platform_ui.py::system_theme_label_key`. Keyboard shortcuts live only on menu-bar actions (a context menu is
   unreachable by keyboard). Menus that show refusal reasons call `setToolTipsVisible(True)`.
 - **Start/Stop slot**: Stop shows while the engine runs or a stop is in flight (disabled then), Start otherwise; both take the wider width and Compare's height. Every enable goes through `UiBuildMixin._set_run_controls`, which keeps keyboard focus in the slot (`_run_slot_parked_focus`, `_follow_parked_focus`, `_restore_run_slot_focus`); `_apply_temporary_lock` owns visibility during a temporary share. Start is the only `primary` button (`hsync_desktop/widgets/style.py::set_style_property` + `QPushButton[primary="true"]` in `themes.py::_APP_QSS`). Shortcuts: `F9`/`Ctrl+Shift+S` start, `Shift+F9`/`Ctrl+.` stop, `F5`/`Ctrl+Shift+P` compare; Esc stays unbound so a stray key cannot stop a run.
-- **macOS menu**: the bar is native there (`hsync_desktop/platform_ui.py::uses_native_menu_bar`); Settings/About/Quit carry `PreferencesRole`/`AboutRole`/`QuitRole` and `hsync_desktop/main_window/ui.py::_pin_menu_roles` gives every other entry `NoRole`, so a translated text never moves an entry.
+- **macOS menu**: the bar is native there (`hsync_desktop/platform_ui.py::uses_native_menu_bar`); Preferences/About/Quit carry `PreferencesRole`/`AboutRole`/`QuitRole` and `hsync_desktop/main_window/ui.py::_pin_menu_roles` gives every other entry `NoRole`, so a translated text never moves an entry.
 - **Plan warning banner** (`planWarning`, `severity` property painted by `themes.py::_APP_QSS`): `error` only when a deletion on this device cannot be undone (no trash window), `warning` for recoverable, remote or paused deletions.
 
 ### Trash and row actions
@@ -453,7 +462,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   (`network` first — no network explains everything else).
 - **Share name next to the folder icon**: `_apply_settings_changes` must adopt the flat keys
   into the active share (`ShareStore.sync_from_flat`) **before** `_update_path_display`
-  (the Settings dialog writes only flat keys, so the reverse order shows pre-edit values).
+  (the active share's editor writes only flat keys, so the reverse order shows pre-edit values).
   A folder another share owns is not adopted; it is reported on one `[SHARE]` log line, not a
   dialog. That tooltip is exempt from the "Show tooltips" preference (which governs settings
   fields only). The window title stays the bare app name (plus the Simulation suffix).
@@ -530,16 +539,43 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   whole records (`_log_records`: a `LEVEL:` line plus continuations). Hiding the pane persists
   `appearance/show_log`; the endpoint badge still offers **Show log** when hidden.
 
+### Configuration windows (Shares, Preferences)
+
+- Both are `hsync_desktop/widgets/config_window.py::ConfigurationWindow`s: modeless, single-instance
+  (`_open_shares` / `_open_preferences` raise the open one), no Close/OK/Apply; `StandardKey.Close`
+  everywhere, `Esc` except macOS (`hsync_desktop/widgets/config_window.py::escape_closes`); size and
+  last page/tab saved under `window/<key>_*`. `commit_pending` runs once on close (flush, drop the editor).
+  On `finished` the window forgets and deletes the instance, so the next open builds afresh.
+- `LifecycleMixin._configuration_windows` lists the open ones: `_dismiss_owned_modals` closes them on
+  hide-to-tray, `_bring_to_front` raises them above the window.
+- Shares follows the projection: `SharesMixin._switch_to_share` and `StartMixin._open_setup_wizard`
+  call `SharesMixin._commit_shares_editor` (→ `SharesDialog.commit_editor`) **before** touching the flat
+  keys and `SharesMixin._rebuild_shares_editor` (→ `SharesDialog.rebuild_editor`) after, so a pending
+  edit lands on the share it was typed for. Its header ("active, syncing") and the editor's sync lock
+  follow `hsync_desktop/engine/process.py::HsyncEngine.running_changed`.
+- Only the active share's changes reach the window (`SharesDialog.settings_applied` →
+  `StartMixin._on_settings_applied`); `PreferencesDialog.preferences_applied` →
+  `StartMixin._on_preferences_applied` (`network` → `ActionsMixin._push_bandwidth_limits`, every other area → `StartMixin._apply_app_preferences`, which never reads the active share, so a temporary session keeps its folder).
+- Creating a share never switches (`SharesMixin._finish_share_creation` activates only when no share is
+  active); double-clicking a row does nothing; the header menu is the one switch point.
+- **Temporary session lock** (`TemporaryShareMixin._apply_temporary_lock`, `SystemTray.set_temporary_locked`):
+  `_act_shares` and the wizard are disabled, `_act_preferences` stays enabled; starting a session
+  closes Shares (`TemporaryShareMixin._activate_temporary_session`); `_open_shares` refuses with
+  `temporary.locked.settings` meanwhile.
+- Tray: `SystemTray.shares_requested` / `SystemTray.preferences_requested`, wired in
+  `hsync_desktop/main.py::main`.
+
 ### Help, links, updates, about
 
-- **One contextual guide link per context**, never per field: each Settings page
+- **One contextual guide link per context**, never per field: each share tab
   (`settings/tab_layout.py::_tab_help_row`, targets in `docs_links.SETTINGS_TAB_GUIDES`, ordered
-  like `tab_indices.py`), plus dialogs owning a procedure
+  like `tab_indices.py`; the Shares window footer link follows the tab in front), each
+  Preferences page (`docs_links.PREFERENCES_GUIDES`), plus dialogs owning a procedure
   (`widgets/links.py::insert_help_link_above`, pinned by `tests/test_context_help_links.py`).
   Links are `QLabel#helpLink` anchors (`help_link`): keyboard accessible, **always underlined**
   (WCAG 1.4.1), URL in the tooltip, the same leading glyph everywhere. `_HelpLinkLabel.sizeHint`
   reports the wrapped height at the real width (a rich-text wrapped `QLabel` otherwise claims
-  its ideal narrow width, leaving dead space). F1 is dialog-scoped in Settings (current page's
+  its ideal narrow width, leaving dead space). F1 is window-scoped in Shares and Preferences (current tab's or page's
   guide) and window-scoped on the main window (Help → Documentation), so they never collide.
   `docs_links.open_docs_link` opens only allowed project HTTPS pages.
 - **Engine command…** (`EngineCommandDialog`): *Last run* shows `HsyncEngine.last_launch`
@@ -595,8 +631,8 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 - Qt's own dialog buttons come from `qtbase_<locale>.qm`, installed by `_install_qt_translator`
   on every language change; a dialog already on screen keeps its labels.
 - **Ampersands**: `QGroupBox`, `QAbstractButton` and tab bars read `&` as a mnemonic, so those sinks
-  must receive `hsync_desktop/widgets/text.py::escape_mnemonics` output ("Share & path" would
-  render "Share_path"); menus keep the single `&` (it *is* the Alt shortcut)
+  must receive `hsync_desktop/widgets/text.py::escape_mnemonics` output (otherwise a literal "&" in a title
+  disappears and underlines the next letter); menus keep the single `&` (it *is* the Alt shortcut)
   (`tests/test_mnemonic_escaping.py`).
 - **Fonts follow the host** (`fonts.py`): the frozen Linux build forces `QT_QPA_PLATFORMTHEME=generic` (the GTK3
   plugin crashes against the bundled GLib), so fonts are read from `gsettings`/`kdeglobals`;
