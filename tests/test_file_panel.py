@@ -449,7 +449,11 @@ class TestFileContextMenu:
         table._ctx_open(self._entry("sub/f.txt"))
         table._ctx_open_containing(self._entry("sub/f.txt"))
 
-        assert [w.rsplit(": ", 1)[-1] for w in warnings] == ["/base/sub/f.txt", "/base/sub"]
+        # The message shows the path in the host's own notation.
+        assert [w.rsplit(": ", 1)[-1] for w in warnings] == [
+            os.path.normpath("/base/sub/f.txt"),
+            os.path.normpath("/base/sub"),
+        ]
 
     def test_open_file_uses_the_default_app(self, qtbot, monkeypatch):
         opened: list[str] = []

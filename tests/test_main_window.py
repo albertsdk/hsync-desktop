@@ -107,12 +107,28 @@ def _spy_connection_notices(monkeypatch, window) -> list[tuple]:
     return calls
 
 
+def _use_menu_platform(monkeypatch, platform: str, desktop: str = "") -> None:
+    """Build the menus with the conventions of *platform*, whatever the host runs."""
+    from hsync_desktop import platform_ui
+    from hsync_desktop.main_window import ui
+
+    file_action_shortcuts = ui._file_action_shortcuts
+    monkeypatch.setattr(
+        ui, "preferences_entry", lambda: platform_ui.preferences_entry(platform, desktop)
+    )
+    monkeypatch.setattr(ui, "platform_quit_entry", lambda: platform_ui.quit_entry(platform))
+    monkeypatch.setattr(
+        ui, "_file_action_shortcuts", lambda name=platform: file_action_shortcuts(name)
+    )
+
+
 @pytest.fixture(autouse=True)
 def _gnome_desktop(monkeypatch):
     """Build every window under one desktop family, whatever the host runs."""
     from hsync_desktop import platform_ui
 
     monkeypatch.setattr(platform_ui, "desktop", lambda: platform_ui.GNOME)
+    _use_menu_platform(monkeypatch, "linux", platform_ui.GNOME)
 
 
 class TestConfigurationWindows:
@@ -6505,7 +6521,7 @@ class TestMenuConventions:
     def test_kde_has_a_settings_menu_before_help(self, request, monkeypatch):
         from hsync_desktop import platform_ui
 
-        monkeypatch.setattr(platform_ui, "desktop", lambda: platform_ui.KDE)
+        _use_menu_platform(monkeypatch, "linux", platform_ui.KDE)
         window = request.getfixturevalue("window")
 
         assert self._bar_texts(window) == [
@@ -6516,6 +6532,27 @@ class TestMenuConventions:
         ]
         assert self._texts(window._menu_settings) == [tr("menu.preferences.kde")]
         assert tr("menu.preferences.kde") not in self._texts(window._menu_file)
+
+    @pytest.mark.parametrize(
+        ("platform", "preferences", "leave", "leave_keys"),
+        [
+            ("win32", "menu.preferences.windows", "menu.file.exit", set()),
+            ("darwin", "menu.preferences.macos", "menu.file.quit", {"Ctrl+Q"}),
+        ],
+    )
+    def test_windows_and_macos_name_the_last_file_entries_their_way(
+        self, request, monkeypatch, platform, preferences, leave, leave_keys
+    ):
+        _use_menu_platform(monkeypatch, platform)
+        window = request.getfixturevalue("window")
+
+        assert self._bar_texts(window) == [tr("menu.file"), tr("menu.sync"), tr("menu.help")]
+        assert self._texts(window._menu_file)[-2:] == [tr(preferences), tr(leave)]
+        assert {s.toString() for s in window._act_quit.shortcuts()} == leave_keys
+
+        window._apply_translations()
+
+        assert self._texts(window._menu_file)[-2:] == [tr(preferences), tr(leave)]
 
     def test_every_menu_shortcut_is_unique(self, window):
         seen: dict[str, str] = {}
