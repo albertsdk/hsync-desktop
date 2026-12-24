@@ -50,7 +50,9 @@ from hsync_desktop.engine.launch import EngineLaunchProfile
 from hsync_desktop.engine.launch_snapshot import LaunchSnapshot
 from hsync_desktop.engine.manual_command import ManualCommand, build_manual_command
 from hsync_desktop.engine.probes import (
+    REASON_NAME_TAKEN,
     REASON_QUOTA,
+    REASON_TRY_LATER,
     REASON_UNREACHABLE,
     ServerProbeResult,
     create_server_bucket,
@@ -74,7 +76,9 @@ from hsync_desktop.engine.share_access import (
 )
 
 __all__ = [
+    "REASON_NAME_TAKEN",
     "REASON_QUOTA",
+    "REASON_TRY_LATER",
     "REASON_UNREACHABLE",
     "SERVER_DEFAULT_PORT",
     "AsyncCall",

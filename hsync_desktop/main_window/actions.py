@@ -10,6 +10,7 @@ import os
 from typing import TYPE_CHECKING
 
 from hsync_common.format import bps_to_mbps
+from hsync_common.releases import is_newer
 from PySide6.QtCore import Slot
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -569,7 +570,7 @@ class ActionsMixin(MainWindowState):
         cached = updates.cached_latest_version()
         if not cached or updates.is_dismissed(cached):
             return
-        if updates.is_newer(__version__, cached):
+        if is_newer(__version__, cached):
             self._offer_update(cached, manual=False)
 
     def _check_for_updates(self) -> None:
@@ -618,7 +619,7 @@ class ActionsMixin(MainWindowState):
                     tr("updates.check_failed_msg"),
                 )
             return
-        if updates.is_newer(__version__, value):
+        if is_newer(__version__, value):
             if not manual and updates.is_dismissed(value):
                 return
             self._offer_update(value, manual=manual)

@@ -193,7 +193,9 @@ or your account cannot access it, you can **create the share on the server**,
 save without creating it, or cancel. A share is never created implicitly: the
 first sync stops if the share does not exist. When the account already owns as
 many shares as the server allows, the app names the limit and asks you to delete
-one or raise it. To use a share owned by somebody else, ask its owner (or the
+one or raise it. When another account already uses the name, the app asks you to
+choose a different one. After several such names, the server makes you wait
+before creating a share again, and the app tells you for how many minutes. To use a share owned by somebody else, ask its owner (or the
 server administrator) to add you as a member; without a membership the server
 answers *not found*. See
 [Roles and Permissions](https://github.com/albertsdk/hsync-server/blob/main/docs/roles-and-permissions.md)

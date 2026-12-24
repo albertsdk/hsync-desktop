@@ -10,9 +10,10 @@ share editor phrase the same server answer identically.
 
 from __future__ import annotations
 
+from hsync_desktop.engine.async_probe import ProbeOutcome
 from hsync_desktop.i18n import tr
 
-__all__ = ["probe_reason_text"]
+__all__ = ["creation_refusal_text", "probe_reason_text"]
 
 _REASON_KEYS = {
     "unauthorized": "wizard.probe.401",
@@ -25,3 +26,24 @@ _REASON_KEYS = {
 def probe_reason_text(reason: str) -> str:
     """The localized sentence for *reason* (unreachable when the code is unknown)."""
     return tr(_REASON_KEYS.get(reason, "wizard.probe.unreachable"))
+
+
+def creation_refusal_text(outcome: ProbeOutcome) -> str | None:
+    """The localized sentence for a refused share creation, or ``None`` for another outcome.
+
+    Each refusal asks the user for something different (another name, deleting
+    a share, patience), so the setup wizard, the Settings dialog and the share
+    manager phrase them alike.
+    """
+    if outcome.reason == "create_quota":
+        return tr("settings.bucket_probe.quota").replace("{max}", str(outcome.limit or ""))
+    if outcome.reason == "create_name_taken":
+        return tr("settings.bucket_probe.name_taken")
+    if outcome.reason == "create_try_later":
+        if outcome.retry_after_s is None:
+            return tr("settings.bucket_probe.try_later")
+        minutes = max(1, -(-outcome.retry_after_s // 60))
+        return tr("settings.bucket_probe.try_later_minutes").replace("{minutes}", str(minutes))
+    if outcome.reason == "create_failed":
+        return tr("settings.bucket_probe.create_failed")
+    return None

@@ -584,9 +584,11 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   placeholders). The engine also logs the redacted invocation at DEBUG as `[ENGINE COMMAND]`.
 - **Update check (ADR-0048)** only answers "is a newer release published?"; it never downloads
   or runs anything. `fetch_latest_version` HEADs the pinned `releases/latest` redirect (no API,
-  no token); **only stable releases** are seen, structurally (prerelease tags never become
-  `latest`), so there is no channel selector. `is_newer` implements SemVer §11 (a final
-  outranks its own prereleases; metadata ignored; unparseable is never an update).
+  no token) through `hsync-common/hsync_common/releases.py::fetch_latest_release`, shared
+  with `hsync-server`; **only stable releases** are seen, structurally (prerelease tags never
+  become `latest`), so there is no channel selector.
+  `hsync-common/hsync_common/releases.py::is_newer` implements SemVer §11 (a final outranks
+  its own prereleases; metadata ignored; unparseable is never an update).
   `schedule_startup_update_check` is the single entry from `main`: a `--minimized` launch
   defers to the first `showEvent` so a modal never opens over a background start.
   `should_check` gates on opt-in + the interval measured on `updates/last_auto_check` only;
