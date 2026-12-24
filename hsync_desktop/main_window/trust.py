@@ -354,7 +354,7 @@ class TrustMixin:
         self._hide_info_banner()
         self._reset_ui_stopped()
 
-    # ── Trust pre-flight (ADR-0035 / ADR-0036) ────────────────────────────
+    # ── Trust pre-flight (ADR-0036) ────────────────────────────
 
     def _init_trust_preflight(self) -> None:
         """Create the async probe that authenticates unknown hosts before a run."""
@@ -391,7 +391,7 @@ class TrustMixin:
         ]
 
     def _rendezvous_trust_check(self, binary: str) -> _TrustCheck | None:
-        """Rendezvous pre-flight (ADR-0035), or ``None`` when nothing to ask."""
+        """Rendezvous pre-flight (ADR-0036), or ``None`` when nothing to ask."""
         s = app_settings()
         if not is_p2p_enabled(s):
             return None

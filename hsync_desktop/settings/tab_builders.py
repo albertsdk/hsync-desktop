@@ -288,7 +288,7 @@ def _build_direct_fields(dlg: ShareEditor) -> None:
     )
     dlg._lbl_p2p_rendezvous = QLabel(dlg)
 
-    # Trust policy (ADR-0035): how the client authenticates the rendezvous.
+    # Trust policy (ADR-0036): how the client authenticates the rendezvous.
     dlg.p2p_rendezvous_trust = QComboBox(dlg)
     dlg.p2p_rendezvous_trust.setObjectName("p2pRendezvousTrust")
     dlg._lbl_p2p_rendezvous_trust = QLabel(dlg)
@@ -302,7 +302,7 @@ def _build_direct_fields(dlg: ShareEditor) -> None:
     dlg._lbl_p2p_rendezvous_transport = QLabel(dlg)
     dlg._populate_rendezvous_transport()
 
-    # Manage trusted keys (ADR-0035): opens the known-hosts / known-peers
+    # Manage trusted keys (ADR-0036): opens the known-hosts / known-peers
     # dialog that edits the shared stores via the hsync CLI.
     dlg.btn_manage_trusted_keys = QPushButton(dlg)
     dlg.btn_manage_trusted_keys.setObjectName("btnManageTrustedKeys")

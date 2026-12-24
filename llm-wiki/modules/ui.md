@@ -84,7 +84,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   computing and the tree rebuilds once. Plan counters are recorded immediately (they
   feed the summary, not rows); a verdict outside a comparison applies at once; a
   process that dies mid-comparison drops its buffer. The applied-cycle transfer queue
-  (`sync_plan_start`…`sync_plan_end`, ADR-0061) is *not* a comparison: rows apply at
+  (`sync_plan_start`…`sync_plan_end`, ADR-0041) is *not* a comparison: rows apply at
   once and never feed the summary counters.
 - **Plan dialog open ⇒ no automatic previews** (`_plan_dialog_open` around `exec()`);
   after the modal the plan applies only if `_comparison_seq` is unchanged. The

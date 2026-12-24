@@ -40,7 +40,7 @@ Live commands (sync, preview, bandwidth, `ALLOW_EMPTY_FOLDER_DELETION`) are JSON
 
 - **Schema mismatch is reported, not dropped**: a record with another `EVENTS_SCHEMA_VERSION` surfaces once through `error_occurred` (`HsyncEngine._report_schema_mismatch`).
 - **Paths are normalised to bucket-relative on every path-bearing signal** (`HsyncEngine._relative_key` against `local_root`). The client may report an absolute path in the Windows form; without this the panel opens a second row keyed by the absolute path, which the consistency pass then reconciles as a deleted file.
-- **Scoped events**: comparison/plan brackets and status events carry `comparison_id`/`plan_id`; the window attributes or discards by scope (`_on_engine_error` drops a scoped error whose comparison no longer owns the UI). `sync_plan_*` is a third bracket that is not a comparison and never confirms a sync (ADR-0061). `file_status.synced_at` dates a row; the desktop never uses its own clock (ADR-0060).
+- **Scoped events**: comparison/plan brackets and status events carry `comparison_id`/`plan_id`; the window attributes or discards by scope (`_on_engine_error` drops a scoped error whose comparison no longer owns the UI). `sync_plan_*` is a third bracket that is not a comparison and never confirms a sync (ADR-0041). `file_status.synced_at` dates a row; the desktop never uses its own clock (ADR-0060).
 - **`activity` is data movement, never link state.**
 - **`warning` carries a machine reason + facts**; the English `message` is logged, never shown — the UI localises from `reason`. `transient` selects an auto-hiding toast over a persistent banner.
 - **`error_occurred(reason)`** distinguishes `""` (client `error`), `connection`, `process`, `start`, `startup`.

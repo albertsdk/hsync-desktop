@@ -403,7 +403,7 @@ def apply_settings_env(env: QProcessEnvironment, s: QSettings) -> None:
             "HSYNC_MAP_DATA_PORT",
             "true" if bool(s.value("p2p/upnp_enabled", True, bool)) else "false",
         )
-        # Trust policy (ADR-0035): the GUI cannot answer the client's terminal
+        # Trust policy (ADR-0036): the GUI cannot answer the client's terminal
         # prompt, so it always sends an explicit policy. The pin itself lives in
         # the shared known-hosts store (managed by the client CLI / the GUI's
         # "Manage trusted keys" dialog), not in a GUI-only setting.

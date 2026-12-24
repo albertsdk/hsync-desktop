@@ -3498,7 +3498,7 @@ class TestSettledRowsSurviveStalePlan:
 
 
 class TestAppliedSyncPlan:
-    """An applied cycle's queue lists its rows at plan time (ADR 0061).
+    """An applied cycle's queue lists its rows at plan time (ADR 0041).
 
     The rows are applied as they arrive, so the user sees the whole queue before
     the first byte instead of one row per first progress sample; ``sync_plan_end``

@@ -15,14 +15,14 @@ cross-repo decisions: add the ADR in `hsync-common` first, then map it here.
 | [0041 serving-side-status-pass-events](../../hsync-common/docs/internal/adr/0041-serving-side-status-pass-events.md) | `comparison_start/end` → `status_pass_started/ended` → `EventsMixin._on_status_pass_started`, distinct from the preview pair ([ui.md](modules/ui.md)) |
 | [0042 per-device-serving-status](../../hsync-common/docs/internal/adr/0042-per-device-serving-status.md) | `EventsMixin._on_device_status`, `EventsMixin._serving_sync_state` (worst device, never a union), `FileTransferModel._row_status` |
 | [0043 preview-confirmation-contract](../../hsync-common/docs/internal/adr/0043-preview-confirmation-contract.md) | `preview_skipped`/`preview_warning` → `PreviewStats`; the dialog renders the plan |
-| [0061 applied-sync-plan-events](../../hsync-common/docs/internal/adr/0061-applied-sync-plan-events.md) | `sync_plan_started/ended` → `EventsMixin._on_sync_plan_started`; plan rows never feed the summary |
+| [0041 serving-side-status-pass-events](../../hsync-common/docs/internal/adr/0041-serving-side-status-pass-events.md) (applied-sync plan events) | `sync_plan_started/ended` → `EventsMixin._on_sync_plan_started`; plan rows never feed the summary |
 | [0056 sync-trash-causal-restore](../../hsync-common/docs/internal/adr/0056-sync-trash-causal-restore.md) | `hsync_desktop/trash_dialog.py::TrashDialog` over `hsync_desktop/engine/cli.py::list_trash` (the GUI never reads the store) |
 | [0050 one-fact-per-event](../../hsync-common/docs/internal/adr/0050-one-fact-per-event.md) | `activity` → `hsync_desktop/engine/process.py::HsyncEngine._on_activity_event` → `EventsMixin._on_activity`, an axis next to link state |
 | [0046 one-log-line-grammar](../../hsync-common/docs/internal/adr/0046-one-log-line-grammar.md) | `hsync_desktop/main_window/ui.py::UiBuildMixin._append_desktop_log`, `hsync_desktop/log_style.py::_fallback_runs`, `HsyncEngine._on_stdout` |
 | [0048 desktop-update-check](../../hsync-common/docs/internal/adr/0048-desktop-update-check.md) | `updates.py` resolves the newest tag from the `releases/latest` redirect (never downloads/installs); opt-in `updates/check_enabled`; `ActionsMixin.schedule_startup_update_check` on `AsyncProbe`; manual answers stay out of `updates/last_auto_check` |
 | [0058 exclusion-reporting](../../hsync-common/docs/internal/adr/0058-exclusion-reporting.md) | `hsync-common/hsync_common/ignore.py::IgnoreMatcher.explain`, `hsync_desktop/file_panel/exclusions.py::scan_exclusions`, `hsync_desktop/settings/ignore_rules.py::update_rules` |
 | [0062 role-transition-drain](../../hsync-common/docs/internal/adr/0062-role-transition-drain.md) | `EventsMixin._begin_comparison` + comparison ids/generations gate each burst; `_show_preview_summary` revalidates after the modal |
-| ADR-0035 / 0036 / 0051 (trust) | see *Trust policies* below |
+| ADR-0036 (trust) | see *Trust policies* below |
 
 §8 capability gating (`--capabilities-json` → disable unsupported controls) is realised in `hsync_desktop/engine/cli.py::get_binary_capabilities` + `ShareEditor` / `PreferencesDialog` ([settings.md](modules/settings.md)).
 
@@ -58,8 +58,8 @@ cross-repo decisions: add the ADR in `hsync-common` first, then map it here.
 
 ## Trust policies
 
-- **Rendezvous trust is a policy (ADR-0035).** A `p2p_rendezvous_trust` combo forwarded as `HSYNC_RENDEZVOUS_SERVER_TRUST` (default `hsync_desktop/config.py::DEFAULT_P2P_RENDEZVOUS_TRUST`). The pin lives in the client's known-hosts store; the GUI resolves a policy-`ask` pin in its pre-flight (`hsync_desktop/main_window/trust.py::TrustMixin._ensure_trust`) and edits both stores in "Manage trusted keys". The GUI cannot answer the client's terminal prompt, so it always sends an explicit policy.
-- **Server trust is env-driven (ADR-0036)**: `HSYNC_SERVER_TRUST` always inserted by `hsync_desktop/engine/process.py::apply_settings_env`; no server-trust flag; pin in the client's server known-hosts store. Under `auto`, ADR-0051 makes an untrusted chain TOFU, so the unauthenticated health probe may retry unverified, while the authenticated probe is confined to the certificate (details in [settings.md](modules/settings.md)).
+- **Rendezvous trust is a policy (ADR-0036).** A `p2p_rendezvous_trust` combo forwarded as `HSYNC_RENDEZVOUS_SERVER_TRUST` (default `hsync_desktop/config.py::DEFAULT_P2P_RENDEZVOUS_TRUST`). The pin lives in the client's known-hosts store; the GUI resolves a policy-`ask` pin in its pre-flight (`hsync_desktop/main_window/trust.py::TrustMixin._ensure_trust`) and edits both stores in "Manage trusted keys". The GUI cannot answer the client's terminal prompt, so it always sends an explicit policy.
+- **Server trust is env-driven (ADR-0036)**: `HSYNC_SERVER_TRUST` always inserted by `hsync_desktop/engine/process.py::apply_settings_env`; no server-trust flag; pin in the client's server known-hosts store. Under `auto`, ADR-0036 makes an untrusted chain TOFU, so the unauthenticated health probe may retry unverified, while the authenticated probe is confined to the certificate (details in [settings.md](modules/settings.md)).
 - **Rendezvous transport is a selector** (`--rendezvous-transport auto|quic|tcp`): a `p2p` subcommand flag, so it rides argv rather than env (`hsync_desktop/settings/cli_args.py::_append_p2p_args`); the shared `RDV_TRANSPORTS` vocabulary means a hand-edited value falls back to `auto` instead of being forwarded.
 
 ## Notifications and link state

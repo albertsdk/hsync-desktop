@@ -158,7 +158,7 @@ DEFAULT_P2P_TRUST = TrustPolicy.auto.value
 # Optional rendezvous host for cross-network rendezvous (bare hostname; empty =
 # mDNS-only). Passed to hsync-client via HSYNC_RENDEZVOUS_SERVER_ENDPOINTS.
 DEFAULT_P2P_RENDEZVOUS = ""
-# Rendezvous TLS trust policy (ADR-0035); the menu offers auto | ask | strict |
+# Rendezvous TLS trust policy (ADR-0036); the menu offers auto | ask | strict |
 # none. Passed via HSYNC_RENDEZVOUS_TRUST.
 DEFAULT_P2P_RENDEZVOUS_TRUST = TrustPolicy.auto.value
 

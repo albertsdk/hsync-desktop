@@ -936,7 +936,7 @@ class TestServerTrust:
         return page
 
     def test_the_switch_selects_the_pinning_policy(self, monkeypatch):
-        """The switch accepts the certificate, so ``auto`` resolves ADR-0051."""
+        """The switch accepts the certificate, so ``auto`` resolves ADR-0036."""
         import ssl
 
         from hsync_desktop.engine.server_trust_probe import BucketTrust

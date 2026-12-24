@@ -87,7 +87,7 @@ def _resolve_server_trust(
     """TLS context for the server test and the share creation.
 
     The "trust this server's certificate" switch is the user accepting that
-    certificate, so ``auto`` applies the client's ADR-0051 resolution: an
+    certificate, so ``auto`` applies the client's ADR-0036 resolution: an
     existing pin is enforced, a changed one is refused, and a self-signed first
     sighting is confined to the presented certificate instead of sending the API
     key over an unverified connection. With the switch off only a CA-validated

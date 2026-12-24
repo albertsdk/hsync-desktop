@@ -81,7 +81,7 @@ def _endpoint_arg(host: str, port: int | None) -> str:
 
 
 def fetch_rendezvous_fingerprint(binary: str, host: str, port: int | None = None) -> str | None:
-    """Read a rendezvous-server certificate fingerprint without trusting it (ADR-0035).
+    """Read a rendezvous-server certificate fingerprint without trusting it (ADR-0036).
 
     Runs ``hsync trust rendezvous-server fingerprint HOST[:PORT]`` with a bounded
     timeout and returns the canonical fingerprint, or ``None`` when the node cannot

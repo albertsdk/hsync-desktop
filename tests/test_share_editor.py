@@ -229,7 +229,7 @@ class TestCapabilityGating:
 
 
 class TestRendezvousTrustPolicy:
-    """The rendezvous trust policy is a combo offering the four ADR-0035 policies."""
+    """The rendezvous trust policy is a combo offering the four ADR-0036 policies."""
 
     def test_combo_offers_the_four_policies_and_defaults_to_auto(self, dialog, settings):
         combo = dialog.p2p_rendezvous_trust

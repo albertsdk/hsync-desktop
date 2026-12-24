@@ -7,7 +7,7 @@ The share editor and the setup wizard send the API key to ``/api/v1``
 resources, so the connection must be CA-verified or pinned to the server's
 certificate: an unverified context would leak the key to a man-in-the-middle.
 
-``resolve_bucket_trust`` mirrors the client's ADR-0051 resolution using the
+``resolve_bucket_trust`` mirrors the client's ADR-0036 resolution using the
 shared policy (:mod:`hsync_common.protocol.tls_trust`) and the client trust
 store (``hsync trust server``). ``auto`` confines a self-signed first sighting to
 the presented certificate and reports ``needs_pin``; ``ask``/``strict`` require an

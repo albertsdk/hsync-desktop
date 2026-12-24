@@ -281,7 +281,7 @@ class TestServerTestConnection:
     def test_auto_trust_retries_a_self_signed_server_without_verification(
         self, dialog, qtbot, monkeypatch
     ):
-        """auto falls back to TOFU when the chain is not trusted (ADR-0051)."""
+        """auto falls back to TOFU when the chain is not trusted (ADR-0036)."""
         import ssl
 
         import hsync_desktop.settings.share_editor as dialog_mod

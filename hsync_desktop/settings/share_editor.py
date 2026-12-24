@@ -371,7 +371,7 @@ class ShareEditor(QWidget):
     # ── Sync tab grouping ─────────────────────────────────────────
 
     def _populate_rendezvous_trust(self) -> None:
-        """Fill the rendezvous trust-policy combo (ADR-0035), preserving selection.
+        """Fill the rendezvous trust-policy combo (ADR-0036), preserving selection.
 
         The four values are the unified "identity check" set: ``auto`` (default),
         ``ask``, ``strict`` and ``none``. ``chain``/``accept-new`` stay CLI-only.
@@ -1385,7 +1385,7 @@ class ShareEditor(QWidget):
         the sync will actually reach.
 
         Under ``auto`` a failed chain check is retried without verification: the
-        health probe sends no credentials, and ADR-0051 resolves ``auto`` to
+        health probe sends no credentials, and ADR-0036 resolves ``auto`` to
         accept-new (TOFU) when the CA chain is not trusted, so a self-signed
         server is reachable here and pinned by the real sync.
         """
