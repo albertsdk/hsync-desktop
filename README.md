@@ -27,6 +27,7 @@
 | --- | --- | --- |
 | 🧭 | **Guided setup** | Pick a folder and connect in a few steps: peer-to-peer on the same network, an HSYNC Server, or an existing connection. |
 | 🔍 | **Review before applying** | The sync preview shows what will be uploaded, downloaded, deleted, or renamed before any change is made. |
+| 🎬 | **Large files start early** | Optionally, recordings and long exports are copied while they are still being written, and appear on other devices only when complete. Enable it on every device that should send or receive early. See [Early transfer](docs/settings-advanced.md#early-transfer). |
 | 📊 | **See what is happening** | Per-file progress, a live log, connection state, and desktop notifications keep long transfers understandable. |
 | 🛡️ | **Deletions under control** | A cycle that would delete too many files skips those deletions and warns you, and files removed by a sync can be restored from the trash browser. |
 | ⚖️ | **No silent overwrites** | When two devices edit the same file, the other version is kept next to it as a conflict copy. |
@@ -68,6 +69,7 @@ but it does not host the server itself. Start with
 - Sync a folder between computers in both directions, in real time.
 - Run one-way uploads, one-way downloads, and read-only mirrors.
 - Exclude files with `.hsyncignore` rules and a built-in editor.
+- Download a file from any device that already has it, not only from the primary.
 - Limit bandwidth when a transfer should not saturate the link.
 - Manage several shares, each with its own connection.
 
