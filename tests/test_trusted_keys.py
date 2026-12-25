@@ -126,24 +126,55 @@ class TestTrustedKeysDialog:
             peers=[
                 {
                     "cid": "master-1",
+                    "name": "NAS",
                     "bucket": "photos",
                     "fingerprint": "b" * 64,
                     "first_seen": "2026-10-16T13:57:49.852Z",
-                }
+                },
+                {"cid": "master-2", "name": None, "bucket": "photos", "fingerprint": "c" * 64},
             ],
         )
         dlg = TrustedKeysDialog()
         qtbot.addWidget(dlg)
-        assert dlg._peer_table.rowCount() == 1
-        assert dlg._peer_table.item(0, 0).text() == "master-1|photos"
-        assert dlg._peer_table.item(0, 1).text() == "b" * 64
-        assert dlg._peer_table.item(0, 2).text() == _format_local_time("2026-10-16T13:57:49.852Z")
+        table = dlg._peer_table
+        assert [table.item(0, col).text() for col in range(5)] == [
+            "NAS",
+            "master-1",
+            "photos",
+            "b" * 64,
+            _format_local_time("2026-10-16T13:57:49.852Z"),
+        ]
+        assert table.item(1, 0).text() == "—"
+
+    def test_removing_a_device_uses_its_id_and_names_it(self, qtbot, monkeypatch):
+        """A name is display text: it can neither pick the pin nor hide the ID."""
+        _patch_store(
+            monkeypatch,
+            peers=[{"cid": "master-1", "name": "<b>x|y</b>", "bucket": "photos"}],
+        )
+        removed: list[tuple[str, str]] = []
+        asked: list[str] = []
+        monkeypatch.setattr(
+            "hsync_desktop.trusted_keys.remove_peer_pin",
+            lambda binary, cid, bucket: removed.append((cid, bucket)) or True,
+        )
+        monkeypatch.setattr(
+            QMessageBox,
+            "question",
+            lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.Yes,
+        )
+        dlg = TrustedKeysDialog()
+        qtbot.addWidget(dlg)
+        dlg._peer_table.selectRow(0)
+        dlg._remove_peer()
+        assert removed == [("master-1", "photos")]
+        assert "‹b›x|y‹/b› · master-1 (photos)" in asked[0]
 
     def test_peer_table_has_an_added_column(self, qtbot, monkeypatch):
         _patch_store(monkeypatch)
         dlg = TrustedKeysDialog()
         qtbot.addWidget(dlg)
-        assert dlg._peer_table.horizontalHeaderItem(2).text() == tr("trusted_keys.first_seen")
+        assert dlg._peer_table.horizontalHeaderItem(4).text() == tr("trusted_keys.first_seen")
 
     def test_peer_tab_shows_capability_missing(self, qtbot, monkeypatch):
         _patch_store(monkeypatch, supports_peer=False)

@@ -3229,6 +3229,15 @@ class TestProblemsBadge:
 
         assert window._problems_badge.isHidden()
 
+    def test_a_conflict_names_the_device_and_tells_namesakes_apart(self, window):
+        window._on_master_conflict("conflict_lost", "aB3dE9xZaB3dE9xZaB3dE", "10.0.0.9", "NAS")
+        assert "NAS" in window._problems.warnings[0].detail
+        assert "aB3dE9xZ" not in window._problems.warnings[0].detail
+
+        window._group_devices = {"other": {"cid": "other", "label": "nas"}}
+        window._on_master_conflict("conflict_lost", "aB3dE9xZaB3dE9xZaB3dE", "10.0.0.9", "NAS")
+        assert "NAS · aB3dE9xZ" in window._problems.warnings[0].detail
+
     def test_a_duplicate_identity_is_a_problem(self, window):
         window._on_duplicate_identity("peer-cid", "10.0.0.9")
 
@@ -3998,7 +4007,7 @@ class TestMasterRoleNotification:
         window._on_master_conflict("takeover", "peerCID", "10.0.0.9")
 
         expected = (
-            tr("notif.master_takeover").replace("{cid}", "peerCID").replace("{ip}", "10.0.0.9")
+            tr("notif.master_takeover").replace("{device}", "peerCID").replace("{ip}", "10.0.0.9")
         )
         log = window._log_view.toPlainText()
         assert expected in log

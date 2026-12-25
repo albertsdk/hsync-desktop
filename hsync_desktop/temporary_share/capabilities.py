@@ -35,6 +35,7 @@ _REQUIRED_P2P_OPTIONS = (
     "--p2p-passphrase-fd",
     "--events-json-fd",
     "--sync-direction",
+    "--device-name",
     "--deletion-policy",
     "--allow-deletions",
 )

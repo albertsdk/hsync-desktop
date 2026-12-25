@@ -47,7 +47,7 @@ __all__ = [
 
 # Bumped when the draft layout changes: a draft with another version is
 # discarded instead of being partially restored.
-DRAFT_VERSION = 3
+DRAFT_VERSION = 4
 
 _DRAFT_PREFIX = "wizard/draft"
 
@@ -158,6 +158,9 @@ class WizardDraft:
     mode: WizardMode | None = None
     local_path: str = ""
     bucket: str = ""
+    # The device name shown in the review; saved only when the user typed it.
+    device_name: str = ""
+    device_name_edited: bool = False
     server_url: str = ""
     api_key: str = ""
     p2p_group: str = ""

@@ -18,6 +18,10 @@ person, or over a channel you trust) is what makes the trust meaningful. A
 changed fingerprint is always treated as suspicious — possibly a
 man-in-the-middle — and is never accepted silently.
 
+The prompts and the list of trusted devices show a device's **name** next to its
+full **device ID**. The name is chosen by the device's owner and proves nothing:
+decide on the fingerprint.
+
 ## The prompts you may see
 
 <img src="assets/screens/16-trust-prompt.png" alt="A trust prompt asking whether to trust a fingerprint that was refused" width="520">
@@ -80,7 +84,7 @@ Open **Shares → Connection** and press **Manage trusted servers &
 devices…** (in both Direct mode and Server mode). It lists the fingerprints
 stored for the current mode — **Search servers** and **Devices** in Direct mode,
 **HSYNC servers** in Server mode — with the date they were added, and lets you
-add or remove entries.
+add or remove entries. A device whose name is not known yet shows `—`.
 
 ## Related
 

@@ -42,11 +42,15 @@ def temporary_rendezvous_trust(configured: str | None) -> str:
     return policy
 
 
-def build_temporary_share_args(session: TemporaryShareSession) -> list[str]:
+def build_temporary_share_args(
+    session: TemporaryShareSession, device_name: str | None
+) -> list[str]:
     """Return the client argv for *session* (no secret, no events fd).
 
     The events fd and the passphrase fd are appended by the engine at spawn
-    time, so the secret never appears here.
+    time, so the secret never appears here. *device_name* is passed explicitly
+    because the session's isolated state holds no saved name; ``None`` leaves the
+    client on the host name.
     """
     direction = session.engine_direction
     args: list[str] = [
@@ -65,6 +69,10 @@ def build_temporary_share_args(session: TemporaryShareSession) -> list[str]:
         "--color",
         "always",
     ]
+
+    if device_name is not None:
+        # One token, so a name that starts with a dash is never read as an option.
+        args.append(f"--device-name={device_name}")
 
     if session.is_host:
         args.append("--temporary-host")

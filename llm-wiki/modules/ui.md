@@ -150,11 +150,15 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   (`_stamp_last_check`, only when no engine error hit it). **The front-end never dates
   a row itself**: per-file "last synced" is the engine's `synced_at` (ADR-0060).
 - **P2P roster** (`hsync_desktop/group_roster.py::GroupRosterView`) is the master's
-  `GroupPresence` snapshot: labels from the roster, disambiguated and sanitized
-  (`EventsMixin._clean_label`), capped at `ROSTER_DISPLAY_CAP`; a stale roster after a
+  `GroupPresence` snapshot: labels from the roster, sanitized by
+  `hsync_desktop/device_labels.py` and disambiguated with the short device ID, capped at `ROSTER_DISPLAY_CAP`; a stale roster after a
   drop reads `—` with `roster.stale_tip` so an N/M is never presented as current.
   A device is *up to date* only from a completed pass with zero backlog. Server mode
   counts share **accounts** with a live WebSocket (admins excluded).
+- **Device names are untrusted text** (`hsync_desktop/device_labels.py`): every received name
+  goes through `clean_device_name`. `device_label` is the short form (roster, role conflicts);
+  `device_identity` keeps the whole device ID (trust prompts, first-use and duplicate-identity
+  warnings). Pins and lookups use the ID only (`TrustedKeysDialog` stores it as row data).
 - **Master role changes**: a takeover by a `prefer_master` peer is logged only; a genuine
   two-`prefer_master` conflict warns (`_on_master_conflict`).
 - **Deferral is not a problem**: `_on_transfer_deferred` marks the row waiting and logs

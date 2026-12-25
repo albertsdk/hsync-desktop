@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import os
 import time
+from collections import Counter
 
 from hsync_common.format import format_bytes, format_duration
 from hsync_common.models.presence import (
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from hsync_desktop.app_settings import app_settings, is_p2p_enabled
+from hsync_desktop.device_labels import clean_device_name, device_identity, device_label
 from hsync_desktop.file_panel import TransferStatus
 from hsync_desktop.file_panel.models import IN_FLIGHT_STATUSES
 from hsync_desktop.group_roster import GroupRosterView
@@ -84,22 +86,6 @@ _SECURITY_OP_CONNECT = "connect"
 # produce an unwieldy tooltip; the summary's counts stay exact. "This device"
 # and the serving device are always kept visible.
 ROSTER_DISPLAY_CAP = 12
-
-
-# Characters that would let an untrusted peer label add rich-text markup to a Qt
-# tooltip; stripped before display. The CID suffix disambiguates anyway.
-_LABEL_STRIP = str.maketrans(dict.fromkeys('<>&"'))
-
-
-def _clean_label(raw: object) -> str:
-    """Sanitize an untrusted peer label to plain display text.
-
-    Labels travel in the roster from the serving device, so they are not this
-    front-end's text: drop the markup characters and control characters and keep
-    the length bounded (peers are identified by ``cid``, never by label).
-    """
-    text = "".join(ch for ch in str(raw or "") if ch.isprintable())
-    return text.translate(_LABEL_STRIP).strip()[:40]
 
 
 def _scoped_outcome(counters: dict) -> tuple[str, int]:
@@ -583,7 +569,7 @@ class EventsMixin(MainWindowState):
             names = self._roster_names()
             for cid in shown:
                 here, there, _held = stats[cid]
-                name = names.get(cid) or _clean_label(cid[:8])
+                name = names.get(cid) or device_label(cid, None)
                 lines.append(f"{name}  ↓ {here} · ↑ {there}")
             if hidden:
                 lines.append(trf("roster.more", count=hidden))
@@ -592,15 +578,11 @@ class EventsMixin(MainWindowState):
     def _roster_names(self) -> dict[str, str]:
         """Resolve every roster device's display label for the tooltips."""
         devices = self._group_devices
-        counts: dict[str, int] = {}
-        for device in devices.values():
-            raw = str(device.get("label") or device.get("cid") or "")
-            counts[raw] = counts.get(raw, 0) + 1
+        labels = {cid: device_label(cid, device.get("label")) for cid, device in devices.items()}
+        counts = Counter(label.casefold() for label in labels.values())
         names: dict[str, str] = {}
-        for cid, device in devices.items():
-            base = _clean_label(device.get("label")) or cid[:8]
-            if counts.get(str(device.get("label") or device.get("cid") or ""), 0) > 1:
-                base = f"{base} · {cid[:8]}"
+        for cid, label in labels.items():
+            base = device_label(cid, label, ambiguous=counts[label.casefold()] > 1)
             marks = []
             if cid == self._self_cid:
                 marks.append(tr("state.this_device"))
@@ -635,7 +617,7 @@ class EventsMixin(MainWindowState):
                 rank = -1
             else:
                 rank = connection_rank.get(str(self._group_devices[cid].get("connection")), 1)
-            label = _clean_label(self._group_devices[cid].get("label")) or cid[:8]
+            label = device_label(cid, self._group_devices[cid].get("label"))
             return (rank, label.casefold(), cid)
 
         return sorted(self._group_devices, key=key)
@@ -1228,8 +1210,19 @@ class EventsMixin(MainWindowState):
             mtime=mtime,
         )
 
-    @Slot(str, str, str)
-    def _on_master_conflict(self, conflict_type: str, peer_cid: str, peer_address: str) -> None:
+    def _peer_text(self, cid: str, name: str) -> str:
+        """The short text for a peer named by an event, told apart like in the roster."""
+        cleaned = clean_device_name(name).casefold()
+        shared = any(
+            other != cid and clean_device_name(device.get("label")).casefold() == cleaned
+            for other, device in self._group_devices.items()
+        )
+        return device_label(cid, name, ambiguous=shared)
+
+    @Slot(str, str, str, str)
+    def _on_master_conflict(
+        self, conflict_type: str, peer_cid: str, peer_address: str, peer_name: str = ""
+    ) -> None:
         """Handle a prefer_master conflict or takeover notification.
 
         A ``takeover`` means the peer is configured to prefer the primary role
@@ -1238,12 +1231,13 @@ class EventsMixin(MainWindowState):
         shown in the status bar). Only a genuine two-prefer_master conflict
         (``conflict_lost`` / ``conflict_won``) is surfaced as a warning.
         """
+        device = self._peer_text(peer_cid, peer_name)
         if conflict_type == "conflict_lost":
-            msg = trf("notif.master_conflict_lost", cid=peer_cid, ip=peer_address)
+            msg = trf("notif.master_conflict_lost", device=device, ip=peer_address)
         elif conflict_type == "conflict_won":
-            msg = trf("notif.master_conflict_won", cid=peer_cid, ip=peer_address)
+            msg = trf("notif.master_conflict_won", device=device, ip=peer_address)
         else:  # takeover by a peer that prefers the primary role
-            msg = trf("notif.master_takeover", cid=peer_cid, ip=peer_address)
+            msg = trf("notif.master_takeover", device=device, ip=peer_address)
             # The handover settles the contest: a conflict problem (if one was
             # reported) no longer holds.
             self._problems.clear_warning("master_conflict")
@@ -1506,8 +1500,8 @@ class EventsMixin(MainWindowState):
         self._last_scan_preview_at = now
         self._engine.preview()
 
-    @Slot(str, str)
-    def _on_duplicate_identity(self, peer_cid: str, peer_address: str) -> None:
+    @Slot(str, str, str)
+    def _on_duplicate_identity(self, peer_cid: str, peer_address: str, peer_name: str = "") -> None:
         """Handle a duplicated device identity (cloned HSYNC_DEVICE_DIR).
 
         A cloned device identity keeps colliding until the user fixes the copy,
@@ -1516,7 +1510,9 @@ class EventsMixin(MainWindowState):
         action should do.
         """
         peer = peer_address or "?"
-        msg = trf("notif.duplicate_identity_msg", cid=peer_cid, ip=peer)
+        msg = trf(
+            "notif.duplicate_identity_msg", device=device_identity(peer_cid, peer_name), ip=peer
+        )
         self._problems.record_warning(
             "duplicate_identity", tr("notif.duplicate_identity_title"), msg
         )

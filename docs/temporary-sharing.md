@@ -96,6 +96,9 @@ session key, so share it only with the people you choose.
    starts. When a persistent sync is running, joining then asks for
    confirmation.
 
+The other devices see this one under its usual
+[device name](preferences.md#this-device).
+
 The wizard shows the direction the creator assigned you and trusts only the
 creator's fingerprint. If the invite reports how much data it offers and that
 does not fit the free space of your folder, the wizard warns you and does not

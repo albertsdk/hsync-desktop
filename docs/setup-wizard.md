@@ -57,7 +57,12 @@ whole home folder or a system folder is accepted with a warning.
 
 <img src="assets/screens/12-wizard-connection.png" alt="Connection step with address, API key and Test connection" width="640">
 
-The fields depend on the purpose:
+**Device name** is how your other devices and the server administrator see this
+computer. It is filled in with the name in use (at first, the host name), so you
+can leave it as it is; change it later in
+[Preferences → General](preferences.md#this-device).
+
+The other fields depend on the purpose:
 
 - *Back up* / *Share* — server address, API key, **Share ID**. *Share* also has a
   **Sync direction** choice. **Test connection** becomes available once the

@@ -32,6 +32,7 @@ placeholder (`hsync_desktop/main_window/shares.py::SharesMixin._on_share_name_cl
 ### Defaults and automation
 - **The wizard only recommends continuous behaviour**: `WizardDraft.auto_sync` starts from `hsync_desktop/config.py::DEFAULT_AUTO_SYNC` and neither mode defaults nor skip turn it on — a startup run begins with no user action, so it stays an explicit choice. `sync/auto_apply` is not part of the draft; a fresh install takes `DEFAULT_AUTO_APPLY` (see [ui.md](ui.md)).
 - Derived names (`wizard/defaults.py::default_share_name`, `generate_group_name`, `generate_password`) are sanitised to always pass the client's bucket/group grammars.
+- **Device name** (`hsync_desktop/widgets/device_name.py::DeviceNameEdit`, shared with Preferences): opens with the host name and takes the client's answer from an `AsyncCall` unless the user is already typing. Only a typed name (`WizardDraft.device_name_edited`) is saved, and a refused save never blocks Finish.
 - The p2p "receive only" switch resolves to `direction = "download-only"`, the value Settings shows as Receive only.
 - The rendezvous transport is stored in the draft and persisted to `p2p/rendezvous_transport`, so Settings, wizard and `--rendezvous-transport` agree.
 

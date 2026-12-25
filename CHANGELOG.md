@@ -7,8 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Device name**: a readable name other devices show for this computer, prefilled
+  with the host name in the wizard's Connection step and editable in
+  **Preferences → General**. Renaming while a sync runs offers a restart.
+- The group's devices, notifications, warnings, trust and pairing dialogs and the
+  trusted-devices table show device names. Trust dialogs also show the full device
+  ID and fingerprint, which alone identify a device.
+
 ### Changed
 
+- Temporary sharing requires a client that supports `--device-name`.
 - **Settings** lists its pages in a sidebar, grouped under **Share** (Sync,
   Connection, Advanced) and **Application** (General); sections are cards under
   their heading, switches sit at the end of their row and action buttons keep

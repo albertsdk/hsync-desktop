@@ -32,9 +32,11 @@ print a placeholder.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
+from hsync_desktop.device_labels import device_identity
 from hsync_desktop.i18n import tr
 
 # ``(source, reason)`` → the locale key that says what happened. One entry per
@@ -88,19 +90,19 @@ _WATCHER_REMEDY_KEYS: dict[str, str] = {
 }
 
 # The placeholders a sentence may interpolate (the payload fields `_facts`
-# maps). Only these are checked for a missing value, so a brace inside a folder
-# name is never mistaken for an unfilled placeholder.
+# maps). Only these are checked for a missing value.
 _PLACEHOLDERS = (
     "folder",
     "bucket",
     "host",
-    "cid",
+    "device",
     "fingerprint",
     "needed",
     "limit",
     "count",
     "port",
 )
+_PLACEHOLDER = re.compile("{(" + "|".join(_PLACEHOLDERS) + ")}")
 
 # A protected rendezvous refused the group token. The token is not typed by
 # the user: it is derived from the p2p shared password (Settings → p2p), so
@@ -163,15 +165,15 @@ def _facts(details: Mapping[str, Any] | None) -> dict[str, str]:
     """The placeholder values a sentence interpolates, from the event payload.
 
     ``path`` is the folder a watcher watches or the share that vanished, ``url``
-    the endpoint an identity belongs to, ``peer_cid`` the peer that presented it:
-    the same field names the client publishes.
+    the endpoint an identity belongs to, ``peer_cid`` the peer that presented it
+    and ``peer_name`` its last known name: the same field names the client
+    publishes.
     """
     payload = details or {}
     names = {
         "folder": "path",
         "bucket": "path",
         "host": "url",
-        "cid": "peer_cid",
         "fingerprint": "fingerprint",
     }
     facts: dict[str, str] = {}
@@ -179,6 +181,9 @@ def _facts(details: Mapping[str, Any] | None) -> dict[str, str]:
         value = payload.get(field)
         if isinstance(value, str) and value:
             facts[placeholder] = value
+    peer_cid = payload.get("peer_cid")
+    if isinstance(peer_cid, str) and peer_cid:
+        facts["device"] = device_identity(peer_cid, payload.get("peer_name"))
     for placeholder in ("needed", "limit", "count", "port"):
         value = payload.get(placeholder)
         if isinstance(value, int):
@@ -191,15 +196,12 @@ def _fill(template: str, facts: Mapping[str, str]) -> str:
 
     A sentence with an unfilled placeholder would read as a template to the user,
     so an incomplete payload returns no text and the caller keeps the client's
-    diagnostic sentence instead of a broken one. Only the known placeholders are
-    checked, so a value that happens to contain a brace (a folder name) is not
-    mistaken for one.
+    diagnostic sentence instead of a broken one. One pass over the template: a
+    value that contains a placeholder (a folder or device name) stays as it is.
     """
-    text = template
-    for name, value in facts.items():
-        text = text.replace("{" + name + "}", value)
-    unfilled = [name for name in _PLACEHOLDERS if "{" + name + "}" in text]
-    return "" if unfilled else text
+    if any(name not in facts for name in _PLACEHOLDER.findall(template)):
+        return ""
+    return _PLACEHOLDER.sub(lambda match: facts[match[1]], template)
 
 
 def warning_text(source: str, reason: str, details: Mapping[str, Any] | None = None) -> str:

@@ -51,7 +51,7 @@ does not work, go to [Troubleshooting](troubleshooting.md).
 | [settings-connection.md](settings-connection.md) | A share's **Connection** tab: Direct mode, Server mode, certificates. |
 | [settings-deleted-files.md](settings-deleted-files.md) | A share's **Deleted files** tab: the trash and the deletion guard. |
 | [settings-advanced.md](settings-advanced.md) | A share's **Advanced** tab: performance, changed parts, log file, maintenance. |
-| [preferences.md](preferences.md) | The **Preferences** window: appearance, startup, warnings, notifications, bandwidth, detailed logging. |
+| [preferences.md](preferences.md) | The **Preferences** window: device name, appearance, startup, warnings, notifications, bandwidth, detailed logging. |
 | [ignore-rules.md](ignore-rules.md) | Keeping files out of the sync: the `.hsyncignore` patterns, and checking what they exclude. |
 | [sync-basics.md](sync-basics.md) | Starting, watching and stopping a sync; shortcuts. |
 | [file-list.md](file-list.md) | The file table: columns, actions, hidden and excluded entries. |

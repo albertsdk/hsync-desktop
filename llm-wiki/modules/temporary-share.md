@@ -47,6 +47,7 @@ never deleted by the app.
 ### Engine launch
 - **App-owned roots on Windows** (`hsync_desktop/temporary_share/session.py::_restrict_windows_acl`): `icacls` drops inheritance and grants the domain-qualified current user (`USERDOMAIN\user`; a bare name can resolve to another authority's account and lock the user out); it runs with `no_console_kwargs` (the windowed build otherwise flashes a console) and its output is decoded from the OEM code page (`_console_text`), so a failure stays an `OSError`. `Path.home()` is `USERPROFILE` there: tests that move the home set both `HOME` and `USERPROFILE`.
 - **Isolated profile**: no `QSettings`, inherited `HSYNC_*` removed, session key sent as the p2p passphrase over the pipe-fd transport (env on Windows) — see [engine.md](engine.md).
+- **The device name is passed explicitly** (`args.py::build_temporary_share_args`, `--device-name`): the isolated state holds no saved name, so the client would fall back to the host name.
 - **Joiner is pinned, not trusted on first use**: `trust peer add` in the isolated state, then `--p2p-trust strict`.
 - **The invite is published only after `temporary_host_ready`**, which carries the live CID and serving fingerprint.
 - **Capability probe is affirmative**: a missing binary or unreadable document is unsupported; the reason is shown raw.

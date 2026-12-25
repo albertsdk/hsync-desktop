@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 
 from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.date_format import format_mtime
+from hsync_desktop.device_labels import clean_device_name, device_identity
 from hsync_desktop.docs_links import TRUST_STORE
 from hsync_desktop.engine import (
     AsyncProbe,
@@ -311,11 +312,11 @@ class TrustedKeysDialog(QDialog):
     def __init__(self, parent: QWidget | None = None, *, initial_tab: str = "rendezvouss") -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("trusted_keys.title"))
-        self.resize(680, 380)
+        self.resize(820, 380)
         self._binary = find_hsync_binary()
 
         self._tabs = QTabWidget(self)
-        self._peer_table = QTableWidget(0, 3, self)
+        self._peer_table = QTableWidget(0, 5, self)
         self._rendezvous = _HostStore(
             QTableWidget(0, 4, self),
             tr("trusted_keys.tabs_rendezvouss"),
@@ -420,6 +421,8 @@ class TrustedKeysDialog(QDialog):
             self._peer_table,
             [
                 tr("trusted_keys.peer"),
+                tr("trusted_keys.device_id"),
+                tr("trusted_keys.bucket"),
                 tr("trusted_keys.fingerprint"),
                 tr("trusted_keys.first_seen"),
             ],
@@ -477,14 +480,21 @@ class TrustedKeysDialog(QDialog):
             self._set_empty(table, tr("trusted_keys.failed"))
             return
         for entry in entries:
+            cid, bucket = str(entry.get("cid", "")), str(entry.get("bucket", ""))
             self._append_row(
                 table,
                 [
-                    f"{entry.get('cid', '')}|{entry.get('bucket', '')}",
+                    clean_device_name(entry.get("name")) or "—",
+                    cid,
+                    bucket,
                     str(entry.get("fingerprint", "")),
                     _format_local_time(str(entry.get("first_seen", ""))),
                 ],
             )
+            # The pin is keyed by device ID and share, never by the shown name.
+            item = table.item(table.rowCount() - 1, 0)
+            if item is not None:
+                item.setData(Qt.ItemDataRole.UserRole, (cid, bucket, entry.get("name")))
 
     @staticmethod
     def _set_empty(table: QTableWidget, message: str) -> None:
@@ -544,9 +554,11 @@ class TrustedKeysDialog(QDialog):
         if row < 0 or self._binary is None:
             return
         item = self._peer_table.item(row, 0)
-        peer = item.text() if item else ""
-        cid, _, bucket = peer.partition("|")
-        if not cid or not bucket or not self._confirm_remove(peer):
+        stored = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not isinstance(stored, tuple):
+            return
+        cid, bucket, name = stored
+        if not self._confirm_remove(f"{device_identity(cid, name)} ({bucket})"):
             return
         if remove_peer_pin(self._binary, cid, bucket):
             self._load_peers()

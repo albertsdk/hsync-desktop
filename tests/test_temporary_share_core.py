@@ -798,6 +798,13 @@ class TestSessionLifecycle:
 
 class TestEngineArgs:
     @pytest.mark.parametrize(
+        ("name", "expected"), [("-Studio", ["--device-name=-Studio"]), (None, [])]
+    )
+    def test_the_device_name_is_passed_to_the_isolated_run(self, tmp_path, name, expected):
+        args = build_temporary_share_args(_session(_host_plan("upload-only"), tmp_path), name)
+        assert [arg for arg in args if arg.startswith("--device-name")] == expected
+
+    @pytest.mark.parametrize(
         ("creator_direction", "host_direction"),
         [
             ("upload-only", "upload-only"),
@@ -807,7 +814,7 @@ class TestEngineArgs:
     )
     def test_host_args_follow_the_direction(self, tmp_path, creator_direction, host_direction):
         session = _session(_host_plan(creator_direction), tmp_path)
-        args = build_temporary_share_args(session)
+        args = build_temporary_share_args(session, None)
         assert "--temporary-host" in args
         assert args[args.index("--sync-direction") + 1] == host_direction
         assert "--temporary-creator-cid" not in args
@@ -831,7 +838,7 @@ class TestEngineArgs:
             share_name="hsync_" + "0123456789abcdef" * 2,
         )
         session = _session(plan, tmp_path)
-        args = build_temporary_share_args(session)
+        args = build_temporary_share_args(session, None)
         assert "--temporary-host" not in args
         assert args[args.index("--temporary-creator-cid") + 1] == CREATOR
         assert "--never-master" in args
@@ -842,7 +849,7 @@ class TestEngineArgs:
     @pytest.mark.parametrize("direction", ["upload-only", "download-only", "bidirectional"])
     def test_every_mode_keeps_deletions(self, tmp_path, direction):
         session = _session(_host_plan(direction), tmp_path)
-        args = build_temporary_share_args(session)
+        args = build_temporary_share_args(session, None)
         assert "--allow-deletions" not in args
         assert args[args.index("--deletion-policy") + 1] == "keep"
 
@@ -853,14 +860,14 @@ class TestEngineArgs:
             password=PASSWORD,
             endpoints=("rdv.example.net", "rdv2.example.net:8443"),
         )
-        args = build_temporary_share_args(_session(plan, tmp_path))
+        args = build_temporary_share_args(_session(plan, tmp_path), None)
         assert "--temporary-rendezvous" in args
         servers = [args[i + 1] for i, arg in enumerate(args) if arg == "--rendezvous-server"]
         assert servers == ["rdv.example.net", "rdv2.example.net:8443"]
         assert args[args.index("--rendezvous-server-trust") + 1] == "auto"
 
     def test_mdns_only_args_carry_no_rendezvous(self, tmp_path):
-        args = build_temporary_share_args(_session(_host_plan("upload-only"), tmp_path))
+        args = build_temporary_share_args(_session(_host_plan("upload-only"), tmp_path), None)
         assert "--temporary-rendezvous" not in args
         assert "--rendezvous-server" not in args
         assert "--rendezvous-server-trust" not in args
@@ -872,7 +879,7 @@ class TestEngineArgs:
 
     def test_the_session_key_is_never_in_argv(self, tmp_path):
         session = _session(_host_plan("download-only"), tmp_path)
-        assert PASSWORD not in " ".join(build_temporary_share_args(session))
+        assert PASSWORD not in " ".join(build_temporary_share_args(session, None))
 
     def test_profile_isolates_state_and_carries_the_key(self, tmp_path):
         session = _session(_host_plan("download-only"), tmp_path)

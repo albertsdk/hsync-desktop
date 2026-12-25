@@ -183,6 +183,19 @@ class TestTrustDialogs:
         assert "00:01:02:03:04:05:06:07\n08:09" in shown[0]
         assert pinned == [fingerprint]
 
+    def test_the_prompt_shows_the_name_as_text_and_the_whole_id(self, window, monkeypatch):
+        shown: list[str] = []
+        _resolve_dialog(monkeypatch, tr("dialogs.trust_decline"))
+        monkeypatch.setattr(QMessageBox, "setText", lambda self, text: shown.append(text))
+        cid = "aB3dE9xZaB3dE9xZaB3dE"
+
+        window._on_pairing_needed("master", cid, "10.0.0.2", "b" * 64, "<i>Tom & Jerry</i>")
+        window._on_fingerprint_changed("master", cid, "10.0.0.2", "c" * 64, "NAS")
+
+        assert f"‹i›Tom &amp; Jerry‹/i› · {cid}" in shown[0]
+        assert "<i>" not in shown[0]
+        assert f"NAS · {cid}" in shown[1]
+
     def test_the_prompt_text_is_selectable_rich_text(self, window, monkeypatch):
         """The fingerprint must be copyable to compare it with the other device."""
         seen: list[tuple] = []

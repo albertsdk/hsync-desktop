@@ -1,7 +1,7 @@
 # Preferences
 
 The **Preferences** window holds what belongs to the application as a whole, not
-to a share: the language and theme, how the window starts, the warnings you
+to a share: this device's name, the language and theme, how the window starts, the warnings you
 dismissed, the notifications, the bandwidth caps and the detailed log output.
 They apply to this installation, whatever share is active, and a share switch or
 a temporary share leaves them as they are. What belongs to one share (its folder,
@@ -22,6 +22,17 @@ A sidebar lists four pages: **General**, **Notifications**, **Network** and
 [Configuration](configuration.md#how-the-windows-work).
 
 ## General
+
+### This device
+
+- **Device name** — how your other devices and the administrator of the sync
+  server see this device: in the device list, in notifications and among the
+  trusted devices. It starts as the computer's host name; any name up to 64
+  characters works, and an emptied field goes back to the name in use. The name
+  is a label only: devices are told apart by their device ID, so two of them may
+  share a name. A new name reaches the others from the next sync start; while a
+  sync runs, the app offers to restart it. The `hsync` command line uses the
+  same name.
 
 ### Appearance
 

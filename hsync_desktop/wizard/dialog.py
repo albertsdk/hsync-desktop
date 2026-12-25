@@ -38,6 +38,7 @@ from hsync_desktop.credential_store_ui import warn_credential_store_unavailable
 from hsync_desktop.crypto import CredentialStoreUnavailable, load_secret
 from hsync_desktop.i18n import register_language_callback, tr, unregister_language_callback
 from hsync_desktop.icons import icon, themed_icon
+from hsync_desktop.widgets.dialogs import show_warning
 from hsync_desktop.wizard import messages
 from hsync_desktop.wizard.apply import apply_draft
 from hsync_desktop.wizard.defaults import (
@@ -429,9 +430,11 @@ class SetupWizard(QDialog):
             )
             if answer == QMessageBox.StandardButton.Yes:
                 # The first apply already stored the secrets.
-                apply_draft(self._settings, self._draft, pin=False)
+                result = apply_draft(self._settings, self._draft, pin=False)
             else:
                 return
+        if result.device_name_failed:
+            show_warning(self, title=tr("wizard.title"), text=tr("warn.device_name_failed"))
         mark_completed(self._settings)
         self._settings.sync()
         self.applied = True

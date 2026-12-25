@@ -91,8 +91,8 @@ to **Downloading** / **Uploading** when its transfer begins.
 ## Group status and verification
 
 In a p2p group the status area shows connected/known devices (for example
-**3/4**). Hover it to list each device — by name, with a short ID when two names
-collide — with its state (discovered, connected, syncing, indexing, offline, up
+**3/4**). Hover it to list each device — by its
+[name](preferences.md#this-device), with a short ID when two names collide — with its state (discovered, connected, syncing, indexing, offline, up
 to date) and its activity. Your device is marked *this device* and the one
 serving the group is marked *serving*. A large group shows the first devices
 and an "and N more" line. A device reads *up to date* only when a completed

@@ -256,6 +256,19 @@ def _no_trusted_rendezvous(monkeypatch) -> Generator[None]:
     yield
 
 
+@pytest.fixture(autouse=True)
+def _no_host_device_name(monkeypatch) -> Generator[None]:
+    """Never read the developer's own device name through a real client.
+
+    A test of the name field supplies its own answer.
+    """
+    import hsync_desktop.widgets.device_name as device_name
+
+    monkeypatch.setattr(device_name, "find_hsync_binary", lambda: None)
+    monkeypatch.setattr(device_name, "show_device", lambda _binary: None)
+    yield
+
+
 @pytest.fixture
 def dialog(qtbot, monkeypatch, settings):
     """A ShareEditor on the active share's flat keys, with isolated QSettings.

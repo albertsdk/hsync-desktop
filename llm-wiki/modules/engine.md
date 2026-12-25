@@ -17,6 +17,7 @@ and the event → signal translation.
 | Binary + probes | `hsync_desktop/engine/cli.py::find_hsync_binary`, `::get_binary_version_cached`, `::get_binary_capabilities_cached`, `::BinaryVersionProbe` | discovery, cached version/capabilities, non-blocking startup version |
 | Off-thread probes | `hsync_desktop/engine/async_probe.py::AsyncProbe`, `::AsyncCall` | one blocking call at a time on a `QThread` |
 | Trust / state / trash | `hsync_desktop/engine/cli.py::_run_hsync_capture` and its wrappers (`list_server_trust`, `add_peer_pin`, `reset_sync_state`, `list_trash`, …) | `hsync trust|state|trash …` subprocess helpers |
+| Device name | `hsync_desktop/engine/device.py::show_device`, `::rename_device` | `hsync device show --json` / `rename`; the client owns the file, the GUI keeps no copy |
 | HTTP probes | `hsync_desktop/engine/probes.py::probe_server_bucket_access`, `hsync_desktop/engine/endpoints.py` | server health/bucket probes, endpoint normalization |
 
 ## Contract with the client binary

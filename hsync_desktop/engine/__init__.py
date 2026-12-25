@@ -40,6 +40,7 @@ from hsync_desktop.engine.cli import (
     supports_peer_trust,
     trash_add,
 )
+from hsync_desktop.engine.device import DeviceInfo, rename_device, show_device
 from hsync_desktop.engine.endpoints import (
     SERVER_DEFAULT_PORT,
     build_probe_ssl_context,
@@ -84,6 +85,7 @@ __all__ = [
     "AsyncCall",
     "AsyncProbe",
     "BinaryVersionProbe",
+    "DeviceInfo",
     "EngineLaunchProfile",
     "HsyncEngine",
     "LaunchSnapshot",
@@ -128,11 +130,13 @@ __all__ = [
     "remove_peer_pin",
     "remove_rendezvous_trust",
     "remove_server_trust",
+    "rename_device",
     "rendezvous_probe_outcome",
     "reset_sync_state",
     "restore_all_from_trash",
     "restore_from_trash",
     "server_failure_reason",
+    "show_device",
     "supports_peer_trust",
     "trash_add",
     "write_secret_pipe",

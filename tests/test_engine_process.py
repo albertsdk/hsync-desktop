@@ -1344,10 +1344,11 @@ class TestHandleEvent:
                 UiEventName.master_conflict,
                 conflict_type="conflict_lost",
                 peer_cid="cid1",
+                peer_name="NAS",
                 peer_address="1.2.3.4",
             )
         )
-        assert out == [("conflict_lost", "cid1", "1.2.3.4")]
+        assert out == [("conflict_lost", "cid1", "1.2.3.4", "NAS")]
 
     def test_no_master_event(self, engine):
         out = _capture(engine.no_master_warning)
@@ -1366,10 +1367,11 @@ class TestHandleEvent:
             build_event(
                 UiEventName.duplicate_identity,
                 peer_cid="cid1",
+                peer_name="NAS",
                 peer_address="1.2.3.4",
             )
         )
-        assert out == [("cid1", "1.2.3.4")]
+        assert out == [("cid1", "1.2.3.4", "NAS")]
 
     def test_pairing_needed_event(self, engine):
         out = _capture(engine.pairing_needed)
@@ -1378,11 +1380,12 @@ class TestHandleEvent:
                 UiEventName.pairing_needed,
                 scope="master",
                 peer_cid="cid1",
+                peer_name="NAS",
                 peer_address="1.2.3.4",
                 fingerprint="a" * 64,
             )
         )
-        assert out == [("master", "cid1", "1.2.3.4", "a" * 64)]
+        assert out == [("master", "cid1", "1.2.3.4", "a" * 64, "NAS")]
 
     def test_fingerprint_changed_event(self, engine):
         out = _capture(engine.fingerprint_changed)
@@ -1394,7 +1397,7 @@ class TestHandleEvent:
                 fingerprint="b" * 64,
             )
         )
-        assert out == [("rendezvous", "", "rdv.example.net:443", "b" * 64)]
+        assert out == [("rendezvous", "", "rdv.example.net:443", "b" * 64, "")]
 
     def test_unknown_event_is_ignored(self, engine):
         # Should not raise and should emit nothing observable.

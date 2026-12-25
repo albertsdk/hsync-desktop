@@ -31,6 +31,7 @@ from hsync_desktop.engine import (
     find_hsync_binary,
     normalize_rendezvous_server_endpoints,
     normalize_server_endpoint,
+    rename_device,
 )
 from hsync_desktop.wizard.model import WizardDraft, profile_for
 
@@ -49,10 +50,12 @@ class ApplyResult:
     ``pin_error`` is ``""`` on success, ``"no_binary"`` when the client binary
     is missing, or ``"failed"`` when the trust-store write failed. When set, the
     caller must block Finish (or re-apply with ``pin=False`` after the explicit
-    skip).
+    skip). ``device_name_failed`` reports a name the client did not save: the
+    setup is complete all the same, so the caller only tells the user.
     """
 
     pin_error: str = ""
+    device_name_failed: bool = False
 
 
 def _server_host_port(url: str) -> tuple[str, int] | None:
@@ -180,15 +183,16 @@ def apply_draft(
         with contextlib.suppress(OSError):
             autostart.set_enabled(draft.start_at_login)
 
-    if not pin:
-        return ApplyResult()
-    pins = _pin_requested(draft, server_mode=server_mode)
-    if not pins:
+    pins = _pin_requested(draft, server_mode=server_mode) if pin else []
+    if not pins and not draft.device_name_edited:
         return ApplyResult()
     binary = find_hsync_binary()
-    if not binary:
-        return ApplyResult(pin_error="no_binary")
-    for pin_endpoint in pins:
-        if error := pin_endpoint(binary):
-            return ApplyResult(pin_error=error)
-    return ApplyResult()
+    name_failed = draft.device_name_edited and not (
+        binary and rename_device(binary, draft.device_name)
+    )
+    pin_error = ""
+    if pins and not binary:
+        pin_error = "no_binary"
+    elif binary:
+        pin_error = next((error for add_pin in pins if (error := add_pin(binary))), "")
+    return ApplyResult(pin_error=pin_error, device_name_failed=name_failed)

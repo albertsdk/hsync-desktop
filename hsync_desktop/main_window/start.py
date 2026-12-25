@@ -873,6 +873,7 @@ class StartMixin(MainWindowState):
         if dlg is None:
             dlg = PreferencesDialog(self)
             dlg.preferences_applied.connect(self._on_preferences_applied)
+            dlg.device_renamed.connect(self._on_device_renamed)
             dlg.finished.connect(lambda _result, d=dlg: self._forget_preferences_dialog(d))
             self._preferences_dialog = dlg
         dlg.show()
@@ -887,6 +888,8 @@ class StartMixin(MainWindowState):
     @Slot(str)
     def _on_preferences_applied(self, area: str) -> None:
         """Re-apply what a stored preference affects (never the active share)."""
+        if area == "device":
+            return  # the client owns the name: see ``_on_device_renamed``
         if area == "network":
             self._push_bandwidth_limits()
             return
@@ -895,6 +898,29 @@ class StartMixin(MainWindowState):
             editor = self._shares_dialog.editor
             if editor is not None:
                 editor.refresh_tooltips()
+
+    @Slot()
+    def _on_device_renamed(self) -> None:
+        """Offer to restart a running sync, which keeps the name it started with.
+
+        Queued, so the Preferences window finishes storing (or closing) first.
+        """
+        QTimer.singleShot(0, self._offer_rename_restart)
+
+    def _offer_rename_restart(self) -> None:
+        # A temporary share is never interrupted for a name.
+        if not self._engine.is_running or self._temporary_session is not None:
+            return
+        if not confirm(
+            dialog_parent(self),
+            title=tr("dialogs.restart_title"),
+            text=tr("dialogs.rename_restart_body"),
+            icon_name=QMessageBox.Icon.Question,
+        ):
+            return
+        self._mark_user_stopped()
+        self._engine.stop_and_wait()
+        self._on_start()
 
     @Slot(str)
     def _on_settings_applied(self, _area: str) -> None:

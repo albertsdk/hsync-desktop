@@ -487,7 +487,7 @@ class HsyncEngine(QObject):
     # carries the machine-readable detail the UI renders from: ``reason`` (a
     # WarningReason case class) plus the facts its sentence interpolates
     # (``needed``/``limit``, ``path``, ``count``, ``port``, ``url``,
-    # ``fingerprint``, ``peer_cid``).
+    # ``fingerprint``, ``peer_cid``, ``peer_name``).
     warning_occurred = Signal(str, str, bool, dict)
     warning_cleared = Signal(str)  # the condition a warning reported no longer holds
     auth_error_occurred = Signal(str, str)  # message, comparison_id ("" when unscoped)
@@ -512,15 +512,18 @@ class HsyncEngine(QObject):
     # ``ready`` marker, and a normal exit with code 1 would otherwise look like a
     # clean stop — leaving the reason in the log only.
     fatal_exit = Signal(int, str)
-    master_conflict = Signal(str, str, str)  # conflict_type, peer_cid, peer_address
+    # conflict_type, peer_cid, peer_address, peer_name ("" when unknown)
+    master_conflict = Signal(str, str, str, str)
     no_master_warning = Signal(str, str)  # detail, reason (no_peers|no_eligible)
     no_peers_warning = Signal(str)  # a p2p one-shot found no peer to sync with
     conflict_resolved = Signal(str, str)  # filepath, conflict_copy path
-    duplicate_identity = Signal(str, str)  # peer_cid, peer_address (cloned device ID)
+    # peer_cid, peer_address, peer_name (cloned device ID)
+    duplicate_identity = Signal(str, str, str)
     # Trust refusal events (SSH-style): the GUI must answer instead of the
     # terminal. Scope is "master" (P2P pin), "rendezvous" or "server" (known-hosts).
-    pairing_needed = Signal(str, str, str, str)  # scope, peer_cid, peer_address, fingerprint
-    fingerprint_changed = Signal(str, str, str, str)  # scope, peer_cid, peer_address, fingerprint
+    # scope, peer_cid, peer_address, fingerprint, peer_name ("" when unknown)
+    pairing_needed = Signal(str, str, str, str, str)
+    fingerprint_changed = Signal(str, str, str, str, str)
 
     # Comparison signals. The client tags each burst with a comparison id and a
     # producer; a front-end routes preview and serving bursts through these two
@@ -1427,7 +1430,7 @@ class HsyncEngine(QObject):
             value = event.get(key)
             if isinstance(value, int):
                 details[key] = value
-        for key in ("path", "url", "fingerprint", "peer_cid"):
+        for key in ("path", "url", "fingerprint", "peer_cid", "peer_name"):
             text = event.get(key)
             if isinstance(text, str) and text:
                 details[key] = text
@@ -1496,7 +1499,9 @@ class HsyncEngine(QObject):
         self._set_status("error")
 
     def _on_master_conflict_event(self, event: UiEventDict) -> None:
-        self._emit_strs(self.master_conflict, event, "conflict_type", "peer_cid", "peer_address")
+        self._emit_strs(
+            self.master_conflict, event, "conflict_type", "peer_cid", "peer_address", "peer_name"
+        )
 
     def _on_no_master_event(self, event: UiEventDict) -> None:
         # ``reason`` names the cause the client diagnosed: no other device
@@ -1508,7 +1513,7 @@ class HsyncEngine(QObject):
         self._emit_strs(self.no_peers_warning, event, "message")
 
     def _on_duplicate_identity_event(self, event: UiEventDict) -> None:
-        self._emit_strs(self.duplicate_identity, event, "peer_cid", "peer_address")
+        self._emit_strs(self.duplicate_identity, event, "peer_cid", "peer_address", "peer_name")
 
     def _on_pairing_needed_event(self, event: UiEventDict) -> None:
         self._emit_pairing(self.pairing_needed, event)
@@ -1517,7 +1522,7 @@ class HsyncEngine(QObject):
         self._emit_pairing(self.fingerprint_changed, event)
 
     def _emit_pairing(self, sig: SignalInstance, event: UiEventDict) -> None:
-        self._emit_strs(sig, event, "scope", "peer_cid", "peer_address", "fingerprint")
+        self._emit_strs(sig, event, "scope", "peer_cid", "peer_address", "fingerprint", "peer_name")
 
     def _on_temporary_host_ready_event(self, event: UiEventDict) -> None:
         self._emit_strs(self.temporary_host_ready, event, "cid", "fingerprint")

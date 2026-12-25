@@ -41,6 +41,7 @@ from hsync_desktop.engine import (
     ProbeOutcome,
     fetch_rendezvous_fingerprint,
     rendezvous_probe_outcome,
+    show_device,
 )
 from hsync_desktop.file_panel import FilePanel
 from hsync_desktop.i18n import register_language_callback, tr, trf
@@ -631,7 +632,7 @@ class TemporaryShareMixin(MainWindowState):
         self._show_temporary_progress("temporary.toast.starting")
         self._p2p_enabled = True
         self._apply_temporary_header()
-        args = build_temporary_share_args(session)
+        args = build_temporary_share_args(session, self._saved_device_name())
         profile = build_launch_profile(session)
         if not self._start_engine(args, profile=profile):
             self._discard_failed_temporary_session(session, keep_roots=adopted)
@@ -648,6 +649,12 @@ class TemporaryShareMixin(MainWindowState):
             ),
         )
         self._update_menu_state()
+
+    def _saved_device_name(self) -> str | None:
+        """This device's name, or ``None`` when the client cannot tell it."""
+        binary = self._engine.binary_path
+        info = show_device(binary) if binary else None
+        return info.name if info is not None else None
 
     def _pin_temporary_creator(self, session: TemporaryShareSession) -> bool:
         """Pin the invite's fingerprint in the session's known-peers store.
@@ -1381,7 +1388,7 @@ class TemporaryShareMixin(MainWindowState):
         self._show_temporary_progress("temporary.toast.starting")
         self._p2p_enabled = True
         self._apply_temporary_header()
-        args = build_temporary_share_args(session)
+        args = build_temporary_share_args(session, self._saved_device_name())
         profile = build_launch_profile(session)
         if not self._start_engine(args, profile=profile):
             self._temporary_state = "client_exited"

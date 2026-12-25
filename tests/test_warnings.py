@@ -72,6 +72,12 @@ class TestWarningText:
 
         assert "peer-1" in text and "AB:CD" in text
 
+    def test_a_known_peer_is_named_next_to_its_id(self):
+        facts = {"peer_cid": "peer-1", "peer_name": "<b>{fingerprint}</b>", "fingerprint": "AB:CD"}
+        text = warning_text("peer", "tofu_first_use", facts)
+
+        assert "‹b›{fingerprint}‹/b› · peer-1" in text and "AB:CD" in text
+
     def test_a_refused_mapping_names_the_port(self):
         text = warning_text("upnp", "upnp_refused", {"reason": "upnp_refused", "port": 51820})
 

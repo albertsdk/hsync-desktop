@@ -4,9 +4,9 @@
 
 """PreferencesDialog: the settings of the application as a whole.
 
-Four pages chosen from a sidebar: **General** (appearance, window and startup,
-dismissed warnings), **Notifications**, **Network** (the device's bandwidth
-caps) and **Advanced** (detailed logging). Nothing here belongs to a share, so
+Four pages chosen from a sidebar: **General** (this device's name, appearance,
+window and startup, dismissed warnings), **Notifications**, **Network** (the
+device's bandwidth caps) and **Advanced** (detailed logging). Nothing here belongs to a share, so
 a share switch or a temporary share leaves every value as it is. Every change
 is stored as it is made (``hsync_desktop/settings/instant_apply.py``).
 """
@@ -45,7 +45,11 @@ from hsync_desktop.config import (
 )
 from hsync_desktop.deletion_risk import forget_acknowledgement
 from hsync_desktop.docs_links import PREFERENCES_GUIDES, open_docs_link
-from hsync_desktop.engine import get_binary_capabilities_cached
+from hsync_desktop.engine import (
+    find_hsync_binary,
+    get_binary_capabilities_cached,
+    rename_device,
+)
 from hsync_desktop.i18n import (
     AUTO_LANGUAGE,
     SUPPORTED_LANGUAGES,
@@ -71,7 +75,7 @@ from hsync_desktop.settings.form_helpers import (
     apply_capability_gate,
     refresh_capability_tooltips,
 )
-from hsync_desktop.settings.instant_apply import FieldSpec, SettingsApplier
+from hsync_desktop.settings.instant_apply import EDITING, FieldSpec, SettingsApplier
 from hsync_desktop.settings.tab_builders import (
     align_toggles_trailing,
     finalize_size,
@@ -87,6 +91,10 @@ from hsync_desktop.settings.tab_layout import (
 )
 from hsync_desktop.themes import THEME_DARK, THEME_LIGHT, THEME_SYSTEM
 from hsync_desktop.widgets.config_window import ConfigurationWindow
+from hsync_desktop.widgets.device_name import (
+    DeviceNameEdit,
+    is_acceptable_device_name,
+)
 from hsync_desktop.widgets.dialogs import confirm, show_warning
 from hsync_desktop.widgets.forms import add_row
 from hsync_desktop.widgets.labels import muted_label
@@ -94,6 +102,7 @@ from hsync_desktop.widgets.links import set_help_link_text
 from hsync_desktop.widgets.sidebar_pages import SidebarPages
 from hsync_desktop.widgets.text import escape_mnemonics
 from hsync_desktop.widgets.toggle_switch import ToggleSwitch
+from hsync_desktop.widgets.validation import InlineError
 from hsync_desktop.widgets.wheel_guard import guard_wheel
 
 GENERAL_PAGE = 0
@@ -115,9 +124,11 @@ class PreferencesDialog(ConfigurationWindow):
     """The application preferences, applied as they are edited."""
 
     #: Emitted after a change was stored, with its area (``appearance``,
-    #: ``notifications``, ``network`` or ``output``), so the main window
+    #: ``notifications``, ``network``, ``output`` or ``device``), so the main window
     #: re-applies what it owns. Consumer: ``StartMixin._open_preferences``.
     preferences_applied = Signal(str)
+    #: Emitted after the client saved a new device name.
+    device_renamed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent, "preferences")
@@ -144,6 +155,8 @@ class PreferencesDialog(ConfigurationWindow):
         # the saved state never asks anything.
         self.verbose.toggled.connect(self._on_verbose_toggled)
         self._applier.mark_applied()
+        self.device_name.loaded.connect(self._on_device_name_loaded)
+        self.device_name.request_current()
         self._apply_translations()
         finalize_size(self)
         self.restore_state()
@@ -179,6 +192,19 @@ class PreferencesDialog(ConfigurationWindow):
 
     def _build_general(self, page: QWidget) -> None:
         vbox = self._page(page, GENERAL_PAGE)
+
+        self.device_name = DeviceNameEdit(self)
+        self.device_name.setObjectName("deviceName")
+        # Editable once the client told which name is in use.
+        self.device_name.setEnabled(False)
+        self._device_name_unavailable = False
+        self._lbl_device_name = QLabel(self)
+        self._err_device_name = InlineError(self)
+        self._grp_device = _group_box("settings.group.device")
+        f0 = QFormLayout(self._grp_device)
+        add_row(f0, self._lbl_device_name, self.device_name)
+        _spanning_row(f0, self._err_device_name)
+        vbox.addWidget(self._grp_device)
 
         self.lang_combo = QComboBox(self)
         self.lang_combo.setObjectName("langCombo")
@@ -306,6 +332,7 @@ class PreferencesDialog(ConfigurationWindow):
         self._refresh_window_title()
         for index in range(len(_PAGES)):
             self._tabs.setTabText(index, escape_mnemonics(self._page_title(index)))
+        self._lbl_device_name.setText(tr("settings.device_name"))
         self._lbl_language.setText(tr("settings.language"))
         self._lbl_theme.setText(tr("settings.theme"))
         for index, key in enumerate(
@@ -317,6 +344,7 @@ class PreferencesDialog(ConfigurationWindow):
         self.font_scale_combo.setItemText(1, tr("settings.font_size_compact"))
         self.lang_combo.setItemText(0, auto_entry_label())
         for group, key in (
+            (self._grp_device, "settings.group.device"),
             (self._grp_appearance, "settings.group.appearance"),
             (self._grp_window, "settings.group.window"),
             (self._grp_warnings, "settings.group.warnings"),
@@ -351,6 +379,7 @@ class PreferencesDialog(ConfigurationWindow):
     def _apply_tooltips(self) -> None:
         tips = self._tips_enabled()
         rows: tuple[tuple[QWidget, str], ...] = (
+            (self.device_name, "tip.device_name"),
             (self.lang_combo, "tip.language"),
             (self.theme_combo, "tip.theme"),
             (self.font_scale_combo, "tip.font_size"),
@@ -369,6 +398,8 @@ class PreferencesDialog(ConfigurationWindow):
             _maybe_tip(widget, key, tips)
         if not autostart.is_supported():
             _set_field_tooltip(self.start_at_login, tr("tip.start_at_login_unsupported"))
+        if self._device_name_unavailable:
+            _set_field_tooltip(self.device_name, tr("trusted_keys.failed"))
         refresh_capability_tooltips(self._unsupported_widgets)
 
     # ── navigation ──────────────────────────────────────────────────────────
@@ -496,6 +527,37 @@ class PreferencesDialog(ConfigurationWindow):
             self, tr("settings.reset_warnings"), tr("notif.reset_warnings_done")
         )
 
+    # ── device name ─────────────────────────────────────────────────────────
+    @Slot(bool)
+    def _on_device_name_loaded(self, ok: bool) -> None:
+        """Open the field for editing, or say why the name cannot be changed."""
+        self.device_name.setEnabled(ok)
+        self._device_name_unavailable = not ok
+        self._applier.mark_applied()
+        self._apply_tooltips()
+
+    def _validate_device_name(self) -> str | None:
+        text = self.device_name.text()
+        # An emptied field goes back to the name in use.
+        if not text.strip() or is_acceptable_device_name(text):
+            return None
+        return tr("wizard.error.device_name_invalid")
+
+    def _commit_device_name(self) -> None:
+        """Save the name through the client, which owns it."""
+        name = self.device_name.edited_name()
+        # Restored first: a warning box takes the focus, and the field would
+        # commit the refused name again.
+        self.device_name.set_edited_name(None)
+        if name is None or name == self.device_name.current_name:
+            return
+        binary = find_hsync_binary()
+        if not binary or not rename_device(binary, name):
+            show_warning(self, title=self.windowTitle(), text=tr("warn.device_name_failed"))
+            return
+        self.device_name.set_current_name(name)
+        self.device_renamed.emit()
+
     # ── persistence ─────────────────────────────────────────────────────────
     def _persist(self, area: str) -> None:
         """Write one area's keys to the application settings."""
@@ -572,6 +634,15 @@ class PreferencesDialog(ConfigurationWindow):
         # Plain switches and combos commit on their own signal, so one spec
         # per area carries every control that persists through the same writer.
         return [
+            FieldSpec(
+                (self.device_name,),
+                "device",
+                self._commit_device_name,
+                validate=self._validate_device_name,
+                error_label=self._err_device_name,
+                mode=EDITING,
+                current=self.device_name.text,
+            ),
             FieldSpec(
                 (
                     self.lang_combo,

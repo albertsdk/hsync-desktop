@@ -23,6 +23,7 @@ from hsync_desktop.config import (
     DEFAULT_P2P_RENDEZVOUS_TRUST,
     DEFAULT_SERVER_TRUST,
 )
+from hsync_desktop.device_labels import device_identity
 from hsync_desktop.engine import (
     AsyncProbe,
     ProbeOutcome,
@@ -92,10 +93,14 @@ class TrustMixin:
         self._trust_prompted[key] = fingerprint
         return True
 
-    def _trust_identity(self, scope: str, cid: str, address: str) -> str:
-        """Human-readable identity for a trust prompt (device ID or host:port)."""
+    def _trust_identity(self, scope: str, cid: str, address: str, name: str = "") -> str:
+        """Human-readable identity for a trust prompt.
+
+        A device shows its last known name and its whole ID, a host its
+        ``host:port``.
+        """
         if scope == "master":
-            return cid
+            return device_identity(cid, name)
         endpoint = parse_host_port(address) if address else None
         if endpoint is None:
             return address or "?"
@@ -137,7 +142,7 @@ class TrustMixin:
         if answer == QMessageBox.StandardButton.Yes:
             self._on_start()
 
-    def _accept_peer_pin(self, cid: str, fingerprint: str) -> None:
+    def _accept_peer_pin(self, cid: str, fingerprint: str, peer: str) -> None:
         """Pin a P2P master fingerprint through the known-peers store."""
         binary = find_hsync_binary()
         if not binary:
@@ -149,7 +154,7 @@ class TrustMixin:
             return
         bucket = str(app_settings().value("sync/bucket", "", str))
         if add_peer_pin(binary, cid, bucket, fingerprint):
-            self._append_desktop_log("INFO", f"Peer {cid} pinned.")
+            self._append_desktop_log("INFO", f"Peer {peer} pinned.")
         else:
             QMessageBox.warning(
                 self, tr("dialogs.pairing_needed_title"), tr("dialogs.trust_failed")
@@ -194,12 +199,14 @@ class TrustMixin:
                 return role
         return None
 
-    @Slot(str, str, str, str)
-    def _on_pairing_needed(self, scope: str, cid: str, address: str, fingerprint: str) -> None:
+    @Slot(str, str, str, str, str)
+    def _on_pairing_needed(
+        self, scope: str, cid: str, address: str, fingerprint: str, name: str = ""
+    ) -> None:
         """Prompt for a first-seen fingerprint that strict pairing refuses."""
         if not self._should_prompt_trust(scope, cid, address, fingerprint):
             return
-        peer = self._trust_identity(scope, cid, address)
+        peer = self._trust_identity(scope, cid, address, name)
         choice = self._trust_prompt(
             "dialogs.pairing_needed_title",
             "dialogs.pairing_needed_body",
@@ -214,7 +221,7 @@ class TrustMixin:
             self._append_desktop_log("WARNING", "Peer not trusted.")
             return
         if scope == "master":
-            self._accept_peer_pin(cid, fingerprint)
+            self._accept_peer_pin(cid, fingerprint, peer)
             return
         action = self._host_trust_actions(scope)
         if action is None:
@@ -230,12 +237,14 @@ class TrustMixin:
         self._append_desktop_log("INFO", f"{label} {peer} trusted.")
         self._maybe_offer_restart()
 
-    @Slot(str, str, str, str)
-    def _on_fingerprint_changed(self, scope: str, cid: str, address: str, fingerprint: str) -> None:
+    @Slot(str, str, str, str, str)
+    def _on_fingerprint_changed(
+        self, scope: str, cid: str, address: str, fingerprint: str, name: str = ""
+    ) -> None:
         """Prompt when a pinned fingerprint no longer matches (possible MITM)."""
         if not self._should_prompt_trust(scope, cid, address, fingerprint):
             return
-        peer = self._trust_identity(scope, cid, address)
+        peer = self._trust_identity(scope, cid, address, name)
         choice = self._trust_prompt(
             "dialogs.peer_changed_title",
             "dialogs.peer_changed_body",

@@ -22,6 +22,7 @@ from hsync_common.protocol.rdv_tokens import (
 
 from hsync_desktop.engine import normalize_rendezvous_server_endpoints, normalize_server_endpoint
 from hsync_desktop.settings.validators import validate_sync_folder
+from hsync_desktop.widgets.device_name import is_acceptable_device_name
 from hsync_desktop.wizard.model import WizardDraft, profile_for
 
 __all__ = [
@@ -163,6 +164,8 @@ def validate_connection(
         issues.append(share)
     else:
         issues.extend(validate_share_owner(draft, p2p_bucket_in_use))
+    if draft.device_name_edited and not is_acceptable_device_name(draft.device_name):
+        issues.append(Issue("error", "device_name_invalid", "device_name"))
     return issues
 
 

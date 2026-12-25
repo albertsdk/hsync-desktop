@@ -44,6 +44,7 @@ from hsync_desktop.engine.server_trust_probe import (
 )
 from hsync_desktop.i18n import tr
 from hsync_desktop.probe_messages import creation_refusal_text, probe_reason_text
+from hsync_desktop.widgets.device_name import DeviceNameEdit
 from hsync_desktop.widgets.forms import add_row
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.links import help_link
@@ -117,6 +118,7 @@ _TOOLTIP_KEYS = {
     "server_url": "wizard.tip.server_url",
     "api_key": "wizard.tip.api_key",
     "bucket": "wizard.tip.share_name",
+    "device_name": "tip.device_name",
     "p2p_group": "wizard.tip.group",
     "p2p_key": "wizard.tip.password",
     "rendezvous_server": "wizard.tip.rendezvous_server",
@@ -150,7 +152,8 @@ class ConnectionPage(WizardPage):
         layout = QVBoxLayout(self)
         self._rows: dict[str, tuple[QWidget, QWidget, InlineError, QLabel]] = {}
 
-        # Shared across every mode: the share name identifies the dataset.
+        # Shared across every mode: the share name identifies the dataset and the
+        # device name identifies this computer to the others.
         common_form = QFormLayout()
         layout.addLayout(common_form)
         self.bucket = QLineEdit()
@@ -159,6 +162,10 @@ class ConnectionPage(WizardPage):
         self.bucket.textChanged.connect(self._on_edit)
         self.bucket.textChanged.connect(self._on_server_edited)
         common_form.addRow(*self._row("bucket", "settings.bucket", self.bucket))
+        self.device_name = DeviceNameEdit()
+        self.device_name.textChanged.connect(self._on_name_edited)
+        common_form.addRow(*self._row("device_name", "settings.device_name", self.device_name))
+        self.device_name.request_current()
 
         # Mode-specific sections: one clean form per topology.
         self._stack = QStackedWidget()
@@ -374,6 +381,9 @@ class ConnectionPage(WizardPage):
     def _on_edit(self, *_args) -> None:
         self._share_missing = False
         self._update_test_enabled()
+        self.changed.emit()
+
+    def _on_name_edited(self, *_args) -> None:
         self.changed.emit()
 
     def _on_server_edited(self, *_args) -> None:
@@ -730,6 +740,7 @@ class ConnectionPage(WizardPage):
         self.server_url.setText(draft.server_url)
         self.api_key.setText(draft.api_key)
         self.bucket.setText(draft.bucket)
+        self.device_name.set_edited_name(draft.device_name if draft.device_name_edited else None)
         self.cert_switch.setChecked(draft.accept_server_cert)
         self.group.setText(draft.p2p_group)
         self.password.setText(draft.p2p_key)
@@ -760,6 +771,9 @@ class ConnectionPage(WizardPage):
         draft.server_url = self.server_url.text().strip()
         draft.api_key = self.api_key.text().strip()
         draft.bucket = self.bucket.text().strip()
+        edited_name = self.device_name.edited_name()
+        draft.device_name = edited_name or self.device_name.current_name
+        draft.device_name_edited = edited_name is not None
         draft.accept_server_cert = self.cert_switch.isChecked()
         draft.p2p_group = self.group.text().strip()
         draft.p2p_key = self.password.text().strip()

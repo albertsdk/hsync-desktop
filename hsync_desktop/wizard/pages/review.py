@@ -139,7 +139,10 @@ class ReviewPage(WizardPage):
         )
         self._set("folder", draft.local_path or "—")
 
-        lines = [f"{tr('settings.bucket')}: {draft.bucket or '—'}"]
+        lines = [
+            f"{tr('settings.bucket')}: {draft.bucket or '—'}",
+            f"{tr('settings.device_name')}: {draft.device_name or '—'}",
+        ]
         if profile is not None and not profile.p2p_enabled:
             lines.append(f"{tr('settings.server_url')}: {draft.server_url or '—'}")
             lines.append(f"{tr('settings.api_key')}: {_mask(draft.api_key)}")
