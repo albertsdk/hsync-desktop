@@ -920,6 +920,9 @@ def _lock_is_free(state_dir: Path, folder: Path) -> bool:
             return False
         unlock(fd)
         return True
+    except OSError:
+        # The filesystem cannot tell: treat the session as still in use.
+        return False
     finally:
         os.close(fd)
 

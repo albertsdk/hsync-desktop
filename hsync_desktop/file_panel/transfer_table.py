@@ -16,6 +16,7 @@ from pathlib import Path
 from time import time
 
 from hsync_common.format import format_bytes, format_duration
+from hsync_common.time_utils import SECONDS_PER_DAY
 from PySide6.QtCore import (
     QAbstractTableModel,
     QByteArray,
@@ -1428,7 +1429,11 @@ class FileTransferTable(QTableView):
             now = time()
             # Two-digit day, month and hour: the widest full date of a year.
             widest_date = datetime(datetime.now().year - 1, 12, 28, 22, 58).timestamp()
-            texts = [format_mtime(now), format_mtime(now - 86400), format_mtime(widest_date)]
+            texts = [
+                format_mtime(now),
+                format_mtime(now - SECONDS_PER_DAY),
+                format_mtime(widest_date),
+            ]
         else:
             return 0
         metrics = self.fontMetrics()

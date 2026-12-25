@@ -19,16 +19,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from time import time
 
+from hsync_common.time_utils import SECONDS_PER_DAY
+
 from hsync_desktop.app_settings import app_settings
 from hsync_desktop.date_format import format_datetime
 from hsync_desktop.i18n import tr
 
 _SECONDS_PER_MINUTE = 60
 _SECONDS_PER_HOUR = 3600
-_SECONDS_PER_DAY = 86400
 # Beyond a week a relative wording stops helping ("9 days ago" beats a date for
 # nobody), so the absolute form takes over.
-_RELATIVE_LIMIT_SECONDS = 7 * _SECONDS_PER_DAY
+_RELATIVE_LIMIT_SECONDS = 7 * SECONDS_PER_DAY
 
 # One share carries the stamp: switching shares must not carry another folder's
 # claim into the new one.
@@ -98,10 +99,10 @@ def format_relative(epoch: float, now: float | None = None) -> str:
         return tr("time.just_now")
     if delta < _SECONDS_PER_HOUR:
         return tr("time.minutes_ago", int(delta // _SECONDS_PER_MINUTE))
-    if delta < _SECONDS_PER_DAY:
+    if delta < SECONDS_PER_DAY:
         return tr("time.hours_ago", int(delta // _SECONDS_PER_HOUR))
     if delta < _RELATIVE_LIMIT_SECONDS:
-        return tr("time.days_ago", int(delta // _SECONDS_PER_DAY))
+        return tr("time.days_ago", int(delta // SECONDS_PER_DAY))
     return format_absolute(epoch)
 
 

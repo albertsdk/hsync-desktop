@@ -1496,3 +1496,22 @@ class TestWindowsAcl:
 
         with pytest.raises(OSError, match="could not restrict the temporary-share ACL"):
             session._restrict_windows_acl(tmp_path)
+
+
+def test_a_lock_the_filesystem_cannot_probe_counts_as_held(tmp_path, monkeypatch):
+    """Recovery must not remove a session it cannot prove to be over."""
+    from hsync_common import filelock
+
+    from hsync_desktop.temporary_share.session import _lock_is_free
+
+    folder = tmp_path / "share"
+    locks = tmp_path / "locks"
+    locks.mkdir()
+    filelock.lock_path_for(locks, str(folder)).write_text("", encoding="utf-8")
+    assert _lock_is_free(tmp_path, folder) is True
+
+    def refuse(_fd):
+        raise OSError("No locks available")
+
+    monkeypatch.setattr(filelock, "try_lock", refuse)
+    assert _lock_is_free(tmp_path, folder) is False
