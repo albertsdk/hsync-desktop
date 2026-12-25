@@ -154,6 +154,7 @@ translations: dict[str, str] = {
     "detail.to_rename": "名前変更待ち",
     "detail.downloading": "ダウンロード中",
     "detail.uploading": "アップロード中",
+    "detail.awaiting_confirmation": "確認待ち",
     "detail.deleted": "削除済み",
     "settings.title": "設定",
     "settings.connection": "接続",

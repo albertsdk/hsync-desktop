@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QLabel, QToolButton
 
 from hsync_desktop.date_format import format_mtime
-from hsync_desktop.file_panel.models import FileTransfer, status_text_key
+from hsync_desktop.file_panel.models import FileTransfer
 from hsync_desktop.file_panel.utils import folder_count_text
 from hsync_desktop.i18n import register_language_callback, tr
 from hsync_desktop.icons import icon as get_icon
@@ -122,7 +122,7 @@ class FileDetailPanel:
         if folder is not None:
             self._lbl_status.setText(tr(folder["status_key"]))
         else:
-            self._lbl_status.setText(tr(status_text_key(transfer.status)))
+            self._lbl_status.setText(tr(transfer.status_key))
         holders = folder["holders"] if folder is not None else transfer.holders
         devices = folder["devices"] if folder is not None else transfer.devices
         if devices > 0 and 0 <= holders <= devices:

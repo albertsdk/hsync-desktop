@@ -198,9 +198,8 @@ _UPLOAD_MAX_PROGRESS = 99
 # the stalled-row re-ask and the status-update guard.
 IN_FLIGHT_STALE_SECONDS = 60.0
 # An upload whose wire total is fully handed over is waiting for the receiver's
-# commit, which the terminal event confirms. If that event is lost, waiting the
-# normal stale timeout leaves the row at the 99% cap and its folder showing a
-# stale speed; this shorter grace lets the consistency refresh resolve it.
+# commit, which only the terminal event confirms. Past this grace the row says it
+# awaits confirmation and stops claiming a speed.
 UPLOAD_COMMIT_GRACE_SECONDS = 3.0
 
 
@@ -374,6 +373,11 @@ class FileTransfer:
     # (compression, delta) or turns out unknown never rescales the folder bar.
     # 0 = not pinned (see ``work_bytes``).
     plan_bytes: int = 0
+    # Attempt the last tagged progress sample belonged to ("" = none yet).
+    transfer_id: str = ""
+    # An upload that handed over every byte a while ago and still has no
+    # terminal event (``UPLOAD_COMMIT_GRACE_SECONDS``).
+    awaiting_commit: bool = False
     # Rate sampler, created on the first ``note_progress`` of a real transfer
     # only; ``None`` means "never transferred".
     _meter: RateMeter | None = field(default=None, repr=False, compare=False)
@@ -387,6 +391,13 @@ class FileTransfer:
     @property
     def path(self) -> str:
         return posixpath.dirname(self.filepath.rstrip("/"))
+
+    @property
+    def status_key(self) -> str:
+        """The i18n key of the row's status wording."""
+        if self.awaiting_commit and self.status is TransferStatus.UPLOADING:
+            return "detail.awaiting_confirmation"
+        return status_text_key(self.status)
 
     @property
     def total_bytes(self) -> int:
@@ -451,6 +462,7 @@ class FileTransfer:
         )
         self.bytes_transferred = 0
         self.progress_total = 0
+        self.awaiting_commit = False
         self.last_progress_at = ts
         if self._meter is not None:
             self._meter.reset()
@@ -469,6 +481,8 @@ class FileTransfer:
         """Record a progress sample and refresh the transfer rate (``RateMeter``)."""
         ts = time() if now is None else now
         self.bytes_transferred = transferred
+        if transferred < self.total_bytes:
+            self.awaiting_commit = False
         self.last_progress_at = ts
         meter = self._meter
         if meter is None:
@@ -490,7 +504,7 @@ class FileTransfer:
     @property
     def speed_bps(self) -> float | None:
         """Current transfer rate in bytes/second, or None when not transferring."""
-        if self.status not in MOVING_STATUSES or self._meter is None:
+        if self.status not in MOVING_STATUSES or self.awaiting_commit or self._meter is None:
             return None
         rate = self._meter.rate
         return rate or None
@@ -519,7 +533,16 @@ class FolderWork:
     behind the folder speed.
     """
 
-    __slots__ = ("children_speed", "done", "total", "unmeasured", "wire_moved")
+    __slots__ = (
+        "awaiting",
+        "children_speed",
+        "done",
+        "errors",
+        "moving",
+        "total",
+        "unmeasured",
+        "wire_moved",
+    )
 
     def __init__(self) -> None:
         self.total = 0
@@ -528,6 +551,10 @@ class FolderWork:
         # Work in flight with an unknown wire total: no fraction to measure.
         self.unmeasured = 0
         self.children_speed = 0.0
+        # Whether some child is moving bytes / only awaits the peer's commit.
+        self.moving = False
+        self.awaiting = False
+        self.errors = 0
 
     def add(self, transfer: FileTransfer) -> None:
         weight = transfer.work_bytes
@@ -538,6 +565,13 @@ class FolderWork:
             self.wire_moved += max(0, transfer.bytes_transferred)
             if transfer.status in MOVING_STATUSES and transfer.total_bytes <= 0:
                 self.unmeasured += weight
+        if transfer.status in MOVING_STATUSES:
+            if transfer.awaiting_commit:
+                self.awaiting = True
+            else:
+                self.moving = True
+        elif transfer.status is TransferStatus.ERROR:
+            self.errors += 1
         self.children_speed += transfer.speed_bps or 0.0
 
     @property
@@ -569,6 +603,10 @@ class FolderWork:
                 speed = meter.wire.rate
             if meter.work.rate is not None:
                 work_rate = meter.work.rate
+        if self.awaiting and not self.moving:
+            # Nothing refreshes the view while a commit is awaited, so the meter
+            # would freeze on the rate of the last burst.
+            return 0.0, None
         remaining = self.remaining
         eta = remaining / work_rate if work_rate > 0 and remaining > 0 else None
         return speed, eta

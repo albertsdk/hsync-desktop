@@ -174,6 +174,8 @@ class EventsMixin(MainWindowState):
     # transfer instead of "no device", and these are applied as soon as the last
     # in-flight row settles (`_settle_deferred_link_state`).
     _deferred_link_status: str | None
+    # Whether some row is in flight (see ``_set_live_transfer``).
+    _live_transfer: bool
     _shown_status: str
     _deferred_peers: tuple[int, int] | None
     # A lost connection already raised its notification: re-armed on "connected".
@@ -348,19 +350,33 @@ class EventsMixin(MainWindowState):
         return timer
 
     def _track_remaining_while_syncing(self) -> None:
-        """Re-render the bar every second while a cycle moves bytes.
+        """Re-render the bar every second while bytes move.
 
         Progress samples do not re-render the bar, so without this tick the
         amount left and the estimate would only move when a file completes.
         """
         timer = self._remaining_timer_obj("_remaining_ticker", single_shot=False)
-        if self._activity == "syncing":
+        if self._activity == "syncing" or self._live_transfer:
             timer.start()
         else:
             timer.stop()
 
+    def _set_live_transfer(self, live: bool) -> None:
+        """Track whether rows are in flight, whatever moves them.
+
+        The engine's ``activity`` covers whole cycles only: a live change, or a
+        peer pulling from this device, moves bytes outside one.
+        """
+        if live == self._live_transfer:
+            return
+        self._live_transfer = live
+        self._track_remaining_while_syncing()
+        self._render_sync_state()
+
     def _on_remaining_tick(self) -> None:
         self._remaining_at = None
+        if self._live_transfer:
+            self._set_live_transfer(self._transfer_in_flight())
         self._render_sync_state()
 
     def _remaining_transfer_text(self) -> str:
@@ -497,6 +513,13 @@ class EventsMixin(MainWindowState):
         elif state == "idle":
             # Nothing to report: the status beside it already says why.
             text = ""
+        elif state == "in_sync" and self._live_transfer:
+            # The last comparison's verdict is outdated by the bytes moving now.
+            text = " · ".join(
+                part
+                for part in (tr("status.transferring"), self._remaining_transfer_text())
+                if part
+            )
         else:
             text = tr(f"sync.state.{state}")
         # The busy glyph tracks work in progress on either axis: a comparison this
@@ -508,7 +531,9 @@ class EventsMixin(MainWindowState):
         # animates.
         self._sync_busy.set_text(text)
         if notice is None and (
-            self._activity == "syncing" or (self._comparison_in_flight and state == "checking")
+            self._activity == "syncing"
+            or self._live_transfer
+            or (self._comparison_in_flight and state == "checking")
         ):
             self._sync_busy.start()
         else:
@@ -951,7 +976,9 @@ class EventsMixin(MainWindowState):
         device). Only then — applying them earlier would replace the transfer
         state with "no device" again.
         """
-        if self._transfer_in_flight():
+        in_flight = self._transfer_in_flight()
+        self._set_live_transfer(in_flight)
+        if in_flight:
             return
         if self._shown_status == "transferring":
             self._render_status_label()
@@ -1068,6 +1095,7 @@ class EventsMixin(MainWindowState):
     ) -> None:
         self._refresh_transfer_labels()
         rel_path = self._rel_path(filename)
+        self._file_panel.table.note_transfer_completed(transfer_id)
         # A success on this path settles whatever failed on it: the problem is a
         # state, and the state no longer holds.
         self._problems.resolve_failure(rel_path)
@@ -1123,7 +1151,11 @@ class EventsMixin(MainWindowState):
     ) -> None:
         """Handle real-time file transfer progress updates."""
         rel = self._rel_path(filepath)
-        self._file_panel.update_transfer_progress(rel, bytes_transferred, total_bytes, op)
+        self._file_panel.update_transfer_progress(
+            rel, bytes_transferred, total_bytes, op, transfer_id
+        )
+        if not self._live_transfer and self._file_panel.table.is_in_flight(rel):
+            self._set_live_transfer(True)
         if self._shown_status != "transferring" and self._link_status in _LINK_PENDING_STATUSES:
             self._refresh_status_label()
 
@@ -1837,6 +1869,7 @@ class EventsMixin(MainWindowState):
         self._last_scan_preview_at = 0.0
         self._deferred_link_status = None
         self._deferred_peers = None
+        self._live_transfer = False
         self._sync_stamp = SyncStamp()
 
     def _set_comparison_in_flight(self, in_flight: bool) -> None:
@@ -2257,6 +2290,7 @@ class EventsMixin(MainWindowState):
         self._set_status_label("disconnected")
         # Interrupted transfers never report an outcome: clear their rows.
         self._file_panel.clear_transient_progress(self._local_path or "")
+        self._set_live_transfer(False)
         self._file_panel.set_connected(False)
         self._mark_group_roster_stale()
         self._reset_ui_stopped()
