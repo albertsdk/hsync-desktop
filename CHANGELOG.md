@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The group's devices, notifications, warnings, trust and pairing dialogs and the
   trusted-devices table show device names. Trust dialogs also show the full device
   ID and fingerprint, which alone identify a device.
+- **Early transfer of large files** in the share's **Advanced** settings (off by
+  default): when possible, large files are transferred while they are still being
+  written. Enable it on every device that should send or receive files early.
 
 ### Changed
 

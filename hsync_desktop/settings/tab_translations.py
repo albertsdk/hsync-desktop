@@ -140,6 +140,7 @@ def apply_translations(dlg: ShareEditor) -> None:
     # Advanced tab group box titles
     dlg._grp_advanced_perf.setTitle(escape_mnemonics(tr("settings.group.performance")))
     dlg._grp_advanced_delta.setTitle(escape_mnemonics(tr("settings.group.delta")))
+    dlg._grp_advanced_early.setTitle(escape_mnemonics(tr("settings.group.early_transfer")))
     dlg._lbl_reset_state.setText(tr("settings.reset_state.hint"))
     dlg._grp_advanced_logging.setTitle(escape_mnemonics(tr("settings.group.logging")))
     dlg._grp_advanced_maintenance.setTitle(escape_mnemonics(tr("settings.group.maintenance")))
@@ -185,6 +186,8 @@ def apply_translations(dlg: ShareEditor) -> None:
     dlg._lbl_delta_enabled.setText(tr("settings.delta_enabled"))
     dlg._lbl_delta_min.setText(tr("settings.delta_min_file_size"))
     dlg._lbl_delta_min_p2p.setText(tr("settings.delta_min_file_size"))
+    dlg._lbl_early_transfer.setText(tr("settings.early_transfer"))
+    dlg._lbl_early_transfer_note.setText(tr("settings.early_transfer_note"))
     dlg._lbl_mass_delete_guard.setText(tr("settings.mass_delete_guard"))
     dlg._lbl_guard_threshold.setText(tr("settings.mass_delete_threshold"))
     dlg._lbl_guard_percent.setText(tr("settings.mass_delete_percent"))

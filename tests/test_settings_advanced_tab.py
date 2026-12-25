@@ -58,6 +58,7 @@ class TestTabStructure:
         for attr in (
             "_grp_advanced_perf",
             "_grp_advanced_delta",
+            "_grp_advanced_early",
             "_grp_advanced_logging",
             "_grp_advanced_maintenance",
         ):
@@ -95,6 +96,7 @@ class TestPersistence:
                 "advanced/max_concurrent_transfers": 4,
                 "advanced/delta_enabled": False,
                 "advanced/delta_min_file_size_kb": 128,
+                "advanced/early_transfer": True,
                 "advanced/mass_delete_guard": False,
                 "advanced/mass_delete_threshold": 7,
                 "advanced/mass_delete_percent": 25,
@@ -109,6 +111,10 @@ class TestPersistence:
         assert dlg.max_concurrent_transfers.value() == 4
         assert dlg.delta_enabled.isChecked() is False
         assert dlg.delta_min_file_size.value() == 128
+        assert dlg.early_transfer.isChecked() is True
+        # The other devices need it too, so the sentence is not a tooltip.
+        note = dlg._lbl_early_transfer_note
+        assert note.text() and note.isVisibleTo(dlg._grp_advanced_early)
         assert dlg.mass_delete_guard.isChecked() is False
         assert dlg.mass_delete_threshold.value() == 7
         assert dlg.mass_delete_percent.value() == 25

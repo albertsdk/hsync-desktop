@@ -39,6 +39,7 @@ from hsync_desktop.config import (
     DEFAULT_DELTA_ENABLED,
     DEFAULT_DELTA_MIN_FILE_SIZE_KB,
     DEFAULT_DELTA_MIN_FILE_SIZE_P2P_KB,
+    DEFAULT_EARLY_TRANSFER,
     DEFAULT_FONT_SCALE,
     DEFAULT_GROUP,
     DEFAULT_HTTP_TIMEOUT,
@@ -324,6 +325,8 @@ def _append_advanced_args(args: list[str], s: QSettings) -> None:
 
     if not s.value("advanced/delta_enabled", DEFAULT_DELTA_ENABLED, bool):
         args.append("--no-delta")
+    if s.value("advanced/early_transfer", DEFAULT_EARLY_TRANSFER, bool):
+        args.append("--early-transfer")
     delta_remote_kb = cast(
         int, s.value("advanced/delta_min_file_size_kb", DEFAULT_DELTA_MIN_FILE_SIZE_KB, int)
     )

@@ -39,6 +39,17 @@ they are in [Preferences → Network](preferences.md#network) and
   which is cheaper than the block comparison. Lowering a threshold is not always
   a win: with many small files the comparison costs more than it saves.
 
+## Early transfer
+
+- **Early transfer of large files** — when possible, large new files start to
+  transfer while they are still being written, for example a recording or a long
+  export. They appear on other devices only when complete. Off by default.
+
+**Enable it on every device that should send or receive files early.** The others
+still receive them once writing has finished. In direct mode the group needs a
+shared password. An early copy uses free space on each receiving device before the
+file is complete.
+
 ## Logging
 
 <img src="assets/screens/09e-advanced-logging.png" alt="Shares window, Advanced tab: Logging" width="616" style="background: #f0f0f0;">

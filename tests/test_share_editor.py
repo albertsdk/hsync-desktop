@@ -125,6 +125,7 @@ class TestCapabilityGating:
                 "--no-delta",
                 "--delta-min-file-size",
                 "--delta-min-file-size-p2p",
+                "--early-transfer",
                 "--mass-delete-guard",
                 "--mass-delete-threshold",
                 "--mass-delete-percent",

@@ -361,6 +361,8 @@ def build_advanced_tab(dlg: ShareEditor) -> None:
 
     dlg.autotune, dlg._lbl_autotune = _replace_checkbox_with_toggle(dlg, "autotuneEnabled")
     dlg.delta_enabled, dlg._lbl_delta_enabled = _replace_checkbox_with_toggle(dlg, "deltaEnabled")
+    dlg.early_transfer, dlg._lbl_early_transfer = _toggle_field(dlg, "earlyTransfer")
+    dlg._lbl_early_transfer_note = muted_label()
     dlg.mass_delete_guard, dlg._lbl_mass_delete_guard = _replace_checkbox_with_toggle(
         dlg, "massDeleteGuard"
     )

@@ -99,6 +99,14 @@ class TestPerformance:
         )
 
 
+class TestEarlyTransfer:
+    def test_off_by_default(self):
+        assert "--early-transfer" not in _build_args({})
+
+    def test_on_emits_the_flag(self):
+        assert "--early-transfer" in _build_args({"advanced/early_transfer": True})
+
+
 class TestDelta:
     def test_delta_off_emits_no_delta(self):
         assert "--no-delta" in _build_args({"advanced/delta_enabled": False})

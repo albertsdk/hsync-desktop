@@ -571,13 +571,21 @@ def reorganize_advanced_tab(dlg: ShareEditor) -> None:
     add_row(f2, dlg._lbl_delta_min_p2p, dlg.delta_min_file_size_p2p)
     vbox.addWidget(dlg._grp_advanced_delta)
 
-    # Group 3: this share's log file.
+    # Group 3: early transfer. The sentence stays visible because the option does
+    # nothing useful on one device alone, and nothing else would show why.
+    dlg._grp_advanced_early = _group_box("settings.group.early_transfer")
+    f_early = QFormLayout(dlg._grp_advanced_early)
+    add_row(f_early, dlg._lbl_early_transfer, dlg.early_transfer)
+    _spanning_row(f_early, dlg._lbl_early_transfer_note)
+    vbox.addWidget(dlg._grp_advanced_early)
+
+    # Group 4: this share's log file.
     dlg._grp_advanced_logging = _group_box("settings.group.logging")
     f3 = QFormLayout(dlg._grp_advanced_logging)
     _add_path_row(f3, lbl_logfile, dlg.logfile, dlg.btn_browse_logfile)
     vbox.addWidget(dlg._grp_advanced_logging)
 
-    # Group 4: maintenance. Forgetting the folder's sync history is a rare
+    # Group 5: maintenance. Forgetting the folder's sync history is a rare
     # "forget" operation, not a tuning knob: its sentence explains the button.
     dlg._grp_advanced_maintenance = _group_box("settings.group.maintenance")
     f4 = QFormLayout(dlg._grp_advanced_maintenance)
