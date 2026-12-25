@@ -299,7 +299,9 @@ class TestEnsureServerTrust:
         _patch_all(monkeypatch, "list_server_trust", lambda binary: [])
         _patch_all(monkeypatch, "fetch_server_fingerprint", lambda *a, **k: "d" * 64)
         titles: list[str] = []
-        monkeypatch.setattr(QMessageBox, "exec", lambda box: titles.append(box.windowTitle()) or 0)
+        # The title as it is set: on macOS Qt gives a message box none.
+        monkeypatch.setattr(QMessageBox, "setWindowTitle", lambda box, title: titles.append(title))
+        monkeypatch.setattr(QMessageBox, "exec", lambda box: 0)
 
         window._ensure_trust(lambda: None)
         qtbot.waitUntil(lambda: bool(titles), timeout=5000)
