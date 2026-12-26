@@ -128,8 +128,11 @@ whole delivery:
 - **Speed** is the total rate towards all of them.
 - **Time left** is the time until the slowest one is done.
 
-The row reads **Synced** when no device is still fetching the file. If one of
-them fails, the row keeps showing the transfers under way, followed by "Error".
+While a device has yet to start, the row goes back to **To upload** and keeps its
+progress. After the next check it reads **Synced · 1/2** until the last device
+fetches the file, then **Synced**. If a device fails, the row keeps showing the
+transfers under way, followed by "Error". **Time left** is blank while a device
+is connected but receives nothing.
 A device set to **Send only** never fetches the file but is still counted, so
 the bar can stop short of 100% before the row turns to **Synced**.
 

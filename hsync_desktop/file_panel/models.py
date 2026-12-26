@@ -13,6 +13,7 @@ import posixpath
 from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum
+from math import inf
 from time import time
 
 from hsync_common.ignore import ExclusionReason
@@ -201,6 +202,9 @@ IN_FLIGHT_STALE_SECONDS = 60.0
 # commit, which only the terminal event confirms. Past this grace the row says it
 # awaits confirmation and stops claiming a speed.
 UPLOAD_COMMIT_GRACE_SECONDS = 3.0
+# A device that receives nothing for this long has no arrival time. Longer than the
+# rate window: over a slow link one chunk can take several seconds.
+STALLED_SECONDS = 10.0
 
 
 def clamp_upload_progress(percent: int, *, uploading: bool) -> int:
@@ -354,7 +358,12 @@ class TransferAttempt:
     total: int = 0
     last_at: float = 0.0
     state: AttemptState = AttemptState.ACTIVE
-    meter: RateMeter = field(default_factory=RateMeter, repr=False, compare=False)
+    # The device being served ("" = unknown) and the content it gets, as the
+    # file's (mtime, size) on disk when the attempt started (None = unknown).
+    device: str = ""
+    version: tuple[int, int] | None = None
+    # Dropped with the attempt's end: a finished copy has no rate.
+    meter: RateMeter | None = field(default_factory=RateMeter, repr=False, compare=False)
 
 
 @dataclass(slots=True)
@@ -408,6 +417,8 @@ class FileTransfer:
     # Devices still missing the file that have not started fetching it. Counting
     # them from the start keeps the bar from dropping when a later one joins.
     unstarted: int = 0
+    # Content the current run delivers (see ``TransferAttempt.version``).
+    version: tuple[int, int] | None = field(default=None, repr=False, compare=False)
 
     @property
     def filename(self) -> str:
@@ -502,6 +513,7 @@ class FileTransfer:
         """Forget the attempts of a finished run (the row keeps its counters)."""
         self.attempts = None
         self.unstarted = 0
+        self.version = None
 
     def reset_run(self) -> None:
         """Start counting from nothing: no attempt and no byte moved."""
@@ -509,23 +521,23 @@ class FileTransfer:
         self.bytes_transferred = 0
         self.progress_total = 0
 
-    def devices_to_reach(self) -> int:
+    def devices_to_reach(self, group: int = 0) -> int:
         """How many devices a new outgoing run has to reach (0 = unknown).
 
-        Read from the last verdict. A device fetching a file they all hold means
-        the content changed since, so every one of them needs it again.
+        ``group`` counts the other devices connected now: all there is to go by
+        for a file no verdict covers yet. Otherwise the verdict names the devices
+        missing the file, and any device it did not compare lacks it too. A device
+        fetching a file they all hold means the content changed since, so every
+        one of them needs it again.
         """
         if self.devices <= 0 or not 0 <= self.holders <= self.devices:
-            return 0
-        return self.devices - self.holders or self.devices
+            return group
+        missing = self.devices - self.holders + max(0, group - self.devices)
+        return missing or self.devices
 
     def resume_run(self) -> bool:
         """Continue an outgoing run some device has yet to complete, if any."""
-        if (
-            self.direction != DIR_UP
-            or not self.attempts
-            or not (self.unstarted or self.has_failed_attempt)
-        ):
+        if self.direction != DIR_UP or not self.is_run_open:
             return False
         self.status = TransferStatus.UPLOADING
         self.awaiting_commit = False
@@ -546,6 +558,11 @@ class FileTransfer:
         return [a for a in (self.attempts or {}).values() if a.state is AttemptState.ACTIVE]
 
     @property
+    def is_run_open(self) -> bool:
+        """Whether some device has yet to get the file, by a retry or a first try."""
+        return self.unstarted > 0 or self.has_failed_attempt
+
+    @property
     def has_failed_attempt(self) -> bool:
         return any(a.state is AttemptState.FAILED for a in (self.attempts or {}).values())
 
@@ -556,7 +573,13 @@ class FileTransfer:
         done = sum(a.state is AttemptState.DONE for a in attempts)
         return done, len(attempts) + self.unstarted
 
-    def _attempt(self, transfer_id: str, now: float) -> TransferAttempt | None:
+    def _attempt(
+        self,
+        transfer_id: str,
+        now: float,
+        device: str = "",
+        version: tuple[int, int] | None = None,
+    ) -> TransferAttempt | None:
         """The attempt a sample belongs to, registering a new one.
 
         ``None`` for an untagged sample several attempts could claim.
@@ -572,14 +595,37 @@ class FileTransfer:
         if self.direction != DIR_UP:
             # A device receives a file once: another attempt replaces the first.
             attempts.clear()
-        self._claim_place(now)
-        attempt = attempts[transfer_id] = TransferAttempt(last_at=now)
+        if version is not None:
+            if self.version not in (None, version):
+                self._expire_delivered()
+            self.version = version
+        self._claim_place(now, device)
+        attempt = attempts[transfer_id] = TransferAttempt(
+            last_at=now, device=device, version=version
+        )
         return attempt
 
-    def _claim_place(self, now: float) -> None:
-        """Take the place of a copy that failed, went silent or never started."""
+    def _expire_delivered(self) -> None:
+        """The file changed: the devices already served need it again."""
+        attempts = self.attempts or {}
+        for key in [k for k, a in attempts.items() if a.state is AttemptState.DONE]:
+            del attempts[key]
+            self.unstarted += 1
+
+    def _claim_place(self, now: float, device: str) -> None:
+        """Take the place of the device's own earlier copy, or of an open one.
+
+        An open place is a copy that failed or went silent, unless it is known to
+        belong to another device, or one that never started.
+        """
         attempts = self.attempts or {}
         for key, attempt in attempts.items():
+            if device and attempt.device == device:
+                del attempts[key]
+                return
+        for key, attempt in attempts.items():
+            if device and attempt.device:
+                continue
             if attempt.state is AttemptState.FAILED or (
                 attempt.state is AttemptState.ACTIVE
                 and now - attempt.last_at >= IN_FLIGHT_STALE_SECONDS
@@ -591,10 +637,10 @@ class FileTransfer:
     def _sum_attempts(self) -> None:
         """Derive the row's counters from its attempts."""
         attempts = list((self.attempts or {}).values())
-        if not attempts:
-            return
         self.bytes_transferred = sum(a.transferred for a in attempts)
-        if len(attempts) == 1 and not self.unstarted:
+        if not attempts:
+            self.progress_total = 0
+        elif len(attempts) == 1 and not self.unstarted:
             self.progress_total = attempts[0].total or self.progress_total
         elif any(a.total < 0 for a in attempts):
             self.progress_total = -1
@@ -609,16 +655,20 @@ class FileTransfer:
         *,
         transfer_id: str = "",
         total: int = 0,
+        device: str = "",
+        version: tuple[int, int] | None = None,
     ) -> None:
         """Record a progress sample of one attempt and refresh the row's sums."""
         ts = time() if now is None else now
-        attempt = self._attempt(transfer_id, ts)
+        attempt = self._attempt(transfer_id, ts, device, version)
         if attempt is None:
             return
         attempt.state = AttemptState.ACTIVE
         attempt.transferred = transferred
         attempt.total = total or attempt.total
         attempt.last_at = ts
+        if attempt.meter is None:
+            attempt.meter = RateMeter()
         attempt.meter.note(transferred, ts)
         self.last_progress_at = ts
         self._sum_attempts()
@@ -628,17 +678,29 @@ class FileTransfer:
     def finish_attempt(self, transfer_id: str, state: AttemptState, now: float) -> bool:
         """End one attempt; return whether another one is still moving bytes.
 
-        An attempt that never produced a sample is registered here, so its device
-        still counts.
+        A completion that never produced a sample is registered here, so its
+        device still counts. A failure without samples has nothing to hold.
         """
-        attempt = self._attempt(transfer_id, now)
-        if attempt is not None:
-            attempt.state = state
-            if state is AttemptState.DONE:
-                attempt.total = attempt.total if attempt.total > 0 else self.size
-                attempt.transferred = attempt.total
-            self._sum_attempts()
+        known = transfer_id in (self.attempts or {})
+        if known or state is AttemptState.DONE:
+            attempt = self._attempt(transfer_id, now)
+            if attempt is not None:
+                attempt.state = state
+                attempt.meter = None
+                if state is AttemptState.DONE:
+                    self._settle_delivered(transfer_id, attempt)
+                self._sum_attempts()
         return any(now - a.last_at < IN_FLIGHT_STALE_SECONDS for a in self._active_attempts())
+
+    def _settle_delivered(self, transfer_id: str, attempt: TransferAttempt) -> None:
+        """Count a delivery, unless the file changed while it was under way."""
+        outdated = attempt.version is not None and attempt.version != self.version
+        if self.attempts and outdated:
+            del self.attempts[transfer_id]
+            self.unstarted += 1
+            return
+        attempt.total = attempt.total if attempt.total > 0 else self.size
+        attempt.transferred = attempt.total
 
     @property
     def handed_over(self) -> bool:
@@ -659,25 +721,37 @@ class FileTransfer:
             and self.handed_over
         )
 
-    def _measured_attempts(self) -> list[tuple[TransferAttempt, float]]:
-        """The attempts moving bytes now, each with its rate.
-
-        One that went silent while the others report keeps its last rate, which
-        no longer describes anything.
-        """
-        oldest = self.last_progress_at - SPEED_WINDOW_SECONDS
-        return [
-            (a, a.meter.rate)
-            for a in self._active_attempts()
-            if a.meter.rate and a.last_at >= oldest
-        ]
+    def _time_left(self, attempt: TransferAttempt) -> float | None:
+        """Seconds one attempt still needs; ``inf`` when stalled, None unmeasured."""
+        left = (attempt.total or self.size) - attempt.transferred
+        if left <= 0:
+            return 0.0
+        rate = attempt.meter.rate if attempt.meter is not None else None
+        if rate == 0 or self.last_progress_at - attempt.last_at >= STALLED_SECONDS:
+            return inf
+        return left / rate if rate else None
 
     @property
     def speed_bps(self) -> float | None:
         """Bytes per second towards (or from) every device, None when not moving."""
         if self.status not in MOVING_STATUSES or self.awaiting_commit:
             return None
-        return sum(rate for _attempt, rate in self._measured_attempts()) or None
+        # One that went silent while the others report keeps its last rate, which
+        # no longer describes anything.
+        oldest = self.last_progress_at - SPEED_WINDOW_SECONDS
+        return (
+            sum(
+                a.meter.rate or 0.0
+                for a in self._active_attempts()
+                if a.meter is not None and a.last_at >= oldest
+            )
+            or None
+        )
+
+    @property
+    def is_stalled(self) -> bool:
+        """Whether a device under way receives nothing, so no end can be told."""
+        return any(self._time_left(a) == inf for a in self._active_attempts())
 
     @property
     def eta_seconds(self) -> float | None:
@@ -693,10 +767,8 @@ class FileTransfer:
             return None
         # The slowest device decides, not the average: the shared rate only bounds
         # the devices that have not started.
-        slowest = max(
-            ((a.total or self.size) - a.transferred) / own for a, own in self._measured_attempts()
-        )
-        return max(self.remaining / rate, slowest)
+        slowest = max((self._time_left(a) or 0.0 for a in self._active_attempts()), default=0.0)
+        return None if slowest == inf else max(self.remaining / rate, slowest)
 
 
 class FolderWork:
@@ -715,6 +787,7 @@ class FolderWork:
         "errors",
         "moving",
         "slowest_eta",
+        "stalled",
         "total",
         "unmeasured",
         "wire_moved",
@@ -733,6 +806,7 @@ class FolderWork:
         self.errors = 0
         # The folder cannot be done before its slowest file is.
         self.slowest_eta = 0.0
+        self.stalled = False
 
     def add(self, transfer: FileTransfer) -> None:
         weight = transfer.work_bytes
@@ -750,6 +824,7 @@ class FolderWork:
                 self.moving = True
             self.children_speed += transfer.speed_bps or 0.0
             self.slowest_eta = max(self.slowest_eta, transfer.eta_seconds or 0.0)
+            self.stalled = self.stalled or transfer.is_stalled
         if transfer.status is TransferStatus.ERROR or (
             transfer.attempts and transfer.has_failed_attempt
         ):
@@ -791,7 +866,7 @@ class FolderWork:
         remaining = self.remaining
         eta = (
             max(remaining / work_rate, self.slowest_eta)
-            if work_rate > 0 and remaining > 0
+            if work_rate > 0 and remaining > 0 and not self.stalled
             else None
         )
         return speed, eta

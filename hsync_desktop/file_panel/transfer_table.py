@@ -1077,6 +1077,8 @@ class FileTransferTable(QTableView):
         self._plan_pinned = False
         # Ids of the attempts that completed, oldest first (a dict as ordered set).
         self._ended_transfers: dict[str, None] = {}
+        # Other devices connected to this serving node (0 = unknown, or not serving).
+        self._group_devices = 0
         # The share-wide counterpart, sampled by ``pending_transfer_totals``.
         self._share_meter = FolderRateMeter()
 
@@ -2505,7 +2507,9 @@ class FileTransferTable(QTableView):
                 return
             for transfer in self._transfers.values():
                 transfer.plan_bytes = 0
-                transfer.end_run()
+                # A device may fetch its copy long after the others are done.
+                if transfer.attempts and not transfer.is_run_open:
+                    transfer.end_run()
         self._plan_pinned = False
         self._folder_meters.clear()
         self._share_meter = FolderRateMeter()
@@ -3627,6 +3631,37 @@ class FileTransferTable(QTableView):
         if len(self._ended_transfers) > _ENDED_TRANSFERS_MAX:
             del self._ended_transfers[next(iter(self._ended_transfers))]
 
+    def set_group_devices(self, count: int) -> None:
+        """How many other devices fetch from this one (0 when it is not serving)."""
+        self._group_devices = max(0, count)
+
+    def coverage_after(self, filepath: str, *, sent: bool) -> tuple[int, int]:
+        """Device coverage (holders, devices) of a file whose transfer just settled.
+
+        Holds until the next comparison: every device got a file this one sent,
+        and only the sender has one it received.
+        """
+        transfer = self._transfers.get(filepath)
+        devices = self._group_devices or (transfer.devices if transfer is not None else 0)
+        if devices <= 0:
+            return -1, -1
+        return (devices if sent else 1), devices
+
+    def has_failed_attempt(self, filepath: str) -> bool:
+        """Whether a device still lacks *filepath* because its transfer failed."""
+        transfer = self._transfers.get(filepath)
+        return transfer is not None and transfer.has_failed_attempt
+
+    def _content_version(self, filepath: str) -> tuple[int, int] | None:
+        """(mtime, size) of the file on disk, ``None`` when it cannot be read."""
+        if not self._base_directory:
+            return None
+        try:
+            stat = os.stat(os.path.join(self._base_directory, filepath))
+        except OSError:
+            return None
+        return stat.st_mtime_ns, stat.st_size
+
     def complete_attempt(self, filepath: str, transfer_id: str) -> bool:
         """End one device's copy; return whether the whole row is settled.
 
@@ -3645,7 +3680,7 @@ class FileTransferTable(QTableView):
                 if t.status is not TransferStatus.TO_UPLOAD:
                     return True
                 t.reset_run()
-                t.unstarted = t.devices_to_reach()
+                t.unstarted = t.devices_to_reach(self._group_devices)
             if t.direction != DIR_UP:
                 return True
             if t.finish_attempt(transfer_id, AttemptState.DONE, now):
@@ -3685,6 +3720,7 @@ class FileTransferTable(QTableView):
         total_bytes: int,
         op: str = "",
         transfer_id: str = "",
+        device: str = "",
     ) -> None:
         """Update — or create — the row of an in-flight transfer.
 
@@ -3700,6 +3736,7 @@ class FileTransferTable(QTableView):
                 a compressed upload, payload size for a delta download)
             op: ``download``/``upload`` from the client; empty when unknown
             transfer_id: The attempt the sample belongs to; empty when unknown
+            device: The device at the other end; empty when unknown
         """
         if transfer_id in self._ended_transfers:
             return
@@ -3718,7 +3755,9 @@ class FileTransferTable(QTableView):
                 t.direction = direction
             if t.status not in (TransferStatus.DOWNLOADING, TransferStatus.UPLOADING):
                 if not t.resume_run():
-                    expected = t.devices_to_reach() if t.direction == DIR_UP else 0
+                    expected = (
+                        t.devices_to_reach(self._group_devices) if t.direction == DIR_UP else 0
+                    )
                     t.start_transfer(t.direction)
                     t.unstarted = expected
                 returned = True
@@ -3737,7 +3776,14 @@ class FileTransferTable(QTableView):
             # A negative total is explicitly unknown: the sender cannot map its wire
             # bytes onto the file size, so the row shows no percentage instead of
             # inventing a figure that will never reach 100.
-            t.note_progress(bytes_transferred, transfer_id=transfer_id, total=total_bytes)
+            new_upload = t.direction == DIR_UP and transfer_id not in (t.attempts or {})
+            t.note_progress(
+                bytes_transferred,
+                transfer_id=transfer_id,
+                total=total_bytes,
+                device=device,
+                version=self._content_version(filepath) if new_upload else None,
+            )
             if op == "upload" and t.status is TransferStatus.UPLOADING and t.handed_over:
                 self._upload_commit_timer.start()
         if returned:

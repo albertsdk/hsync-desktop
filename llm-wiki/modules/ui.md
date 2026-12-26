@@ -408,6 +408,10 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   the row shows bytes over all copies, the summed rate and the slowest copy's ETA. Copies
   not started yet (`FileTransfer.unstarted`, from the verdict's `devices - holders`) count
   from the start, so a late device does not lower the bar; later verdicts only shrink it.
+  Without a verdict the connected devices count (`FileTransferTable.set_group_devices`). An
+  unfinished run outlives the plan (`FileTransfer.is_run_open`). An attempt keeps its
+  `device` (the sample's `peer_cid`) and the `version` on disk, so a device fetching again
+  replaces its own copy and an edit turns delivered copies back into missing ones.
   `devices` also counts send-only devices (the events do not tell them apart), whose copy
   never starts: the verdict after the last completion settles the row.
   `FileTransferTable.complete_attempt` decides whether a completion settles the row; until

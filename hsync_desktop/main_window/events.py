@@ -690,10 +690,16 @@ class EventsMixin(MainWindowState):
         self._peers_label.setText(f"{connected}/{total}")
         self._apply_peer_group_counts(connected, total)
 
+    def _sync_group_devices(self) -> None:
+        """Tell the table how many devices fetch from this one."""
+        serving = self._p2p_enabled and self._is_master is True
+        self._file_panel.table.set_group_devices(self._peers_connected - 1 if serving else 0)
+
     def _apply_peer_group_counts(self, connected: int, total: int) -> None:
         # Presence includes this device: 1 means nothing to compare against.
         self._peers_total = total
         self._peers_connected = connected
+        self._sync_group_devices()
         banner = getattr(self, "_temporary_banner", None)
         if banner is not None and getattr(self, "_temporary_session", None) is not None:
             banner.set_participants(max(connected, 0))
@@ -728,6 +734,7 @@ class EventsMixin(MainWindowState):
             self._peers_label.setText("—")
         self._peers_total = view.known
         self._peers_connected = view.connected
+        self._sync_group_devices()
         rows: list[str] = []
         if view.devices:
             names = self._roster_names()
@@ -904,6 +911,7 @@ class EventsMixin(MainWindowState):
     def _on_master(self, is_master: bool) -> None:
         self._role_known = True
         self._is_master = is_master
+        self._sync_group_devices()
         self._retranslate_role()
         if is_master and self._notifier:
             self._notifier.became_master()
@@ -1098,6 +1106,8 @@ class EventsMixin(MainWindowState):
         if direction == "↑" and not self._file_panel.table.complete_attempt(rel_path, transfer_id):
             # Another device still needs the file: neither the row nor the plan
             # item behind it is done.
+            if not self._file_panel.table.has_failed_attempt(rel_path):
+                self._problems.resolve_failure(rel_path)
             self._settle_deferred_link_state()
             return
         self._file_panel.table.note_transfer_completed(transfer_id)
@@ -1114,6 +1124,7 @@ class EventsMixin(MainWindowState):
                     size = st.st_size
             except OSError:
                 pass
+        holders, devices = self._file_panel.table.coverage_after(rel_path, sent=direction == "↑")
         # Update file panel with actual transfer
         if direction == "↓":
             if self._notifier:
@@ -1125,6 +1136,8 @@ class EventsMixin(MainWindowState):
                 "synced",
                 size=size,
                 mtime=mtime,
+                holders=holders,
+                devices=devices,
             )
         elif direction == "↑":
             self._file_panel.update_file_status(
@@ -1132,6 +1145,8 @@ class EventsMixin(MainWindowState):
                 "synced",
                 size=size,
                 mtime=mtime,
+                holders=holders,
+                devices=devices,
             )
         elif direction == "✕":
             # File was deleted - show briefly then remove
@@ -1157,7 +1172,7 @@ class EventsMixin(MainWindowState):
         """Handle real-time file transfer progress updates."""
         rel = self._rel_path(filepath)
         self._file_panel.update_transfer_progress(
-            rel, bytes_transferred, total_bytes, op, transfer_id
+            rel, bytes_transferred, total_bytes, op, transfer_id, peer_cid
         )
         if not self._live_transfer and self._file_panel.table.is_in_flight(rel):
             self._set_live_transfer(True)

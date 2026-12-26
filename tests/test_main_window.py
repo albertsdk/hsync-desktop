@@ -6409,6 +6409,29 @@ class TestSyncState:
         window._on_file_transferred("↑", "a.bin", 100, "second")
         assert window._sync_state[0] == "in_sync"
 
+    def test_a_delivery_clears_an_earlier_failure_while_a_device_waits(self, window):
+        window._file_panel.update_file_status(
+            "a.bin", "to_upload", size=100, holders=0, devices=2, preview=True
+        )
+        window._on_transfer_failed("upload", "a.bin", "boom", "old")
+
+        window._on_file_progress("a.bin", 100, 100, "upload", "A", "new")
+        window._on_file_transferred("↑", "a.bin", 100, "new")
+
+        assert window._file_panel.table._transfers["a.bin"].unstarted == 1
+        assert window._problems.failure_count == 0
+
+    def test_a_serving_window_expects_the_connected_devices(self, window):
+        window._p2p_enabled = True
+        window._on_master(True)
+        window._on_peers(3, 4)
+        window._on_file_progress("new.bin", 60, 100, "upload", "A", "first")
+        assert window._file_panel.table._transfers["new.bin"].device_progress == (0, 2)
+
+        window._on_master(False)
+        window._on_file_progress("mine.bin", 60, 100, "upload", "M", "second")
+        assert window._file_panel.table._transfers["mine.bin"].device_progress == (0, 1)
+
     def test_one_device_served_does_not_clear_the_failure_of_another(self, window):
         self._send_to_two_devices(window)
 

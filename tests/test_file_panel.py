@@ -4984,10 +4984,30 @@ class TestSeveralDevices:
             "d/f.bin", status, size=self.SIZE, holders=holders, devices=devices, preview=True
         )
 
-    def _send(self, table, percent, transfer_id):
+    def _send(self, table, percent, transfer_id, device=""):
         table.update_transfer_progress(
-            "d/f.bin", self.SIZE * percent // 100, self.SIZE, "upload", transfer_id
+            "d/f.bin", self.SIZE * percent // 100, self.SIZE, "upload", transfer_id, device
         )
+
+    def _group_table(self, qtbot, others):
+        """A serving device whose file no comparison has covered yet."""
+        table = FileTransferTable()
+        qtbot.addWidget(table)
+        table.set_connected(True)
+        table.set_group_devices(others)
+        return table
+
+    def _share_file(self, table, tmp_path):
+        """Put the row's file on disk and return a function that edits it."""
+        table.set_base_directory(str(tmp_path))
+        path = tmp_path / "d" / "f.bin"
+        path.parent.mkdir()
+        path.write_bytes(b"first")
+
+        def edit():
+            os.utime(path, ns=(0, path.stat().st_mtime_ns + 1_000_000))
+
+        return edit
 
     @staticmethod
     def _row(table):
@@ -5076,8 +5096,117 @@ class TestSeveralDevices:
         table.refresh_view()
 
         assert self._row(table).status is TransferStatus.SYNCED
-        assert self._row(table).attempts is None
+        assert self._percent(table) == -1
         assert self._status_text(table).endswith("1/2")
+
+    def test_a_device_starting_after_the_verdict_resumes_the_bar(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._send(table, 100, "a")
+        table.complete_attempt("d/f.bin", "a")
+        self._verdict(table, "synced", holders=1)
+        table.refresh_view()
+
+        self._send(table, 10, "b")
+        assert self._percent(table) == 55
+        assert self._status_text(table).endswith("1/2")
+
+    def test_a_file_without_a_verdict_expects_the_whole_group(self, qtbot, clock):
+        table = self._group_table(qtbot, others=2)
+        self._send(table, 60, "a")
+        assert self._percent(table) == 30
+
+        self._send(table, 10, "b")
+        assert self._percent(table) == 35
+
+    def test_an_edit_before_the_next_verdict_expects_every_device(self, qtbot, clock):
+        table = self._group_table(qtbot, others=2)
+        for transfer_id in ("a", "b"):
+            self._send(table, 100, transfer_id)
+        table.complete_attempt("d/f.bin", "a")
+        assert table.complete_attempt("d/f.bin", "b") is True
+        holders, devices = table.coverage_after("d/f.bin", sent=True)
+        table.update_file_status(
+            "d/f.bin", "synced", size=self.SIZE, holders=holders, devices=devices
+        )
+
+        self._send(table, 60, "a2")
+        assert self._percent(table) == 30
+
+    def test_a_received_file_expects_the_devices_but_its_sender(self, qtbot, clock):
+        table = self._group_table(qtbot, others=3)
+        assert table.coverage_after("d/f.bin", sent=False) == (1, 3)
+        table.update_file_status("d/f.bin", "synced", size=self.SIZE, holders=1, devices=3)
+
+        self._send(table, 50, "a")
+        assert self._row(table).device_progress == (0, 2)
+
+    def test_a_device_the_verdict_did_not_compare_is_expected(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._verdict(table, "synced", holders=2)
+        table.set_group_devices(3)
+
+        self._send(table, 50, "newcomer")
+        assert self._row(table).device_progress == (0, 1)
+
+    def test_a_device_fetching_again_does_not_count_twice(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._send(table, 100, "a", device="A")
+        table.complete_attempt("d/f.bin", "a")
+
+        self._send(table, 10, "a2", device="A")
+        assert self._percent(table) == 5
+        assert table.complete_attempt("d/f.bin", "a2") is False
+        assert self._row(table).device_progress == (1, 2)
+
+    def test_an_edit_asks_again_the_devices_already_served(self, qtbot, clock, tmp_path):
+        table = self._table(qtbot)
+        edit = self._share_file(table, tmp_path)
+        self._send(table, 100, "a", device="A")
+        table.complete_attempt("d/f.bin", "a")
+        edit()
+
+        self._send(table, 10, "b", device="B")
+        assert self._row(table).device_progress == (0, 2)
+        assert self._percent(table) == 5
+        assert table.complete_attempt("d/f.bin", "b") is False
+
+    def test_a_copy_overtaken_by_an_edit_is_not_a_delivery(self, qtbot, clock, tmp_path):
+        table = self._table(qtbot)
+        edit = self._share_file(table, tmp_path)
+        self._send(table, 50, "a", device="A")
+        edit()
+        self._send(table, 10, "b", device="B")
+
+        assert table.complete_attempt("d/f.bin", "a") is False
+        assert self._row(table).device_progress == (0, 2)
+
+    def test_a_failed_copy_waits_for_its_own_device(self, qtbot, clock):
+        table = self._table(qtbot, devices=3)
+        self._send(table, 40, "a", device="A")
+        self._send(table, 40, "b", device="B")
+        table.mark_failed("d/f.bin", "a")
+
+        self._send(table, 10, "c", device="C")
+        assert self._row(table).has_failed_attempt
+        self._send(table, 10, "a2", device="A")
+        assert not self._row(table).has_failed_attempt
+        assert self._row(table).device_progress == (0, 3)
+
+    @pytest.mark.parametrize("reports", [True, False])
+    def test_a_stalled_device_leaves_no_time_left(self, qtbot, clock, reports):
+        """Neither a frozen counter nor silence has an arrival time."""
+        table = self._table(qtbot)
+        self._send(table, 10, "b")
+        for tick in range(13):
+            clock[0] = 1000.0 + tick
+            self._send(table, tick * 5, "a")
+            if reports:
+                self._send(table, 10, "b")
+
+        row = self._row(table)
+        assert row.speed_bps == pytest.approx(5_000_000)
+        assert row.eta_seconds is None
+        assert table._aggregate_folder([row])["eta"] is None
 
     def test_a_failure_leaves_the_other_device_running(self, qtbot, clock):
         table = self._table(qtbot)
