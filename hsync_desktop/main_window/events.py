@@ -693,7 +693,14 @@ class EventsMixin(MainWindowState):
     def _sync_group_devices(self) -> None:
         """Tell the table how many devices fetch from this one."""
         serving = self._p2p_enabled and self._is_master is True
-        self._file_panel.table.set_group_devices(self._peers_connected - 1 if serving else 0)
+        view = self._group_roster
+        ignoring = sum(
+            view is None
+            or (cid in view.devices and view.devices[cid].connection is ConnectionState.CONNECTED)
+            for cid in self._send_only_devices
+        )
+        fetching = self._peers_connected - 1 - ignoring
+        self._file_panel.table.set_group_devices(fetching if serving else 0)
 
     def _apply_peer_group_counts(self, connected: int, total: int) -> None:
         # Presence includes this device: 1 means nothing to compare against.
@@ -1356,7 +1363,15 @@ class EventsMixin(MainWindowState):
         a notification is raised — only a streak that spends its retry budget
         escalates, and it arrives through :meth:`_on_transfer_failed`.
         """
-        arrow = "↑" if op == "upload" else "↓"
+        if op == "upload":
+            # Another device was fetching a version this one just replaced: it
+            # comes back for the new one, so there is nothing to warn about.
+            rel_path = self._rel_path(filepath)
+            self._append_desktop_log("INFO", f"↑ {filepath}: changed while it was being sent")
+            self._file_panel.table.postpone_attempt(rel_path, transfer_id)
+            self._settle_deferred_link_state()
+            return
+        arrow = "↓"
         self._append_desktop_log(
             "WARNING",
             f"{arrow} {filepath}: the remote copy changed, retrying in {retry_in:g}s "
@@ -1743,7 +1758,7 @@ class EventsMixin(MainWindowState):
         # An empty queue is a cycle with nothing to transfer (a no-op resync):
         # the bar keeps whatever it showed rather than claim a fresh comparison.
 
-    @Slot(str, int, int, int, str)
+    @Slot(str, int, int, int, str, bool)
     @Slot(str, int, int, int)
     def _on_device_status(
         self,
@@ -1752,6 +1767,7 @@ class EventsMixin(MainWindowState):
         pending_there: int,
         held: int,
         comparison_id: str = "",
+        receives: bool = True,
     ) -> None:
         """Record one device's backlog reported by the serving pass.
 
@@ -1765,6 +1781,9 @@ class EventsMixin(MainWindowState):
         if comparison_id and (active is None or comparison_id != active):
             return
         self._device_stats[peer_cid] = (pending_here, pending_there, held)
+        if receives == (peer_cid in self._send_only_devices):
+            self._send_only_devices ^= {peer_cid}
+            self._sync_group_devices()
 
     def _serving_sync_state(self) -> tuple[str, int, int, int]:
         """Derive the file-set state from the per-device rows of a serving pass.

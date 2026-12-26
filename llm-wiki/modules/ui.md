@@ -161,7 +161,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   warnings). Pins and lookups use the ID only (`TrustedKeysDialog` stores it as row data).
 - **Master role changes**: a takeover by a `prefer_master` peer is logged only; a genuine
   two-`prefer_master` conflict warns (`_on_master_conflict`).
-- **Deferral is not a problem**: `_on_transfer_deferred` marks the row waiting and logs
+- **Deferral is not a problem**: for a download, `_on_transfer_deferred` marks the row waiting and logs
   a WARNING without touching the registry or the OS (the client parked a retry).
   Only an exhausted streak arrives via `_on_transfer_failed`.
 
@@ -412,11 +412,16 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   unfinished run outlives the plan (`FileTransfer.is_run_open`). An attempt keeps its
   `device` (the sample's `peer_cid`) and the `version` on disk, so a device fetching again
   replaces its own copy and an edit turns delivered copies back into missing ones.
-  `devices` also counts send-only devices (the events do not tell them apart), whose copy
-  never starts: the verdict after the last completion settles the row.
+  Send-only devices (`device_status.receives`) are left out of the connected count.
   `FileTransferTable.complete_attempt` decides whether a completion settles the row; until
   then the plan counters and the problems badge are left alone. A failed copy keeps its
-  bytes until a retry takes its place. Receives have one attempt at a time.
+  bytes until a retry takes its place; one overtaken by an edit
+  (`transfer_deferred`, `op=upload`) becomes a missing copy again
+  (`FileTransferTable.postpone_attempt`). Receives have one attempt at a time.
+- **Folder time left follows the device that ends last**: `DeviceRates` measures each
+  device over all the files it fetches, because they share its bandwidth; `FolderWork`
+  divides each device's own backlog by it. A file's own ETA counts only while its device
+  has no measured rate.
 - **A settled row is reopened only by another attempt.** Live changes and peer pulls
   announce no plan, so `transfer_id` separates a re-transfer from a trailing sample (over
   a relay the peer's echo can arrive after the terminal event): ids of completed attempts

@@ -1017,10 +1017,11 @@ class TestHandleEvent:
                 pending_there=1,
                 held=5,
                 comparison_id="p1",
+                receives=False,
             )
         )
 
-        assert out == [("A" * 21, 2, 1, 5, "p1")]
+        assert out == [("A" * 21, 2, 1, 5, "p1", False)]
 
     def test_the_applied_plan_pair_maps_to_its_signals(self, engine):
         """The applied cycle's queue is its own pair, not the preview's."""

@@ -5148,6 +5148,57 @@ class TestSeveralDevices:
         self._send(table, 50, "newcomer")
         assert self._row(table).device_progress == (0, 1)
 
+    def test_a_copy_overtaken_by_an_edit_is_missing_again(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._send(table, 50, "a", device="A")
+        self._send(table, 50, "b", device="B")
+
+        table.postpone_attempt("d/f.bin", "a")
+        assert self._percent(table) == 25
+        assert self._status_text(table) == f"{tr('detail.uploading')} · 0/2"
+
+        self._send(table, 10, "a2", device="A")
+        assert self._percent(table) == 30
+
+    def test_an_edit_under_a_send_takes_back_the_delivered_copies(self, qtbot, clock, tmp_path):
+        """Their progress belongs to a version nobody needs any more."""
+        table = self._table(qtbot)
+        edit = self._share_file(table, tmp_path)
+        self._send(table, 100, "a", device="A")
+        table.complete_attempt("d/f.bin", "a")
+        self._send(table, 50, "b", device="B")
+
+        edit()
+        table.postpone_attempt("d/f.bin", "b")
+
+        row = self._row(table)
+        assert row.status is TransferStatus.TO_UPLOAD
+        assert (row.bytes_transferred, row.device_progress) == (0, (0, 2))
+
+    def test_folder_time_left_follows_the_device_that_ends_last(self, qtbot, clock):
+        """Files fetched in parallel share a device's bandwidth, so their own
+        estimates (here 40 s each for the slow device) must not be the folder's."""
+        table = self._group_table(qtbot, 2)
+        size = 40_000_000
+        names = [f"d/{i}.bin" for i in range(4)]
+        for name in names:
+            table.update_file_status(
+                name, "to_upload", size=size, holders=0, devices=2, preview=True
+            )
+        # The fast device gets 8 MB/s and the slow one 4 MB/s, split over two files each.
+        for tick in range(21):
+            clock[0] = 1000.0 + tick * 0.25
+            for device, rate in (("fast", 4_000_000), ("slow", 2_000_000)):
+                for name in names[:2]:
+                    table.update_transfer_progress(
+                        name, int(tick * 0.25 * rate), size, "upload", device + name, device
+                    )
+
+        files = [table._transfers[name] for name in names]
+        eta = table._aggregate_folder(files, now=clock[0])["eta"]
+        # Slow device: 160 MB to get, 20 MB delivered in 5 s.
+        assert eta == pytest.approx(35, rel=0.05)
+
     def test_a_device_fetching_again_does_not_count_twice(self, qtbot, clock):
         table = self._table(qtbot)
         self._send(table, 100, "a", device="A")

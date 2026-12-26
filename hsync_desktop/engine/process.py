@@ -559,7 +559,7 @@ class HsyncEngine(QObject):
     # One row per live device inside a serving pass: cid, its identities the
     # share lacks (pending_here), the share identities it lacks (pending_there),
     # how many identities it published (held), and the producing comparison id.
-    device_status = Signal(str, int, int, int, str)
+    device_status = Signal(str, int, int, int, str, bool)
     # status, filepath, size, live devices holding it, live devices compared
     # (-1/-1 when the pass has no per-device view, e.g. a requester-side preview),
     # and the moment this device last agreed on the shared version (epoch s, 0 =
@@ -1348,6 +1348,7 @@ class HsyncEngine(QObject):
             int(event.get("pending_there", 0)),
             int(event.get("held", 0)),
             str(event.get("comparison_id") or ""),
+            bool(event.get("receives", True)),
         )
 
     def _on_rename_status_event(self, event: UiEventDict) -> None:

@@ -3072,6 +3072,29 @@ class TestInfoToast:
         assert "WARNING" in log
         assert "grew.bin" in log and "retrying in 2s" in log
 
+    def test_an_edit_under_a_send_ends_only_that_copy(self, window, tmp_path):
+        """The device refetches the new version: no error, no warning, no wait."""
+        from hsync_desktop.file_panel.models import TransferStatus
+
+        path = str(tmp_path / "edited.bin")
+        table = window._file_panel.table
+        for transfer_id in ("a", "b"):
+            window._file_panel.update_transfer_progress(
+                path, 50, 100, "upload", transfer_id=transfer_id
+            )
+
+        window._on_transfer_deferred("upload", path, 1, 0.0, "a")
+        assert table._transfers[path].status is TransferStatus.UPLOADING
+        window._on_transfer_deferred("upload", path, 1, 0.0, "b")
+
+        row = table._transfers[path]
+        assert row.status is TransferStatus.TO_UPLOAD
+        assert not row.has_failed_attempt
+        assert window._problems.failure_count == 0
+        log = window._log_view.toPlainText()
+        assert "changed while it was being sent" in log
+        assert "WARNING" not in log
+
     def test_a_deferred_transfer_never_raises_a_system_notification(self, window, tmp_path):
         """Nothing is actionable: unlike a real failure, no OS notification."""
         from unittest.mock import MagicMock
@@ -7254,6 +7277,22 @@ class TestGroupPresenceRoster:
             "updated_at": 0.0,
             "devices": devices,
         }
+
+    def test_a_connected_send_only_device_is_not_one_to_reach(self, window):
+        """It never fetches, so waiting for it would hold the bar short of 100%."""
+        local, sender = "A" * 21, "B" * 21
+        devices = [self._device(cid, cid[0]) for cid in (local, sender, "C" * 21)]
+        window._p2p_enabled = True
+        window._is_master = True
+        window._on_group_presence(self._presence(local, devices), local)
+        table = window._file_panel.table
+        assert table._group_devices == 2
+
+        window._on_device_status(sender, 0, 0, 1, "", False)
+        assert table._group_devices == 1
+
+        window._on_group_presence(self._presence(local, [devices[0], devices[2]]), local)
+        assert table._group_devices == 1
 
     def test_three_devices_mark_only_the_local_row(self, window):
         authority, local = "A" * 21, "A" * 21

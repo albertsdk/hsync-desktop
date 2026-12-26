@@ -126,15 +126,17 @@ whole delivery:
 - **Progress** is the share delivered to all of them together, and **Status**
   says how many already have the file, for example "Uploading · 1/2".
 - **Speed** is the total rate towards all of them.
-- **Time left** is the time until the slowest one is done.
+- **Time left** is the time until the slowest one is done. For a folder it is
+  the time until the last device has everything, at the speed each one receives.
 
 While a device has yet to start, the row goes back to **To upload** and keeps its
 progress. After the next check it reads **Synced · 1/2** until the last device
 fetches the file, then **Synced**. If a device fails, the row keeps showing the
 transfers under way, followed by "Error". **Time left** is blank while a device
 is connected but receives nothing.
-A device set to **Send only** never fetches the file but is still counted, so
-the bar can stop short of 100% before the row turns to **Synced**.
+If you change the file while it is being sent, the devices fetch the new version
+and the row starts again. A device set to **Send only** never fetches files, so
+it is not counted among the devices to reach.
 
 ## Pending items
 

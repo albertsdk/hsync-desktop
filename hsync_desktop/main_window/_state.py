@@ -50,6 +50,7 @@ class MainWindowState:
     _share_total_bytes: int
     # Per-device backlog of the last serving pass (cid -> (here, there, held)).
     _device_stats: dict[str, tuple[int, int, int]]
+    _send_only_devices: set[str]
     # Authoritative roster keyed by CID, the local observer's sidebar CID, its view
     # and the CID that won the election.
     _group_devices: dict[str, dict]

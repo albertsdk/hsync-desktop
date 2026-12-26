@@ -85,6 +85,7 @@ from hsync_desktop.file_panel.models import (
     STATUS_TEXT_KEYS,
     TRANSFER_WORK_STATUSES,
     AttemptState,
+    DeviceRates,
     FileTransfer,
     FolderRateMeter,
     FolderWork,
@@ -1079,6 +1080,7 @@ class FileTransferTable(QTableView):
         self._ended_transfers: dict[str, None] = {}
         # Other devices connected to this serving node (0 = unknown, or not serving).
         self._group_devices = 0
+        self._device_rates = DeviceRates()
         # The share-wide counterpart, sampled by ``pending_transfer_totals``.
         self._share_meter = FolderRateMeter()
 
@@ -2319,7 +2321,7 @@ class FileTransferTable(QTableView):
         (``FolderWork`` in plan units, the estimate from ``_share_meter``) so
         the "left" figure and its time do not jump at every file boundary.
         """
-        work = FolderWork()
+        work = FolderWork(self._device_rates.current(time()), self._group_devices)
         for transfer in self._transfers.values():
             if not transfer.filepath.endswith("/"):
                 work.add(transfer)
@@ -2351,7 +2353,8 @@ class FileTransferTable(QTableView):
         """
         count = len(files)
         size_bytes = 0
-        work = FolderWork()
+        now = time() if now is None else now
+        work = FolderWork(self._device_rates.current(now), self._group_devices)
         max_mtime = 0.0
         status_priority = _PRIORITY_NONE
         uploading = False
@@ -2412,7 +2415,7 @@ class FileTransferTable(QTableView):
         # A folder row is synthetic (no ``FileTransfer`` of its own), so without
         # its own estimate the Time left column stays empty for every folder —
         # the default view — even while its status reads "Receiving"/"Sending".
-        speed, eta = work.rates(meter, time() if now is None else now)
+        speed, eta = work.rates(meter, now)
 
         return {
             "count": count,
@@ -2513,6 +2516,7 @@ class FileTransferTable(QTableView):
         self._plan_pinned = False
         self._folder_meters.clear()
         self._share_meter = FolderRateMeter()
+        self._device_rates = DeviceRates()
         self._cached_items = None
 
     def refresh_view(self) -> None:
@@ -3683,7 +3687,9 @@ class FileTransferTable(QTableView):
                 t.unstarted = t.devices_to_reach(self._group_devices)
             if t.direction != DIR_UP:
                 return True
-            if t.finish_attempt(transfer_id, AttemptState.DONE, now):
+            others_moving = t.finish_attempt(transfer_id, AttemptState.DONE, now)
+            self._note_device_advance(t, transfer_id, now)
+            if others_moving:
                 if t.handed_over:
                     self._upload_commit_timer.start()
             elif t.has_failed_attempt:
@@ -3695,6 +3701,27 @@ class FileTransferTable(QTableView):
         self._cached_items = None  # Invalidate cache
         self._schedule_refresh()
         return False
+
+    def _note_device_advance(self, transfer: FileTransfer, transfer_id: str, now: float) -> None:
+        """Feed the receiving device's rate with what an attempt just delivered."""
+        device, advance = transfer.take_advance(transfer_id)
+        if device:
+            self._device_rates.note(device, advance, now)
+
+    def postpone_attempt(self, filepath: str, transfer_id: str) -> None:
+        """End an outgoing attempt whose file changed under it, without an error.
+
+        The device fetches the new version on its own, so the row goes on with the
+        others or waits as planned work.
+        """
+        self.note_transfer_completed(transfer_id)
+        with QMutexLocker(self._transfers_mutex):
+            t = self._transfers.get(filepath)
+            if t is None or t.status is not TransferStatus.UPLOADING:
+                return
+            t.postpone_attempt(transfer_id, self._content_version(filepath))
+        self._cached_items = None  # Invalidate cache
+        self._schedule_refresh()
 
     def is_in_flight(self, filepath: str) -> bool:
         """Whether the row of *filepath* is a transfer under way."""
@@ -3784,6 +3811,8 @@ class FileTransferTable(QTableView):
                 device=device,
                 version=self._content_version(filepath) if new_upload else None,
             )
+            if t.direction == DIR_UP:
+                self._note_device_advance(t, transfer_id, time())
             if op == "upload" and t.status is TransferStatus.UPLOADING and t.handed_over:
                 self._upload_commit_timer.start()
         if returned:

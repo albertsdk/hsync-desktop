@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Progress, speed and time left of a file sent to several devices now describe the
   whole delivery instead of jumping between devices.
+- When this device sends to several others, editing a file under way no longer
+  shows "Error", **Send only** devices no longer keep the progress short of 100%,
+  and a folder's time left follows the device that finishes last.
 - The file list and the status bar no longer miss transfers under way: re-sent or
   re-received synced files, files moving next to a failed one, files deleted and
   recreated, pending downloads after a reload. An upload the other side has not

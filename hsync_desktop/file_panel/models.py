@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import posixpath
 from collections import deque
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from enum import Enum
 from math import inf
@@ -326,6 +327,43 @@ class FolderRateMeter:
         self.work.note(work_done, now)
 
 
+class DeviceRates:
+    """How fast each device receives, in plan units, over everything it is sent.
+
+    A device's bandwidth is shared by all the files it fetches at once, so its
+    rate says when its whole backlog ends; the rate of one file does not.
+    """
+
+    # Samples of parallel files come in bursts; spacing them keeps the meter's
+    # bounded history longer than its window.
+    _MIN_SPACING = 0.1
+
+    __slots__ = ("_counters", "_meters", "_noted_at")
+
+    def __init__(self) -> None:
+        self._counters: dict[str, float] = {}
+        self._meters: dict[str, RateMeter] = {}
+        self._noted_at: dict[str, float] = {}
+
+    def note(self, device: str, advance: float, now: float) -> None:
+        """Add *advance* plan units delivered to *device*."""
+        total = self._counters[device] = self._counters.get(device, 0.0) + max(0.0, advance)
+        if device in self._noted_at and now - self._noted_at[device] < self._MIN_SPACING:
+            return
+        self._noted_at[device] = now
+        if device not in self._meters:
+            self._meters[device] = RateMeter(FOLDER_SPEED_WINDOW_SECONDS)
+        self._meters[device].note(total, now)
+
+    def current(self, now: float) -> dict[str, float]:
+        """The measured rate of every device that received something just now."""
+        return {
+            device: meter.rate
+            for device, meter in self._meters.items()
+            if meter.rate and now - self._noted_at[device] <= FOLDER_SPEED_WINDOW_SECONDS
+        }
+
+
 # Direction glyphs a row carries (main-window code and tests compare the literals).
 DIR_DOWN = "↓"
 DIR_UP = "↑"
@@ -362,6 +400,8 @@ class TransferAttempt:
     # file's (mtime, size) on disk when the attempt started (None = unknown).
     device: str = ""
     version: tuple[int, int] | None = None
+    # Fraction of the file already reported to ``DeviceRates``.
+    counted: float = 0.0
     # Dropped with the attempt's end: a finished copy has no rate.
     meter: RateMeter | None = field(default_factory=RateMeter, repr=False, compare=False)
 
@@ -634,6 +674,67 @@ class FileTransfer:
                 return
         self.unstarted = max(0, self.unstarted - 1)
 
+    def _fraction(self, attempt: TransferAttempt) -> float:
+        """How much of the file one attempt delivered (0..1)."""
+        total = attempt.total or self.size
+        return min(1.0, attempt.transferred / total) if total > 0 else 0.0
+
+    def take_advance(self, transfer_id: str) -> tuple[str, float]:
+        """The device of an attempt and the plan units it got since the last call."""
+        attempt = (self.attempts or {}).get(transfer_id)
+        if attempt is None:
+            return "", 0.0
+        fraction = self._fraction(attempt)
+        advance = fraction - attempt.counted
+        attempt.counted = fraction
+        return attempt.device, max(0.0, advance) * self.plan_bytes
+
+    def is_covered_by(self, devices: Collection[str]) -> bool:
+        """Whether every attempt under way goes to a device of *devices*."""
+        active = self._active_attempts()
+        return bool(active) and all(a.device in devices for a in active)
+
+    def left_for(self, devices: Collection[str], weight: int, group: int) -> dict[str, float]:
+        """Plan units each of *devices* still has to get of this outgoing file.
+
+        A copy that has not started names no device: it is shared out among the
+        ones that may be missing it.
+        """
+        if self.direction != DIR_UP or (self.status in _DONE_STATUSES and not self.unstarted):
+            return {}
+        served = {a.device: a for a in (self.attempts or {}).values()}
+        waiting = self.unstarted if served else self.devices_to_reach(group) or 1
+        absent = [device for device in devices if device not in served]
+        share = min(1.0, waiting / len(absent)) if absent else 0.0
+        left = dict.fromkeys(absent, weight * share)
+        for device, attempt in served.items():
+            if device in devices:
+                left[device] = weight * (1.0 - self._fraction(attempt))
+        return left
+
+    def postpone_attempt(self, transfer_id: str, version: tuple[int, int] | None) -> None:
+        """End an attempt overtaken by *version*, which its device will fetch.
+
+        The copies delivered of any other version are missing again too.
+        """
+        attempts = self.attempts or {}
+        outdated = [
+            key
+            for key, attempt in attempts.items()
+            if key == transfer_id
+            or (
+                attempt.state is AttemptState.DONE
+                and None not in (version, attempt.version)
+                and attempt.version != version
+            )
+        ]
+        for key in outdated:
+            del attempts[key]
+            self.unstarted += 1
+        self._sum_attempts()
+        if not self._active_attempts():
+            self.status = TransferStatus.TO_UPLOAD
+
     def _sum_attempts(self) -> None:
         """Derive the row's counters from its attempts."""
         attempts = list((self.attempts or {}).values())
@@ -778,9 +879,16 @@ class FolderWork:
     ``work_done``), the scale of the folder bar and its time left;
     ``wire_moved`` counts the bytes the children put on the wire, the counter
     behind the folder speed.
+
+    With ``device_rates`` the time left follows the device that ends last: each
+    one's own backlog at its own rate. ``group`` is the number of devices a file
+    without a verdict has to reach.
     """
 
     __slots__ = (
+        "_device_rates",
+        "_group",
+        "_left",
         "awaiting",
         "children_speed",
         "done",
@@ -793,7 +901,10 @@ class FolderWork:
         "wire_moved",
     )
 
-    def __init__(self) -> None:
+    def __init__(self, device_rates: dict[str, float] | None = None, group: int = 0) -> None:
+        self._device_rates = device_rates or {}
+        self._group = group
+        self._left = dict.fromkeys(self._device_rates, 0.0)
         self.total = 0
         self.done = 0.0
         self.wire_moved = 0
@@ -804,7 +915,7 @@ class FolderWork:
         self.moving = False
         self.awaiting = False
         self.errors = 0
-        # The folder cannot be done before its slowest file is.
+        # The slowest file whose devices have no rate of their own yet.
         self.slowest_eta = 0.0
         self.stalled = False
 
@@ -817,13 +928,17 @@ class FolderWork:
             self.wire_moved += max(0, transfer.bytes_transferred)
             if transfer.status in MOVING_STATUSES and transfer.total_bytes <= 0:
                 self.unmeasured += weight
+            if self._left:
+                for device, left in transfer.left_for(self._left, weight, self._group).items():
+                    self._left[device] += left
         if transfer.status in MOVING_STATUSES:
             if transfer.awaiting_commit:
                 self.awaiting = True
             else:
                 self.moving = True
             self.children_speed += transfer.speed_bps or 0.0
-            self.slowest_eta = max(self.slowest_eta, transfer.eta_seconds or 0.0)
+            if not (self._left and transfer.is_covered_by(self._left)):
+                self.slowest_eta = max(self.slowest_eta, transfer.eta_seconds or 0.0)
             self.stalled = self.stalled or transfer.is_stalled
         if transfer.status is TransferStatus.ERROR or (
             transfer.attempts and transfer.has_failed_attempt
@@ -865,7 +980,11 @@ class FolderWork:
             return 0.0, None
         remaining = self.remaining
         eta = (
-            max(remaining / work_rate, self.slowest_eta)
+            max(
+                remaining / work_rate,
+                self.slowest_eta,
+                *(left / self._device_rates[device] for device, left in self._left.items()),
+            )
             if work_rate > 0 and remaining > 0 and not self.stalled
             else None
         )

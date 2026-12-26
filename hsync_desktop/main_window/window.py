@@ -134,6 +134,8 @@ class MainWindow(
         self._preview_stats = PreviewStats()
         # Per-device backlog of the last serving pass (cid -> (here, there, held)).
         self._device_stats: dict[str, tuple[int, int, int]] = {}
+        # Devices that never fetch anything from this one.
+        self._send_only_devices: set[str] = set()
         # Last "waiting for the inventory" counts of a serving pass.
         self._pending_inventory: tuple[int, int] | None = None
         # Authoritative roster keyed by CID, the local observer's sidebar CID and
