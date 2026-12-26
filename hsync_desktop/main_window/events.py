@@ -1095,6 +1095,11 @@ class EventsMixin(MainWindowState):
     ) -> None:
         self._refresh_transfer_labels()
         rel_path = self._rel_path(filename)
+        if direction == "↑" and not self._file_panel.table.complete_attempt(rel_path, transfer_id):
+            # Another device still needs the file: neither the row nor the plan
+            # item behind it is done.
+            self._settle_deferred_link_state()
+            return
         self._file_panel.table.note_transfer_completed(transfer_id)
         # A success on this path settles whatever failed on it: the problem is a
         # state, and the state no longer holds.
@@ -1294,7 +1299,7 @@ class EventsMixin(MainWindowState):
         self._append_desktop_log("ERROR", f"{arrow} {filepath}: {message}")
         # The row would otherwise keep showing an in-flight progress bar.
         rel_path = self._rel_path(filepath)
-        self._file_panel.mark_failed(rel_path)
+        self._file_panel.mark_failed(rel_path, transfer_id)
         # A failed row leaves the in-flight set just like a completed one, so it
         # may be the last one: apply the link facts held back during the transfer.
         self._settle_deferred_link_state()

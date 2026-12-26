@@ -1362,9 +1362,9 @@ class FilePanel(QWidget):
         """Forward to ``FileTransferTable.update_transfer_progress`` (same arguments)."""
         self._table.update_transfer_progress(*args, **kwargs)
 
-    def mark_failed(self, filepath: str) -> None:
+    def mark_failed(self, filepath: str, transfer_id: str = "") -> None:
         """Flag a row whose transfer gave up after retries."""
-        self._table.mark_failed(filepath)
+        self._table.mark_failed(filepath, transfer_id)
 
     def mark_deferred(self, filepath: str) -> None:
         """Flag a row whose attempt ended in a scheduled retry."""

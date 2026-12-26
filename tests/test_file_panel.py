@@ -15,6 +15,7 @@ from PySide6.QtGui import QColor
 
 from hsync_desktop.file_panel import FileTransfer, TransferStatus, models
 from hsync_desktop.file_panel.models import _NO_PROGRESS_STATUSES, STATUS_COLORS, STATUS_COLORS_DARK
+from hsync_desktop.file_panel.transfer_table import FileTransferTable
 from hsync_desktop.file_panel.utils import _FILE_TYPE_MAP, _classify_file
 from hsync_desktop.i18n import tr
 from tests._helpers import _contrast_ratio
@@ -3682,7 +3683,7 @@ class TestTransferRate:
         assert abs(transfer.eta_seconds - expected_eta) < 1.0
 
     def test_a_burst_settles_on_the_sustained_rate(self):
-        """The window reports the last second, so a burst stops dominating it."""
+        """The window reports the last seconds, so a burst stops dominating it."""
         transfer = FileTransfer(filepath="a.bin", direction="↑", size=100_000_000)
         transfer.start_transfer("↑", now=0.0)
         transfer.note_progress(0, now=0.0)
@@ -3694,7 +3695,7 @@ class TestTransferRate:
 
         # 1 MiB/s sustained afterwards: 256 KiB every 0.25 s.
         sent = 2_097_152
-        for step in range(1, 9):
+        for step in range(1, 17):
             sent += 262_144
             transfer.note_progress(sent, now=1.0 + step * 0.25)
         assert transfer.speed_bps == pytest.approx(1_048_576, rel=0.01)
@@ -3714,16 +3715,17 @@ class TestTransferRate:
 
     def test_a_burst_does_not_block_the_next_real_measurement(self):
         """After a burst absorbed inside one tick, the next window measures."""
-        transfer = FileTransfer(filepath="a.bin", direction="↑", size=20_000_000)
+        transfer = FileTransfer(filepath="a.bin", direction="↑", size=100_000_000)
         transfer.start_transfer("↑", now=1000.0)
         transfer.note_progress(0, now=1000.0)
         transfer.note_progress(10_000_000, now=1000.02)  # absorbed instantly
         assert transfer.speed_bps is None
 
-        transfer.note_progress(20_000_000, now=1001.02)  # 10 MB over the next second
+        for second in range(1, 5):
+            transfer.note_progress(10_000_000 + second * 10_000_000, now=1000.02 + second)
 
-        # The window re-anchors at the burst sample, so the measured second is
-        # the real one: 10 MB/s, not a burst divided by a millisecond.
+        # Once the burst leaves the window the measured rate is the real one:
+        # 10 MB/s, not a burst divided by a millisecond.
         assert transfer.speed_bps == pytest.approx(10_000_000, rel=0.01)
 
     def test_a_backwards_sample_restarts_the_measurement(self):
@@ -3739,8 +3741,8 @@ class TestTransferRate:
         """After a pause/resume the measurement restarts at the new sample.
 
         A resumed upload's first sample jumps to the resumption offset; the
-        minutes of idle must not fold into the 1 s rate window. A sample
-        arriving after a gap longer than the window re-anchors: the rate stays
+        minutes of idle must not fold into the rate window. A sample
+        arriving after a gap that long re-anchors: the rate stays
         None until a second fresh sample exists.
         """
         transfer = FileTransfer(filepath="a.bin", direction="↑", size=20_000_000)
@@ -4953,6 +4955,190 @@ class TestFolderProgressStability:
         table.update_transfer_progress("dir/a.bin", 900, -1, "upload")
 
         assert self._folder(table)["progress"] == -1
+
+
+class TestSeveralDevices:
+    """One row stands for a file sent to several devices at once."""
+
+    SIZE = 100_000_000
+
+    @pytest.fixture
+    def clock(self, monkeypatch):
+        from hsync_desktop.file_panel import models
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        now = [1000.0]
+        monkeypatch.setattr(tt, "time", lambda: now[0])
+        monkeypatch.setattr(models, "time", lambda: now[0])
+        return now
+
+    def _table(self, qtbot, holders=0, devices=2):
+        table = FileTransferTable()
+        qtbot.addWidget(table)
+        table.set_connected(True)
+        self._verdict(table, "to_upload", holders, devices)
+        return table
+
+    def _verdict(self, table, status, holders, devices=2):
+        table.update_file_status(
+            "d/f.bin", status, size=self.SIZE, holders=holders, devices=devices, preview=True
+        )
+
+    def _send(self, table, percent, transfer_id):
+        table.update_transfer_progress(
+            "d/f.bin", self.SIZE * percent // 100, self.SIZE, "upload", transfer_id
+        )
+
+    @staticmethod
+    def _row(table):
+        return table._transfers["d/f.bin"]
+
+    def _percent(self, table):
+        return table._model._row_progress(self._row(table), None, False)
+
+    def _status_text(self, table):
+        return table._model._row_status(self._row(table), None, False)[0]
+
+    def test_the_row_aggregates_the_devices(self, qtbot, clock):
+        """Delivered share, summed speed, and the slowest device's time left."""
+        table = self._table(qtbot)
+        seen = []
+        for tick in range(17):
+            clock[0] = 1000.0 + tick * 0.25
+            for transfer_id, per_tick in (("a", 2_500_000), ("b", 1_000_000)):
+                table.update_transfer_progress(
+                    "d/f.bin", tick * per_tick, self.SIZE, "upload", transfer_id
+                )
+                seen.append(self._percent(table))
+
+        row = self._row(table)
+        assert seen == sorted(seen)
+        assert seen[-1] == 28  # (40 + 16) MB of 200 MB
+        assert row.speed_bps == pytest.approx(14_000_000)
+        assert row.eta_seconds == pytest.approx(84 / 4)
+
+        folder = table._aggregate_folder([row])
+        assert folder["progress"] == 28
+        assert folder["speed"] == pytest.approx(14_000_000)
+        assert folder["eta"] == pytest.approx(84 / 4)
+
+    def test_a_device_joining_later_does_not_lower_the_bar(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._send(table, 60, "a")
+        assert self._percent(table) == 30
+
+        self._send(table, 10, "b")
+        assert self._percent(table) == 35
+
+    def test_the_row_settles_with_the_last_device(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._send(table, 100, "a")
+        self._send(table, 40, "b")
+
+        assert table.complete_attempt("d/f.bin", "a") is False
+        # The device that finished publishes its inventory: the comparison that
+        # follows reports the file held, while the other one still fetches it.
+        self._verdict(table, "synced", holders=1)
+
+        assert self._row(table).status is TransferStatus.UPLOADING
+        assert self._percent(table) == 70
+        assert self._status_text(table) == f"{tr('detail.uploading')} · 1/2"
+        assert table.complete_attempt("d/f.bin", "b") is True
+
+    def test_a_device_yet_to_start_keeps_the_progress(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._send(table, 100, "a")
+
+        assert table.complete_attempt("d/f.bin", "a") is False
+        assert self._row(table).status is TransferStatus.TO_UPLOAD
+        # A verdict computed before the first device published changes nothing.
+        self._verdict(table, "to_upload", holders=0)
+        assert self._percent(table) == 50
+
+        self._send(table, 20, "b")
+        assert self._row(table).status is TransferStatus.UPLOADING
+        assert self._percent(table) == 60
+
+    def test_a_device_served_elsewhere_is_not_awaited(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._send(table, 60, "a")
+        self._verdict(table, "synced", holders=1)
+
+        assert self._percent(table) == 60
+        assert table.complete_attempt("d/f.bin", "a") is True
+
+    def test_a_device_that_never_fetches_does_not_hold_the_row(self, qtbot, clock):
+        """A send-only device counts among the devices but asks for nothing."""
+        table = self._table(qtbot)
+        self._send(table, 100, "a")
+        table.complete_attempt("d/f.bin", "a")
+        self._verdict(table, "synced", holders=1)
+        table.refresh_view()
+
+        assert self._row(table).status is TransferStatus.SYNCED
+        assert self._row(table).attempts is None
+        assert self._status_text(table).endswith("1/2")
+
+    def test_a_failure_leaves_the_other_device_running(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._send(table, 30, "a")
+        self._send(table, 50, "b")
+
+        table.mark_failed("d/f.bin", "a")
+        assert self._row(table).status is TransferStatus.UPLOADING
+        assert self._percent(table) == 40
+        assert self._status_text(table).endswith(tr("status.error"))
+
+        # The retry takes the place of the failed copy instead of adding a third.
+        self._send(table, 30, "a2")
+        assert self._row(table).device_progress == (0, 2)
+        assert self._percent(table) == 40
+        assert not self._status_text(table).endswith(tr("status.error"))
+
+    def test_a_failure_surfaces_once_the_others_are_done(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._send(table, 30, "a")
+        self._send(table, 100, "b")
+        table.mark_failed("d/f.bin", "a")
+
+        assert table.complete_attempt("d/f.bin", "b") is False
+        assert self._row(table).status is TransferStatus.ERROR
+
+    def test_a_live_edit_expects_every_device(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._verdict(table, "synced", holders=2)
+
+        self._send(table, 60, "a")
+        assert self._percent(table) == 30
+
+    def test_an_untagged_sample_cannot_move_a_shared_row(self, qtbot, clock):
+        table = self._table(qtbot)
+        self._send(table, 40, "a")
+        self._send(table, 20, "b")
+        self._send(table, 90, "")
+
+        assert self._percent(table) == 30
+
+    def test_a_silent_device_stops_counting_towards_the_speed(self, qtbot, clock):
+        table = self._table(qtbot)
+        for tick in range(5):
+            clock[0] = 1000.0 + tick
+            self._send(table, tick * 5, "a")
+            self._send(table, tick * 2, "b")
+        for tick in range(5, 10):
+            clock[0] = 1000.0 + tick
+            self._send(table, tick * 2, "b")
+
+        assert self._row(table).speed_bps == pytest.approx(2_000_000)
+
+    def test_a_new_download_attempt_replaces_the_previous_one(self, qtbot, clock):
+        table = FileTransferTable()
+        qtbot.addWidget(table)
+        table.update_transfer_progress("in.bin", 80, 100, "download", "first")
+        table.update_transfer_progress("in.bin", 10, 100, "download", "second")
+
+        row = table._transfers["in.bin"]
+        assert (row.bytes_transferred, row.total_bytes) == (10, 100)
 
 
 class TestRateMeter:

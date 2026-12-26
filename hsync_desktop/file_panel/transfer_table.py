@@ -84,6 +84,7 @@ from hsync_desktop.file_panel.models import (
     STATUS_COLORS_DARK,
     STATUS_TEXT_KEYS,
     TRANSFER_WORK_STATUSES,
+    AttemptState,
     FileTransfer,
     FolderRateMeter,
     FolderWork,
@@ -893,6 +894,12 @@ class FileTransferModel(QAbstractTableModel):
             # Partial coverage: the content is here and on some devices, not on
             # all of them. Numbers only, so the suffix needs no translation.
             text = f"{text} · {transfer.holders}/{transfer.devices}"
+        elif not is_folder and transfer is not None and status is TransferStatus.UPLOADING:
+            served, expected = transfer.device_progress
+            if expected > 1:
+                text = f"{text} · {served}/{expected}"
+            if transfer.has_failed_attempt:
+                text = f"{text} · {tr('status.error')}"
         return text, status
 
     def _synced_is_stale(self, status: TransferStatus) -> bool:
@@ -2498,6 +2505,7 @@ class FileTransferTable(QTableView):
                 return
             for transfer in self._transfers.values():
                 transfer.plan_bytes = 0
+                transfer.end_run()
         self._plan_pinned = False
         self._folder_meters.clear()
         self._share_meter = FolderRateMeter()
@@ -3417,7 +3425,13 @@ class FileTransferTable(QTableView):
                     and now - t.last_progress_at >= IN_FLIGHT_STALE_SECONDS
                 )
                 if in_flight and not stale and (preview or transfer_status in _PLANNED_STATUSES):
+                    t.note_coverage(holders, devices)
                     return
+                if preview and t.attempts and size in (0, t.size):
+                    t.note_coverage(holders, devices)
+                # Some devices are served and others are not: a verdict on the same
+                # content does not restart their shared progress.
+                partly_served = preview and t.unstarted > 0 and size in (0, t.size)
                 t.status = transfer_status
                 t.direction = direction
                 if size:
@@ -3437,14 +3451,19 @@ class FileTransferTable(QTableView):
                     devices=devices,
                 )
                 self._transfers[filepath] = t
-            if transfer_status in (TransferStatus.TO_DOWNLOAD, TransferStatus.TO_UPLOAD):
-                # A (re)planned transfer starts from nothing: the counters of an
-                # earlier transfer of this path must not read as moved work.
-                t.bytes_transferred = 0
-                t.progress_total = 0
-                t.plan_bytes = 0
-                t.pin_plan()
-                self._plan_pinned = True
+                partly_served = False
+            if not (
+                partly_served
+                and transfer_status in (TransferStatus.TO_UPLOAD, TransferStatus.SYNCED)
+            ):
+                t.end_run()
+                if transfer_status in (TransferStatus.TO_DOWNLOAD, TransferStatus.TO_UPLOAD):
+                    # A (re)planned transfer starts from nothing: the counters of an
+                    # earlier transfer of this path must not read as moved work.
+                    t.reset_run()
+                    t.plan_bytes = 0
+                    t.pin_plan()
+                    self._plan_pinned = True
             if transfer_status is TransferStatus.SYNCED:
                 # The engine's record of this path's last agreement; 0 means it
                 # holds none, which the detail pane renders as "—".
@@ -3561,6 +3580,7 @@ class FileTransferTable(QTableView):
                 del self._transfers[old_path]
             if new_path in self._transfers:
                 t = self._transfers[new_path]
+                t.end_run()
                 t.status = TransferStatus.SYNCED
                 t.direction = DIR_RENAME
                 if old_size:
@@ -3606,6 +3626,40 @@ class FileTransferTable(QTableView):
         self._ended_transfers[transfer_id] = None
         if len(self._ended_transfers) > _ENDED_TRANSFERS_MAX:
             del self._ended_transfers[next(iter(self._ended_transfers))]
+
+    def complete_attempt(self, filepath: str, transfer_id: str) -> bool:
+        """End one device's copy; return whether the whole row is settled.
+
+        A serving device sends a file once per device, so the first completion is
+        not the row's: the row stays in flight while another device is fetching,
+        and goes back to planned while one has yet to start. An untagged
+        completion cannot be told apart and settles the row.
+        """
+        self.note_transfer_completed(transfer_id)
+        now = time()
+        with QMutexLocker(self._transfers_mutex):
+            t = self._transfers.get(filepath)
+            if t is None or not transfer_id:
+                return True
+            if not t.attempts:
+                if t.status is not TransferStatus.TO_UPLOAD:
+                    return True
+                t.reset_run()
+                t.unstarted = t.devices_to_reach()
+            if t.direction != DIR_UP:
+                return True
+            if t.finish_attempt(transfer_id, AttemptState.DONE, now):
+                if t.handed_over:
+                    self._upload_commit_timer.start()
+            elif t.has_failed_attempt:
+                t.status = TransferStatus.ERROR
+            elif t.unstarted:
+                t.status = TransferStatus.TO_UPLOAD
+            else:
+                return True
+        self._cached_items = None  # Invalidate cache
+        self._schedule_refresh()
+        return False
 
     def is_in_flight(self, filepath: str) -> bool:
         """Whether the row of *filepath* is a transfer under way."""
@@ -3663,35 +3717,28 @@ class FileTransferTable(QTableView):
                 # Older clients send no ``op``: fall back to the row's arrow.
                 t.direction = direction
             if t.status not in (TransferStatus.DOWNLOADING, TransferStatus.UPLOADING):
-                t.start_transfer(t.direction)
+                if not t.resume_run():
+                    expected = t.devices_to_reach() if t.direction == DIR_UP else 0
+                    t.start_transfer(t.direction)
+                    t.unstarted = expected
                 returned = True
             else:
                 returned = bool(transfer_id) and transfer_id != t.transfer_id
             if transfer_id:
                 t.transfer_id = transfer_id
-            if total_bytes > 0:
-                t.progress_total = total_bytes
-                # Never overwrite a known on-disk size: a compressed upload
-                # reports the smaller wire size as its total.
-                if t.size <= 0:
-                    t.size = total_bytes
-            elif total_bytes < 0:
-                # Explicitly unknown: the sender cannot map its wire bytes onto
-                # the file size, so the row shows no percentage instead of
-                # falling back to ``size`` and inventing a figure that will never
-                # reach 100.
-                t.progress_total = -1
+            # Never overwrite a known on-disk size: a compressed upload reports the
+            # smaller wire size as its total.
+            if total_bytes > 0 and t.size <= 0:
+                t.size = total_bytes
             # A transfer the plan did not announce (a peer's pull) joins its
             # folder's work here, once.
             t.pin_plan()
             self._plan_pinned = True
-            t.note_progress(bytes_transferred)
-            if (
-                op == "upload"
-                and t.status is TransferStatus.UPLOADING
-                and t.progress_total > 0
-                and t.bytes_transferred >= t.progress_total
-            ):
+            # A negative total is explicitly unknown: the sender cannot map its wire
+            # bytes onto the file size, so the row shows no percentage instead of
+            # inventing a figure that will never reach 100.
+            t.note_progress(bytes_transferred, transfer_id=transfer_id, total=total_bytes)
+            if op == "upload" and t.status is TransferStatus.UPLOADING and t.handed_over:
                 self._upload_commit_timer.start()
         if returned:
             # A new attempt proves the path is back after a pending deletion; a
@@ -3746,14 +3793,24 @@ class FileTransferTable(QTableView):
                     stalled.append(path)
             return sorted(stalled)
 
-    def mark_failed(self, filepath: str) -> None:
-        """Flag a row whose transfer gave up, so no stale progress bar remains."""
+    def mark_failed(self, filepath: str, transfer_id: str = "") -> None:
+        """Flag a row whose transfer gave up, so no stale progress bar remains.
+
+        While other devices are still fetching the file the row stays in flight
+        and names the error beside its status.
+        """
         with QMutexLocker(self._transfers_mutex):
             t = self._transfers.get(filepath)
             if t is None:
                 t = FileTransfer(filepath=filepath, direction="—")
                 self._transfers[filepath] = t
-            t.status = TransferStatus.ERROR
+            others_moving = (
+                bool(transfer_id)
+                and t.status is TransferStatus.UPLOADING
+                and t.finish_attempt(transfer_id, AttemptState.FAILED, time())
+            )
+            if not others_moving:
+                t.status = TransferStatus.ERROR
         self._cached_items = None  # Invalidate cache
         self.refresh_view()
 

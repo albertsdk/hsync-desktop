@@ -120,6 +120,19 @@ left of each file, and the folder row aggregates its children. A folder's
 percentage is the share of the current sync's work in that folder that is done;
 the next sync starts again from 0%.
 
+When this device sends the same file to several devices, its row describes the
+whole delivery:
+
+- **Progress** is the share delivered to all of them together, and **Status**
+  says how many already have the file, for example "Uploading · 1/2".
+- **Speed** is the total rate towards all of them.
+- **Time left** is the time until the slowest one is done.
+
+The row reads **Synced** when no device is still fetching the file. If one of
+them fails, the row keeps showing the transfers under way, followed by "Error".
+A device set to **Send only** never fetches the file but is still counted, so
+the bar can stop short of 100% before the row turns to **Synced**.
+
 ## Pending items
 
 **Pending** in the list bar lists every file that still has work to do anywhere

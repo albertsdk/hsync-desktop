@@ -403,6 +403,16 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   (`clamp_upload_progress`) because bytes handed to a socket/relay are not a commit;
   past `UPLOAD_COMMIT_GRACE_SECONDS` the row reads `detail.awaiting_confirmation` with no
   speed (`FileTransfer.awaiting_commit`), never "Completed".
+- **One row, several devices.** A serving node sends a path once per device, each serve
+  with its own `transfer_id`: `FileTransfer.attempts` holds one `TransferAttempt` each and
+  the row shows bytes over all copies, the summed rate and the slowest copy's ETA. Copies
+  not started yet (`FileTransfer.unstarted`, from the verdict's `devices - holders`) count
+  from the start, so a late device does not lower the bar; later verdicts only shrink it.
+  `devices` also counts send-only devices (the events do not tell them apart), whose copy
+  never starts: the verdict after the last completion settles the row.
+  `FileTransferTable.complete_attempt` decides whether a completion settles the row; until
+  then the plan counters and the problems badge are left alone. A failed copy keeps its
+  bytes until a retry takes its place. Receives have one attempt at a time.
 - **A settled row is reopened only by another attempt.** Live changes and peer pulls
   announce no plan, so `transfer_id` separates a re-transfer from a trailing sample (over
   a relay the peer's echo can arrive after the terminal event): ids of completed attempts

@@ -6389,6 +6389,37 @@ class TestSyncState:
 
         assert window._sync_state_label.text() == tr("sync.state.in_sync")
 
+    @staticmethod
+    def _send_to_two_devices(window):
+        window._on_preview_started()
+        window._preview_stats.to_upload = 1
+        window._on_preview_ended()
+        window._file_panel.update_file_status(
+            "a.bin", "to_upload", size=100, holders=0, devices=2, preview=True
+        )
+        window._on_file_progress("a.bin", 100, 100, "upload", "", "first")
+        window._on_file_progress("a.bin", 40, 100, "upload", "", "second")
+
+    def test_an_upload_to_two_devices_retires_one_plan_item(self, window):
+        self._send_to_two_devices(window)
+
+        window._on_file_transferred("↑", "a.bin", 100, "first")
+        assert window._sync_state[:3] == ("pending", 0, 1)
+
+        window._on_file_transferred("↑", "a.bin", 100, "second")
+        assert window._sync_state[0] == "in_sync"
+
+    def test_one_device_served_does_not_clear_the_failure_of_another(self, window):
+        self._send_to_two_devices(window)
+
+        window._on_transfer_failed("upload", "a.bin", "boom", "second")
+        window._on_file_transferred("↑", "a.bin", 100, "first")
+        assert window._problems.failure_count == 1
+
+        window._on_file_progress("a.bin", 100, 100, "upload", "", "retry")
+        window._on_file_transferred("↑", "a.bin", 100, "retry")
+        assert window._problems.failure_count == 0
+
     def test_a_deleted_file_keeps_the_counters(self, window):
         window._on_preview_started()
         window._preview_stats.to_download = 1
