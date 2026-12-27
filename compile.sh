@@ -635,7 +635,7 @@ build_binary() {
 # -----------------------------------------------------------------------------
 
 # PyInstaller cannot cross-compile, so the binary is produced by running it
-# inside an emulated arm64 python:3.12-bookworm container (Raspberry Pi OS
+# inside an emulated arm64 python:3.14.11-bookworm container (Raspberry Pi OS
 # Bookworm is Debian 12 / glibc 2.36, matching the base image).
 #
 # Only arm64 is built: PySide6 publishes no armv7 Linux wheels, so the Qt GUI
@@ -971,8 +971,8 @@ build_deb_all() {
     # builder needs trixie (glibc 2.41); bookworm (glibc 2.36) still covers the
     # amd64 manylinux_2_34 wheel and keeps the amd64 package's glibc floor low.
     local -A arch_base_image
-    arch_base_image["amd64"]="python:3.12-bookworm"
-    arch_base_image["arm64"]="python:3.12-trixie"
+    arch_base_image["amd64"]="python:3.14.11-bookworm"
+    arch_base_image["arm64"]="python:3.14.11-trixie"
 
     local -a deb_archs=("amd64" "arm64")
     local out_abs

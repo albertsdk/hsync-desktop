@@ -11,7 +11,8 @@
 # rockylinux:9 (glibc 2.34) for x86_64, whose PySide6 wheel is manylinux_2_34,
 # and almalinux:10 (glibc 2.39) for aarch64, whose wheel is manylinux_2_39.
 #
-# Installs Python 3.12 (AppStream), Poetry and rpm-build; ready to:
+# Installs a pinned python-build-standalone CPython 3.14.11 (the version of every
+# HSYNC package; glibc 2.17+ baseline), Poetry and rpm-build; ready to:
 #   1. invoke PyInstaller on the project sources mounted at /repo
 #   2. assemble a .rpm with rpmbuild from a staged buildroot mounted at /pkg
 #
@@ -28,25 +29,28 @@ ARG TARGET_PLATFORM=linux/amd64
 
 FROM --platform=${TARGET_PLATFORM} ${BASE_IMAGE}
 
+# BuildKit sets TARGETARCH (amd64 / arm64) from --platform.
+ARG TARGETARCH
+
 # POETRY_VIRTUALENVS_IN_PROJECT must NOT be set here: an environment variable
 # overrides the POETRY_VIRTUALENVS_IN_PROJECT=1 the container command exports
 # for the hsync-client in-project .venv, which that build requires.
 ENV LC_ALL=C.UTF-8 \
-    PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PATH=/opt/python3.14/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     POETRY_VIRTUALENVS_CREATE=true \
     POETRY_NO_INTERACTION=1
 
-# Python 3.12 from the distro, binutils for PyInstaller --strip, rpm-build for
-# packaging, plus the minimal X/Qt runtime libraries the frozen GUI links
-# against at run time (also declared as Requires: in the spec). PySide6 ships
-# binary manylinux wheels, so it installs on the matching glibc baseline
-# without a source build.
+# binutils for PyInstaller --strip, rpm-build for packaging, tar/gzip for the
+# pinned CPython download, plus the minimal X/Qt runtime libraries the frozen
+# GUI links against at run time (also declared as Requires: in the spec).
+# PySide6 ships binary manylinux wheels, so it installs on the matching glibc
+# baseline without a source build.
 RUN dnf -y install --setopt=install_weak_deps=False \
-        python3.12 \
-        python3.12-pip \
         ca-certificates \
+        tar \
+        gzip \
         binutils \
         rpm-build \
         redhat-rpm-config \
@@ -62,14 +66,28 @@ RUN dnf -y install --setopt=install_weak_deps=False \
         dbus-libs \
     && dnf clean all
 
-# Poetry needs a bare ``python`` on PATH when it prepares the project venvs;
-# RHEL ships only ``python3.12`` (and a ``python3`` that is the 3.9 system
-# interpreter), so ``poetry install`` aborts with "[Errno 2] No such file or
-# directory: 'python'" before it can create the venv. /usr/local/bin comes first
-# on PATH, so this shadows nothing the system tools invoke by absolute path.
-RUN ln -sf /usr/bin/python3.12 /usr/local/bin/python
+# Pin the exact interpreter used to build the bundle: python-build-standalone
+# release 20261215 ships CPython 3.14.11 for x86_64 and aarch64. The SHA256
+# pins the artifact so the build is reproducible.
+ARG PBS_RELEASE=20261215
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+        amd64) pbs_arch=x86_64;  sha=a4077fcbc4043af06bde0e6739bacc660dcbacb52d39d0f69287031f6113d018 ;; \
+        arm64) pbs_arch=aarch64; sha=5426f31ae33f3ace9fed4fea4a381ba8d2592792778933de9e44ca20e2a1805c ;; \
+        *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    asset="cpython-3.14.11+${PBS_RELEASE}-${pbs_arch}-unknown-linux-gnu-install_only.tar.gz"; \
+    curl -fsSL --retry 3 -o /tmp/python.tar.gz \
+        "https://github.com/astral-sh/python-build-standalone/releases/download/${PBS_RELEASE}/${asset}"; \
+    echo "${sha}  /tmp/python.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/python3.14; \
+    tar -xzf /tmp/python.tar.gz -C /opt/python3.14 --strip-components=1; \
+    rm -f /tmp/python.tar.gz; \
+    /opt/python3.14/bin/python3.14 --version
 
-RUN python3.12 -m pip install --no-cache-dir --prefer-binary "poetry==2.3.2"
+# The interpreter's directory also provides the bare ``python`` that Poetry needs
+# to create the project venvs.
+RUN /opt/python3.14/bin/python3.14 -m pip install --no-cache-dir --prefer-binary "poetry==2.5.1"
 
 WORKDIR /src
 

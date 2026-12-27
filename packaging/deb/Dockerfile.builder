@@ -2,8 +2,8 @@
 #
 # HSYNC — Linux builder image (amd64 / arm64 / armhf)
 #
-# Single-stage builder based on the official multi-arch ``python:3.12-*`` image
-# (CPython 3.12 built ``--enable-shared``), plus Poetry, the Rust toolchain and
+# Single-stage builder based on the official multi-arch ``python:3.14.11-*`` image
+# (CPython 3.14.11 built ``--enable-shared``), plus Poetry, the Rust toolchain and
 # ``dpkg-dev``. It is ready to:
 #   1. invoke PyInstaller on the project sources mounted at /repo
 #   2. assemble a .deb package with dpkg-deb
@@ -26,13 +26,13 @@
 # Never published to any registry.
 
 # Base image and target platform are parametrised so the same Dockerfile
-# produces a builder for every CPU family. ``python:3.12-<distro>`` is a
+# produces a builder for every CPU family. ``python:3.14.11-<distro>`` is a
 # multi-arch manifest, so ``--platform`` alone selects the architecture:
 #   linux/amd64 → amd64
 #   linux/arm64 → arm64
 #   linux/arm/v7 → armhf (armv7)
 # ``BASE_IMAGE`` is overridden per arch by the deb-all target (see compile.sh).
-ARG BASE_IMAGE=python:3.12-bookworm
+ARG BASE_IMAGE=python:3.14.11-bookworm
 ARG TARGET_PLATFORM=linux/amd64
 
 FROM --platform=${TARGET_PLATFORM} ${BASE_IMAGE}
@@ -117,7 +117,7 @@ RUN set -eux; \
 # 1.x releases ignore ``[project]`` and abort with "fields ... are required
 # in package mode" while also rejecting the newer lock-file format.
 RUN python3 -m pip install --no-cache-dir --prefer-binary \
-        "poetry==2.3.2"
+        "poetry==2.5.1"
 
 # Workdir is mounted by the caller (``-v "$PWD:/src"``).
 WORKDIR /src

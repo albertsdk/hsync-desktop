@@ -55,7 +55,7 @@ jobs:
           bash hsync-desktop/.github/scripts/apt-install.sh
           libegl1 libgl1 libxkbcommon0 libdbus-1-3
       - uses: actions/setup-python@v7.1.0
-        with: { python-version: "3.13" }
+        with: { python-version: "3.14.11" }
       - name: Docs link-check
         working-directory: hsync-desktop
         run: python ../hsync-common/scripts/dev/check_doc_links.py .
@@ -114,7 +114,7 @@ jobs:
           bash hsync-desktop/.github/scripts/apt-install.sh
           libegl1 libgl1 libxkbcommon0 libdbus-1-3
       - uses: actions/setup-python@v7.1.0
-        with: { python-version: "3.13" }
+        with: { python-version: "3.14.11" }
       - run: pipx install poetry==2.4.1
       - name: Determine version
         id: version
@@ -317,7 +317,7 @@ jobs:
           bash hsync-desktop/.github/scripts/apt-install.sh
           libegl1 libgl1 libxkbcommon0 libdbus-1-3 squashfs-tools
       - uses: actions/setup-python@v7.1.0
-        with: { python-version: "3.13" }
+        with: { python-version: "3.14.11" }
       - run: pipx install poetry==2.4.1
       - name: Determine version
         id: version
