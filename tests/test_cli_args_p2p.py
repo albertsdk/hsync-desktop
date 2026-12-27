@@ -121,6 +121,15 @@ class TestP2PSectionConsistency:
         assert args[args.index("--peer-rendezvous-timeout") + 1] == "15"
         assert args[args.index("--group") + 1] == "test-group"
 
+    def test_a_filtered_share_never_prefers_the_primary_role(self):
+        """The client refuses --prefer-master together with --subdir."""
+        args = _build_args(
+            {"p2p/enabled": True, "p2p/prefer_master": True, "sync/filter_path": "docs"}
+        )
+
+        assert args[args.index("--subdir") + 1] == "docs"
+        assert "--prefer-master" not in args
+
     def test_one_shot_and_prefer_master_are_independent(self):
         """The --once and --prefer-master flags do not influence each other."""
         # one-shot enabled, prefer_master off

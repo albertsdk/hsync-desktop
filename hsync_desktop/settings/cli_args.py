@@ -389,7 +389,11 @@ def _append_p2p_args(args: list[str], s: QSettings, p2p_enabled: bool) -> None:
         if grp_raw:
             args += ["--group", grp_raw if is_valid_group_name(grp_raw) else DEFAULT_GROUP]
 
-        if s.value("p2p/prefer_master", False, bool):
+        # The client refuses --prefer-master with --subdir: a primary device
+        # serves the whole folder, so a filtered share is always secondary.
+        if s.value("p2p/prefer_master", False, bool) and not _relative_subdir(
+            str(s.value("sync/filter_path", "", str))
+        ):
             args.append("--prefer-master")
         if s.value("p2p/never_master", False, bool):
             args.append("--never-master")
@@ -477,6 +481,7 @@ def build_selection_args(
         args += ["--sync-direction", direction]
     rel = _relative_subdir(subdir)
     if rel:
+        args = _drop_option(args, "--prefer-master")
         args += ["--subdir", rel]
     if dry_run:
         args.append("--dry-run")

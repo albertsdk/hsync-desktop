@@ -74,7 +74,8 @@ When **Show advanced options** is on, two more rows appear here:
 This group decides *which files* the folder syncs.
 
 - **Sync only a specific subfolder** — restrict the sync to one subfolder of the
-  local folder. Leave it empty to sync the whole folder.
+  local folder. Leave it empty to sync the whole folder. In Direct mode this
+  device then always stays secondary, because the primary serves the whole folder.
 - **Ignore on this device only** — gitignore-style patterns this computer skips,
   in addition to the folder's `.hsyncignore`. They never reach the other devices.
   Separate entries with commas.

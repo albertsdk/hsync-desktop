@@ -97,6 +97,15 @@ class TestBuildSelectionArgs:
         assert "--prefer-master" in args
         assert "--sync-direction" not in args
 
+    def test_prefer_master_dropped_for_a_subfolder(self):
+        """The client refuses --prefer-master together with --subdir."""
+        values = {"p2p/enabled": True, "p2p/prefer_master": True}
+
+        args = _selection_args(values, "media", "bidirectional")
+
+        assert "--subdir" in args
+        assert "--prefer-master" not in args
+
     def test_preview_adds_dry_run_and_keeps_one_shot(self):
         from hsync_desktop.settings import cli_args
 
