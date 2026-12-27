@@ -22,8 +22,9 @@ selected mode's settings.
 - **Your own devices, mostly on the same Wi-Fi** → **Direct mode**. One device
   becomes the primary and serves the others; no server needed.
 - **Your own devices on different networks** → **Direct mode plus a search
-  server**. The search server only helps the devices find each other; it never
-  carries or stores your files. If it is protected, it also checks the group's
+  server**. The search server helps the devices find each other and never
+  stores your files; when they cannot connect directly, it can relay their
+  encrypted data without being able to read it. If it is protected, it also checks the group's
   shared password — see
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
   On a network that filters UDP, set **Connection to the search server** to
