@@ -11,6 +11,7 @@ share editor phrase the same server answer identically.
 from __future__ import annotations
 
 from hsync_desktop.engine.async_probe import ProbeOutcome
+from hsync_desktop.engine.server_trust_probe import REASON_CA_CERT_UNREADABLE
 from hsync_desktop.i18n import tr
 
 __all__ = ["creation_refusal_text", "probe_reason_text"]
@@ -20,6 +21,7 @@ _REASON_KEYS = {
     "bad_share": "wizard.probe.400",
     "server_error": "wizard.probe.5xx",
     "share_missing": "wizard.probe.404_team",
+    REASON_CA_CERT_UNREADABLE: "settings.ca_cert_unreadable",
 }
 
 

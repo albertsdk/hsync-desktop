@@ -191,13 +191,12 @@ def _append_connection_args(args: list[str], s: QSettings, p2p_enabled: bool) ->
         if s.value("connection/insecure", False, bool):
             args.append("--insecure")
 
-        # CA cert - validate it exists if specified
-        ca_raw = str(s.value("connection/ca_cert", "", str))
-        if ca_raw:
-            # Only add if file exists and path is safe
-            ca_path = safe_resolve_path(ca_raw, allow_absolute=True)
-            if ca_path and Path(ca_path).exists():
-                args += ["--ca-cert", ca_path]
+        # Always emitted once set: the client refuses to start with a file it
+        # cannot load, while a dropped flag would silently connect without the
+        # authority the user asked for.
+        ca_cert = str(s.value("connection/ca_cert", "", str)).strip()
+        if ca_cert:
+            args += ["--ca-cert", safe_resolve_path(ca_cert, allow_absolute=True) or ca_cert]
 
     # Validate HTTP timeout is in reasonable range
     http_timeout = cast(int, s.value("connection/http_timeout", DEFAULT_HTTP_TIMEOUT, int))

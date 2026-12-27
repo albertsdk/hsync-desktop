@@ -120,6 +120,8 @@ class TestEditorBindingsCoverTheRegistry:
         dialog.filter_path.setText("docs/sub")
         dialog.ntp_hosts.setText("time.example.org , time.example.net")
 
+        dialog._applier.flush()  # the filter is stored once its check accepted it
+
         for area in ("sync", "p2p", "advanced", "connection", "output"):
             dialog._persist(area)
 

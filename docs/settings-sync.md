@@ -24,9 +24,12 @@ in the Shares window footer.
 
 - **Share ID** — the identifier of the folder as the other devices and the
   server see it. Devices that sync the same folder must use the **same Share
-  ID** (and, in Direct mode, the same group name). It is not the **share label**
-  shown in the share list, which is local to this device. Leave it as it is
-  unless you are creating a new share — see [Managing multiple shares](shares.md).
+  ID** (and, in Direct mode, the same group name). Use letters, digits, `-` and
+  `_` (at most 63 characters, starting and ending with a letter or a digit): any
+  other name is refused under the field and the previous one stays in use. It is
+  not the **share label** shown in the share list, which is local to this device.
+  Leave it as it is unless you are creating a new share — see
+  [Managing multiple shares](shares.md).
 - **Local folder** — the folder on this computer; type it or pick it with the
   folder button beside the field. One
   folder belongs to one share, so a folder another share already uses is
@@ -89,8 +92,9 @@ The defaults suit a normal desktop; change these only when a specific problem
 tells you to.
 
 - **Periodic full check** — run a complete check every N seconds (default 5
-  minutes; `Disabled` stops it, any other value must be at least 20 s). A full
-  check catches what a file watcher cannot see, at the cost of one scan.
+  minutes; `Disabled` stops it, any other value must be at least 20 s: a shorter
+  one goes back to the previous value). A full check catches what a file watcher
+  cannot see, at the cost of one scan.
 - **Wait before retry** — how long to wait before retrying a failed transfer
   (minimum 5 s).
 - **Wait for file to settle** — ignore a file for this long while it is still

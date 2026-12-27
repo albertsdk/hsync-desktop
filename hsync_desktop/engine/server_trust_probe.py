@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import ssl
 from dataclasses import dataclass
-from pathlib import Path
 
 from hsync_common.endpoint import url_host_port
 from hsync_common.protocol.pairing import parse_fingerprint
@@ -44,6 +43,7 @@ from hsync_desktop.engine.probes import (
 )
 
 __all__ = [
+    "REASON_CA_CERT_UNREADABLE",
     "REASON_TRUST_CHANGED",
     "REASON_TRUST_MISSING",
     "REASON_TRUST_PIN_FAILED",
@@ -52,6 +52,7 @@ __all__ = [
     "resolve_bucket_trust",
 ]
 
+REASON_CA_CERT_UNREADABLE = "ca_cert_unreadable"
 REASON_TRUST_MISSING = "trust_missing"
 REASON_TRUST_CHANGED = "trust_changed"
 REASON_TRUST_PIN_FAILED = "trust_pin_failed"
@@ -93,10 +94,15 @@ def resolve_bucket_trust(
     check that fails afterwards leaves no stored identity behind.
     """
     selected = policy or TrustPolicy.auto.value
-    if insecure or selected == TrustPolicy.none.value:
+    if insecure:
         return BucketTrust(unverified_ssl_context())
-
-    verified = _verified_context(ca_cert)
+    try:
+        verified = verified_ssl_context(ca_cert or None)
+    except OSError:  # ``ssl.SSLError`` included: not a PEM certificate
+        # The client refuses to start with it, whatever the policy.
+        return BucketTrust(None, reason=REASON_CA_CERT_UNREADABLE)
+    if selected == TrustPolicy.none.value:
+        return BucketTrust(unverified_ssl_context())
     if selected == TrustPolicy.chain.value:
         return BucketTrust(verified)
 
@@ -134,10 +140,6 @@ def resolve_bucket_trust(
 
 def _host_port(base_url: str) -> tuple[str, int]:
     return url_host_port(base_url, http_default=443) or ("", 443)
-
-
-def _verified_context(ca_cert: str) -> ssl.SSLContext:
-    return verified_ssl_context(ca_cert if ca_cert and Path(ca_cert).exists() else None)
 
 
 def _stored_fingerprint(binary: str | None, host: str, port: int) -> str | None:

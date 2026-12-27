@@ -662,7 +662,7 @@ class ActionsMixin(MainWindowState):
         )
         box.exec()
         if manual:
-            updates.set_enabled(opt_in.isChecked())
+            self._store_update_check(opt_in.isChecked())
         elif opt_in.isChecked():
             updates.set_dismissed_version(latest)
         if box.clickedButton() is download:
@@ -683,7 +683,15 @@ class ActionsMixin(MainWindowState):
             checkbox=opt_in,
         )
         box.exec()
-        updates.set_enabled(opt_in.isChecked())
+        self._store_update_check(opt_in.isChecked())
+
+    def _store_update_check(self, enabled: bool) -> None:
+        """Store the startup check's switch, shown by an open Preferences too."""
+        from hsync_desktop import updates
+
+        updates.set_enabled(enabled)
+        if self._preferences_dialog is not None:
+            self._preferences_dialog.reload_window_options()
 
     # ── Signal wiring ────────────────────────────────────────────────────
 

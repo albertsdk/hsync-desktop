@@ -12,7 +12,6 @@ the share editor and the setup wizard interpret the "server address" and
 from __future__ import annotations
 
 import ssl
-from pathlib import Path
 
 from hsync_common.constants import SERVER_DEFAULT_PORT
 from hsync_common.endpoint import normalize_endpoint_list, normalize_server_url
@@ -66,11 +65,17 @@ def build_probe_ssl_context(
     ``none`` skip verification, a ``--ca-cert`` file anchors it, a pinning
     policy (``ask``/``accept-new``/``strict``) trusts the fingerprint rather
     than the chain, and ``chain`` uses the default CA.
+
+    Raises ``OSError`` (``ssl.SSLError`` included) for a *ca_cert* that cannot be
+    loaded, under every policy: the client refuses to start with it too.
     """
-    if insecure or trust_policy == TrustPolicy.none:
+    if insecure:
         return unverified_ssl_context()
-    if ca_cert and Path(ca_cert).exists():
-        return verified_ssl_context(ca_cert)
+    anchored = verified_ssl_context(ca_cert) if ca_cert else None
+    if trust_policy == TrustPolicy.none:
+        return unverified_ssl_context()
+    if anchored is not None:
+        return anchored
     if trust_policy in _FINGERPRINT_POLICIES:
         return unverified_ssl_context()
     return verified_ssl_context()

@@ -23,6 +23,7 @@ from hsync_common.endpoint import (
     parse_endpoint_list,
     server_fallback_url,
 )
+from hsync_common.path_validation import is_valid_bucket_name, is_valid_group_name
 from hsync_common.protocol.capabilities import supports_cli_option, supports_subcommand
 from hsync_common.protocol.rdv_tokens import (
     WeakGroupPassphrase,
@@ -51,6 +52,8 @@ from hsync_desktop.app_settings import app_settings, is_p2p_enabled
 from hsync_desktop.config import (
     DEFAULT_BUCKET,
     DEFAULT_DELETION_POLICY,
+    DEFAULT_FILTER_PATH,
+    DEFAULT_GROUP,
     DEFAULT_P2P_KEY,
     DEFAULT_P2P_RENDEZVOUS,
     DEFAULT_SYNC_DIRECTION,
@@ -234,6 +237,13 @@ class ShareEditor(QWidget):
         self._share_name_applied = ""
         self._server_url_applied = ""
         self._rendezvous_applied = ""
+        self._filter_path_applied = ""
+        self._p2p_group_applied = ""
+        self._direct_applied = False
+        # The secrets as last accepted (valid, and not declined in a security
+        # question): what the area writers store, whatever the field shows.
+        self._api_key_accepted = ""
+        self._p2p_key_accepted = ""
         # Set while the editor is closing: the close-time flush stores the
         # pending values, but a share check started then would only be cancelled.
         self._closing = False
@@ -626,6 +636,7 @@ class ShareEditor(QWidget):
             # way to reach the other devices.
             apply_capability_gate(self.mode_direct, None, self._unsupported_widgets)
             self.mode_server.setChecked(True)
+            self._direct_applied = False
         # Refresh dependent enable-state with the new gates in effect.
         self._apply_connection_mode()
 
@@ -1131,6 +1142,10 @@ class ShareEditor(QWidget):
         The fix here is disabling prefer-master (the user just chose the
         direction), so "Yes" turns the toggle off and jumps to its mode.
         """
+        self._resolve_direction_conflict()
+
+    def _resolve_direction_conflict(self) -> None:
+        """Ask which of prefer-master and the sync direction gives way."""
         if not self._prefer_master_conflict():
             return
         if self._maybe_warn_prefer_master("warn.prefer_master_disable_msg"):
@@ -1177,7 +1192,11 @@ class ShareEditor(QWidget):
         except ValueError:
             self._notify(tr("settings.invalid_server_endpoint"))
             return
-        ssl_context = self._test_connection_ssl_context()
+        try:
+            ssl_context = self._test_connection_ssl_context()
+        except OSError:  # ``ssl.SSLError`` included: not a PEM certificate
+            self._notify(tr("settings.ca_cert_unreadable"))
+            return
         trust_policy = self.server_trust.currentData()
         timeout = float(max(GUI_HTTP_TIMEOUT_MIN, self.http_timeout.value()))
         self._start_probe(
@@ -1328,14 +1347,15 @@ class ShareEditor(QWidget):
 
         The flag removes mDNS discovery, so it is only meaningful while a
         discovery server is configured (otherwise there would be no discovery
-        channel at all). It also follows the p2p-mode gate and the capability
-        gate.
+        channel at all). It also follows the p2p-mode gate, the running-sync
+        lock and the capability gate.
         """
         if not hasattr(self, "no_mdns"):
             return
         usable = (
             self.mode_direct.isChecked()
             and bool(str(self.p2p_rendezvous.text()).strip())
+            and not self._connection_active
             and self.no_mdns not in self._unsupported_widgets
         )
         self.no_mdns.setEnabled(usable)
@@ -1455,6 +1475,11 @@ class ShareEditor(QWidget):
         field it depends on (``_connection_signature``).
         """
         changed = self._connection_changed()
+        declined = self._insecure_api_key_declined
+        if declined and declined == self.api_key.text() and not self._api_key_insecure():
+            # Only the insecure channel held the key back, and it is gone.
+            self._insecure_api_key_declined = ""
+            self._api_key_accepted = declined
         self._persist("connection")
         self._connection_loaded = self._connection_signature()
         if changed:
@@ -1465,9 +1490,9 @@ class ShareEditor(QWidget):
     def _commit_share_name(self) -> None:
         """Record the share name as applied, then store and check the connection.
 
-        The name has no validator, so this commit is what makes it the applied
-        one: another connection field must never carry a name that is still
-        being typed.
+        Recorded here and not in the validator, which the mode switch's
+        check shares: another connection field must never carry a name that is
+        still being typed.
         """
         self._share_name_applied = self.bucket.text().strip()
         self._commit_connection()
@@ -1741,9 +1766,9 @@ class ShareEditor(QWidget):
     def _build_bindings(self) -> dict[str, list[Binding]]:
         """The plain controls of each area, keyed by their ``SHARE_KEYS`` key.
 
-        Everything else (the folder, the share name, the server and discovery
-        endpoints, the secrets) is read and written by hand next to the validation
-        it needs.
+        Everything else (the folder, the share name, the group, the subfolder
+        filter, the server and discovery endpoints, the secrets) is read and
+        written by hand next to the validation it needs.
         """
         return {
             "connection": [
@@ -1762,7 +1787,6 @@ class ShareEditor(QWidget):
                 Binding("sync/direction", self.sync_direction_combo),
                 Binding("sync/min_free_disk_space", self.min_free_disk_space),
                 Binding("sync/max_inbound_size", self.max_inbound_size),
-                Binding("sync/filter_path", self.filter_path),
                 Binding("sync/dry_run", self.dry_run),
                 Binding("sync/auto_sync", self.auto_sync),
                 Binding("sync/auto_apply", self.auto_apply),
@@ -1787,7 +1811,6 @@ class ShareEditor(QWidget):
                 Binding("advanced/mass_delete_percent", self.mass_delete_percent),
             ],
             "p2p": [
-                Binding("p2p/group", self.p2p_group, store=str.strip),
                 Binding("p2p/rendezvous_server_trust", self.p2p_rendezvous_trust),
                 Binding("p2p/rendezvous_transport", self.p2p_rendezvous_transport),
                 Binding("p2p/upnp_enabled", self.p2p_upnp),
@@ -1839,21 +1862,21 @@ class ShareEditor(QWidget):
         store_secret(key, value, settings=s, account=self._target.secret_account(key))
 
     def _store_api_key(self, s: SettingsLike) -> None:
-        """Write the API key only when it changed (a credential-store write)."""
-        value = self.api_key.text()
+        """Write the accepted API key when it changed (a credential-store write)."""
+        value = self._api_key_accepted
         if value == self._api_key_loaded:
             return
         self._store_secret(s, "connection/api_key", value)
         self._api_key_loaded = value
 
     def _store_p2p_key(self, s: SettingsLike) -> None:
-        """Write the Shared password when it changed."""
-        secret = self.p2p_key.text().strip()
+        """Write the accepted Shared password when it changed."""
+        secret = self._p2p_key_accepted
         if secret == self._p2p_key_loaded:
             return
         self._store_secret(s, "p2p/key", secret)
         self._p2p_key_loaded = secret
-        self._group_key_loaded = self._group_key_from_field()
+        self._group_key_loaded = resolve_group_key(secret) if secret else ""
 
     def _persist_connection(self, s: SettingsLike) -> None:
         """Write the local folder, the share name and the server connection."""
@@ -1867,6 +1890,7 @@ class ShareEditor(QWidget):
     def _persist_sync(self, s: SettingsLike) -> None:
         """Write the Sync tab (the share name belongs to the connection)."""
         self._normalize_resync()
+        s.setValue("sync/filter_path", self._filter_path_applied)
         store_bindings(self._bindings["sync"], s)
 
     def _persist_advanced(self, s: SettingsLike) -> None:
@@ -1875,9 +1899,15 @@ class ShareEditor(QWidget):
 
     def _persist_p2p(self, s: SettingsLike) -> None:
         """Write the connection mode and the direct-mode fields."""
-        s.setValue("p2p/enabled", self.mode_direct.isChecked())
+        s.setValue("p2p/enabled", self._direct_applied)
+        s.setValue("p2p/group", self._p2p_group_applied)
         s.setValue("p2p/rendezvous_server_endpoints", self._rendezvous_applied)
         store_bindings(self._bindings["p2p"], s)
+        declined = self._rdv_key_declined
+        if declined and not self._rendezvous_applied and declined == self.p2p_key.text().strip():
+            # Only the search server's key file held the password back.
+            self._rdv_key_declined = ""
+            self._p2p_key_accepted = declined
         self._store_p2p_key(s)
 
     def _persist_output(self, s: SettingsLike) -> None:
@@ -1904,15 +1934,18 @@ class ShareEditor(QWidget):
             return True  # Server-mode settings are unused in p2p mode
         if not self.api_key.text().strip():
             return True
-        url = self.server_url.text().strip().lower()
-        insecure_url = url.startswith("http://")
-        if not (insecure_url or self.insecure.isChecked()):
+        if not self._api_key_insecure():
             return True
         return confirm(
             self,
             title=tr("warn.api_key_insecure_title"),
             text=tr("warn.api_key_insecure_msg"),
         )
+
+    def _api_key_insecure(self) -> bool:
+        """True while the shown server settings would expose an API key."""
+        url = self.server_url.text().strip().lower()
+        return url.startswith("http://") or self.insecure.isChecked()
 
     def _commit_api_key(self) -> None:
         """Store the API key, asking first when it would travel in the clear.
@@ -1922,10 +1955,29 @@ class ShareEditor(QWidget):
         field, and re-asking a security question on every close would be a trap.
         """
         value = self.api_key.text()
-        if value in (self._api_key_loaded, self._insecure_api_key_declined):
+        if value == self._api_key_loaded:
+            self._api_key_accepted = value
+            return
+        if value == self._insecure_api_key_declined:
             return
         if not self._confirm_insecure_api_key():
             self._insecure_api_key_declined = value
+            return
+        self._api_key_accepted = value
+        self._commit_connection()
+
+    def _commit_insecure(self) -> None:
+        """Store the skipped certificate check, asking first when a key is stored.
+
+        Declining turns the switch back off, and that change stores itself (the
+        switch paints from ``toggled``, so its signal is never blocked).
+        """
+        if (
+            self.insecure.isChecked()
+            and self._api_key_accepted.strip()
+            and not self._confirm_insecure_api_key()
+        ):
+            self.insecure.setChecked(False)
             return
         self._commit_connection()
 
@@ -1939,6 +1991,7 @@ class ShareEditor(QWidget):
         """
         secret = self.p2p_key.text().strip()
         if secret == self._p2p_key_loaded:
+            self._p2p_key_accepted = secret
             return
         if secret == self._rdv_key_declined:
             return
@@ -1949,7 +2002,18 @@ class ShareEditor(QWidget):
         ):
             self._rdv_key_declined = secret
             return  # the user kept the stored password
+        self._p2p_key_accepted = secret
         self._persist("p2p")
+
+    def _commit_mode(self) -> None:
+        """Store the connection mode, then settle a primary/direction conflict.
+
+        Server mode ignores *Prefer primary role*, so a directional sync chosen
+        there becomes incompatible with it only on the way back to Direct mode;
+        the client refuses to start with both.
+        """
+        self._persist("p2p")
+        self._resolve_direction_conflict()
 
     def _validate_shared_path(self) -> str | None:
         """A folder belongs to exactly one share (one state DB, one lock)."""
@@ -1961,6 +2025,30 @@ class ShareEditor(QWidget):
         ):
             return tr("shares.error.folder_duplicate")
         self._shared_path_applied = self.shared_path.text()
+        return None
+
+    def _validate_share_name(self) -> str | None:
+        """The Share ID must be a name every device and the server accept."""
+        name = self.bucket.text().strip()
+        if not name:
+            return tr("wizard.error.share_required")
+        if not is_valid_bucket_name(name):
+            return tr("wizard.error.share_invalid")
+        return self._validate_p2p_bucket()
+
+    def _validate_mode(self) -> str | None:
+        """Accept the selected mode unless Direct mode would clash on the share."""
+        error = self._validate_p2p_bucket()
+        if error is None:
+            self._direct_applied = self.mode_direct.isChecked()
+        return error
+
+    def _validate_p2p_group(self) -> str | None:
+        """A group name follows the client's rule; an empty one means no group."""
+        group = self.p2p_group.text().strip()
+        if group and not is_valid_group_name(group):
+            return tr("wizard.error.group_invalid")
+        self._p2p_group_applied = group
         return None
 
     def _validate_p2p_bucket(self) -> str | None:
@@ -2003,6 +2091,7 @@ class ShareEditor(QWidget):
             _relative_subdir(self.filter_path.text())
         except ValueError:
             return tr("settings.invalid_filter_path")
+        self._filter_path_applied = self.filter_path.text()
         return None
 
     def _validate_server_url(self) -> str | None:
@@ -2027,8 +2116,6 @@ class ShareEditor(QWidget):
 
     def _validate_p2p_key(self) -> str | None:
         """A Shared password must meet the client's strength rule."""
-        if not self.mode_direct.isChecked():
-            return None
         password = self.p2p_key.text().strip()
         if not password:
             return None
@@ -2082,7 +2169,7 @@ class ShareEditor(QWidget):
                 (self.bucket,),
                 "connection",
                 self._commit_share_name,
-                validate=self._validate_p2p_bucket,
+                validate=self._validate_share_name,
                 error_label=self._err_bucket,
                 mode=EDITING,
                 current=lambda: self.bucket.text().strip(),
@@ -2150,10 +2237,11 @@ class ShareEditor(QWidget):
                 normalize=format_text,
             ),
             FieldSpec(
-                (self.insecure, self.server_trust, self.http_timeout),
+                (self.server_trust, self.http_timeout),
                 "connection",
                 self._commit_connection,
             ),
+            FieldSpec((self.insecure,), "connection", self._commit_insecure),
             FieldSpec(
                 (self.ca_cert,),
                 "connection",
@@ -2173,14 +2261,16 @@ class ShareEditor(QWidget):
             FieldSpec(
                 (self.mode_direct,),
                 "p2p",
-                persist,
-                validate=self._validate_p2p_bucket,
+                self._commit_mode,
+                validate=self._validate_mode,
                 error_label=self._err_mode,
             ),
             FieldSpec(
                 (self.p2p_group,),
                 "p2p",
                 persist,
+                validate=self._validate_p2p_group,
+                error_label=self._err_p2p_group,
                 mode=TYPING,
                 current=lambda: self.p2p_group.text().strip(),
                 normalize=format_text,
@@ -2276,6 +2366,7 @@ class ShareEditor(QWidget):
         self._err_filter_path = self._add_inline_error(self.filter_path)
         self._err_server_url = self._add_inline_error(self.server_url)
         self._err_rendezvous = self._add_inline_error(self.p2p_rendezvous)
+        self._err_p2p_group = self._add_inline_error(self.p2p_group)
         self._err_p2p_key = self._add_inline_error(self.p2p_key)
         self._err_bucket = self._add_inline_error(self.bucket)
         # The mode choice is a plain box, not a form: the error goes right under
@@ -2353,11 +2444,13 @@ class ShareEditor(QWidget):
         self.server_url.setText(str(s.value("connection/server_url", "", str)))
         self._server_url_applied = self.server_url.text().strip()
         self.api_key.setText(load_secret("connection/api_key", settings=s))
-        self._api_key_loaded = self.api_key.text()
+        self._api_key_loaded = self._api_key_accepted = self.api_key.text()
         load_bindings(self._bindings["connection"], s)
 
     def _load_sync(self, s: SettingsLike) -> None:
         """Restore the Sync tab fields (the share name is a connection field)."""
+        self.filter_path.setText(str(s.value("sync/filter_path", DEFAULT_FILTER_PATH, str)))
+        self._filter_path_applied = self.filter_path.text()
         load_bindings(self._bindings["sync"], s)
         self._deletion_policy_loaded = str(
             s.value("sync/deletion_policy", DEFAULT_DELETION_POLICY, str)
@@ -2375,15 +2468,18 @@ class ShareEditor(QWidget):
     def _load_p2p(self, s: SettingsLike) -> None:
         """Restore the connection mode and the direct-mode fields."""
         direct = is_p2p_enabled(s)
+        self._direct_applied = direct
         self.mode_direct.setChecked(direct)
         self.mode_server.setChecked(not direct)
+        self.p2p_group.setText(str(s.value("p2p/group", DEFAULT_GROUP, str)))
+        self._p2p_group_applied = self.p2p_group.text().strip()
         self.p2p_rendezvous.setText(
             str(s.value("p2p/rendezvous_server_endpoints", DEFAULT_P2P_RENDEZVOUS, str))
         )
         self._rendezvous_applied = self.p2p_rendezvous.text().strip()
         load_bindings(self._bindings["p2p"], s)
         self.p2p_key.setText(load_secret("p2p/key", DEFAULT_P2P_KEY, settings=s))
-        self._p2p_key_loaded = self.p2p_key.text().strip()
+        self._p2p_key_loaded = self._p2p_key_accepted = self.p2p_key.text().strip()
         # Snapshot of the derived discovery-server key: the inline warning and
         # the apply-time reminder compare the current field against it.
         self._group_key_loaded = (
@@ -2508,6 +2604,16 @@ class ShareEditor(QWidget):
         self._set_tab_labels_enabled(_DELETED_FILES_TAB_INDEX, not active)
         self._set_tab_labels_enabled(_ADVANCED_TAB_INDEX, not active)
         if not active:
+            # A control without a tooltip of its own (Test connection) would keep
+            # the lock reason: clear every one before the base tooltips return.
+            for widget in (
+                *self._server_widgets(),
+                *self._direct_widgets(),
+                *sync_widgets,
+                *deleted_files_widgets,
+                *advanced_widgets,
+            ):
+                _set_field_tooltip(widget, "")
             self._apply_tooltips()
 
         # The Test Connection buttons follow the connection mode, the capability

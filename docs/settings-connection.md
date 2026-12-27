@@ -45,7 +45,9 @@ shared password is what authorises changes in the group.
 
 - **Group name** — leave it empty to put this device in the "no group" partition:
   it then syncs only with devices that also left it empty. Use the same name on
-  every device of your group.
+  every device of your group: letters, digits, `.`, `_` and `-`, starting with a
+  letter or a digit, at most 63 characters. Any other name is refused under the
+  field and the previous one stays in use.
 - **Shared password** — the password shared by the devices in the group (at least
   12 characters). The same password on every device is what lets them connect.
   A **protected search server** checks this same password: there is no separate
@@ -137,7 +139,8 @@ In a group, one device is the **primary** (it serves the files) and the others a
 - **Prefer primary role** — a preference, not a guarantee: a device that is
   already serving as primary keeps the role. It only applies to the **Keep
   aligned (Send & Receive)** sync direction, and the app offers to fix the
-  incompatibility as soon as you combine the two.
+  incompatibility as soon as you combine the two, also when you return to Direct
+  mode with a direction chosen in Server mode.
 - **Never become primary** — this device always stays secondary.
 - **Identity check** — how this device trusts a primary it has never seen:
   `Automatic (recommended)` (default: uses a saved fingerprint, else remembers
@@ -212,11 +215,14 @@ real one. Two options cover that:
 
 - **Skip certificate check (insecure)** — stop verifying TLS. It removes the
   protection against a machine impersonating the server: keep it for a trusted
-  network only, and prefer pinning the identity above.
+  network only, and prefer pinning the identity above. With an API key set, the
+  app asks for confirmation first, because the key would be sent to a server
+  whose identity is not verified.
 - **Certificate authority file** — point the app at the certificate file the
   server uses (type the path or pick it with the folder button), so its chain
   verifies normally. This is the clean choice for a
-  self-signed server on a network you control.
+  self-signed server on a network you control. If the file is missing or is not
+  a certificate, **Test connection** says so and the sync does not start.
 
 ## Common mistakes
 

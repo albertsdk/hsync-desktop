@@ -44,6 +44,8 @@ from hsync_desktop.config import (
     MAX_INBOUND_SIZE_MB_MIN,
     MIN_FREE_DISK_SPACE_MB_MAX,
     MIN_FREE_DISK_SPACE_MB_MIN,
+    MIN_RESYNC_INTERVAL,
+    RESYNC_MAX,
     TRASH_RETENTION_DAYS_MAX,
 )
 from hsync_desktop.i18n import tr
@@ -68,6 +70,7 @@ from hsync_desktop.settings.tab_layout import (
     reorganize_connection_tab,
     reorganize_sync_tab,
 )
+from hsync_desktop.widgets.interval_spin_box import IntervalSpinBox
 from hsync_desktop.widgets.labels import muted_label
 from hsync_desktop.widgets.rendezvous_suggestions import (
     add_rendezvous_suggestions,
@@ -139,7 +142,10 @@ def build_sync_tab(dlg: ShareEditor) -> None:
     dlg.sync_direction_combo.addItem("", "upload-only")
     dlg.sync_direction_combo.addItem("", "download-only")
     dlg._lbl_sync_direction = QLabel(dlg)
-    dlg.resync = dlg.findChild(QSpinBox, "resync")
+    dlg.resync = IntervalSpinBox(MIN_RESYNC_INTERVAL, RESYNC_MAX, dlg)
+    dlg.resync.setObjectName("resync")
+    dlg.resync.setSuffix(" s")
+    dlg.resync.setSpecialValueText(tr("settings.disabled"))
     dlg.retry_delay = dlg.findChild(QSpinBox, "retryDelay")
     dlg.stability_delay = dlg.findChild(QSpinBox, "stabilityDelay")
     dlg.max_wait = dlg.findChild(QSpinBox, "maxWait")

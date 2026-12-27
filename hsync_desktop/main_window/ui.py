@@ -2406,6 +2406,8 @@ class UiBuildMixin:
     def _set_log_panel_visible(self, visible: bool, *, persist: bool) -> None:
         if persist:
             set_log_panel_visible(visible)
+            if self._preferences_dialog is not None:
+                self._preferences_dialog.reload_window_options()
         if visible:
             self._log_pane.show()
             self._log_view.show()

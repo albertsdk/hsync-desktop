@@ -583,8 +583,6 @@ class PreferencesDialog(ConfigurationWindow):
             self._language_loaded = str(lang_code)
         s.setValue("appearance/tooltips", self.tooltips_enabled.isChecked())
         s.setValue("appearance/start_at_login", self.start_at_login.isChecked())
-        updates.set_enabled(self.update_check.isChecked())
-        set_log_panel_visible(self.show_log_panel.isChecked())
 
     def _persist_notifications(self, s: QSettings) -> None:
         s.setValue("appearance/notifications", self.notifications_enabled.isChecked())
@@ -649,11 +647,22 @@ class PreferencesDialog(ConfigurationWindow):
                     self.theme_combo,
                     self.font_scale_combo,
                     self.tooltips_enabled,
-                    self.show_log_panel,
-                    self.update_check,
                 ),
                 "appearance",
                 partial(self._persist, "appearance"),
+            ),
+            # The main window writes these two as well while this window is open
+            # (closing the log panel, the update dialog), so each is stored only
+            # by its own switch: another commit must not put back an old value.
+            FieldSpec(
+                (self.show_log_panel,),
+                "appearance",
+                lambda: set_log_panel_visible(self.show_log_panel.isChecked()),
+            ),
+            FieldSpec(
+                (self.update_check,),
+                "appearance",
+                lambda: updates.set_enabled(self.update_check.isChecked()),
             ),
             # The OS login item is written first, so a refused write never
             # reaches the preferences.
@@ -694,6 +703,11 @@ class PreferencesDialog(ConfigurationWindow):
             spin.setValue(bps_to_mbps(value))
             spin.blockSignals(blocked)
         self._applier.mark_applied()
+
+    def reload_window_options(self) -> None:
+        """Show the log-panel and update-check choices the main window stored."""
+        self.show_log_panel.setChecked(is_log_panel_visible())
+        self.update_check.setChecked(updates.is_enabled())
 
     def commit_pending(self) -> None:
         self._applier.flush()

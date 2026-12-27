@@ -220,6 +220,9 @@ class SettingsApplier(QObject):
             self._show_error(spec, message)
             return
         if self._unchanged(spec):
+            # The stored value typed again after a refused one.
+            if spec.error_label is not None and spec.error_label.text():
+                self._show_error(spec, "")
             return
         self._show_error(spec, "")
         spec.commit()
