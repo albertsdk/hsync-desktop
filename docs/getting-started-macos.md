@@ -37,11 +37,18 @@ The `.app` is assembled under `build/macos/` and the `.dmg` is written to
 
 ## First launch (Gatekeeper)
 
-The app is **not notarized**, so macOS blocks the first launch:
+The app is **not notarized**, so macOS blocks the first launch. Allow it once,
+in one of these ways:
 
-- Open **Applications**, **right-click hsync-desktop → Open**, then click **Open** in the
-  dialog; or
-- Remove the quarantine flag:
+- **macOS 15 (Sequoia) or later**:
+  1. Open **hsync-desktop** from **Applications** and close the warning.
+  2. Open **System Settings → Privacy & Security** and scroll down to
+     **Security**.
+  3. Next to the message about hsync-desktop, click **Open Anyway**, then
+     confirm. macOS may ask for your password.
+- **macOS 14 (Sonoma)**: in **Applications**, **right-click hsync-desktop →
+  Open**, then click **Open** in the dialog.
+- **Any version, from the Terminal**: remove the quarantine flag:
 
   ```bash
   xattr -dr com.apple.quarantine /Applications/hsync-desktop.app

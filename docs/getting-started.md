@@ -41,7 +41,7 @@ Pick **one** installation method below, from the simplest to the most involved.
 - The **Snap** needs `snapd` with `core24` support and is installed with
   `--classic`
 - The **macOS `.dmg`** is signed ad hoc but **not notarized**: macOS needs a one-time confirmation
-  (right-click → Open, or `xattr -dr com.apple.quarantine`)
+  (see [First launch](getting-started-macos.md#first-launch-gatekeeper))
 - The **Windows** build is **x64 only** and requires Windows 10 (version 1809 or
   later) or Windows 11; it is **not** supported under Wine/CrossOver (the Qt
   runtime needs the ICU library that ships with Windows)

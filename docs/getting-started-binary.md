@@ -48,8 +48,9 @@ install hsync-desktop "$HOME/.local/bin/hsync-desktop"
 ```
 
 > On macOS the binary is unsigned, so Gatekeeper may block the first launch.
-> Right-click the file and choose **Open**, or clear the quarantine attribute:
-> `xattr -dr com.apple.quarantine hsync-desktop`.
+> Clear the quarantine attribute: `xattr -dr com.apple.quarantine hsync-desktop`.
+> To allow it without the Terminal, see
+> [macOS → First launch](getting-started-macos.md#first-launch-gatekeeper).
 
 ### Windows
 
