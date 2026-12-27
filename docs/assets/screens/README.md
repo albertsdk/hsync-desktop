@@ -32,7 +32,7 @@ account ids, keys or passwords).
 | `09d-settings-deleted-files.png` | **Shares → my-share → Deleted files**, the whole Shares window. |
 | `10-wizard-purpose.png` | Wizard **Purpose** step, including **Help me choose**. |
 | `11-wizard-folder.png` | Wizard **Folder** step. |
-| `12-wizard-connection.png` | Wizard **Connection** step (group, password, when-to-run). |
+| `12-wizard-connection.png` | Wizard **Connection** step (Share ID, device name, group, password, when-to-run). |
 | `13-wizard-review.png` | Wizard **Review** step. |
 | `14-preview-summary.png` | The plan-confirmation dialog: the deletion banner, deletions listed first. |
 | `15-trusted-keys.png` | **Manage trusted servers & devices**. |
@@ -42,6 +42,7 @@ account ids, keys or passwords).
 | `19-file-context-menu.png` | The right-click menu on a file row. |
 | `20-wizard-invite.png` | The wizard success screen with the *Use these details …* invite. |
 
+`scripts/dev/capture_wizard.py` renders the wizard captures (`10` to `13` and `20`).
 `scripts/dev/capture_settings.py` renders `04`, the whole Shares window captures
 and every settings group capture below. The Preferences window
 (**General**, **Notifications**, **Network**, **Advanced** pages, GNOME labels)

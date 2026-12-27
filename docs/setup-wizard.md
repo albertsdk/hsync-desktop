@@ -55,7 +55,7 @@ whole home folder or a system folder is accepted with a warning.
 
 ### 3. Connection — How should it connect?
 
-<img src="assets/screens/12-wizard-connection.png" alt="Connection step with address, API key and Test connection" width="640">
+<img src="assets/screens/12-wizard-connection.png" alt="Setup wizard, Connection step for devices on the same network: Share ID, device name, group name and shared password" width="640">
 
 **Device name** is how your other devices and the server administrator see this
 computer. It is filled in with the name in use (at first, the host name), so you
@@ -88,7 +88,7 @@ the recommended values and moves on.
 
 ### 4. Review — Check and confirm
 
-<img src="assets/screens/13-wizard-review.png" alt="Review step and the Use these details panel with share, group and password" width="640">
+<img src="assets/screens/13-wizard-review.png" alt="Setup wizard, Review step with the summary of every choice and the Edit buttons" width="640">
 
 Check the summary (secrets are masked) and the verification result, use **Edit**
 to change any step, then **Finish setup**.
@@ -98,7 +98,9 @@ to change any step, then **Finish setup**.
 For Direct mode setups the success screen shows the Share ID, group name and
 shared password under *Use these details on another device to connect it to this
 one*. Enter the same values in the Connection step of your other devices; the
-invite can be copied with one click. **Start syncing** starts the first sync
+invite can be copied with one click
+([Connect the second computer](first-sync.md#7-connect-the-second-computer) goes
+through it). **Start syncing** starts the first sync
 right away; **Go to the main window** closes the wizard without starting.
 
 <img src="assets/screens/20-wizard-invite.png" alt="The wizard success screen with the invite details and the copy action" width="640">
