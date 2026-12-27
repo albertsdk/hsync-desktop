@@ -441,7 +441,7 @@ translations: dict[str, str] = {
     "tip.inert_keep_deletions": "Verwijderen staat uit op dit apparaat, dus de prullenbak en de beveiliging tegen massa-verwijdering zijn niet van toepassing.",
     "tip.filter_path": "Alleen bestanden binnen dit submappad synchroniseren",
     "tip.ignore_patterns": "Patronen die alleen op dit apparaat worden overgeslagen (zelfde syntaxis als .gitignore). Ze staan in de instellingen van deze app en bereiken de andere apparaten nooit.",
-    "tip.edit_hsyncignore": "Het .hsyncignore-bestand in de hoofdmap van de gedeelde map bewerken. Het bestand wordt gesynchroniseerd, dus elk apparaat past de regels toe.",
+    "tip.edit_hsyncignore": "Het .hsyncignore-bestand in de hoofdmap van de gedeelde map bewerken. Het bestand wordt niet naar de andere apparaten verzonden: voeg de regels toe op elk apparaat dat ze nodig heeft.",
     "tip.reset_state": "Vergeet de synchronisatiegeschiedenis van deze map zodat de volgende synchronisatie die vanaf nul opbouwt (de gesynchroniseerde bestanden worden nooit aangeraakt)",
     "hsyncignore.title": "Negeerregels",
     "hsyncignore.description": "Patronen gebruiken .gitignore-syntaxis. Eén patroon per regel. Regels die met # beginnen zijn opmerkingen.",

@@ -8,10 +8,11 @@ Patterns come from two places, applied together:
 
 - the folder's **`.hsyncignore`** file, edited from **Shares → Sync →
   What to sync → Shared ignore rules…** (or with any text editor, at the root of
-  the shared folder). The file is synced with the folder, so **every device**
-  applies its rules;
-- the **Ignore on this device only** field in the same group, for patterns only
-  this computer should skip. They never reach the other devices.
+  the shared folder). HSYNC never sends this file to the other devices, so its
+  rules apply **on this computer**: add them on each device that needs them;
+- the **Ignore on this device only** field in the same group, for patterns kept
+  in the app's settings instead of in the folder. They never reach the other
+  devices either.
 
 Common system and temporary files are always skipped, so you do not need to
 list them: `.DS_Store`, `Thumbs.db`, `desktop.ini`, `*.tmp`, `*.bak`, partial

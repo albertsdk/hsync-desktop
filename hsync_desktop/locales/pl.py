@@ -448,7 +448,7 @@ translations: dict[str, str] = {
     "tip.inert_keep_deletions": "Usuwanie jest wyłączone na tym urządzeniu, więc kosz i ochrona przed masowym usuwaniem nie mają zastosowania.",
     "tip.filter_path": "Synchronizuj tylko pliki w obrębie tej ścieżki podfolderu",
     "tip.ignore_patterns": "Wzorce pomijane tylko na tym urządzeniu (ta sama składnia co .gitignore). Są przechowywane w ustawieniach aplikacji i nie trafiają na inne urządzenia.",
-    "tip.edit_hsyncignore": "Edytuj plik .hsyncignore w katalogu głównym folderu udostępnionego. Plik jest synchronizowany, więc każde urządzenie stosuje jego reguły.",
+    "tip.edit_hsyncignore": "Edytuj plik .hsyncignore w katalogu głównym folderu udostępnionego. Plik nie jest wysyłany na inne urządzenia: dodaj reguły na każdym urządzeniu, które ich potrzebuje.",
     "tip.reset_state": "Zapomnij historię synchronizacji tego folderu, aby następna synchronizacja odtworzyła ją od zera (synchronizowane pliki nigdy nie są ruszane)",
     "hsyncignore.title": "Reguły ignorowania",
     "hsyncignore.description": "Wzorce używają składni .gitignore. Jeden wzorzec na wiersz. Wiersze zaczynające się od # to komentarze.",

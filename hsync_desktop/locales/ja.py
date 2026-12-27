@@ -438,7 +438,7 @@ translations: dict[str, str] = {
     "tip.inert_keep_deletions": "このデバイスでは削除が無効のため、ゴミ箱と大量削除の保護は適用されません。",
     "tip.filter_path": "このサブディレクトリパス内のファイルのみを同期",
     "tip.ignore_patterns": "このデバイスでのみスキップするパターン（.gitignore と同じ構文）。アプリの設定に保存され、他のデバイスには送られません。",
-    "tip.edit_hsyncignore": "共有フォルダーのルートにある .hsyncignore ファイルを編集します。このファイルは同期されるため、すべてのデバイスがそのルールを適用します。",
+    "tip.edit_hsyncignore": "共有フォルダーのルートにある .hsyncignore ファイルを編集します。このファイルは他のデバイスには送られません。ルールは必要なデバイスごとに追加してください。",
     "tip.reset_state": "このフォルダーの同期履歴を忘れて、次回の同期で最初から再構築します（同期対象のファイルは一切変更されません）",
     "hsyncignore.title": "除外ルール",
     "hsyncignore.description": "パターンは .gitignore 構文を使用します。1 行に 1 パターン。# で始まる行はコメントです。",

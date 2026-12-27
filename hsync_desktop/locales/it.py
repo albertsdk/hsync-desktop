@@ -578,7 +578,7 @@ translations: dict[str, str] = {
     "tip.max_inbound_size": "Dimensione massima di un singolo file in ingresso; i file più grandi vengono ignorati.",
     "tip.filter_path": "Sincronizza solo i file all'interno di questa sottocartella",
     "tip.ignore_patterns": "Pattern da escludere solo su questo dispositivo (stessa sintassi di .gitignore). Restano nelle impostazioni dell'app e non arrivano agli altri dispositivi.",
-    "tip.edit_hsyncignore": "Modifica il file .hsyncignore nella radice della cartella condivisa. Il file viene sincronizzato, quindi ogni dispositivo ne applica le regole.",
+    "tip.edit_hsyncignore": "Modifica il file .hsyncignore nella radice della cartella condivisa. Il file non viene inviato agli altri dispositivi: aggiungi le regole su ogni dispositivo in cui servono.",
     "tip.reset_state": "Dimentica la cronologia di sincronizzazione di questa cartella, così la prossima sincronizzazione la ricostruisce da zero (i file sincronizzati non vengono mai toccati)",
     "hsyncignore.title": "Regole di esclusione",
     "hsyncignore.description": "I pattern usano la sintassi .gitignore. Un pattern per riga. Le righe che iniziano con # sono commenti.",

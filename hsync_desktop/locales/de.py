@@ -581,7 +581,7 @@ translations: dict[str, str] = {
     "tip.max_inbound_size": "Größte einzelne eingehende Datei, die akzeptiert wird; größere Dateien werden übersprungen.",
     "tip.filter_path": "Nur Dateien in diesem Unterordner synchronisieren",
     "tip.ignore_patterns": "Muster, die nur auf diesem Gerät übersprungen werden (gleiche Syntax wie .gitignore). Sie bleiben in den Einstellungen dieser App und erreichen die anderen Geräte nie.",
-    "tip.edit_hsyncignore": "Die Datei .hsyncignore im Stammverzeichnis des freigegebenen Ordners bearbeiten. Die Datei wird synchronisiert, daher wendet jedes Gerät ihre Regeln an.",
+    "tip.edit_hsyncignore": "Die Datei .hsyncignore im Stammverzeichnis des freigegebenen Ordners bearbeiten. Die Datei wird nicht an die anderen Geräte gesendet: Fügen Sie die Regeln auf jedem Gerät hinzu, auf dem sie gelten sollen.",
     "tip.reset_state": "Den Synchronisierungsverlauf dieses Ordners vergessen, damit die nächste Synchronisierung ihn von Grund auf neu aufbaut (die synchronisierten Dateien werden nie berührt)",
     "hsyncignore.title": "Ignorierregeln",
     "hsyncignore.description": "Muster verwenden die .gitignore-Syntax. Ein Muster pro Zeile. Zeilen, die mit # beginnen, sind Kommentare.",

@@ -443,7 +443,7 @@ translations: dict[str, str] = {
     "tip.inert_keep_deletions": "Deletions are off on this device, so the trash and the mass-deletion guard do not apply.",
     "tip.filter_path": "Only sync files within this subdirectory path",
     "tip.ignore_patterns": "Patterns to skip on this device only (same syntax as .gitignore). They are kept in this app's settings and never reach the other devices.",
-    "tip.edit_hsyncignore": "Edit the .hsyncignore file at the root of the shared folder. The file is synced, so every device applies its rules.",
+    "tip.edit_hsyncignore": "Edit the .hsyncignore file at the root of the shared folder. The file is not sent to the other devices: add the rules on each device that needs them.",
     "tip.reset_state": "Forget this folder's sync history so the next sync rebuilds it from scratch (the synced files are never touched)",
     "hsyncignore.title": "Ignore rules",
     "hsyncignore.description": "Patterns use .gitignore syntax. One pattern per line. Lines starting with # are comments.",

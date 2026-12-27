@@ -580,7 +580,7 @@ translations: dict[str, str] = {
     "tip.max_inbound_size": "Taille maximale d'un fichier entrant ; les fichiers plus volumineux sont ignorés.",
     "tip.filter_path": "Synchroniser uniquement les fichiers de ce sous-dossier",
     "tip.ignore_patterns": "Motifs ignorés sur cet appareil uniquement (même syntaxe que .gitignore). Ils restent dans les réglages de l'application et n'atteignent jamais les autres appareils.",
-    "tip.edit_hsyncignore": "Modifier le fichier .hsyncignore à la racine du dossier partagé. Le fichier est synchronisé : chaque appareil applique ses règles.",
+    "tip.edit_hsyncignore": "Modifier le fichier .hsyncignore à la racine du dossier partagé. Le fichier n'est pas envoyé aux autres appareils : ajoutez les règles sur chaque appareil qui en a besoin.",
     "tip.reset_state": "Oublie l'historique de synchronisation de ce dossier afin que la prochaine synchronisation le reconstruise de zéro (les fichiers synchronisés ne sont jamais touchés)",
     "hsyncignore.title": "Règles d'exclusion",
     "hsyncignore.description": "Les motifs utilisent la syntaxe .gitignore. Un motif par ligne. Les lignes commençant par # sont des commentaires.",

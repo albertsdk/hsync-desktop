@@ -443,7 +443,7 @@ translations: dict[str, str] = {
     "tip.inert_keep_deletions": "As eliminações estão desativadas neste dispositivo, por isso a reciclagem e a proteção contra eliminações em massa não se aplicam.",
     "tip.filter_path": "Sincronizar apenas arquivos dentro deste caminho de subpasta",
     "tip.ignore_patterns": "Padrões ignorados apenas neste dispositivo (mesma sintaxe do .gitignore). Ficam nas definições desta app e nunca chegam aos outros dispositivos.",
-    "tip.edit_hsyncignore": "Editar o ficheiro .hsyncignore na raiz da pasta partilhada. O ficheiro é sincronizado, por isso todos os dispositivos aplicam as suas regras.",
+    "tip.edit_hsyncignore": "Editar o ficheiro .hsyncignore na raiz da pasta partilhada. O ficheiro não é enviado para os outros dispositivos: adicione as regras em cada dispositivo que precise delas.",
     "tip.reset_state": "Esquece o histórico de sincronização desta pasta para que a próxima sincronização o reconstrua do zero (os arquivos sincronizados nunca são tocados)",
     "hsyncignore.title": "Regras de exclusão",
     "hsyncignore.description": "Os padrões usam a sintaxe do .gitignore. Um padrão por linha. Linhas que começam com # são comentários.",
