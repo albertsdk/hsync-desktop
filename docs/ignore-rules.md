@@ -14,7 +14,7 @@ Patterns come from two places, applied together:
   this computer should skip. They never reach the other devices.
 
 Common system and temporary files are always skipped, so you do not need to
-list them: `.DS_Store`, `Thumbs.db`, `desktop.ini`, `*.tmp`, `*.bak`, partial
+list them: `.DS_Store`, `Thumbs.db`, `desktop.ini`, `*.tmp`, partial
 browser downloads and editor backup or lock files.
 
 ## The patterns

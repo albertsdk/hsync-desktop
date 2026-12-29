@@ -89,8 +89,8 @@ while hsync still tracks files** in it.
   **Delete the files on the other devices…** and confirm: the removal is
   propagated for a single cycle, and each device moves its copy into its own
   trash first (see [Warnings and notifications](warnings.md#the-problems-badge)).
-  Raising the limits under **Shares → Deleted files → Deletion protection** does
-  **not** unlock this case.
+  The limits under **Shares → Deleted files → Deletion protection** do not apply
+  to a folder that lost every file.
 
 ## Devices are not found in Direct mode
 
@@ -131,18 +131,19 @@ Common causes, in order:
    the router can forward, devices on other networks cannot dial in. If the
    router refuses the mapping, the warning names the port to forward by hand; see
    [The router refused the automatic port mapping](#the-router-refused-the-automatic-port-mapping-upnp_refused).
-2. **The data relay needs to be active on the search server.** If neither
-   device has a publicly reachable port (both behind strict NAT — mobile
-   data, hotspots, CGNAT), the sync can run *through* the search server, whose
-   operator must keep the data relay **enabled** (the default; check that
-   `--no-relay` or `HSYNC_RENDEZVOUS_RELAY=0` were not set).
+2. **The search server must relay your group.** If neither device has a
+   publicly reachable port (both behind strict NAT — mobile data, hotspots,
+   CGNAT), the sync can run *through* the search server. It relays groups
+   protected by a shared password; without one, only if its operator started it
+   with `--relay-open-buckets`. Its data relay must not be switched off
+   (`--no-relay` or `HSYNC_RENDEZVOUS_RELAY=0`).
 3. **Same group + share + password** — re-check
    [Devices are not found in Direct mode](#devices-are-not-found-in-direct-mode);
    a mismatch still shows `refresh ok`.
 
 If you see a warning containing `[RELAY]` and `could not relay the data plane`,
-read its remedy: open a port on the primary or enable the relay on the search
-server. See
+read its remedy: open a port on the primary, or make sure the search server
+relays your group. See
 [Warnings → The data relay could not be paired](warnings.md#the-data-relay-could-not-be-paired-relay_unavailable).
 
 ## The router refused the automatic port mapping (`upnp_refused`)
@@ -191,7 +192,8 @@ or disconnect the VPN, then check again.
 **The router is behind another NAT (CGNAT).** If its WAN address is private
 (`10.…`, `172.16.…`–`172.31.…`, `192.168.…`, or `100.64.…`–`100.127.…`), no
 mapping or forward made on this router can be reached from the Internet. The
-devices still sync through the search server's data relay — see
+devices can still sync through the search server's data relay, when it relays
+your group — see
 [Warnings → The data relay could not be paired](warnings.md#the-data-relay-could-not-be-paired-relay_unavailable).
 
 ## Direct mode authentication failed
@@ -244,9 +246,10 @@ To fix it:
 
 1. Open **Shares → Connection → Direct mode → Group → Shared password**.
 2. Enter the **same password** that was used to create the key on the server
-   (ideally the password the rest of the group already uses).
+   (the one the rest of the group uses), and check that the share name is the one
+   the key was created for.
 3. Start the sync again. If the warning returns, the server's key was not
-   derived from that password. To get the value to give the operator, use
+   derived from that password and share name. To get the value to give the operator, use
    **Shares → Connection → Direct mode → Group → Show group key…**
    (only shown when a search server is configured): it shows the `bucket=<key>`
    line masked, with a reveal toggle and a Copy button, ready to add to the

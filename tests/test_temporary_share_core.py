@@ -480,6 +480,31 @@ class TestSessionLifecycle:
             )
         assert not list((home / "HSYNC Sessions").glob("HSYNC *"))
 
+    def test_cancelling_inside_a_file_leaves_no_snapshot(self, tmp_path):
+        home = tmp_path / "home"
+        home.mkdir()
+        source = tmp_path / "big.bin"
+        source.write_bytes(b"x" * 4096)
+        from hsync_desktop.temporary_share.session import SessionError, create_file_session
+
+        plan = TemporarySharePlan(
+            role="host",
+            direction="upload-only",
+            password=PASSWORD,
+            selection_mode="files",
+            source_paths=(source,),
+        )
+        with pytest.raises(SessionError, match="cancelled"):
+            create_file_session(
+                plan,
+                creator_cid=CREATOR,
+                creator_fingerprint=FINGERPRINT,
+                home=home,
+                cache_root=tmp_path / "cache",
+                should_cancel=lambda: True,
+            )
+        assert not list((home / "HSYNC Sessions").glob("HSYNC *"))
+
     def test_cleanup_refuses_a_replaced_state_root(self, tmp_path):
         session, home, cache, folder = self._in_place(tmp_path)
         shutil.rmtree(session.state_dir)

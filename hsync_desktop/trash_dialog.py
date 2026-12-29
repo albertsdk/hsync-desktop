@@ -304,6 +304,8 @@ class TrashDialog(QDialog):
             self,
             tr("trash.confirm_empty_title"),
             tr("trash.confirm_empty"),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
             return

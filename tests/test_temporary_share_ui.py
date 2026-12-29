@@ -852,7 +852,7 @@ def _capability_stub(tmp_path, name: str, p2p_options: tuple[str, ...], events_s
     document = {
         "schema_version": 1,
         "app_version": "9.9.9",
-        "protocol_version": {"rest": "api/1", "ws": "ws/1", "p2p": "p2p/2", "rdv": "rdv/1"},
+        "protocol_version": {"rest": "api/1", "ws": "ws/1", "p2p": "p2p/3", "rdv": "rdv/1"},
         "events_schema_version": events_schema,
         "capabilities": [],
         "subcommands": [],
@@ -963,7 +963,7 @@ class TestQuitGuard:
 
         window._temporary_session = self._session(tmp_path)
         window._temporary_state = "running"
-        monkeypatch.setattr(window, "_stop_temporary_engine", lambda: None)
+        monkeypatch.setattr(window, "_stop_temporary_engine", lambda **_k: None)
         monkeypatch.setattr(
             "hsync_desktop.main_window.temporary_share.EndShareDialog.exec",
             lambda self: QDialog.DialogCode.Accepted,

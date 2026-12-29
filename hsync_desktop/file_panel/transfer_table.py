@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import os
 import platform
-import shutil
 import subprocess
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
@@ -68,7 +67,12 @@ from hsync_desktop.file_panel.delegates import ProgressBarDelegate, progress_tex
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
 from hsync_desktop.file_panel.exclusions import rule_label
 from hsync_desktop.file_panel.filter import is_synced_entry
-from hsync_desktop.file_panel.import_ops import target_rel_dir, validate_sources
+from hsync_desktop.file_panel.import_ops import (
+    ImportItem,
+    target_rel_dir,
+    unique_name,
+    validate_sources,
+)
 from hsync_desktop.file_panel.models import (
     _NO_PROGRESS_STATUSES,
     DIR_BOTH,
@@ -105,6 +109,7 @@ from hsync_desktop.file_panel.utils import (
     _classify_file,
     folder_count_text,
 )
+from hsync_desktop.fs_ops import paths_overlap, rename_no_replace
 from hsync_desktop.i18n import tr
 from hsync_desktop.icons import icon as get_icon
 from hsync_desktop.settings.cli_args import get_deletion_policy
@@ -915,6 +920,14 @@ class FileTransferModel(QAbstractTableModel):
         return tr("tip.synced_stale_verified").format(time=stamp)
 
 
+# The path reaches the script as ``argv``: a file name is never parsed as code.
+_OPEN_WITH_SCRIPT = """on run argv
+  set theFile to POSIX file (item 1 of argv)
+  set theApp to choose application with prompt "Open With" as alias
+  tell application (POSIX path of (theApp as text)) to open theFile
+end run"""
+
+
 class FileTransferTable(QTableView):
     """Sortable table showing file transfers with hierarchical folder navigation."""
 
@@ -947,6 +960,8 @@ class FileTransferTable(QTableView):
     # absolute source paths, the destination folder relative to the share root,
     # and the requested action ("copy" or "move").
     files_dropped = Signal(list, str, str)
+    # A confirmed "Copy to" plan (list of ``ImportItem``) for the panel's worker.
+    copy_requested = Signal(list)
     # Files parked in the trash while no run was active (a count): nothing applies
     # the removal until the next cycle, so the window says so instead of letting
     # the rows vanish unexplained.
@@ -2716,7 +2731,7 @@ class FileTransferTable(QTableView):
 
         The source must exist on disk (see ``_entry_materialized``) and a
         folder must not be busy below it: the copy would sweep the engine's
-        ``.part`` staging files and export an incomplete tree. A busy *file*
+        ``.hsync-part`` staging files and export an incomplete tree. A busy *file*
         row stays copyable — the local file it reads is the snapshot asked for.
         """
         if not self._entry_materialized(transfer):
@@ -2911,9 +2926,8 @@ class FileTransferTable(QTableView):
             if system == "Linux":
                 self._open_with_linux(abs_path)
             elif system == "Darwin":
-                script = f'set theFile to POSIX file "{abs_path}"\nset theApp to choose application with prompt "Open With" as alias\ntell application (POSIX path of (theApp as text))\n  open theFile\nend tell'
                 subprocess.Popen(
-                    ["osascript", "-e", script],
+                    ["osascript", "-e", _OPEN_WITH_SCRIPT, abs_path],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
@@ -2960,8 +2974,8 @@ class FileTransferTable(QTableView):
         Guarded like the context menu (``_copy_enabled``): the window File menu
         also lands here, whose enabled state can lag a transfer that only just
         started, so the snapshot is never taken off a missing or incomplete
-        entry. One directory picker and one confirmation cover the whole batch;
-        a failed item never stops the others, and the summary reports the count.
+        entry. One directory picker and one confirmation cover the whole batch.
+        A destination that is, holds or lies inside its source refuses the batch.
         """
         allowed = [transfer for transfer in transfers if self._copy_enabled(transfer)]
         if not allowed:
@@ -2972,13 +2986,17 @@ class FileTransferTable(QTableView):
         )
         if not dest_dir:
             return
+        plan, clashes = self._build_copy_plan(allowed, dest_dir)
+        for item in plan:
+            if paths_overlap(item.src, item.dest):
+                message = tr("ctx.copy_overlap").format(name=os.path.basename(item.dest))
+                QMessageBox.warning(self, tr("ctx.error_title"), message)
+                return
         if not self._copy_confirmation(allowed, dest_dir):
             return
-        plan, clashes = self._build_copy_plan(allowed, dest_dir)
         if clashes and not self._overwrite_confirmation(clashes, dest_dir):
             return
-        copied, failures = self._execute_copy_plan(plan, dest_dir)
-        self._report_copy_result(allowed, copied, failures)
+        self.copy_requested.emit(plan)
 
     def _copy_confirmation(self, allowed: Sequence[FileTransfer], dest_dir: str) -> bool:
         if len(allowed) == 1:
@@ -2998,67 +3016,32 @@ class FileTransferTable(QTableView):
 
     def _build_copy_plan(
         self, allowed: Sequence[FileTransfer], dest_dir: str
-    ) -> tuple[list[tuple[FileTransfer, str, str, bool]], list[str]]:
+    ) -> tuple[list[ImportItem], list[str]]:
         """Resolve every destination first, so the overwrite question is asked once."""
-        plan: list[tuple[FileTransfer, str, str, bool]] = []
+        plan: list[ImportItem] = []
         clashes: list[str] = []
+        claimed: set[str] = set()
         for transfer in allowed:
-            abs_path = self._absolute_path(transfer)
-            item_name = os.path.basename(abs_path.rstrip("/"))
-            dest_path = os.path.join(dest_dir, item_name)
-            exists = os.path.exists(dest_path)
+            abs_path = self._absolute_path(transfer).rstrip("/")
+            dest_path = os.path.join(dest_dir, os.path.basename(abs_path))
+            if dest_path in claimed:
+                dest_path = unique_name(dest_path, claimed)
+            claimed.add(dest_path)
+            exists = os.path.lexists(dest_path)
             if exists:
-                clashes.append(item_name)
-            plan.append((transfer, abs_path, dest_path, exists))
+                clashes.append(os.path.basename(dest_path))
+            plan.append(ImportItem(abs_path, dest_path, move=False, replace=exists))
         return plan, clashes
 
-    @staticmethod
-    def _execute_copy_plan(
-        plan: list[tuple[FileTransfer, str, str, bool]], dest_dir: str
-    ) -> tuple[int, list[str]]:
-        """Copy each planned item; a failure never stops the others."""
-        copied = 0
-        failures: list[str] = []
-        for _transfer, abs_path, dest_path, exists in plan:
-            try:
-                if exists:
-                    if os.path.isdir(dest_path) and not os.path.islink(dest_path):
-                        shutil.rmtree(dest_path)
-                    else:
-                        os.remove(dest_path)
-                if os.path.isdir(abs_path):
-                    shutil.copytree(abs_path, dest_path)
-                else:
-                    shutil.copy2(abs_path, dest_dir)
-            except Exception as exc:
-                failures.append(str(exc))
-            else:
-                copied += 1
-        return copied, failures
-
-    def _report_copy_result(
-        self, allowed: Sequence[FileTransfer], copied: int, failures: list[str]
-    ) -> None:
-        if failures:
-            if len(allowed) == 1:
-                message = tr("ctx.error_copy").format(error=failures[0])
-            else:
-                message = tr("ctx.copy_many_failed", len(failures))
-            QMessageBox.warning(self, tr("ctx.error_title"), message)
-        elif copied > 1:
-            QMessageBox.information(
-                self, tr("ctx.copy_dialog_title"), tr("ctx.copy_many_done", copied)
-            )
-
     def _ctx_rename(self, transfer: FileTransfer) -> None:
-        if not self._mutations_enabled:
-            return
         """Show a rename dialog and rename the file on disk.
 
         No-op while the engine owns the path (see ``_entry_is_busy``): the
         context menu greys the action and the window File menu shares the
         guard, so a rename can never race a transfer on the same path.
         """
+        if not self._mutations_enabled:
+            return
         if self._entry_is_busy(transfer):
             return
         old_name = transfer.filename
@@ -3092,11 +3075,7 @@ class FileTransferTable(QTableView):
             or ".." in new_name
             or "\x00" in new_name
         ):
-            QMessageBox.warning(
-                self,
-                "Invalid Name",
-                "The file name cannot contain path separators or traversal sequences.",
-            )
+            QMessageBox.warning(self, tr("ctx.rename_title"), tr("ctx.rename_invalid"))
             return
         # rstrip trailing slash from abs_path before dirname: for directories
         # dirname would otherwise drop the slash and join the wrong path.
@@ -3114,7 +3093,11 @@ class FileTransferTable(QTableView):
             QMessageBox.warning(self, tr("ctx.rename_title"), tr("ctx.rename_busy_dest"))
             return
         try:
-            os.rename(abs_path, new_abs)
+            rename_no_replace(abs_path_rstripped, new_abs)
+        except FileExistsError:
+            message = tr("ctx.rename_exists").format(name=new_name)
+            QMessageBox.warning(self, tr("ctx.rename_title"), message)
+            return
         except Exception as exc:
             QMessageBox.warning(
                 self, tr("ctx.error_title"), tr("ctx.error_rename").format(error=str(exc))

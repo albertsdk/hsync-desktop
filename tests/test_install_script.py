@@ -9,6 +9,7 @@ this module only covers the Unix script that release downloads.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -104,3 +105,54 @@ def test_missing_tar_prints_hint(tmp_path: Path):
     assert "required command not found: tar" in result.stderr
     assert 'extracts the release archive with "tar"' in result.stderr
     assert "Then re-run:" in result.stderr
+
+
+def _release(tmp_path: Path, *, checksum: str | None) -> dict[str, str]:
+    """A fake ``curl`` serving a one-file release and its ``SHA256SUMS``."""
+    release = tmp_path / "release"
+    payload = tmp_path / "payload" / "hsync-desktop"
+    payload.mkdir(parents=True)
+    (payload / "hsync-desktop").write_text("#!/bin/sh\n")
+    release.mkdir()
+    machine = os.uname().machine
+    system = "macos" if sys.platform == "darwin" else "linux"
+    arch = "arm64" if machine in ("arm64", "aarch64") else "amd64"
+    asset = f"hsync-desktop-1.0.0-{system}-{arch}.tar.gz"
+    subprocess.run(
+        ["tar", "-czf", str(release / asset), "-C", str(payload.parent), payload.name], check=True
+    )
+    if checksum is not None:
+        digest = checksum or hashlib.sha256((release / asset).read_bytes()).hexdigest()
+        (release / "SHA256SUMS").write_text(f"{digest}  {asset}\n")
+    bin_dir = tmp_path / "fake-bin"
+    bin_dir.mkdir()
+    curl = bin_dir / "curl"
+    curl.write_text(f'#!/bin/sh\nexec cp "{release}/$(basename "$2")" "$4"\n')
+    curl.chmod(0o755)
+    return {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(tmp_path)}
+
+
+@pytest.mark.parametrize(("checksum", "installed"), [("", True), ("0" * 64, False), (None, False)])
+def test_the_archive_is_installed_only_when_its_checksum_matches(
+    tmp_path: Path, checksum: str | None, installed: bool
+):
+    env = _release(tmp_path, checksum=checksum)
+
+    result = subprocess.run(
+        [
+            str(INSTALL_SCRIPT),
+            "--version",
+            "v1.0.0",
+            "--install-dir",
+            str(tmp_path / "installation"),
+            "--bin-dir",
+            str(tmp_path / "bin"),
+        ],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert (result.returncode == 0) is installed, result.stderr
+    assert (tmp_path / "installation" / "hsync-desktop").exists() is installed

@@ -172,6 +172,33 @@ def _install_sigint_handler(window: MainWindow) -> None:
     tick.start(200)
 
 
+def _install_shutdown_handlers(app: QApplication, window: MainWindow) -> None:
+    """Stop the engine cleanly on termination signals and at session end.
+
+    Neither has a user to answer a prompt: both take
+    ``MainWindow.shutdown_unattended``. A SIGHUP the parent chose to ignore
+    (``nohup``) stays ignored. Call after ``_install_sigint_handler``, whose
+    timer lets the interpreter run signal handlers promptly.
+    """
+    import signal
+
+    from PySide6.QtCore import QTimer
+
+    app.commitDataRequest.connect(lambda _manager: window.shutdown_unattended())
+
+    def _on_signal(_signum: int, _frame: object) -> None:
+        # Leave the interrupted slot before tearing the window down.
+        QTimer.singleShot(0, window.shutdown_unattended)
+
+    for name in ("SIGTERM", "SIGHUP"):
+        number = getattr(signal, name, None)
+        if number is None:
+            continue
+        if name == "SIGHUP" and signal.getsignal(number) == signal.SIG_IGN:
+            continue
+        signal.signal(number, _on_signal)
+
+
 def _install_dock_reopen(
     app: QApplication,
     window: MainWindow,
@@ -326,6 +353,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Ctrl+C must shut down cleanly rather than interrupt a random slot.
     _install_sigint_handler(window)
+    _install_shutdown_handlers(app, window)
 
     # Connect single instance activation to window
     def activate_window() -> None:

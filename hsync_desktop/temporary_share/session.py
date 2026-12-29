@@ -33,7 +33,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from hsync_common.constants import HSYNCFOLDER_FILENAME, HSYNCKEEP_FILENAME
+from hsync_common.constants import (
+    HSYNCFOLDER_FILENAME,
+    HSYNCKEEP_FILENAME,
+    PARTIAL_DOWNLOAD_SUFFIX,
+)
 from hsync_common.fs import atomic_write_text, read_json_record
 from hsync_common.models.folder import is_folder_id
 from hsync_common.protocol.pairing import SYNC_DIRECTIONS
@@ -41,6 +45,7 @@ from PySide6.QtCore import QObject
 
 from hsync_desktop.engine.async_probe import AsyncCall
 from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
+from hsync_desktop.fs_ops import copy_file
 from hsync_desktop.temporary_share.model import (
     MAX_ENDPOINT_CHARS,
     MAX_ENDPOINTS,
@@ -66,6 +71,7 @@ __all__ = [
     "default_downloads_dir",
     "discover_orphans",
     "has_user_content",
+    "import_staging_dir",
     "measure_share_bytes",
     "remove_created_receive_folder",
     "start_folder_sweep",
@@ -568,6 +574,7 @@ def _copy_snapshot(
     sources: tuple[Path, ...],
     destination: Path,
     progress: Callable[[int, int, Path], bool] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> None:
     total = 0
     for source in sources:
@@ -598,9 +605,13 @@ def _copy_snapshot(
             suffix_index += 1
         used.add(candidate.casefold())
         try:
-            shutil.copy2(source, destination / candidate)
+            copied = copy_file(
+                str(source), str(destination / candidate), should_cancel=should_cancel
+            )
         except OSError as exc:
             raise SessionError(f"could not copy {source.name}: {exc}") from exc
+        if not copied:
+            raise SessionError("cancelled")
 
 
 def create_file_session(
@@ -613,6 +624,7 @@ def create_file_session(
     share_name: str | None = None,
     label: str | None = None,
     progress: Callable[[int, int, Path], bool] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> TemporaryShareSession:
     """Copy the selected files into a removable, app-owned snapshot folder."""
     if not plan.source_paths:
@@ -638,7 +650,7 @@ def create_file_session(
     )
     try:
         update_marker_phase(session, "copying")
-        _copy_snapshot(plan.source_paths, owned_root, progress)
+        _copy_snapshot(plan.source_paths, owned_root, progress, should_cancel)
         update_marker_phase(session, "allocated")
     except BaseException:
         cleanup_session(session)
@@ -927,6 +939,11 @@ def _lock_is_free(state_dir: Path, folder: Path) -> bool:
         os.close(fd)
 
 
+def import_staging_dir(folder: Path, session_id: str) -> Path:
+    """Where drops into a user-owned session folder are staged (never synced)."""
+    return folder / f".hsync-import-{session_id}{PARTIAL_DOWNLOAD_SUFFIX}"
+
+
 def cleanup_session(session: TemporaryShareSession, *, home: Path | None = None) -> None:
     """Remove app-owned roots, state and marker, then a created folder left empty.
 
@@ -953,7 +970,7 @@ def cleanup_session(session: TemporaryShareSession, *, home: Path | None = None)
         if expected and not _root_intact(path, expected.get(key), state=is_state):
             raise UnsafeCleanup(f"refusing to delete a path that changed identity: {path}")
         _remove_tree(path)
-    staging = session.folder / f".hsync-import-{session.session_id}"
+    staging = import_staging_dir(session.folder, session.session_id)
     if staging.exists() and not staging.is_symlink():
         _remove_tree(staging)
     session.marker_path.unlink(missing_ok=True)
@@ -1035,7 +1052,7 @@ def cleanup_orphan(orphan: OrphanedShare, *, home: Path | None = None) -> None:
             unsafe = True
         else:
             _remove_tree(orphan.state_dir)
-    staging = orphan.folder / f".hsync-import-{orphan.session_id}"
+    staging = import_staging_dir(orphan.folder, orphan.session_id)
     if staging.exists() and not staging.is_symlink():
         _remove_tree(staging)
     if unsafe:

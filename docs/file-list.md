@@ -12,6 +12,19 @@ A file or folder whose name some supported device cannot store — the character
 **not synchronised**: it stays on disk and appears in the problems badge so you
 can rename it.
 
+## Copying, dropping and renaming
+
+**Copy to…** and dropping files into the list assemble each item next to its
+destination and move it into place when it is complete. Replacing an existing
+file or folder therefore keeps the old one until the new one is whole: a
+failure or **Cancel** leaves it untouched.
+
+- A folder or file cannot be copied onto itself, into itself or over a folder
+  that contains it.
+- A long copy runs in the background, with a progress overlay and **Cancel**.
+- **Rename** never replaces another file or folder. Changing only the
+  capitalisation of a name is allowed.
+
 ## Moving around
 
 Above the table a path bar shows the folder you are in, one segment per level.
@@ -210,5 +223,5 @@ Two cases are not possible from the menu:
 
 - while a sync is **running** the entry is disabled — stop it first;
 - an entry excluded by **Ignore on this device only** (Shares → Sync) or
-  belonging to the sync engine (`.hsyncignore` itself, an in-progress `.part`)
+  belonging to the sync engine (`.hsyncignore` itself, an in-progress `.hsync-part`)
   cannot be included from here; the tooltip says where it can be changed.

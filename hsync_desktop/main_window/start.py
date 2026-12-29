@@ -27,7 +27,7 @@ from hsync_desktop.config import (
     DEFAULT_GROUP,
     DEFAULT_SYNC_DIRECTION,
 )
-from hsync_desktop.crypto import load_secret
+from hsync_desktop.crypto import load_secret, secret_unreadable
 from hsync_desktop.deletion_risk import (
     REASON_DOWNLOAD_ONLY,
     acknowledge,
@@ -427,6 +427,9 @@ class StartMixin(MainWindowState):
         p2p_key = load_secret("p2p/key", settings=s)
         if p2p_key:
             return True
+        if secret_unreadable("p2p/key", s):
+            QMessageBox.warning(self, tr("notif.error"), tr("notif.secret_unreadable"))
+            return False
 
         return confirm(
             self,

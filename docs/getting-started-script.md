@@ -36,6 +36,10 @@ chmod 700 install.sh
 On macOS, use `shasum -a 256 install.sh` and compare the result with the
 matching line in `SHA256SUMS`.
 
+The installer checks the downloaded archive against the release `SHA256SUMS`
+(it needs `sha256sum` or `shasum`) and installs nothing when the list is missing
+or the checksum differs.
+
 The installer unpacks the app into `~/.local/share/hsync-desktop` and links the
 `hsync-desktop` command into `~/.local/bin`. Run `./install.sh --help` for
 `--version`, `--install-dir`, `--bin-dir` and `--dry-run` options. On Windows,

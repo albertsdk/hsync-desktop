@@ -155,6 +155,9 @@ when the last synchronization ran and whether it worked: see
 The file list is described in [The file list](file-list.md), including how to
 import files by dragging them into it.
 
+Quitting the app, ending your desktop session or terminating the app stops the
+sync engine with it.
+
 ## Sync one folder on demand
 
 To sync a single folder without a full run, right-click it (or use **Sync →

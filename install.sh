@@ -57,6 +57,20 @@ require_command() {
     fi
 }
 
+# Fail unless the archive in DIR matches its entry in the release's SHA256SUMS.
+verify_checksum() {
+    local dir="$1" asset="$2" expected actual
+    expected="$(awk -v f="${asset}" '$2 == f || $2 == "*" f { print $1; exit }' \
+        "${dir}/SHA256SUMS")"
+    [[ -n "${expected}" ]] || fail "SHA256SUMS has no entry for ${asset}"
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual="$(sha256sum "${dir}/${asset}")"
+    else
+        actual="$(shasum -a 256 "${dir}/${asset}")"
+    fi
+    [[ "${actual%% *}" == "${expected}" ]] || fail "checksum mismatch for ${asset}"
+}
+
 # --- Prerequisite guidance --------------------------------------------------
 #
 # The installer never installs packages and never runs sudo: when a required tool
@@ -186,7 +200,7 @@ parse_args() {
 main() {
     parse_args "$@"
 
-    local os arch base_url asset archive workdir
+    local os arch base_url asset
     os="$(detect_os)"
     arch="$(detect_arch)"
 
@@ -212,12 +226,17 @@ main() {
 
     require_command curl
     require_command tar
+    command -v sha256sum >/dev/null 2>&1 || require_command shasum
 
+    # Global: the EXIT trap runs after main has returned.
     workdir="$(mktemp -d)"
     trap 'rm -rf "${workdir}"' EXIT
 
     printf 'Downloading %s...\n' "${asset}"
     curl -fL "${base_url}/${asset}" -o "${workdir}/${asset}"
+    curl -fsSL "${base_url}/SHA256SUMS" -o "${workdir}/SHA256SUMS" ||
+        fail "could not download ${base_url}/SHA256SUMS; nothing was installed"
+    verify_checksum "${workdir}" "${asset}"
 
     mkdir -p "${INSTALL_DIR}" "${BIN_DIR}"
     tar -xzf "${workdir}/${asset}" -C "${INSTALL_DIR}" --strip-components=1

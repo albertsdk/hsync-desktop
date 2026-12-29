@@ -24,7 +24,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from hsync_desktop.engine.secret_env import SECRET_ENV_NAMES
-from hsync_desktop.engine.transport import FD_VALUE_OPTIONS
+from hsync_desktop.engine.transport import EXIT_ON_STDIN_EOF_FLAG, FD_VALUE_OPTIONS
 from hsync_desktop.shell_command import quote_command
 
 REDACTED = "****"
@@ -38,6 +38,8 @@ def _visible_args(args: Sequence[str]) -> tuple[str, ...]:
     for arg in args:
         if skip_value:
             skip_value = False
+            continue
+        if arg == EXIT_ON_STDIN_EOF_FLAG:
             continue
         if arg in FD_VALUE_OPTIONS:
             skip_value = True

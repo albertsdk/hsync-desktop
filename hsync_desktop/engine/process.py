@@ -58,7 +58,7 @@ from hsync_desktop.config import (
     DEFAULT_P2P_RENDEZVOUS_TRUST,
     DEFAULT_SERVER_TRUST,
 )
-from hsync_desktop.crypto import load_secret
+from hsync_desktop.crypto import load_secret, secret_unreadable
 from hsync_desktop.engine.cli import find_hsync_binary
 from hsync_desktop.engine.launch import EngineLaunchProfile
 from hsync_desktop.engine.launch_snapshot import LaunchSnapshot
@@ -70,6 +70,7 @@ from hsync_desktop.engine.secret_env import (
 from hsync_desktop.engine.transport import (
     API_KEY_FD_OPTION,
     EVENTS_JSON_FD_OPTION,
+    EXIT_ON_STDIN_EOF_FLAG,
     P2P_PASSPHRASE_FD_OPTION,
 )
 from hsync_desktop.i18n import tr
@@ -691,14 +692,19 @@ class HsyncEngine(QObject):
         pipe_fds: list[int],
         mode: str,
         settings: QSettings,
-    ) -> None:
+    ) -> bool:
         """Inject the API/p2p secret through an inherited pipe fd (POSIX) or env.
 
         The secret transport is subcommand-specific: the server reads the API key
         and the p2p subcommand the shared password. On POSIX the values travel
         through an inherited pipe fd (never in argv or the environment); Windows cannot
         inherit those fds, so the value goes through the environment instead.
+        Returns False when a configured secret cannot be read: a run never
+        starts without the protection the user set up.
         """
+        key = {"server": "connection/api_key", "p2p": "p2p/key"}.get(mode)
+        if key is not None and secret_unreadable(key, settings):
+            return False
         if mode == "server":
             api_key = load_secret("connection/api_key", settings=settings)
             if api_key:
@@ -716,7 +722,7 @@ class HsyncEngine(QObject):
                 # Keyless P2P: the desktop already confirmed via its own pre-flight
                 # dialog, so acknowledge the posture for the CLI subprocess.
                 pipe_args.append(KEYLESS_P2P_FLAG)
-                return
+                return True
             _forward_secret(
                 p2p_key,
                 env_var=P2P_PASSPHRASE_ENV_VAR,
@@ -725,6 +731,7 @@ class HsyncEngine(QObject):
                 pipe_args=pipe_args,
                 pipe_fds=pipe_fds,
             )
+        return True
 
     def start(self, args: list[str], *, profile: EngineLaunchProfile | None = None) -> bool:
         """Start the hsync-client with the given CLI arguments.
@@ -777,7 +784,11 @@ class HsyncEngine(QObject):
             env.remove(P2P_KEY_ENV_VAR)
             env.remove(P2P_PASSPHRASE_ENV_VAR)
             # See ``_inject_secrets``.
-            self._inject_secrets(env, pipe_args, pipe_fds, mode, s)
+            if not self._inject_secrets(env, pipe_args, pipe_fds, mode, s):
+                proc.deleteLater()
+                self.error_occurred.emit(tr("notif.secret_unreadable"), "start", "", "")
+                self._set_status("error")
+                return False
         else:
             # Temporary sharing: no QSettings read at all. Inherited HSYNC_*
             # variables are sanitized so an exported value cannot alter the
@@ -817,6 +828,8 @@ class HsyncEngine(QObject):
             events_read_fd, events_write_fd = os.pipe()
             os.set_inheritable(events_write_fd, True)
             pipe_args.extend([EVENTS_JSON_FD_OPTION, str(events_write_fd)])
+
+        pipe_args.append(EXIT_ON_STDIN_EOF_FLAG)
 
         # Build final args with the transport flags at the end.
         args = [*args, *pipe_args]
@@ -997,13 +1010,11 @@ class HsyncEngine(QObject):
         self._send_command({"cmd": "PREVIEW"})
 
     def allow_empty_folder_deletion(self) -> None:
-        """Confirm, once, the deletion of a folder that emptied itself.
+        """Confirm, once, a batch of deletions the guard holds (ADR-0015).
 
-        The client refuses to propagate an offline removal when every tracked
-        file vanished (an unmounted drive looks identical, ADR-0015) and cannot
-        be unlocked by thresholds. This command supplies the one fact the disk
-        cannot — the operator's intent — for the next pass only, so a second
-        incident asks again.
+        A large batch, or a folder that lost every file (an unmounted drive looks
+        identical), is not sent to the other devices until the operator states it
+        was intended. The confirmation covers one batch: the next one asks again.
         """
         self._send_command({"cmd": "ALLOW_EMPTY_FOLDER_DELETION"})
 

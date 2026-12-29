@@ -136,9 +136,11 @@ names the fix: align the clocks, or give the serving device an SNTP source. See
 Only with a search server. Two devices that no port map can reach directly
 (strict NAT / CGNAT — mobile data, hotspots) still try to sync *through* the
 search server. When it cannot pair that relay, the run goes on and the warning's
-remedy says what to do: a public endpoint on the **primary** device (UPnP) or
-the node's data relay enabled (it is **on by default**; check that the operator
-did not start it with `--no-relay` or `HSYNC_RENDEZVOUS_RELAY=0`). See
+remedy says what to do: a public endpoint on the **primary** device (UPnP), or a
+search server that relays your group. It relays groups protected by a shared
+password; without one, only if its operator started it with
+`--relay-open-buckets`. `--no-relay` or `HSYNC_RENDEZVOUS_RELAY=0` switch the
+relay off altogether. See
 [Troubleshooting → Devices stay on "Connecting…"](troubleshooting.md#devices-stay-on-connecting-or-flip-to-disconnected-though-the-search-server-is-fine).
 
 ### The router refused the automatic port mapping (`upnp_refused`)
@@ -157,7 +159,8 @@ in the problems badge and never raise a desktop notification, even if they
 happen on every start:
 
 - **No UPnP gateway** (a phone hotspot, a guest network, a router with UPnP
-  switched off): the devices still sync through the search server's data relay.
+  switched off): the devices can still sync through the search server's data
+  relay, when it relays your group (see above).
   If devices on other networks cannot reach this one, forward the port by hand
   on the router.
 - **Reached through the relay**: two devices behind strict NAT could be
@@ -186,18 +189,18 @@ what to do:
   dismissed warnings** brings it back from the next sync. Either way the plan is listed and
   its deletions are confirmed before they are applied. See
   [Choose what happens to deleted files](choose-deletion-policy.md).
-- **Deletions skipped (deletion protection)** — a cycle wanted to delete more
-  local files than **Stop after this many deletions** or **Max deletions percent**
+- **Deletions skipped (deletion protection)** — a batch of incoming deletions is
+  larger than **Stop after this many deletions** or **Max deletions percent**
   allow (both in **Shares → Deleted files → Deletion protection**; 0 disables a
   rule). Those deletions were skipped and the sync kept running; a later cycle
   retries them. If the removal is expected, raise the limits there; otherwise
   check the primary device or the source first.
-- **Deletion protection stopped this cycle** — this device's own folder emptied
-  itself: it still tracks files but the disk holds none, which is what an
-  unmounted drive looks like. The cycle stopped before changing anything and
-  nothing was sent to the other devices. Reconnect the drive; if you did remove
-  everything on purpose, confirm it from the ⚠ problems badge (*Delete the files
-  on the other devices…*) — the limits above do **not** unlock this case.
+- **Deletion protection is holding deletions** — a large batch of files
+  disappeared from this device's folder and was not sent to the other devices;
+  uploads and downloads go on. If the folder lost *every* file (which is what an
+  unmounted drive looks like), the whole cycle stops instead. Reconnect the drive
+  or restore the files; if you removed them on purpose, confirm from the ⚠
+  problems badge (*Delete the files on the other devices…*).
 - **The sync folder has no `.hsyncfolder` marker** — a folder that still has sync
   history lost its hidden marker file, so the app stops synchronising it rather
   than writing the marker into what may be an empty mount point (which would be

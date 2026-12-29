@@ -8,7 +8,6 @@ from __future__ import annotations
 import contextlib
 import html
 import os
-import shutil
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -141,6 +140,8 @@ class FilePanel(QWidget):
         self._import_thread: QThread | None = None
         self._import_worker: ImportWorker | None = None
         self._importing: bool = False
+        # The running batch is a "Copy to" rather than an import.
+        self._copying_out = False
         # Temporary share: force copy, reject symlinks/special entries. Never
         # persisted; the window sets it for the life of the session.
         self._temporary_drop: bool = False
@@ -310,6 +311,7 @@ class FilePanel(QWidget):
         self._btn_up.clicked.connect(self._table.navigate_up)
         self._table.path_changed.connect(self._update_nav_buttons)
         self._table.files_dropped.connect(self._on_files_dropped)
+        self._table.copy_requested.connect(self._on_copy_requested)
         self._loading_overlay.cancel_requested.connect(self._cancel_import)
         self._btn_search.toggled.connect(self._on_search_toggled)
         self._btn_pending.toggled.connect(self._table.set_pending_scope)
@@ -849,8 +851,12 @@ class FilePanel(QWidget):
         destinations = [destination_for(self._current_directory, target_rel, s) for s in sources]
         allow_apply_all = sum(1 for d in destinations if os.path.exists(d)) > 1
         plan: list[ImportItem] = []
+        claimed: set[str] = set()
         bulk: str | None = None
-        for src, dest in zip(sources, destinations, strict=True):
+        for src, target in zip(sources, destinations, strict=True):
+            # Two dropped items of one name never share a destination.
+            dest = unique_name(target, claimed) if target in claimed else target
+            claimed.add(dest)
             if not os.path.exists(dest):
                 plan.append(ImportItem(src, dest, move))
                 continue
@@ -860,15 +866,11 @@ class FilePanel(QWidget):
                 if apply_all:
                     bulk = choice
             if choice == "replace":
-                if self._temporary_drop:
-                    # Stage first: the old tree stays until the new one is
-                    # complete, so a failed temporary import cannot destroy it.
-                    plan.append(ImportItem(src, dest, move, replace=True))
-                else:
-                    self._remove_path(dest)
-                    plan.append(ImportItem(src, dest, move))
+                plan.append(ImportItem(src, dest, move, replace=True))
             elif choice == "keepboth":
-                plan.append(ImportItem(src, unique_name(dest), move))
+                free = unique_name(dest, claimed)
+                claimed.add(free)
+                plan.append(ImportItem(src, free, move))
             # "skip": keep the existing file and drop the incoming one.
         return plan
 
@@ -894,16 +896,21 @@ class FilePanel(QWidget):
             return "keepboth", apply_all
         return "skip", apply_all
 
-    @staticmethod
-    def _remove_path(path: str) -> None:
-        """Remove a path to make room for a replacement (file or directory)."""
-        if os.path.isdir(path) and not os.path.islink(path):
-            shutil.rmtree(path)
-        else:
-            os.remove(path)
+    @Slot(list)
+    def _on_copy_requested(self, items: list[ImportItem]) -> None:
+        """Run the table's "Copy to" plan on the import worker."""
+        if self._importing:
+            QMessageBox.warning(self, tr("ctx.error_title"), tr("ctx.copy_busy"))
+            return
+        self._start_import(items, copy_to=True)
 
-    def _start_import(self, items: list[ImportItem]) -> None:
-        """Run the copy/move plan in its own thread (drops paused meanwhile)."""
+    def _start_import(self, items: list[ImportItem], *, copy_to: bool = False) -> None:
+        """Run the copy/move plan in its own thread (drops paused meanwhile).
+
+        ``copy_to`` items leave the share: they are staged next to their
+        destination and reported as a copy.
+        """
+        self._copying_out = copy_to
         self._importing = True
         self._table.set_drop_enabled(False)
         # Seeded before the thread starts, so the busy indicator appears with the
@@ -918,7 +925,8 @@ class FilePanel(QWidget):
         self._loading_overlay.reset_cancel()
         self._sync_loading_overlay()
         self._import_thread = QThread()
-        self._import_worker = ImportWorker(items, staging_dir=self._temporary_staging_dir)
+        staging_dir = None if copy_to else self._temporary_staging_dir
+        self._import_worker = ImportWorker(items, staging_dir=staging_dir)
         self._import_worker.moveToThread(self._import_thread)
         self._import_thread.started.connect(self._import_worker.run)
         self._import_worker.progress.connect(
@@ -961,7 +969,9 @@ class FilePanel(QWidget):
                 restore_view=(self._table.current_path, None),
                 keep_planned=True,
             )
-        if cancelled:
+        if self._copying_out:
+            self._report_copy(total, imported, failed, errors, cancelled)
+        elif cancelled:
             self.import_finished.emit(
                 tr("dnd.import_cancelled", total).format(done=imported), "warning"
             )
@@ -974,6 +984,23 @@ class FilePanel(QWidget):
             self.import_finished.emit(tr("dnd.import_failed").format(error=detail), "warning")
         else:
             self.import_finished.emit(tr("dnd.imported", imported), "success")
+
+    def _report_copy(
+        self, total: int, copied: int, failed: int, errors: list, cancelled: bool
+    ) -> None:
+        if cancelled:
+            message = tr("ctx.copy_cancelled").format(done=copied, total=total)
+            self.import_finished.emit(message, "warning")
+        elif failed:
+            if total == 1:
+                message = tr("ctx.error_copy").format(error=errors[0])
+            else:
+                message = tr("ctx.copy_many_failed", failed)
+            QMessageBox.warning(self, tr("ctx.error_title"), message)
+        elif copied > 1:
+            QMessageBox.information(
+                self, tr("ctx.copy_dialog_title"), tr("ctx.copy_many_done", copied)
+            )
 
     def _stop_import(self) -> None:
         """Cancel and join a running import (panel teardown)."""

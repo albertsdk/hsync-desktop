@@ -24,8 +24,9 @@ selected mode's settings.
 - **Your own devices on different networks** → **Direct mode plus a search
   server**. The search server helps the devices find each other and never
   stores your files; when they cannot connect directly, it can relay their
-  encrypted data without being able to read it. If it is protected, it also checks the group's
-  shared password — see
+  encrypted data without being able to read it (for groups with a shared
+  password, or for any group if its operator allows it). A protected search
+  server also checks the group's shared password — see
   [Secrets → The search server uses the same password](secrets.md#the-search-server-uses-the-same-password).
   On a network that filters UDP, set **Connection to the search server** to
   **Compatible only (TCP)** (**Shares → Connection → Direct mode → Finding

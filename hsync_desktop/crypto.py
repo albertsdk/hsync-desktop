@@ -91,6 +91,12 @@ def load_secret(key: str, default: str = "", settings: SettingsLike | None = Non
     return resolve_secret(str(store.value(key, "", str)), default)
 
 
+def secret_unreadable(key: str, settings: SettingsLike) -> bool:
+    """True when the settings name a secret under *key* that cannot be read."""
+    stored = str(settings.value(key, "", str))
+    return bool(stored) and not resolve_secret(stored)
+
+
 def store_secret(key: str, value: str, settings: SettingsLike, *, account: str) -> None:
     """Persist *value* in *account*'s credential-store entry, referenced from *key*.
 

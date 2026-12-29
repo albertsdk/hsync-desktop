@@ -21,8 +21,9 @@ they never appear in logs or process listings.
   credential store service (such as GNOME Keyring or KWallet), then save again.
   Other settings save normally.
 - A saved value that cannot be read back (a damaged entry, an unavailable store
-  or a hand-edited settings file) opens as an empty field: enter the secret
-  again.
+  or a hand-edited settings file) opens as an empty field, and the sync does not
+  start: unlock the store or enter the secret again. It never runs without the
+  password or key you configured.
 - Handed to the sync engine directly: it never appears on the command line, in
   the log or in **Help → Engine command…**.
 - Replaceable at any time: reopen the dialog and enter a new value. It applies
@@ -32,9 +33,9 @@ they never appear in logs or process listings.
 
 ## Direct mode: the shared password
 
-The shared password is what authorises changes in a group. The same password on
-every device yields the same group key, so **every device in the group must use
-the exact same string**.
+The shared password is what authorises changes in a group. The group key comes
+from the password and the share name, so **every device in the group must use
+the exact same password and share name**.
 
 - A **shared password** must be at least **12 characters**; 16 or more is
   safer.
@@ -60,17 +61,17 @@ There is **no separate token to type**: the app derives the key from the
 **Shared password** in **Shares → Connection** (Direct mode). It only has to
 match the key the operator configured on the server:
 
-- The password must be the **same one used when the server's key was created**
-  (ideally the same as the rest of the group).
+- The password and the share name must be the **same ones used when the server's
+  key was created** (the ones the rest of the group uses).
 - To get the value to give the operator, use **Shares → Connection → Direct
   mode → Group → Show group key…** (shown only when a search server
   is configured). The `bucket=<key>` line stays **masked** until you reveal it
   with the eye icon, and the Copy button puts it on the clipboard.
-- Changing the **Shared password** later derives a different key, so the
-  server's key no longer matches: the app warns you under the password field
-  and asks before applying, offering to show the new line.
+- Changing the **Shared password** or the **share name** derives a different key,
+  so the server needs the new line. For a password change the app warns you under
+  the field and asks before applying, offering to show the new line.
 - The operator should create the key from the shared password with
-  `hsync derive-group-key` — see the
+  `hsync derive-group-key --bucket NAME` — see the
   [client's cross-network guide](https://github.com/albertsdk/hsync-client/blob/main/docs/p2p-rendezvous.md).
 - A key the operator generated at random (for example with
   `openssl rand -hex 32`) cannot match any password. Ask the operator to set up

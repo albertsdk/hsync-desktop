@@ -3,7 +3,7 @@
 
 """Registry of the transport channels the desktop opens for the client.
 
-Secrets and status events travel over the app's own file descriptors (POSIX) or,
+Secrets, status events and the app's own lifetime travel over the app's own file descriptors (POSIX) or,
 for secrets only, the child environment (Windows). Each option below takes one
 value: a descriptor of the desktop's process, meaningless outside the app — the
 client declares them ``hidden``. Keeping the names in one module prevents the
@@ -19,5 +19,7 @@ from __future__ import annotations
 API_KEY_FD_OPTION = "--api-key-fd"
 P2P_PASSPHRASE_FD_OPTION = "--p2p-passphrase-fd"
 EVENTS_JSON_FD_OPTION = "--events-json-fd"
+# Stop when the standard-input pipe closes: the client never outlives the app.
+EXIT_ON_STDIN_EOF_FLAG = "--exit-on-stdin-eof"
 
 FD_VALUE_OPTIONS = frozenset((API_KEY_FD_OPTION, P2P_PASSPHRASE_FD_OPTION, EVENTS_JSON_FD_OPTION))

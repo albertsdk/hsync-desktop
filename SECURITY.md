@@ -4,10 +4,10 @@
 
 Security fixes are applied to the latest released version on the `main` branch.
 
-| Version | Supported |
-|---------|-----------|
-| 1.0.x   | ✅        |
-| < 1.0   | ❌        |
+| Version        | Supported |
+|----------------|-----------|
+| Latest release | ✅        |
+| Older releases | ❌        |
 
 ## Reporting a Vulnerability
 
@@ -28,8 +28,9 @@ informed of remediation progress.
 `hsync-desktop` is a GUI front-end that drives the HSYNC sync engine. It shares
 the client's security model:
 
-- **Credentials** — the API key and connection settings entered in the UI are
-  stored locally; treat the configuration directory as sensitive.
+- **Credentials** — the API key and the passwords are kept in the operating
+  system's credential store, never on the command line; the settings file holds
+  only a reference. See [Secrets](docs/secrets.md).
 - **Transport security** — HTTPS/WSS supported, including trusting a self-signed
   server certificate via a CA file. Disabling verification is intended for
   testing only.
@@ -38,5 +39,5 @@ the client's security model:
 
 ## Hardening Recommendations
 
-- Lock down the OS user account; the app stores connection secrets locally.
+- Lock down the OS user account: it can read the credential store.
 - Prefer verified HTTPS endpoints over disabling certificate checks.

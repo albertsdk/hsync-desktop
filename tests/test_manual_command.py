@@ -5,9 +5,6 @@
 
 from __future__ import annotations
 
-import pytest
-
-import hsync_desktop.engine.manual_command as manual_module
 from hsync_desktop.engine.manual_command import ENV_FILE_NAME, build_manual_command
 from hsync_desktop.engine.process import KEYLESS_P2P_FLAG
 
@@ -24,15 +21,6 @@ class _Settings:
 
 SERVER_ARGS = ["server", "-b", "shared", "-p", "/data/shared"]
 P2P_ARGS = ["p2p", "-b", "shared", "-p", "/data/shared"]
-LONG_SECRET = "0123456789abcdef0123456789abcdef01234567"
-
-
-@pytest.fixture(autouse=True)
-def stored_secret(monkeypatch):
-    """Resolve the credential without touching the OS keyring."""
-    holder = {"value": ""}
-    monkeypatch.setattr(manual_module, "load_secret", lambda *args, **kwargs: holder["value"])
-    return holder
 
 
 class TestBuildManualCommand:
@@ -57,28 +45,19 @@ class TestBuildManualCommand:
         assert manual.secret_var == "HSYNC_API_KEY"
         assert not manual.keyless
 
-    def test_p2p_uses_the_shared_password_placeholder(self, stored_secret):
-        stored_secret["value"] = "correct horse battery staple"
-
+    def test_p2p_uses_the_shared_password_placeholder(self):
         manual = build_manual_command(
             P2P_ARGS,
-            _Settings({"p2p/enabled": True}),
+            _Settings({"p2p/enabled": True, "p2p/key": "keyring::p2p/key"}),
             windows=False,
         )
 
         assert 'HSYNC_P2P_PASSPHRASE="YOUR_SHARED_PASSWORD"' in manual.env_file
         assert "HSYNC_P2P_KEY=" not in manual.env_file
         assert manual.secret_var == "HSYNC_P2P_PASSPHRASE"
+        assert not manual.keyless
 
-    def test_a_long_secret_is_still_a_shared_password(self, stored_secret):
-        stored_secret["value"] = LONG_SECRET
-
-        manual = build_manual_command(P2P_ARGS, _Settings({"p2p/enabled": True}), windows=False)
-
-        assert manual.secret_var == "HSYNC_P2P_PASSPHRASE"
-        assert "HSYNC_P2P_KEY=" not in manual.env_file
-
-    def test_an_unreadable_secret_is_keyless(self):
+    def test_without_a_stored_password_the_command_is_keyless(self):
         manual = build_manual_command(
             P2P_ARGS,
             _Settings({"p2p/enabled": True}),

@@ -25,6 +25,9 @@ from hsync_desktop.widgets.dialogs import confirm
 
 
 class LifecycleMixin(MainWindowState):
+    # An unattended shutdown is under way (signals can repeat).
+    _shutting_down: bool = False
+
     def eventFilter(self, obj, event) -> bool:  # type: ignore[no-untyped-def]
         """Event filter for the clickable status-bar labels."""
         from PySide6.QtCore import QEvent
@@ -188,6 +191,14 @@ class LifecycleMixin(MainWindowState):
             icon_name=QMessageBox.Icon.Question,
         ):
             return
+        self._shutdown()
+
+    def shutdown_unattended(self) -> None:
+        """Stop and quit with nobody to ask: SIGTERM, SIGHUP or session end."""
+        if self._shutting_down:
+            return
+        self._shutting_down = True
+        self._temporary_prepare_quit(interactive=False)
         self._shutdown()
 
     def _shutdown(self) -> None:

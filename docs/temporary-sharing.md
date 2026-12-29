@@ -140,7 +140,12 @@ ending and confirms when it has ended. The app then removes only:
 - the receive/Exchange folder the app created, when nothing was received into
   it.
 
-**A folder you chose is never deleted by End.** Quit follows the same rule. If
+Copying the selected files and removing a session run in the background; the
+copy can be cancelled, which leaves nothing behind.
+
+**A folder you chose is never deleted by End.** Quit follows the same rule, and
+so do the end of your desktop session and a termination signal, which end the
+share without asking. If
 the client exits unexpectedly, the banner offers **Start** to restart the same
 session or **End**; an authentication or trust failure offers only End.
 

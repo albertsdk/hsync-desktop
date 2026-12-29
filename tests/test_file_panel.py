@@ -2315,7 +2315,7 @@ class TestContextMenuGating:
         def _boom(*_a, **_k):
             raise OSError("boom")
 
-        monkeypatch.setattr("hsync_desktop.file_panel.transfer_table.os.rename", _boom)
+        monkeypatch.setattr("hsync_desktop.file_panel.transfer_table.rename_no_replace", _boom)
 
         table._apply_rename(transfer, "c.bin")
 
@@ -2686,7 +2686,7 @@ class TestEntryFiltering:
             (".hsyncignore", False),
             (".DS_Store", False),
             ("Thumbs.db", False),
-            ("a.bin.part", False),
+            ("a.bin.hsync-part", False),
         ):
             assert not is_synced_entry(matcher, str(tmp_path / name), is_dir=is_dir), name
 
@@ -4714,15 +4714,15 @@ class TestMultiSelection:
         table = self._table(qtbot, "a.bin", "b.bin", base=str(base))
         monkeypatch.setattr(tt.QFileDialog, "getExistingDirectory", lambda *a, **k: str(dest))
         monkeypatch.setattr(tt, "_confirm_dialog", lambda *a, **k: True)
-        shown: list[str] = []
-        monkeypatch.setattr(tt.QMessageBox, "information", lambda *a, **k: shown.append("info"))
+        plans: list[list] = []
+        table.copy_requested.connect(plans.append)
 
         self._select(table, 0, 1)
         table._copy_to_many(table.selected_transfers())
 
-        assert (dest / "a.bin").read_bytes() == b"a"
-        assert (dest / "b.bin").read_bytes() == b"b"
-        assert shown == ["info"]
+        assert [[(item.src, item.dest, item.replace) for item in plan] for plan in plans] == [
+            [(str(base / name), str(dest / name), False) for name in ("a.bin", "b.bin")]
+        ]
 
 
 class TestUnknownTransferTotal:

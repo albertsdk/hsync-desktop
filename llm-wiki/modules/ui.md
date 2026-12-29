@@ -322,7 +322,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 - **Destructive acts are gated per row** (`_entry_is_busy`: planned/in-flight/queued/
   deleted rows, a folder if any descendant is busy via `_subtree_is_busy` — a folder's
   aggregate can look resting while a child transfers). `Copy to…` needs a materialized
-  source and a folder not busy below it (it would sweep `.part` files). `_apply_rename`
+  source and a folder not busy below it (it would sweep `.hsync-part` files). `_apply_rename`
   re-checks the *typed destination* against the row map (`_rename_collides_with_engine`)
   and keeps the parent prefix / trailing `/`. Read-only actions stay available.
 - Multi-selection: the selection is the source of truth for the menu; right-click outside it
@@ -342,7 +342,7 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 
 - **The panel lists exactly what the engine synchronises**:
   `hsync_desktop/file_panel/filter.py::is_synced_entry` over `hsync_common.ignore.IgnoreMatcher`
-  (`.hsyncignore`, defaults, internal names, `*.part`) + the UI-internal `.hsynckeep`
+  (`.hsyncignore`, defaults, internal names, `*.hsync-part`) + the UI-internal `.hsynckeep`
   exclusion; per-device extra patterns come from the one reader
   `hsync_desktop/settings/ignore_rules.py::extra_ignore_patterns` that `build_hsync_args` also
   uses, so the list never shows a file as synchronisable that the engine drops.
@@ -462,8 +462,15 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   `LoadingOverlay` (visibility derived from `_importing`/`_overlay_scan_active`, import wins);
   the bar is determinate only when `count_tree` finished within `COUNT_BUDGET_S`, else
   indeterminate with counters; a move stays indeterminate. Drops are refused while importing;
-  cancel stops at an item/file boundary and reports `dnd.import_cancelled`. Temporary
+  cancel stops within a file and reports `dnd.import_cancelled`. Temporary
   shares switch drop to copy-only with symlink/special rejection (`FilePanel.set_temporary_drop`).
+- **Copies never destroy what they replace** (`hsync_desktop/fs_ops.py`): overlapping source
+  and destination are refused (`paths_overlap`); content is assembled in a
+  `.hsync-staging-*.hsync-part` directory beside the destination (or in the temporary session's
+  staging directory) and published by rename (`publish`), the replaced tree waiting aside as
+  `.hsync-old-*.hsync-part`. The engine ignores the `.hsync-part` suffix. "Copy to" runs on the same
+  `ImportWorker` (`FileTransferTable.copy_requested` → `FilePanel._on_copy_requested`);
+  rename goes through `rename_no_replace`.
 - **Breadcrumb**: `FilePanel._breadcrumb_segments` is the single segment source for both the
   HTML and the click hit-test (`QLabel` has no hit test; the label must stay left-aligned and
   frameless). The current segment re-scans instead of navigating; `FilePanel.clear`

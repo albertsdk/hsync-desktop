@@ -243,6 +243,7 @@ class ShareEditor(QWidget):
         # The secrets as last accepted (valid, and not declined in a security
         # question): what the area writers store, whatever the field shows.
         self._api_key_accepted = ""
+        self._server_trust_accepted = TrustPolicy.auto.value
         self._p2p_key_accepted = ""
         # Set while the editor is closing: the close-time flush stores the
         # pending values, but a share check started then would only be cancelled.
@@ -251,9 +252,6 @@ class ShareEditor(QWidget):
         # close revisits every ``EDITING`` field and must not ask again.
         self._insecure_api_key_declined = ""
         self._rdv_key_declined = ""
-        # Derived discovery-server key the dialog opened with, for the inline
-        # warning and the apply-time reminder when the password changes.
-        self._group_key_loaded = ""
         # Set once the user was shown the changed-password reminder in this
         # session (via "Show group key…"), so a later save does not re-ask.
         self._rdv_key_reminder_ack = False
@@ -1253,25 +1251,18 @@ class ShareEditor(QWidget):
         secret = self.p2p_key.text().strip()
         if not secret:
             return
-        group_key = resolve_group_key(secret)
-        GroupKeyDialog(group_key, self.bucket.text().strip(), self).exec()
-
-    def _group_key_from_field(self) -> str:
-        """The derived key the current Shared-password field value would yield."""
-        secret = self.p2p_key.text().strip()
-        if not secret:
-            return ""
-        return resolve_group_key(secret)
+        bucket = self.bucket.text().strip()
+        GroupKeyDialog(resolve_group_key(secret, bucket), bucket, self).exec()
 
     def _rdv_key_mismatch(self) -> bool:
-        """True while a discovery server is set and the Shared password no
-        longer derives the key it was provisioned with."""
+        """True while a discovery server is set and the Shared password differs
+        from the stored one, whose key the server was provisioned with."""
         if not self.mode_direct.isChecked():
             return False
         if not str(self.p2p_rendezvous.text()).strip():
             return False
-        current = self._group_key_from_field()
-        return bool(current) and current != self._group_key_loaded
+        secret = self.p2p_key.text().strip()
+        return bool(secret) and secret != self._p2p_key_loaded
 
     def _refresh_rdv_key_warning(self) -> None:
         """Show the changed-password warning row exactly while the derived key
@@ -1876,7 +1867,6 @@ class ShareEditor(QWidget):
             return
         self._store_secret(s, "p2p/key", secret)
         self._p2p_key_loaded = secret
-        self._group_key_loaded = resolve_group_key(secret) if secret else ""
 
     def _persist_connection(self, s: SettingsLike) -> None:
         """Write the local folder, the share name and the server connection."""
@@ -1945,7 +1935,11 @@ class ShareEditor(QWidget):
     def _api_key_insecure(self) -> bool:
         """True while the shown server settings would expose an API key."""
         url = self.server_url.text().strip().lower()
-        return url.startswith("http://") or self.insecure.isChecked()
+        return (
+            url.startswith("http://")
+            or self.insecure.isChecked()
+            or self.server_trust.currentData() == TrustPolicy.none.value
+        )
 
     def _commit_api_key(self) -> None:
         """Store the API key, asking first when it would travel in the clear.
@@ -1979,6 +1973,19 @@ class ShareEditor(QWidget):
         ):
             self.insecure.setChecked(False)
             return
+        self._commit_connection()
+
+    def _commit_server_trust(self) -> None:
+        """Store the identity policy, asking first when "none" exposes a stored key."""
+        if (
+            self.server_trust.currentData() == TrustPolicy.none.value
+            and self._api_key_accepted.strip()
+            and not self._confirm_insecure_api_key()
+        ):
+            previous = self.server_trust.findData(self._server_trust_accepted)
+            self.server_trust.setCurrentIndex(previous)
+            return
+        self._server_trust_accepted = self.server_trust.currentData()
         self._commit_connection()
 
     def _commit_p2p_key(self) -> None:
@@ -2236,11 +2243,8 @@ class ShareEditor(QWidget):
                 current=self.api_key.text,
                 normalize=format_text,
             ),
-            FieldSpec(
-                (self.server_trust, self.http_timeout),
-                "connection",
-                self._commit_connection,
-            ),
+            FieldSpec((self.server_trust,), "connection", self._commit_server_trust),
+            FieldSpec((self.http_timeout,), "connection", self._commit_connection),
             FieldSpec((self.insecure,), "connection", self._commit_insecure),
             FieldSpec(
                 (self.ca_cert,),
@@ -2446,6 +2450,7 @@ class ShareEditor(QWidget):
         self.api_key.setText(load_secret("connection/api_key", settings=s))
         self._api_key_loaded = self._api_key_accepted = self.api_key.text()
         load_bindings(self._bindings["connection"], s)
+        self._server_trust_accepted = self.server_trust.currentData()
 
     def _load_sync(self, s: SettingsLike) -> None:
         """Restore the Sync tab fields (the share name is a connection field)."""
@@ -2480,11 +2485,6 @@ class ShareEditor(QWidget):
         load_bindings(self._bindings["p2p"], s)
         self.p2p_key.setText(load_secret("p2p/key", DEFAULT_P2P_KEY, settings=s))
         self._p2p_key_loaded = self._p2p_key_accepted = self.p2p_key.text().strip()
-        # Snapshot of the derived discovery-server key: the inline warning and
-        # the apply-time reminder compare the current field against it.
-        self._group_key_loaded = (
-            resolve_group_key(self._p2p_key_loaded) if self._p2p_key_loaded else ""
-        )
         self._refresh_clock_group()
         self._refresh_ntp_restart_note()
 

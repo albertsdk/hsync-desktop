@@ -42,8 +42,9 @@ date until the new primary has compared the group. See
 An optional helper (an **HSYNC Rendezvous**) that lets devices on different
 networks find each other. It never stores your files. When two devices cannot
 connect directly, it can relay their data: the data stays encrypted between the
-devices, so the server cannot read it. Without a search server, the app finds
-devices on the local network.
+devices, so the server cannot read it. It relays groups protected by a shared
+password, and open ones only if its operator allows it. Without a search server,
+the app finds devices on the local network.
 
 A protected search server only lets in devices that know the group's key: the
 **Shared password** in **Shares → Connection** (Direct mode). See

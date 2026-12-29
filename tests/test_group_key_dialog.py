@@ -12,6 +12,7 @@ line for the server's key file.
 from __future__ import annotations
 
 import pytest
+from hsync_common.protocol.rdv_tokens import derive_group_key
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QLineEdit
 
@@ -112,13 +113,10 @@ class _FakeMessageBox:
 
 
 class TestResolveGroupKey:
-    def test_a_shared_password_is_derived(self):
-        key = resolve_group_key("a-shared-password-1234")
-        assert len(key) == 64
-
-    def test_a_long_secret_is_derived_too(self):
-        secret = "0123456789abcdef0123456789abcdef"
-        assert resolve_group_key(secret) != secret
+    def test_the_key_belongs_to_the_password_and_the_share(self):
+        key = resolve_group_key("a-shared-password-1234", "photos")
+        assert key == derive_group_key("a-shared-password-1234", "photos")
+        assert key != resolve_group_key("a-shared-password-1234", "music")
 
 
 class TestGroupKeyDialog:
@@ -227,6 +225,13 @@ class TestPasswordChangeRendezvousReminder:
         assert not dlg._lbl_p2p_key_rdv_warning.isHidden()
         dlg.p2p_key.setText("shared-password-1234")  # back to the loaded value
         assert dlg._lbl_p2p_key_rdv_warning.isHidden()
+
+    def test_typing_a_password_derives_no_key(self, seeded_dialog, monkeypatch):
+        """The derivation is slow on purpose: a keystroke must not run it."""
+        monkeypatch.setattr(
+            dialog_mod, "resolve_group_key", lambda *_args: pytest.fail("derived while typing")
+        )
+        seeded_dialog.p2p_key.setText("a-different-password-5678")
 
     def test_no_warning_without_a_discovery_server(self, dialog):
         dialog.p2p_key.setText("a-different-password-5678")

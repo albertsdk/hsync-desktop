@@ -211,18 +211,20 @@ class P2PKeyDialog(_SecretDialog):
         box.exec()
         if box.clickedButton() is show_btn:
             bucket = str(s.value("sync/bucket", "", str)).strip()
-            GroupKeyDialog(resolve_group_key(p2p_key), bucket, self).exec()
+            GroupKeyDialog(resolve_group_key(p2p_key, bucket), bucket, self).exec()
 
 
-def resolve_group_key(password: str) -> str:
-    """Return the group key a discovery server expects for this shared password.
+def resolve_group_key(password: str, bucket: str) -> str:
+    """Return the group key a discovery server expects for this share.
 
-    The key is derived from the password with scrypt. The server derives its bucket tokens from this same 64-hex key, so this is
-    the exact value an operator needs in the ``bucket=<key>`` line of a
-    protected or private discovery server — see
+    The key is derived with scrypt from the shared password and the share name,
+    which takes a noticeable moment: call it only for a user action. The server
+    derives its bucket tokens from this same 64-hex key, so this is the exact
+    value an operator needs in the ``bucket=<key>`` line of a protected or
+    private discovery server — see
     ``hsync_common.protocol.rdv_tokens::derive_group_key``.
     """
-    return derive_group_key(password)
+    return derive_group_key(password, bucket)
 
 
 class GroupKeyDialog(QDialog):

@@ -25,7 +25,6 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QProcessEnvironment, QSettings
 
-from hsync_desktop.crypto import load_secret
 from hsync_desktop.engine.process import KEYLESS_P2P_FLAG, apply_settings_env
 from hsync_desktop.engine.secret_env import (
     API_KEY_ENV_VAR,
@@ -73,9 +72,9 @@ def build_manual_command(
     if mode == "server":
         secret_var = API_KEY_ENV_VAR
     elif mode == "p2p":
-        # Like the engine, a missing/unreadable entry is keyless. The value is
-        # never stored or rendered.
-        if load_secret("p2p/key", settings=settings):
+        # As for the engine, only an entry that was never stored is keyless. The
+        # value is never stored or rendered here.
+        if str(settings.value("p2p/key", "", str)):
             secret_var = P2P_PASSPHRASE_ENV_VAR
         else:
             keyless = True

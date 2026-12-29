@@ -13,11 +13,13 @@ import os
 import shutil
 import stat
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from dataclasses import dataclass
 from enum import StrEnum
 
 from hsync_common.path_validation import is_internal_name
+
+from hsync_desktop.fs_ops import copy_file, paths_overlap
 
 # A dropped tree is counted with a metadata-only walk before it is copied. Past
 # this budget the totals stay unknown and the caller keeps an indeterminate bar
@@ -30,13 +32,14 @@ _COUNT_CHECK_EVERY = 256
 
 @dataclass(frozen=True, slots=True)
 class ImportItem:
-    """A resolved import: copy or move ``src`` to the absolute ``dest``."""
+    """A resolved import: copy or move ``src`` to the absolute ``dest``.
+
+    Without ``replace`` the item fails when ``dest`` exists.
+    """
 
     src: str
     dest: str
     move: bool
-    # Replace an existing destination only at publish time (temporary imports
-    # stage first); persistent imports still resolve it before the worker runs.
     replace: bool = False
 
 
@@ -84,16 +87,19 @@ def destination_for(base_dir: str, target_rel: str, src_abs: str) -> str:
     return os.path.join(base_dir, name)
 
 
-def unique_name(path: str) -> str:
-    """A free path next to ``path``: ``name (1).ext``, ``name (2).ext``, …"""
-    if not os.path.exists(path):
+def unique_name(path: str, taken: Container[str] = ()) -> str:
+    """A free path next to ``path``: ``name (1).ext``, ``name (2).ext``, …
+
+    ``taken`` holds paths already claimed by the same batch.
+    """
+    if not os.path.exists(path) and path not in taken:
         return path
     directory, name = os.path.split(path)
     stem, ext = os.path.splitext(name)
     index = 1
     while True:
         candidate = os.path.join(directory, f"{stem} ({index}){ext}")
-        if not os.path.exists(candidate):
+        if not os.path.exists(candidate) and candidate not in taken:
             return candidate
         index += 1
 
@@ -141,7 +147,7 @@ def validate_sources(
 
     ``rejected`` pairs each source with a reason key: ``missing`` (gone),
     ``internal`` (an engine-managed file, e.g. ``.hsyncfolder``), ``recursive``
-    (the share or an ancestor of the destination), ``outside`` (the destination
+    (source and destination contain one another), ``outside`` (the destination
     resolves outside the share) or ``same`` (it is already the destination).
 
     ``temporary`` rejects a source tree that contains a symlink or a special
@@ -160,7 +166,7 @@ def validate_sources(
             rejected.append((src, "internal"))
             continue
         dest = os.path.join(dest_dir, os.path.basename(src))
-        if os.path.normpath(dest) == src:
+        if os.path.exists(dest) and os.path.samefile(src, dest):
             rejected.append((src, "same"))
             continue
         if not _is_within(base_dir, dest):
@@ -171,9 +177,7 @@ def validate_sources(
             if unsupported:
                 rejected.append((src, unsupported))
                 continue
-        # Importing the share — or an ancestor of the destination — into itself
-        # would recurse forever.
-        if _is_within(src, dest_dir):
+        if paths_overlap(src, dest):
             rejected.append((src, "recursive"))
             continue
         accepted.append(src)
@@ -264,7 +268,8 @@ def copy_tree(
             if should_cancel is not None and should_cancel():
                 return files, False
             destination = os.path.join(target, name)
-            shutil.copy2(os.path.join(root, name), destination)
+            if not copy_file(os.path.join(root, name), destination, should_cancel=should_cancel):
+                return files, False
             files += 1
             total_bytes += os.path.getsize(destination)
             if on_file is not None:
