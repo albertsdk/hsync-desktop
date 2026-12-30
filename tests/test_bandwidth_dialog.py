@@ -39,7 +39,8 @@ class TestStrategy:
 
     def test_loaded_limits_show_in_mb(self, qtbot):
         dlg = _dialog(qtbot, 5 * 1024 * 1024, None)
-        assert dlg.get_bandwidth_values() == (5.0, None)
+        assert dlg.findChild(QDoubleSpinBox, "spnUpload").value() == 5.0
+        assert dlg.findChild(QDoubleSpinBox, "spnDownload").value() == 0
 
     def test_spins_are_capped_at_the_engine_maximum(self, qtbot):
         from hsync_desktop.config import BANDWIDTH_MAX_MBPS
@@ -81,5 +82,9 @@ class TestPersistence:
             save.assert_called_once_with(2.5, None)
 
     def test_zero_means_unlimited(self, qtbot):
+        from hsync_desktop import bandwidth_dialog as mod
+
         dlg = _dialog(qtbot, None, None)
-        assert dlg.get_bandwidth_values() == (None, None)
+        with patch.object(mod, "save_bandwidth_limits") as save:
+            dlg._on_accept()
+            save.assert_called_once_with(None, None)

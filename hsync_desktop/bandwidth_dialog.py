@@ -109,11 +109,3 @@ class BandwidthDialog(QDialog):
             self._download_spin.value() or None,
         )
         self.accept()
-
-    def get_bandwidth_values(self) -> tuple[float | None, float | None]:
-        """Return the entered bandwidth values.
-
-        Returns:
-            Tuple of (upload_mbps, download_mbps) where None means unlimited.
-        """
-        return self._upload_spin.value() or None, self._download_spin.value() or None

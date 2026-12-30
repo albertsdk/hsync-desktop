@@ -104,9 +104,7 @@ class TestImportantTranslations:
 
     IMPORTANT_KEYS = [
         "app.name",
-        "btn.start",
         "btn.stop",
-        "btn.settings",
         "status.connected",
         "status.disconnected",
         "settings.title",
@@ -205,7 +203,6 @@ class TestTerminologyConsistency:
         for module in self.ALL:
             label = module.translations["settings.prefer_master"]
             for key in (
-                "warn.prefer_master_msg",
                 "warn.prefer_master_disable_msg",
                 "warn.prefer_master_sync_msg",
             ):
@@ -420,8 +417,6 @@ class TestTerminologyConsistency:
         "details.last_attempt",
         "details.last_success",
         "group_key.caption",
-        "label.bucket",
-        "label.group",
         "label.peers",
         "label.received",
         "label.sent",
@@ -573,12 +568,10 @@ class TestTerminologyConsistency:
             direction = module.translations["settings.sync_direction.bidirectional"]
             assert "bidirec" not in direction.lower(), module.__name__
             for key in (
-                "warn.prefer_master_msg",
                 "warn.prefer_master_disable_msg",
                 "warn.prefer_master_sync_msg",
             ):
                 assert "bidirec" not in module.translations[key].lower(), f"{module.__name__}:{key}"
-            assert direction in module.translations["warn.prefer_master_msg"], module.__name__
 
     def test_sync_direction_labels_name_the_direction(self):
         """The field and its menu read "sync direction" in every locale.

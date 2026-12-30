@@ -45,7 +45,6 @@ __all__ = [
     "build_warning_box",
     "confirm",
     "dialog_parent",
-    "show_information",
     "show_warning",
 ]
 
@@ -244,13 +243,7 @@ def confirm(
     return box.exec() == QMessageBox.StandardButton.Yes
 
 
-def build_warning_box(
-    parent: QWidget | None,
-    *,
-    title: str,
-    text: str,
-    icon_name: QMessageBox.Icon = QMessageBox.Icon.Warning,
-) -> QMessageBox:
+def build_warning_box(parent: QWidget | None, *, title: str, text: str) -> QMessageBox:
     """Build a localized acknowledgement box (a single ``Ok``).
 
     The static ``QMessageBox.warning`` sizes the window to its text, so a short
@@ -258,7 +251,7 @@ def build_warning_box(
     keeps the shared floor.
     """
     box = QMessageBox(parent)
-    box.setIcon(icon_name)
+    box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle(title)
     box.setText(text)
     box.setStandardButtons(QMessageBox.StandardButton.Ok)
@@ -272,12 +265,6 @@ def build_warning_box(
 def show_warning(parent: QWidget | None, *, title: str, text: str) -> None:
     """Show an acknowledgement box; the shared replacement for ``QMessageBox.warning``."""
     build_warning_box(parent, title=title, text=text).exec()
-
-
-def show_information(parent: QWidget | None, *, title: str, text: str) -> None:
-    """Show an informational acknowledgement box."""
-    box = build_warning_box(parent, title=title, text=text, icon_name=QMessageBox.Icon.Information)
-    box.exec()
 
 
 def build_destructive_confirm_box(

@@ -2853,7 +2853,7 @@ class TestInfoToast:
         )
 
         assert calls == []
-        assert window._problems.warning_count == 0
+        assert window._problems.warnings == []
         assert window._info_banner_kind == "notice"
         assert tr("notif.upnp_no_gateway_msg") in window._info_banner_label.text()
 
@@ -2947,7 +2947,7 @@ class TestInfoToast:
         )
 
         assert calls == []
-        assert window._problems.warning_count == 0
+        assert window._problems.warnings == []
         assert window._info_banner_kind == "notice"
         assert tr("notif.direct_unavailable_msg") in window._info_banner_label.text()
         assert window._info_timer.isActive()
@@ -3246,7 +3246,7 @@ class TestProblemsBadge:
         window._on_master_conflict("conflict_lost", "peer-cid", "10.0.0.9")
 
         assert not window._problems_badge.isHidden()
-        assert window._problems.warning_count == 1
+        assert len(window._problems.warnings) == 1
 
         window._on_master_conflict("takeover", "peer-cid", "10.0.0.9")
 
@@ -3265,13 +3265,13 @@ class TestProblemsBadge:
         window._on_duplicate_identity("peer-cid", "10.0.0.9")
 
         assert not window._problems_badge.isHidden()
-        assert window._problems.warning_count == 1
+        assert len(window._problems.warnings) == 1
 
     def test_the_deletion_guard_clears_on_a_quiet_cycle(self, window):
         window._on_sync_paused("absolute", 5, 100, "local")
         window._on_sync_completed({"failed": 0})  # the cycle that paused ends
 
-        assert window._problems.warning_count == 1
+        assert len(window._problems.warnings) == 1
 
         window._on_sync_completed({"failed": 0})  # the next, quiet cycle
 
@@ -3282,7 +3282,7 @@ class TestProblemsBadge:
 
         window._on_sync_completed({"failed": 0})  # the end of the cycle that paused
 
-        assert window._problems.warning_count == 1
+        assert len(window._problems.warnings) == 1
 
     def test_an_emptied_folder_pause_offers_the_confirmation(self, window):
         """The outgoing side is the one the operator can settle from the window."""
@@ -3308,7 +3308,7 @@ class TestProblemsBadge:
         window._on_sync_paused("empty", 2, 2, "remote")
 
         window._on_sync_completed({"failed": 0})  # the cycle that paused
-        assert window._problems.warning_count == 1
+        assert len(window._problems.warnings) == 1
 
         window._on_sync_completed({"failed": 0})  # the next, quiet cycle
         assert window._problems_badge.isHidden()

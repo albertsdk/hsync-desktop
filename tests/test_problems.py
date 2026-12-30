@@ -22,8 +22,7 @@ class TestProblemRegistry:
     def test_starts_empty(self, registry):
         assert registry.problems == []
         assert registry.failure_count == 0
-        assert registry.warning_count == 0
-        assert registry.has_problems is False
+        assert registry.problems == []
 
     def test_a_failure_is_keyed_by_path(self, registry):
         registry.record_failure("a/b.bin", "boom")
@@ -47,7 +46,7 @@ class TestProblemRegistry:
         registry.record_warning("watcher", "degraded", "")
         registry.record_warning("watcher", "still degraded", "")
 
-        assert registry.warning_count == 1
+        assert len(registry.warnings) == 1
         problem = registry.warnings[0]
         assert problem.kind == WARNING
         assert problem.key == "watcher"

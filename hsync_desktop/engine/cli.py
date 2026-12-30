@@ -655,17 +655,6 @@ def _write_probe_cache(key: str, path: str, value: str) -> None:
     )
 
 
-def get_binary_version_cached(binary_path: str) -> str | None:
-    """Return ``get_binary_version(binary_path)`` with a QSettings-backed cache."""
-    cached = _read_probe_cache(_VERSION_CACHE_KEY, binary_path)
-    if cached is not None:
-        return cached
-    version = get_binary_version(binary_path)
-    if version is not None:
-        _write_probe_cache(_VERSION_CACHE_KEY, binary_path, version)
-    return version
-
-
 def get_binary_capabilities_cached(binary_path: str | None = None) -> CapabilitiesDoc | None:
     """Return ``get_binary_capabilities`` with a QSettings-backed cache.
 

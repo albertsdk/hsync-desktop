@@ -48,7 +48,6 @@ __all__ = [
     "is_dismissed",
     "is_enabled",
     "last_auto_attempt_epoch",
-    "last_check_epoch",
     "record_check",
     "set_dismissed_version",
     "set_enabled",
@@ -108,11 +107,6 @@ def _stored_epoch(key: str) -> int | None:
     except (TypeError, ValueError):
         return None
     return value or None
-
-
-def last_check_epoch() -> int | None:
-    """Return when the last check answered (Unix time), or None."""
-    return _stored_epoch(_KEY_LAST_CHECK)
 
 
 def last_auto_attempt_epoch() -> int | None:

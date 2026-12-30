@@ -2260,8 +2260,8 @@ class FileTransferTable(QTableView):
                 # The folder row exists even when every child is view-hidden;
                 # only visible children contribute to its counts and size.
                 children = folder_files.setdefault(head, [])
-                # ``head`` passed the dot test above, so ``has_dot_segment``
-                # reduces to a dot after a separator.
+                # ``head`` passed the dot test above, so a hidden segment can
+                # only be a dot after a separator.
                 if show_hidden or "/." not in remainder_clean:
                     children.append(transfer)
             else:

@@ -135,11 +135,3 @@ class ProblemRegistry(QObject):
     @property
     def failure_count(self) -> int:
         return len(self._failures)
-
-    @property
-    def warning_count(self) -> int:
-        return len(self._warnings)
-
-    @property
-    def has_problems(self) -> bool:
-        return bool(self._failures or self._warnings)

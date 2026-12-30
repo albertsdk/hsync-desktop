@@ -14,7 +14,7 @@ and the event → signal translation.
 | Transport registry | `hsync_desktop/engine/transport.py::FD_VALUE_OPTIONS`, `hsync_desktop/engine/secret_env.py::SECRET_ENV_NAMES` | the descriptor options and credential env names the desktop owns; shared by argv building, snapshot redaction and the portable template so a new one cannot leak into a shown command |
 | Launch profile | `hsync_desktop/engine/launch.py::EngineLaunchProfile` | start without QSettings (temporary sharing) |
 | Diagnostics | `hsync_desktop/engine/launch_snapshot.py::LaunchSnapshot`, `hsync_desktop/engine/manual_command.py::build_manual_command`, `hsync_desktop/engine_command_dialog.py::EngineCommandDialog` | what actually ran / a portable template (Help → Engine command…) |
-| Binary + probes | `hsync_desktop/engine/cli.py::find_hsync_binary`, `::get_binary_version_cached`, `::get_binary_capabilities_cached`, `::BinaryVersionProbe` | discovery, cached version/capabilities, non-blocking startup version |
+| Binary + probes | `hsync_desktop/engine/cli.py::find_hsync_binary`, `::get_binary_capabilities_cached`, `::BinaryVersionProbe` | discovery, cached version/capabilities, non-blocking startup version |
 | Off-thread probes | `hsync_desktop/engine/async_probe.py::AsyncProbe`, `::AsyncCall` | one blocking call at a time on a `QThread` |
 | Trust / state / trash | `hsync_desktop/engine/cli.py::_run_hsync_capture` and its wrappers (`list_server_trust`, `add_peer_pin`, `reset_sync_state`, `list_trash`, …) | `hsync trust|state|trash …` subprocess helpers |
 | Device name | `hsync_desktop/engine/device.py::show_device`, `::rename_device` | `hsync device show --json` / `rename`; the client owns the file, the GUI keeps no copy |

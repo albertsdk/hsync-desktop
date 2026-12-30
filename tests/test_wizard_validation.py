@@ -17,11 +17,11 @@ from hsync_desktop.wizard.validation import (
     STEP_CONNECTION,
     STEP_FOLDER,
     STEP_PURPOSE,
-    first_error,
     validate_connection,
     validate_folder,
     validate_purpose,
     validate_share_owner,
+    validate_step,
 )
 
 
@@ -203,16 +203,19 @@ class TestConnectionValidation:
         codes = {i.code for i in validate_connection(draft)}
         assert "server_required" in codes and "api_key_required" in codes
 
-    def test_first_error_skips_warnings(self):
+    def test_only_errors_block_a_step(self):
         import os
+
+        def blocked(step: int) -> bool:
+            return any(issue.level == "error" for issue in validate_step(draft, step))
 
         draft = WizardDraft(mode=WizardMode.BACKUP, local_path=os.path.expanduser("~"))
         # home only raises a warning, so the folder step is not blocked
-        assert first_error(draft, STEP_FOLDER) is None
+        assert not blocked(STEP_FOLDER)
         # the connection step has real errors (no server/key/share)
-        assert first_error(draft, STEP_CONNECTION) is not None
+        assert blocked(STEP_CONNECTION)
         # a mode is already selected
-        assert first_error(draft, STEP_PURPOSE) is None
+        assert not blocked(STEP_PURPOSE)
 
 
 class TestSuggestedFolders:

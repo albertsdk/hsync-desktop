@@ -209,76 +209,51 @@ class TestBinaryProbeCache:
         bin_path.write_text(content)
         return str(bin_path)
 
-    def test_version_cache_miss_then_hit(self, tmp_path, monkeypatch):
-        """A stable binary is probed once; the second call is a cache hit."""
+    def test_a_written_value_is_read_back(self, tmp_path, monkeypatch):
+        """A stable binary keeps serving its cached probe result."""
         from hsync_desktop.engine import cli as engine
 
         self._patch_settings(tmp_path, monkeypatch)
         path = self._make_binary(tmp_path)
-        calls = {"n": 0}
+        assert engine._read_probe_cache(engine._VERSION_CACHE_KEY, path) is None
+        engine._write_probe_cache(engine._VERSION_CACHE_KEY, path, "1.2.3")
+        assert engine._read_probe_cache(engine._VERSION_CACHE_KEY, path) == "1.2.3"
 
-        def fake_version(p):
-            calls["n"] += 1
-            return "1.2.3"
-
-        monkeypatch.setattr(engine, "get_binary_version", fake_version)
-        assert engine.get_binary_version_cached(path) == "1.2.3"
-        assert calls["n"] == 1
-        assert engine.get_binary_version_cached(path) == "1.2.3"
-        assert calls["n"] == 1
-
-    def test_version_cache_invalidated_on_size_change(self, tmp_path, monkeypatch):
+    def test_a_replaced_binary_invalidates_the_cache(self, tmp_path, monkeypatch):
         """Replacing the binary (size change) forces a fresh probe."""
         from hsync_desktop.engine import cli as engine
 
         self._patch_settings(tmp_path, monkeypatch)
         path = self._make_binary(tmp_path)
-        calls = {"n": 0}
-
-        def fake_version(p):
-            calls["n"] += 1
-            return "1.2.3"
-
-        monkeypatch.setattr(engine, "get_binary_version", fake_version)
-        engine.get_binary_version_cached(path)
+        engine._write_probe_cache(engine._VERSION_CACHE_KEY, path, "1.2.3")
         with open(path, "a") as fh:
             fh.write("more")
-        engine.get_binary_version_cached(path)
-        assert calls["n"] == 2
+        assert engine._read_probe_cache(engine._VERSION_CACHE_KEY, path) is None
 
-    def test_version_cache_does_not_store_none(self, tmp_path, monkeypatch):
-        """A failed probe (None) is never cached."""
+    def test_a_failed_capabilities_probe_is_not_cached(self, tmp_path, monkeypatch):
+        """A failed probe (None) is retried on the next call."""
         from hsync_desktop.engine import cli as engine
 
         self._patch_settings(tmp_path, monkeypatch)
         path = self._make_binary(tmp_path)
         calls = {"n": 0}
 
-        def fake_version(p):
+        def fake_raw(_p):
             calls["n"] += 1
-            return None
 
-        monkeypatch.setattr(engine, "get_binary_version", fake_version)
-        assert engine.get_binary_version_cached(path) is None
-        assert engine.get_binary_version_cached(path) is None
+        monkeypatch.setattr(engine, "_get_binary_capabilities_raw", fake_raw)
+        assert engine.get_binary_capabilities_cached(path) is None
+        assert engine.get_binary_capabilities_cached(path) is None
         assert calls["n"] == 2
 
-    def test_a_cached_value_from_an_older_schema_is_ignored(self, tmp_path, monkeypatch):
-        """A same-binary entry written by an older parser is not trusted."""
+    def test_a_cached_value_from_another_schema_is_ignored(self, tmp_path, monkeypatch):
+        """A same-binary entry without the current schema is not trusted."""
         from hsync_desktop.engine import cli as engine
 
         self._patch_settings(tmp_path, monkeypatch)
         path = self._make_binary(tmp_path)
-        calls = {"n": 0}
-
-        def fake_version(_p):
-            calls["n"] += 1
-            return "1.1.0-beta.1"
-
-        monkeypatch.setattr(engine, "get_binary_version", fake_version)
         stat = os.stat(path)
-        settings = engine._probe_settings()
-        settings.setValue(
+        engine._probe_settings().setValue(
             engine._VERSION_CACHE_KEY,
             json.dumps(
                 {
@@ -290,8 +265,7 @@ class TestBinaryProbeCache:
             ),
         )
 
-        assert engine.get_binary_version_cached(path) == "1.1.0-beta.1"
-        assert calls["n"] == 1
+        assert engine._read_probe_cache(engine._VERSION_CACHE_KEY, path) is None
 
     def test_capabilities_cache_hit_skips_probe(self, tmp_path, monkeypatch):
         """A parsed capabilities document is cached; a hit skips the subprocess."""
@@ -320,8 +294,7 @@ class TestBinaryProbeCache:
 
         self._patch_settings(tmp_path, monkeypatch)
         path = self._make_binary(tmp_path)
-        monkeypatch.setattr(engine, "get_binary_version", lambda p: "3.1.4")
-        engine.get_binary_version_cached(path)  # prime the cache
+        engine._write_probe_cache(engine._VERSION_CACHE_KEY, path, "3.1.4")
         received = []
         probe = engine.BinaryVersionProbe(path)
         probe.finished.connect(received.append)

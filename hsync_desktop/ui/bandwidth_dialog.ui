@@ -29,7 +29,7 @@
      <!-- Upload row -->
      <item row="0" column="0">
       <widget class="QLabel" name="lblUpload">
-       <property name="text"><string>Upload</string></property>
+       <property name="text"><string>Upload limit</string></property>
       </widget>
      </item>
      <item row="0" column="1">
@@ -44,7 +44,7 @@
      <!-- Download row -->
      <item row="1" column="0">
       <widget class="QLabel" name="lblDownload">
-       <property name="text"><string>Download</string></property>
+       <property name="text"><string>Download limit</string></property>
       </widget>
      </item>
      <item row="1" column="1">

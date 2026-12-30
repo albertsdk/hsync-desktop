@@ -218,7 +218,7 @@
        <item row="0" column="0">
         <widget class="QLabel" name="lblP2pGroup">
          <property name="text">
-          <string>Group:</string>
+          <string>Group name</string>
          </property>
         </widget>
        </item>

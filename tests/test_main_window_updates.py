@@ -96,7 +96,7 @@ class TestStartupCheck:
 
         assert offered == []
         # The check still runs: only the reminder for that release is suppressed.
-        assert updates.last_check_epoch() is not None
+        assert updates._stored_epoch(updates._KEY_LAST_CHECK) is not None
 
     def test_the_startup_check_runs_only_when_opted_in(self, window, update_store, monkeypatch):
         started: list[bool] = []

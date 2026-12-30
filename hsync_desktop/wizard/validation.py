@@ -27,12 +27,10 @@ from hsync_desktop.wizard.model import WizardDraft, profile_for
 
 __all__ = [
     "STEP_CONNECTION",
-    "STEP_COUNT",
     "STEP_FOLDER",
     "STEP_PURPOSE",
     "STEP_REVIEW",
     "Issue",
-    "first_error",
     "validate_connection",
     "validate_folder",
     "validate_purpose",
@@ -44,7 +42,6 @@ STEP_PURPOSE = 0
 STEP_FOLDER = 1
 STEP_CONNECTION = 2
 STEP_REVIEW = 3
-STEP_COUNT = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,24 +182,3 @@ def validate_step(
     if step == STEP_CONNECTION:
         return validate_connection(draft, p2p_bucket_in_use=p2p_bucket_in_use)
     return []
-
-
-def first_error(
-    draft: WizardDraft,
-    step: int,
-    *,
-    min_free_mb: int = 0,
-    folder_in_use: Callable[[str], bool] | None = None,
-    p2p_bucket_in_use: Callable[[str], bool] | None = None,
-) -> Issue | None:
-    """Return the first blocking issue for *step*, if any."""
-    for issue in validate_step(
-        draft,
-        step,
-        min_free_mb=min_free_mb,
-        folder_in_use=folder_in_use,
-        p2p_bucket_in_use=p2p_bucket_in_use,
-    ):
-        if issue.level == "error":
-            return issue
-    return None

@@ -90,19 +90,19 @@ def test_a_manual_check_does_not_postpone_the_automatic_one(settings, monkeypatc
 def test_record_check_keeps_the_version_and_the_attempt_time(settings):
     updates.record_check("1.0.12", now=42)
     assert updates.cached_latest_version() == "1.0.12"
-    assert updates.last_check_epoch() == 42
+    assert updates._stored_epoch(updates._KEY_LAST_CHECK) == 42
 
     # A failed attempt keeps the timestamp but clears the discovered version.
     updates.record_check(None, now=84)
     assert updates.cached_latest_version() is None
-    assert updates.last_check_epoch() == 84
+    assert updates._stored_epoch(updates._KEY_LAST_CHECK) == 84
 
 
 def test_check_now_records_the_attempt_when_offline(settings, monkeypatch):
     monkeypatch.setattr(updates, "fetch_latest_version", lambda *_a, **_k: None)
     monkeypatch.setattr(updates.time, "time", lambda: 7)
     assert updates.check_now() is None
-    assert updates.last_check_epoch() == 7
+    assert updates._stored_epoch(updates._KEY_LAST_CHECK) == 7
     assert updates.cached_latest_version() is None
 
 

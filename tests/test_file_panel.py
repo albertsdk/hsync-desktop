@@ -2699,15 +2699,6 @@ class TestEntryFiltering:
         assert not is_synced_entry(matcher, str(tmp_path / "data"), is_dir=True)
         assert is_synced_entry(matcher, str(tmp_path / "docs"), is_dir=True)
 
-    def test_has_dot_segment(self):
-        from hsync_desktop.file_panel.filter import has_dot_segment
-
-        assert has_dot_segment(".env")
-        assert has_dot_segment("sub/.env")
-        assert has_dot_segment(".git/config")
-        assert not has_dot_segment("sub/file.txt")
-        assert not has_dot_segment("a.b/c.txt")
-
 
 class TestPanelExtraIgnorePatterns:
     """The panel excludes what the launched command line excludes.
