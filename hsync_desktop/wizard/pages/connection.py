@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from hsync_common.constants import RDV_TRANSPORTS
 from hsync_common.time_utils import utc_now_iso
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import (
@@ -68,8 +69,6 @@ from hsync_desktop.wizard.widgets import (
 __all__ = ["ConnectionPage"]
 
 _DIRECTIONS = ("bidirectional", "upload-only", "download-only")
-# Rendezvous transport values, in combo order (RFC 8305 default first).
-_TRANSPORTS = ("auto", "quic", "tcp")
 
 _STATUS_OBJECT_NAMES = {"working": "mutedHint", "ok": "statusOk", "error": "statusError"}
 
@@ -247,7 +246,7 @@ class ConnectionPage(WizardPage):
         # The item labels are set in ``apply_translations``; only the values
         # are fixed here (the translations own the visible text).
         self.rendezvous_transport = QComboBox()
-        for value in _TRANSPORTS:
+        for value in RDV_TRANSPORTS:
             self.rendezvous_transport.addItem("", value)
         self.rendezvous_transport.currentIndexChanged.connect(self._on_edit)
         network_form.addRow(
@@ -747,8 +746,8 @@ class ConnectionPage(WizardPage):
         self.receive_only.setChecked(draft.direction == "download-only")
         self.rendezvous_server.setText(draft.rendezvous_server)
         index = (
-            _TRANSPORTS.index(draft.rendezvous_transport)
-            if draft.rendezvous_transport in _TRANSPORTS
+            RDV_TRANSPORTS.index(draft.rendezvous_transport)
+            if draft.rendezvous_transport in RDV_TRANSPORTS
             else 0
         )
         self.rendezvous_transport.setCurrentIndex(index)
