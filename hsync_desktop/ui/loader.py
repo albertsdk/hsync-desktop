@@ -4,12 +4,8 @@
 """
 Runtime loader for Qt Designer .ui files.
 
-This module provides utilities to load .ui files at runtime without
-pre-compiling them to Python. This is useful during development when
-you want to see UI changes immediately without recompiling.
-
-For production, consider pre-compiling .ui files using:
-    python scripts/compile_ui.py
+The application always loads the .ui files at runtime, in development and in
+the packaged build: there is no compilation to Python.
 
 Example usage:
     from hsync_desktop.ui.loader import load_ui_widget
