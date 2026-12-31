@@ -198,15 +198,6 @@ class TestInvite:
             decode_invite(self._raw(payload))
         assert exc.value.reason == "invalid_password"
 
-    def test_a_qr_matrix_is_available_for_the_invite(self, tmp_path):
-        from hsync_desktop.temporary_share.invite import qr_available, qr_matrix
-
-        session = _session(_host_plan("download-only"), tmp_path)
-        text = encode_invite(session)
-        assert qr_available() is True
-        matrix = qr_matrix(text)
-        assert matrix and len(matrix) == len(matrix[0])
-
     def test_the_invite_round_trips_the_session_key(self, tmp_path):
         session = _session(_host_plan("download-only"), tmp_path)
         plan = decode_invite(encode_invite(session))

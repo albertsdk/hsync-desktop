@@ -460,16 +460,7 @@ class TestInviteDialog:
         dialog = InviteDialog(text, "12345")
         qtbot.addWidget(dialog)
         assert dialog.invite_text() == text
-
-    def test_hides_the_qr_code_for_now(self, qtbot, tmp_path):
-        host = _session(
-            TemporarySharePlan(role="host", direction="bidirectional", password=PASSWORD),
-            tmp_path,
-        )
-        dialog = InviteDialog(encode_invite(host), None)
-        qtbot.addWidget(dialog)
         labels = dialog.findChildren(QLabel)
-        assert all(label.pixmap().isNull() for label in labels)
         assert any(label.text() == tr("temporary.invite.intro") for label in labels)
 
     def test_copy_confirms_and_restores_the_button(self, qtbot, tmp_path):

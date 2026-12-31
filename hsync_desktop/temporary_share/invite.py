@@ -52,8 +52,6 @@ __all__ = [
     "InviteError",
     "decode_invite",
     "encode_invite",
-    "qr_available",
-    "qr_matrix",
 ]
 
 INVITE_PREFIX = "hsync-share:v1:"
@@ -254,26 +252,3 @@ _REQUIRED_FIELD_CHECKS: tuple[tuple[str, Callable[[Any], bool], str], ...] = (
     ),
     ("password", _valid_password, "invalid_password"),
 )
-
-
-def qr_available() -> bool:
-    """Whether an optional QR encoder (``segno``) is installed."""
-    try:
-        import segno  # noqa: F401
-    except Exception:  # pragma: no cover - optional dependency
-        return False
-    return True
-
-
-def qr_matrix(text: str) -> list[list[bool]] | None:
-    """Return a QR module matrix for *text*, or ``None`` without a QR backend.
-
-    The adapter keeps PySide6 free of a new hard dependency: without ``segno``
-    the dialog shows the copyable invite, which is the only required path.
-    """
-    try:
-        import segno
-    except Exception:  # pragma: no cover - optional dependency
-        return None
-    qr = segno.make(text, error="m")
-    return [[bool(cell) for cell in row] for row in qr.matrix]
