@@ -9,7 +9,7 @@ Measures the two costs that dominated the pre-optimization startup path:
   modules) in a fresh process;
 * ``desktop_version_probe`` / ``desktop_capabilities_probe`` — the raw
   subprocess wall-clock of ``<bundled-hsync> --version`` /
-  ``--capabilities-json``, i.e. what ``engine.get_binary_version`` /
+  ``--capabilities-json``, i.e. what ``engine.BinaryVersionProbe`` /
   ``engine.get_binary_capabilities`` pay before the QSettings cache.
 
 After the cache was introduced (engine, ADR-00XX), a cache **hit** is a QSettings

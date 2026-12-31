@@ -31,6 +31,13 @@ def _cell_text(table, row, col):
     return _cell(table, row, col, Qt.ItemDataRole.DisplayRole)
 
 
+def _row_operation(table, row):
+    """The operation glyph the model draws in the Name cell icon of *row*."""
+    _name, transfer, folder_data = table.model().rows()[row]
+    is_folder = transfer is None or transfer.filepath.endswith("/")
+    return table.model()._direction_text(transfer, is_folder, folder_data)
+
+
 def _header_texts(table):
     """Localized horizontal header texts, as the view renders them."""
     model = table.model()
@@ -1019,7 +1026,7 @@ class TestOptionalColumns:
         transfer.note_progress(2048, now=101.0)
         table.add_transfer(transfer)
 
-        assert table.row_operation(0) == "↓"
+        assert _row_operation(table, 0) == "↓"
         assert _cell_text(table, 0, tt.COL_SPEED).endswith("/s")
 
     def test_a_completed_row_has_no_speed(self, qtbot):
@@ -1370,7 +1377,7 @@ class TestDirectionColumn:
             FileTransfer(filepath="idle.bin", direction="—", size=10, status=TransferStatus.LOCAL)
         )
 
-        assert table.row_operation(0) == ""
+        assert _row_operation(table, 0) == ""
 
     def test_a_planned_operation_is_shown_in_bold(self, qtbot):
 
@@ -1379,7 +1386,7 @@ class TestDirectionColumn:
             FileTransfer(filepath="up.bin", direction="↑", size=10, status=TransferStatus.TO_UPLOAD)
         )
 
-        assert table.row_operation(0) == "↑"
+        assert _row_operation(table, 0) == "↑"
         assert table._model._direction_font.bold()
 
     def test_a_folder_has_no_direction(self, qtbot):
@@ -1391,7 +1398,7 @@ class TestDirectionColumn:
             )
         )
 
-        assert table.row_operation(0) == ""
+        assert _row_operation(table, 0) == ""
 
 
 class TestColumnResizing:
@@ -3816,7 +3823,7 @@ class TestLiveTransferProgress:
         table.refresh_view()  # flush the debounce
 
         assert table.model().rowCount() == 1
-        assert table.row_operation(0) == "↓"
+        assert _row_operation(table, 0) == "↓"
         assert _cell_text(table, 0, tt.COL_SIZE) == _format_size(1_024_000)
         pct = _cell(table, 0, tt.COL_PROGRESS, Qt.ItemDataRole.UserRole)
         assert pct == 50
@@ -3840,7 +3847,7 @@ class TestLiveTransferProgress:
 
         assert table._transfers["big.bin"].size == 1_000_000  # the file
         assert table._transfers["big.bin"].total_bytes == 400_000  # the wire
-        assert table.row_operation(0) == "↑"
+        assert _row_operation(table, 0) == "↑"
         # The wire payload is fully handed over, but the peer has not confirmed
         # it: an in-flight upload never reads as finished.
         assert _cell(table, 0, tt.COL_PROGRESS, Qt.ItemDataRole.UserRole) == 99
@@ -5456,7 +5463,7 @@ class TestFolderDirection:
             )
         table.refresh_view()
 
-        assert table.row_operation(0) == "↑"
+        assert _row_operation(table, 0) == "↑"
 
     def test_a_mixed_folder_column_shows_both(self, qtbot):
 
@@ -5473,7 +5480,7 @@ class TestFolderDirection:
         )
         table.refresh_view()
 
-        assert table.row_operation(0) == "↕"
+        assert _row_operation(table, 0) == "↕"
 
     def test_a_single_file_keeps_its_own_arrow(self, qtbot):
         """Regression: the per-file Direction column is unchanged."""
@@ -5484,7 +5491,7 @@ class TestFolderDirection:
         )
         table.refresh_view()
 
-        assert table.row_operation(0) == "↓"
+        assert _row_operation(table, 0) == "↓"
 
     def test_the_folder_tooltip_names_the_transfers_in_progress(self, qtbot):
         from hsync_desktop.i18n import tr
@@ -6160,16 +6167,6 @@ class TestOperationGlyph:
         model = table.model()
         icon = model.data(model.index(row, tt.COL_NAME), Qt.ItemDataRole.DecorationRole)
         return icon.pixmap(tt._TABLE_ICON_PX + tt._OP_GLYPH_PX, tt._TABLE_ICON_PX).toImage()
-
-    def test_the_glyph_is_reachable_for_a_visible_row(self, qtbot, monkeypatch, tmp_path):
-        table, tt = self._table(qtbot, monkeypatch, tmp_path)
-        table.add_transfer(
-            FileTransfer(filepath="up.bin", direction="↑", size=1, status=TransferStatus.TO_UPLOAD)
-        )
-        table.refresh_view()
-
-        assert table.row_operation(0) == "↑"
-        assert table.row_operation(1) == ""
 
     def test_rows_with_and_without_an_operation_have_different_icons(
         self, qtbot, monkeypatch, tmp_path

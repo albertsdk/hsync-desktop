@@ -16,7 +16,6 @@ from hsync_desktop.engine import (
     fetch_rendezvous_fingerprint,
     find_hsync_binary,
     get_binary_capabilities,
-    get_binary_version,
     is_binary_version_compatible,
     list_peer_pins,
     list_rendezvous_trust,
@@ -73,26 +72,8 @@ class TestFindHsyncBinary:
         assert find_hsync_binary() == str(bundled)
 
 
-class TestGetBinaryVersion:
-    """Test get_binary_version function."""
-
-    def test_parses_stdout(self, monkeypatch):
-        """Should extract X.Y.Z from `hsync --version` stdout."""
-        from hsync_desktop.engine import cli as engine
-
-        monkeypatch.setattr(
-            engine.subprocess, "run", lambda *a, **k: _FakeCompleted(stdout="hsync 1.2.3\n")
-        )
-        assert get_binary_version("/fake/hsync") == "1.2.3"
-
-    def test_parses_stderr(self, monkeypatch):
-        """Should also look in stderr for the version string."""
-        from hsync_desktop.engine import cli as engine
-
-        monkeypatch.setattr(
-            engine.subprocess, "run", lambda *a, **k: _FakeCompleted(stderr="hsync 2.0.5")
-        )
-        assert get_binary_version("/fake/hsync") == "2.0.5"
+class TestParseVersion:
+    """Test the version parser of the binary probe."""
 
     @pytest.mark.parametrize(
         ("output", "expected"),
@@ -114,35 +95,6 @@ class TestGetBinaryVersion:
 
         assert engine._parse_version(output) == expected
 
-    def test_unparseable_returns_none(self, monkeypatch):
-        """Output without a version returns None."""
-        from hsync_desktop.engine import cli as engine
-
-        monkeypatch.setattr(
-            engine.subprocess, "run", lambda *a, **k: _FakeCompleted(stdout="no version here")
-        )
-        assert get_binary_version("/fake/hsync") is None
-
-    def test_os_error_returns_none(self, monkeypatch):
-        """A failure to execute the binary returns None."""
-        from hsync_desktop.engine import cli as engine
-
-        def _raise(*a, **k):
-            raise OSError("cannot exec")
-
-        monkeypatch.setattr(engine.subprocess, "run", _raise)
-        assert get_binary_version("/fake/hsync") is None
-
-    def test_timeout_returns_none(self, monkeypatch):
-        """A timeout while querying the binary returns None."""
-        from hsync_desktop.engine import cli as engine
-
-        def _raise(*a, **k):
-            raise engine.subprocess.TimeoutExpired(cmd="hsync", timeout=5)
-
-        monkeypatch.setattr(engine.subprocess, "run", _raise)
-        assert get_binary_version("/fake/hsync") is None
-
 
 class TestRunHsyncCaptureConsole:
     """The shared probe entry point must not open a console window on Windows."""
@@ -161,9 +113,8 @@ class TestRunHsyncCaptureConsole:
         engine._run_hsync_capture("hsync", ["--version"])
         assert captured["creationflags"] == 0x08000000
 
-    @pytest.mark.parametrize("probe", ["get_binary_version", "_get_binary_capabilities_raw"])
-    def test_direct_probes_forward_no_console_flags(self, monkeypatch, probe):
-        """Version/capability probes must not flash a console window on Windows."""
+    def test_the_capabilities_probe_forwards_no_console_flags(self, monkeypatch):
+        """The capabilities probe must not flash a console window on Windows."""
         from hsync_desktop.engine import cli as engine
 
         captured: dict[str, object] = {}
@@ -174,7 +125,7 @@ class TestRunHsyncCaptureConsole:
 
         monkeypatch.setattr(engine.subprocess, "run", _fake_run)
         monkeypatch.setattr(engine, "no_console_kwargs", lambda: {"creationflags": 0x08000000})
-        getattr(engine, probe)("hsync")
+        engine._get_binary_capabilities_raw("hsync")
         assert captured["creationflags"] == 0x08000000
 
 
@@ -305,18 +256,37 @@ class TestBinaryProbeCache:
         sys.platform == "win32",
         reason="POSIX shebang stub; QProcess cannot run it directly",
     )
-    def test_binary_version_probe_qprocess(self, tmp_path, monkeypatch, qtbot):
-        """A cache miss spawns a QProcess and emits the parsed version."""
+    @pytest.mark.parametrize(
+        ("command", "expected"),
+        [
+            ("echo 'hsync 9.8.7'", "9.8.7"),
+            ("echo 'hsync 2.0.5' >&2", "2.0.5"),
+            ("echo 'no version here'", ""),
+        ],
+    )
+    def test_binary_version_probe_qprocess(self, tmp_path, monkeypatch, qtbot, command, expected):
+        """A cache miss spawns a QProcess and emits the version on either stream."""
         from hsync_desktop.engine import cli as engine
 
         self._patch_settings(tmp_path, monkeypatch)
         stub = tmp_path / "stub"
-        stub.write_text("#!/bin/sh\necho 'hsync 9.8.7'\n")
+        stub.write_text(f"#!/bin/sh\n{command}\n")
         stub.chmod(0o755)
         probe = engine.BinaryVersionProbe(str(stub))
         with qtbot.waitSignal(probe.finished, timeout=5000) as blocker:
             probe.start()
-        assert blocker.args == ["9.8.7"]
+        assert blocker.args == [expected]
+
+    def test_binary_version_probe_of_a_missing_binary(self, tmp_path, monkeypatch, qtbot):
+        """A binary that cannot start degrades to an empty version."""
+        from hsync_desktop.engine import cli as engine
+
+        self._patch_settings(tmp_path, monkeypatch)
+        monkeypatch.setattr(engine.BinaryVersionProbe, "_VERSION_PROBE_TIMEOUT_MS", 100)
+        probe = engine.BinaryVersionProbe(str(tmp_path / "missing"))
+        with qtbot.waitSignal(probe.finished, timeout=3000) as blocker:
+            probe.start()
+        assert blocker.args == [""]
 
     def test_binary_version_probe_timeout(self, tmp_path, monkeypatch, qtbot):
         """A hung binary is killed and the probe degrades to an empty version."""

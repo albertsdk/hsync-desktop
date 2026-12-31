@@ -12,7 +12,7 @@ cache (see `hsync_desktop/engine.py`):
 | Scenario | What it measures |
 | --- | --- |
 | `desktop_import_main` | Cold `import hsync_desktop.main` (PySide6 + app modules) |
-| `desktop_version_probe` | Raw `<bundled-hsync> --version` subprocess wall-clock (`engine.get_binary_version`) |
+| `desktop_version_probe` | Raw `<bundled-hsync> --version` subprocess wall-clock (`engine.BinaryVersionProbe`) |
 | `desktop_capabilities_probe` | Raw `<bundled-hsync> --capabilities-json` subprocess wall-clock (`engine.get_binary_capabilities`) |
 
 A QSettings cache hit is a settings read (no subprocess), so after the first

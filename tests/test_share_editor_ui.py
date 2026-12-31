@@ -1147,7 +1147,7 @@ class TestThePreferencesHelpLinks:
 
     @pytest.mark.parametrize("index", range(len(docs_links.PREFERENCES_GUIDES)))
     def test_the_help_key_opens_the_current_pages_section(self, preferences, index):
-        preferences.set_current_page(index)
+        preferences.restore_page(index)
         (action,) = [
             a
             for a in preferences.actions()

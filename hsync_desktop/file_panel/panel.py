@@ -1405,11 +1405,6 @@ class FilePanel(QWidget):
     def table(self) -> FileTransferTable:
         return self._table
 
-    @property
-    def is_comparing(self) -> bool:
-        """Whether the window reported a running comparison."""
-        return self._comparing
-
     def set_comparing(self, comparing: bool) -> None:
         """Tell the empty state that a comparison is running (or ended)."""
         if comparing == self._comparing:

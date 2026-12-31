@@ -197,24 +197,24 @@ class TestMenuEntries:
         resumed: list[int] = []
         tray.resume_notifications_requested.connect(lambda: resumed.append(1))
 
-        assert tray.notifications_paused is False
+        assert not tray._act_resume.isVisible()
 
         tray.show_notifications_paused(60)
-        assert tray.notifications_paused is True
+        assert tray._act_resume.isVisible()
         tray._act_resume.trigger()
         assert resumed == [1]
 
         tray.clear_notifications_paused()
-        assert tray.notifications_paused is False
+        assert not tray._act_resume.isVisible()
 
     def test_the_pause_entry_retires_when_the_pause_expires(self, tray, qtbot):
         """A menu that outlived its silence would offer a no-op."""
         tray.show_notifications_paused(0.05)
-        assert tray.notifications_paused is True
+        assert tray._act_resume.isVisible()
 
         qtbot.wait(300)
 
-        assert tray.notifications_paused is False
+        assert not tray._act_resume.isVisible()
 
 
 class TestTrayIcon:

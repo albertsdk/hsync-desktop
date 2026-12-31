@@ -135,7 +135,7 @@ class TestClosing:
         assert config_window.escape_closes("win32") is True
 
     def test_it_reopens_on_the_page_it_was_left_on(self, preferences, qtbot, monkeypatch):
-        preferences.set_current_page(ADVANCED_PAGE)
+        preferences.restore_page(ADVANCED_PAGE)
         preferences.close()
         again = make_preferences(qtbot)
         assert again.current_page() == ADVANCED_PAGE
@@ -153,7 +153,7 @@ class TestMacosChrome:
         )
         window = make_preferences(qtbot)
 
-        window.set_current_page(NETWORK_PAGE)
+        window.restore_page(NETWORK_PAGE)
 
         assert window.windowTitle() == tr("settings.group.network")
         flags = window.windowFlags()
@@ -167,5 +167,5 @@ class TestMacosChrome:
             preferences_mod, "preferences_entry", lambda: platform_ui.preferences_entry("win32")
         )
         window = make_preferences(qtbot)
-        window.set_current_page(NETWORK_PAGE)
+        window.restore_page(NETWORK_PAGE)
         assert window.windowTitle() == tr("menu.preferences.windows_title")

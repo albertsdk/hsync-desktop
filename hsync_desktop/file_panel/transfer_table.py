@@ -1130,15 +1130,6 @@ class FileTransferTable(QTableView):
         self._cached_items = None
         self.refresh_view()
 
-    def row_operation(self, row: int) -> str:
-        """The operation glyph of a visible row (drawn in the Name cell icon)."""
-        rows = self._model.rows()
-        if not 0 <= row < len(rows):
-            return ""
-        _name, transfer, folder_data = rows[row]
-        is_folder = transfer is None or transfer.filepath.endswith("/")
-        return self._model._direction_text(transfer, is_folder, folder_data)
-
     def retranslate(self) -> None:
         """Re-apply the localized column headers after a language change."""
         self._model.retranslate()

@@ -6272,17 +6272,21 @@ class TestSyncState:
         assert window._sync_state[0] == "offline"
         assert window._sync_state_label.text() == tr("sync.state.offline")
 
-    def test_a_running_comparison_reaches_the_file_panel(self, window):
-        """The panel's empty state says "comparing", so the flag must follow."""
-        assert window._file_panel.is_comparing is False
+    def test_a_running_comparison_reaches_the_file_panel(self, window, tmp_path):
+        """The panel's empty "only changes" list says "comparing" while one runs."""
+        panel = window._file_panel
+        panel.table.set_base_directory(str(tmp_path))
+        panel._btn_pending.setChecked(True)
+        panel._sync_filter_state()
+        assert panel._empty_state_label.text() == tr("file.filter_not_compared")
 
         window._begin_comparison()
 
-        assert window._file_panel.is_comparing is True
+        assert panel._empty_state_label.text() == tr("file.filter_comparing")
 
         window._end_comparison()
 
-        assert window._file_panel.is_comparing is False
+        assert panel._empty_state_label.text() == tr("file.filter_not_compared")
 
     def test_a_connection_failure_says_the_link_is_down(self, window):
         """The client retries a comparison whose link dropped: the state must say

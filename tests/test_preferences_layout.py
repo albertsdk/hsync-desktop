@@ -19,7 +19,7 @@ from hsync_desktop.widgets.text import escape_mnemonics
 
 
 def _open_page(preferences, qtbot, page: int):
-    preferences.set_current_page(page)
+    preferences.restore_page(page)
     preferences.show()
     qtbot.wait(1)
     return preferences

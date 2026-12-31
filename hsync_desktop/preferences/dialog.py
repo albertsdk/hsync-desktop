@@ -410,10 +410,6 @@ class PreferencesDialog(ConfigurationWindow):
         if 0 <= page < self._tabs.count():
             self._tabs.setCurrentIndex(page)
 
-    def set_current_page(self, page: int) -> None:
-        """Bring *page* to the front."""
-        self.restore_page(page)
-
     @Slot(int)
     def _on_page_changed(self, _index: int) -> None:
         self._refresh_window_title()

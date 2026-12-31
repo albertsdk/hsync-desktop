@@ -531,26 +531,6 @@ def _parse_version(output: str) -> str | None:
     return match.group(1) if match else None
 
 
-def get_binary_version(binary_path: str) -> str | None:
-    """Return the semantic version reported by the hsync binary, or None.
-
-    Runs ``<binary> --version`` and parses the ``hsync X.Y.Z`` output. Returns
-    None when the binary cannot be executed or its output cannot be parsed.
-    """
-    try:
-        result = subprocess.run(
-            [binary_path, "--version"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-            **no_console_kwargs(),
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return _parse_version(f"{result.stdout}\n{result.stderr}")
-
-
 def get_binary_capabilities(binary_path: str | None = None) -> CapabilitiesDoc | None:
     """Return the capabilities document advertised by the hsync binary, or None.
 
@@ -685,7 +665,7 @@ class BinaryVersionProbe(QObject):
     ``QProcess`` runs ``--version`` in the background and emits when it finishes,
     persisting the result so subsequent launches are instant. A hung binary is
     killed after ``_VERSION_PROBE_TIMEOUT_MS`` and the result degrades to ``""``
-    (treated as compatible), mirroring the synchronous probe's 5 s timeout.
+    (treated as compatible), like the capabilities probe's 5 s timeout.
     """
 
     finished = Signal(str)  # the version string, or "" when undeterminable

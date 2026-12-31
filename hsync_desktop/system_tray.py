@@ -258,7 +258,6 @@ class SystemTray(QSystemTrayIcon):
         self._act_resume.triggered.connect(self.resume_notifications_requested.emit)
         self._menu_notifications.addAction(self._act_resume)
         menu.addMenu(self._menu_notifications)
-        self._notifications_paused = False
         self._pause_timer = QTimer(self)
         self._pause_timer.setSingleShot(True)
         self._pause_timer.timeout.connect(self.clear_notifications_paused)
@@ -406,20 +405,13 @@ class SystemTray(QSystemTrayIcon):
 
     def show_notifications_paused(self, seconds: int) -> None:
         """Show the Resume entry for as long as the pause lasts."""
-        self._notifications_paused = True
         self._act_resume.setVisible(True)
         self._pause_timer.start(max(int(seconds * 1000), 1))
 
     def clear_notifications_paused(self) -> None:
         """Retire the Resume entry: the pause ended, or the user ended it."""
-        self._notifications_paused = False
         self._pause_timer.stop()
         self._act_resume.setVisible(False)
-
-    @property
-    def notifications_paused(self) -> bool:
-        """True while the menu offers *Resume notifications*."""
-        return self._notifications_paused
 
     def _apply_translations(self) -> None:
         """Apply i18n translations to menu items."""
