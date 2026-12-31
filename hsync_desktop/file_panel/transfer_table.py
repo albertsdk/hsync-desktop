@@ -16,6 +16,7 @@ from pathlib import Path
 from time import time
 
 from hsync_common.format import format_bytes, format_duration
+from hsync_common.ignore import IgnoreMatcher
 from hsync_common.time_utils import SECONDS_PER_DAY
 from PySide6.QtCore import (
     QAbstractTableModel,
@@ -66,6 +67,7 @@ from hsync_desktop.engine import AsyncCall, TrashAddResult, find_hsync_binary, t
 from hsync_desktop.file_panel.delegates import ProgressBarDelegate, progress_text
 from hsync_desktop.file_panel.dialogs import _confirm_dialog
 from hsync_desktop.file_panel.exclusions import rule_label
+from hsync_desktop.file_panel.filter import is_synced_entry
 from hsync_desktop.file_panel.import_ops import target_rel_dir, validate_sources
 from hsync_desktop.file_panel.models import (
     _NO_PROGRESS_STATUSES,
@@ -109,14 +111,16 @@ from hsync_desktop.widgets.name_dialog import ask_name
 from hsync_desktop.widgets.open_path import open_local_path
 
 # Folder aggregation status priority (lower wins) and the matching i18n keys.
+# Activity outranks a failure: one failed child must not hide the transfers under
+# way, and the folder names the failure beside them (``_row_status``).
 _STATUS_PRIORITY = {
-    TransferStatus.ERROR: 1,
-    TransferStatus.DOWNLOADING: 2,
-    TransferStatus.UPLOADING: 2,
+    TransferStatus.ERROR: 2,
+    TransferStatus.DOWNLOADING: 1,
+    TransferStatus.UPLOADING: 1,
     # A queued/transferring child is activity too: without these a folder of
     # pending transfers read "Local" while the table showed it moving.
-    TransferStatus.QUEUED: 2,
-    TransferStatus.TRANSFERRING: 2,
+    TransferStatus.QUEUED: 1,
+    TransferStatus.TRANSFERRING: 1,
     TransferStatus.TO_DOWNLOAD: 3,
     TransferStatus.TO_UPLOAD: 3,
     TransferStatus.TO_DELETE: 3,
@@ -129,7 +133,7 @@ _STATUS_PRIORITY = {
     TransferStatus.LOCAL: 6,
 }
 # Priorities the folder aggregation and the row renderers compare against.
-_PRIORITY_ACTIVE = 2
+_PRIORITY_ACTIVE = 1
 _PRIORITY_LOCAL = 6
 _PRIORITY_NONE = 100  # no child contributed a status yet
 # Engine status verdict -> (row status, direction glyph). The remote delete
@@ -145,16 +149,16 @@ _VERDICTS = {
     "to_upload_blocked": (TransferStatus.TO_UPLOAD_BLOCKED, DIR_NONE),
 }
 _FOLDER_STATUS_KEYS = {
-    1: "folder.status.error",
-    2: "folder.status.syncing",
+    1: "folder.status.syncing",
+    2: "folder.status.error",
     3: "folder.status.to_sync",
     4: "folder.status.completed",
     5: "folder.status.synced",
     6: "folder.status.local",
 }
 _PRIORITY_TO_STATUS = {
-    1: TransferStatus.ERROR,
-    2: TransferStatus.DOWNLOADING,
+    1: TransferStatus.DOWNLOADING,
+    2: TransferStatus.ERROR,
     3: TransferStatus.TO_DOWNLOAD,
     4: TransferStatus.COMPLETED,
     5: TransferStatus.SYNCED,
@@ -166,7 +170,11 @@ _PLANNED_OP_LABELS = (
     (TransferStatus.TO_DELETE, "detail.to_delete"),
     (TransferStatus.TO_RENAME, "detail.to_rename"),
 )
-_ACTIVE_COUNT_LABELS = (("sending", "detail.uploading"), ("receiving", "detail.downloading"))
+_ACTIVE_COUNT_LABELS = (
+    ("sending", "detail.uploading"),
+    ("receiving", "detail.downloading"),
+    ("errors", "status.error"),
+)
 # Planned (not-yet-started) statuses a comparison pass reports. They must never
 # downgrade a row that is actively transferring: flipping ``UPLOADING`` to
 # ``TO_UPLOAD`` hides the ETA (``speed_bps`` needs an in-flight status) while the
@@ -183,9 +191,10 @@ _PLANNED_STATUSES = {
 # transfer. A progress sample that arrives afterwards (the peer echoes progress
 # asynchronously from the upload commit, over a relay it can trail the terminal
 # event) must not restart it into a new in-flight row and strand it at the
-# upload cap. A genuine re-transfer is preceded by a plan/status that moves the
-# row out of this set first. ``ERROR`` is deliberately absent: a retry's progress
-# must clear the row, as its own regression test requires.
+# upload cap. Only a sample of another attempt reopens it: a live re-transfer (an
+# edit, a second device pulling the file) is announced by no plan, so its
+# ``transfer_id`` is what tells it from a trailing sample. ``ERROR`` is
+# deliberately absent: a retry's progress must clear the row.
 _SETTLED_STATUSES = {
     TransferStatus.SYNCED,
     TransferStatus.COMPLETED,
@@ -220,6 +229,13 @@ _UNMATERIALIZED_STATUSES = {
     TransferStatus.DELETED,
     TransferStatus.DEFERRED,
 }
+
+# Rows a rescan of the disk cannot bring back, because their file is not there yet.
+_ABSENT_PLANNED_STATUSES = _UNMATERIALIZED_STATUSES - {TransferStatus.DELETED}
+
+# Completed attempts whose trailing samples are still recognised. It only has to
+# outlast the peer's echo, which trails the terminal event by moments.
+_ENDED_TRANSFERS_MAX = 4096
 
 # Minimum width a data column keeps when fitted, restored or dragged, in px. It
 # is also the header's global minimum section size, so Qt enforces the floor on
@@ -313,7 +329,7 @@ def _folder_status_key(status_priority: int, sending: int, receiving: int) -> st
 
     A neutral "Syncing" hides whether the folder is being sent or received, which
     is exactly what a user watching a folder sync needs to know. The direction is
-    used only while the folder is actually transferring (priority 2); every other
+    used only while the folder is actually transferring; every other
     priority keeps its own label.
     """
     if status_priority == _PRIORITY_ACTIVE:
@@ -840,12 +856,14 @@ class FileTransferModel(QAbstractTableModel):
         statement, since "Local" means the remote side was never compared.
         """
         if is_folder:
+            failed = False
             if transfer is not None and transfer.status is TransferStatus.EXCLUDED:
                 # Not a folder verdict: the row exists only to show the rule.
                 return tr("detail.excluded"), TransferStatus.EXCLUDED
             if folder_data:
                 status_priority = folder_data.get("status_priority", _PRIORITY_LOCAL)
                 status_key = folder_data.get("status_key", "folder.status.local")
+                failed = status_priority == _PRIORITY_ACTIVE and folder_data.get("errors", 0)
             elif transfer is not None:
                 # Empty folder: use its own status. A folder created by a remote
                 # peer is marked SYNCED by _on_directory_created; without this it
@@ -857,10 +875,11 @@ class FileTransferModel(QAbstractTableModel):
                 status_key = "folder.status.local"
             status = _PRIORITY_TO_STATUS.get(status_priority, TransferStatus.LOCAL)
             text = tr(status_key)
+            if failed:
+                text = f"{text} · {tr('folder.status.error')}"
         elif transfer:
             status = transfer.status
-            status_key = STATUS_TEXT_KEYS.get(status)
-            text = tr(status_key) if status_key is not None else "?"
+            text = tr(transfer.status_key)
         else:
             return "", TransferStatus.LOCAL
         if status is TransferStatus.SYNCED and not self._connected:
@@ -1026,12 +1045,11 @@ class FileTransferTable(QTableView):
         self._refresh_timer.setSingleShot(True)
         self._refresh_timer.setInterval(100)  # 100ms debounce
         self._refresh_timer.timeout.connect(self._do_refresh_view)
-        # An upload's wire total being handed over is not its commit; if the
-        # terminal event is lost, settle the row after the short commit grace
-        # instead of leaving it at the 99% cap forever.
+        # An upload's wire total being handed over is not its commit: past the
+        # short grace the row says it awaits the peer's confirmation.
         self._upload_commit_timer = QTimer(self)
         self._upload_commit_timer.setInterval(500)
-        self._upload_commit_timer.timeout.connect(self._settle_upload_commits)
+        self._upload_commit_timer.timeout.connect(self._flag_awaited_commits)
         self._refresh_pending = False
 
         # Cache for computed items at current level to avoid redundant computation
@@ -1050,6 +1068,8 @@ class FileTransferTable(QTableView):
         # Whether some row carries a pinned ``plan_bytes``: the cycle's pins are
         # released once no transfer work is left (``_release_finished_plan``).
         self._plan_pinned = False
+        # Ids of the attempts that completed, oldest first (a dict as ordered set).
+        self._ended_transfers: dict[str, None] = {}
         # The share-wide counterpart, sampled by ``pending_transfer_totals``.
         self._share_meter = FolderRateMeter()
 
@@ -2400,6 +2420,8 @@ class FileTransferTable(QTableView):
             # label name what the folder is doing (send/receive/both).
             "sending": sending,
             "receiving": receiving,
+            # Failed children, named beside the activity that outranks them.
+            "errors": work.errors,
             # Planned-operation breakdown for the folder tooltip: a folder can
             # mix uploads/downloads/deletes, so the neutral aggregate status
             # alone does not say what will actually happen.
@@ -3273,6 +3295,24 @@ class FileTransferTable(QTableView):
                 if transfer.status is not TransferStatus.LOCAL
             }
 
+    def restore_planned(self, snapshot: dict[str, FileTransfer], matcher: IgnoreMatcher) -> None:
+        """Put back the rows of *snapshot* whose file is not on disk yet.
+
+        A rescan re-adds only what it finds on disk, so a pending download would
+        leave the list until its first byte. *matcher* drops the paths the
+        ignore rules now exclude: no engine event would ever settle them.
+        """
+        self.add_transfers_batch(
+            [
+                transfer
+                for path, transfer in snapshot.items()
+                if transfer.status in _ABSENT_PLANNED_STATUSES
+                and is_synced_entry(
+                    matcher, os.path.join(self._base_directory, path), is_dir=path.endswith("/")
+                )
+            ]
+        )
+
     def add_transfers_batch(
         self,
         transfers: list[FileTransfer],
@@ -3354,6 +3394,11 @@ class FileTransferTable(QTableView):
         ):
             self._store_blocked(filepath, transfer_status, size, mtime, holders, devices)
             return
+
+        # A live fact, or a plan to fetch the path, means it came back after the
+        # deletion; any other comparison verdict may predate it.
+        if not preview or transfer_status is TransferStatus.TO_DOWNLOAD:
+            self._cancel_pending_delete(filepath)
 
         with QMutexLocker(self._transfers_mutex):
             # A path is either synchronised or blocked, never both: a real
@@ -3463,7 +3508,14 @@ class FileTransferTable(QTableView):
         timer.start(_DELETED_MARKER_MS)
 
     def _remove_file(self, filepath: str) -> None:
-        """Remove one file whose deleted marker expired (deferred rebuild)."""
+        """Remove one file whose deleted marker expired (deferred rebuild).
+
+        A path that came back while the marker was shown keeps its row.
+        """
+        with QMutexLocker(self._transfers_mutex):
+            transfer = self._transfers.get(filepath)
+            if transfer is not None and transfer.status is not TransferStatus.DELETED:
+                return
         self._remove_files([filepath], deferred=True)
 
     def _remove_files(self, filepaths: Sequence[str], *, deferred: bool = False) -> None:
@@ -3547,8 +3599,38 @@ class FileTransferTable(QTableView):
             self._cached_items = None  # Invalidate cache
             self._schedule_refresh()
 
+    def note_transfer_completed(self, transfer_id: str) -> None:
+        """Remember a completed attempt, so its trailing samples are ignored."""
+        if not transfer_id:
+            return
+        self._ended_transfers[transfer_id] = None
+        if len(self._ended_transfers) > _ENDED_TRANSFERS_MAX:
+            del self._ended_transfers[next(iter(self._ended_transfers))]
+
+    def is_in_flight(self, filepath: str) -> bool:
+        """Whether the row of *filepath* is a transfer under way."""
+        transfer = self._transfers.get(filepath)
+        return transfer is not None and transfer.status in IN_FLIGHT_STATUSES
+
+    def _is_trailing_sample(self, transfer: FileTransfer, transfer_id: str) -> bool:
+        """Whether a sample for a settled row belongs to the attempt that ended.
+
+        An untagged sample cannot be told from a trailing one. A deleted path
+        ended without a completion, so its own last attempt is trailing too.
+        """
+        if transfer.status not in _SETTLED_STATUSES:
+            return False
+        return not transfer_id or (
+            transfer.status is TransferStatus.DELETED and transfer_id == transfer.transfer_id
+        )
+
     def update_transfer_progress(
-        self, filepath: str, bytes_transferred: int, total_bytes: int, op: str = ""
+        self,
+        filepath: str,
+        bytes_transferred: int,
+        total_bytes: int,
+        op: str = "",
+        transfer_id: str = "",
     ) -> None:
         """Update — or create — the row of an in-flight transfer.
 
@@ -3563,15 +3645,17 @@ class FileTransferTable(QTableView):
             total_bytes: Bytes the transfer moves in total (compressed size for
                 a compressed upload, payload size for a delta download)
             op: ``download``/``upload`` from the client; empty when unknown
+            transfer_id: The attempt the sample belongs to; empty when unknown
         """
+        if transfer_id in self._ended_transfers:
+            return
         direction = DIR_UP if op == "upload" else DIR_DOWN
         with QMutexLocker(self._transfers_mutex):
             t = self._transfers.get(filepath)
             if t is None:
                 t = FileTransfer(filepath=filepath, direction=direction)
                 self._transfers[filepath] = t
-            elif t.status in _SETTLED_STATUSES:
-                # The transfer already ended; a trailing sample must not reopen it.
+            elif self._is_trailing_sample(t, transfer_id):
                 return
             if op:
                 t.direction = direction
@@ -3580,6 +3664,11 @@ class FileTransferTable(QTableView):
                 t.direction = direction
             if t.status not in (TransferStatus.DOWNLOADING, TransferStatus.UPLOADING):
                 t.start_transfer(t.direction)
+                returned = True
+            else:
+                returned = bool(transfer_id) and transfer_id != t.transfer_id
+            if transfer_id:
+                t.transfer_id = transfer_id
             if total_bytes > 0:
                 t.progress_total = total_bytes
                 # Never overwrite a known on-disk size: a compressed upload
@@ -3604,20 +3693,30 @@ class FileTransferTable(QTableView):
                 and t.bytes_transferred >= t.progress_total
             ):
                 self._upload_commit_timer.start()
+        if returned:
+            # A new attempt proves the path is back after a pending deletion; a
+            # further sample of the one the deletion interrupted does not.
+            self._cancel_pending_delete(filepath)
         self._cached_items = None  # Invalidate cache
         self._schedule_refresh()
 
-    def _settle_upload_commits(self) -> None:
-        """Close uploads whose wire total was handed over but whose terminal event was lost."""
+    def _flag_awaited_commits(self) -> None:
+        """Mark the uploads that handed over every byte and await the peer's commit.
+
+        Only the terminal event closes them: a slow receiver is still verifying
+        or writing. A lost event is left to ``stale_in_flight_paths``.
+        """
         now = time()
         changed = False
         pending = False
         with QMutexLocker(self._transfers_mutex):
             for transfer in self._transfers.values():
+                if transfer.status is not TransferStatus.UPLOADING or transfer.awaiting_commit:
+                    continue
                 if transfer.upload_completion_pending(now):
-                    transfer.status = TransferStatus.COMPLETED
+                    transfer.awaiting_commit = True
                     changed = True
-                elif transfer.status is TransferStatus.UPLOADING:
+                else:
                     pending = True
         if changed:
             self._cached_items = None  # Invalidate cache
@@ -3631,9 +3730,7 @@ class FileTransferTable(QTableView):
         A row is stale when it is still ``DOWNLOADING``/``UPLOADING`` but its
         last progress sample is older than *timeout*: the engine may have lost
         the terminal event (or be wedged). The caller asks for a status refresh
-        so the row is resolved by the engine's own answer. Uploads that handed
-        over their whole wire total are settled separately by the short commit
-        timer, so they do not need this slower re-ask.
+        so the row is resolved by the engine's own answer.
         """
         with QMutexLocker(self._transfers_mutex):
             stalled: list[str] = []

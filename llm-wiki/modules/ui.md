@@ -401,9 +401,17 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
   `eta_seconds` is `None` at `remaining == 0`.
 - **Upload never reads finished before the terminal event**: percentage is capped
   (`clamp_upload_progress`) because bytes handed to a socket/relay are not a commit;
-  `UPLOAD_COMMIT_GRACE_SECONDS` settles a row whose wire total was handed over so a lost
-  terminal event cannot leave 99% forever. A **settled row is not restarted by a trailing
-  progress sample** (over a relay the peer's echo can arrive after the terminal event).
+  past `UPLOAD_COMMIT_GRACE_SECONDS` the row reads `detail.awaiting_confirmation` with no
+  speed (`FileTransfer.awaiting_commit`), never "Completed".
+- **A settled row is reopened only by another attempt.** Live changes and peer pulls
+  announce no plan, so `transfer_id` separates a re-transfer from a trailing sample (over
+  a relay the peer's echo can arrive after the terminal event): ids of completed attempts
+  are ignored (`note_transfer_completed`), and so are untagged samples on a settled row.
+  A new attempt also cancels a pending deleted marker.
+- **Folder activity outranks a failed child** (`_STATUS_PRIORITY`): the folder shows the
+  transfer and appends "Error".
+- **The bar follows in-flight rows too** (`EventsMixin._set_live_transfer`): the engine's
+  `activity` covers whole cycles only.
 - **A status refresh must not downgrade a live in-flight row**: `update_file_status` ignores
   planned `TO_*` (the master re-emits every file each pass) and any preview status while
   `DOWNLOADING`/`UPLOADING`, unless the row is stale (`IN_FLIGHT_STALE_SECONDS`), in which
@@ -416,7 +424,8 @@ surface is in [temporary-share.md](temporary-share.md), the wizard in
 - **Reloads keep classifications**: `clear_transfers` + the scan re-emit `LOCAL` placeholders,
   so `status_snapshot` is merged back (`add_transfers_batch(..., known=...)`: status,
   coverage, attribution survive; size/mtime are fresh); a classification landing during
-  the scan wins (`_classified_row`). The snapshot is dropped at scan end and on folder
+  the scan wins (`_classified_row`). Pending downloads are not on disk, so a reload within
+  a run puts them back (`restore_planned`); a new run does not. The snapshot is dropped at scan end and on folder
   change. Scoped Send/Receive restores folder and selection (`restore_view`, sticky
   selection).
 - **Consistency pass**: iterative `os.scandir`, keys sliced via `scandir_child_prefix` and

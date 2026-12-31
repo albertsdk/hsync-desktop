@@ -12,7 +12,10 @@ from hsync_desktop.widgets.dialogs import MessageButton, build_choice_box, build
 Role = QMessageBox.ButtonRole
 
 
-def test_buttons_keep_their_order_roles_default_and_escape(qtbot):
+def test_buttons_keep_their_order_roles_default_and_escape(qtbot, monkeypatch):
+    # The title as it is set: on macOS Qt gives a message box none.
+    titles: list[str] = []
+    monkeypatch.setattr(QMessageBox, "setWindowTitle", lambda box, title: titles.append(title))
     box, buttons = build_message_box(
         None,
         title="T",
@@ -32,7 +35,7 @@ def test_buttons_keep_their_order_roles_default_and_escape(qtbot):
     assert box.escapeButton() is buttons[1]
     assert not buttons[0].icon().isNull()
     assert buttons[1].icon().isNull()
-    assert box.windowTitle() == "T"
+    assert titles == ["T"]
     assert box.text() == "body"
 
 

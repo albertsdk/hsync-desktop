@@ -13,7 +13,7 @@ from hsync_common.ignore import IgnoreMatcher
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 
-from hsync_desktop.file_panel import FileTransfer, TransferStatus
+from hsync_desktop.file_panel import FileTransfer, TransferStatus, models
 from hsync_desktop.file_panel.models import _NO_PROGRESS_STATUSES, STATUS_COLORS, STATUS_COLORS_DARK
 from hsync_desktop.file_panel.utils import _FILE_TYPE_MAP, _classify_file
 from hsync_desktop.i18n import tr
@@ -3912,6 +3912,38 @@ class TestLiveTransferProgress:
         assert table._transfers["out.bin"].status is TransferStatus.SYNCED
         assert _cell(table, 0, tt.COL_PROGRESS, Qt.ItemDataRole.UserRole) == -1
 
+    @pytest.mark.parametrize(
+        ("op", "status"),
+        [("upload", TransferStatus.UPLOADING), ("download", TransferStatus.DOWNLOADING)],
+    )
+    def test_a_new_attempt_reopens_a_synced_row(self, qtbot, op, status):
+        """A live change re-transfers a synced file without announcing a plan."""
+        table = self._table(qtbot)
+        table.update_transfer_progress("a.bin", 1000, 1000, op, "first")
+        table.note_transfer_completed("first")
+        table.update_file_status("a.bin", "synced", size=1000)
+
+        table.update_transfer_progress("a.bin", 900, 1000, op, "first")
+        assert table._transfers["a.bin"].status is TransferStatus.SYNCED
+
+        table.update_transfer_progress("a.bin", 100, 1000, op, "second")
+        row = table._transfers["a.bin"]
+        assert (row.status, row.bytes_transferred) == (status, 100)
+
+        # The first attempt's echo cannot move the row of the second either.
+        table.update_transfer_progress("a.bin", 950, 1000, op, "first")
+        assert row.bytes_transferred == 100
+
+    def test_the_completed_attempts_are_bounded(self, qtbot, monkeypatch):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        monkeypatch.setattr(tt, "_ENDED_TRANSFERS_MAX", 2)
+        table = self._table(qtbot)
+        for transfer_id in ("a", "b", "", "c"):
+            table.note_transfer_completed(transfer_id)
+
+        assert list(table._ended_transfers) == ["b", "c"]
+
     def test_a_preview_status_resolves_a_stale_in_flight_row(self, qtbot):
         from hsync_desktop.file_panel.models import IN_FLIGHT_STALE_SECONDS
 
@@ -4090,15 +4122,38 @@ class TestStalledInFlightRows:
 
         assert table.stale_in_flight_paths(now=1100.0, timeout=60.0) == ["out.bin"]
 
-    def test_an_upload_at_the_wire_total_settles_after_the_commit_grace(self, qtbot):
+    def test_an_upload_at_the_wire_total_awaits_the_commit_after_the_grace(self, qtbot):
+        """Handing over every byte is not a commit: only the terminal event is."""
         table = self._table(qtbot)
-        table.update_transfer_progress("out.bin", 10, 10, "upload")
-        table._transfers["out.bin"].last_progress_at = time() - 4.0
+        table.update_transfer_progress("out.bin", 5, 10, "upload", "t1")
+        table.update_transfer_progress("out.bin", 10, 10, "upload", "t1")
+        row = table._transfers["out.bin"]
+        row.last_progress_at = time() - 4.0
 
-        table._settle_upload_commits()
+        table._flag_awaited_commits()
 
-        assert table._transfers["out.bin"].status is TransferStatus.COMPLETED
-        assert table._transfers["out.bin"].speed_bps is None
+        assert row.status is TransferStatus.UPLOADING
+        assert row.status_key == "detail.awaiting_confirmation"
+        assert row.speed_bps is None
+        assert not table._upload_commit_timer.isActive()
+
+        # The receiver's own count is behind: the row is moving again.
+        table.update_transfer_progress("out.bin", 4, 10, "upload", "t1")
+        assert row.status_key == "detail.uploading"
+
+        table.update_file_status("out.bin", "synced", size=10)
+        assert row.status_key == "detail.synced"
+
+    def test_a_folder_awaiting_a_commit_claims_no_speed(self, qtbot):
+        table = self._table(qtbot)
+        table.update_transfer_progress("d/out.bin", 10, 10, "upload", "t1")
+        table._transfers["d/out.bin"].awaiting_commit = True
+        meter = models.FolderRateMeter()
+        meter.wire.rate = meter.work.rate = 1000.0
+
+        data = table._aggregate_folder(list(table._transfers.values()), meter=meter)
+
+        assert (data["speed"], data["eta"]) == (0.0, None)
 
     def test_a_row_that_left_flight_is_not_stale(self, qtbot):
         table = self._table(qtbot)
@@ -4267,6 +4322,29 @@ class TestReloadKeepsClassifications:
         table.add_transfers_batch([self._scanned("a.txt")])
 
         assert table._transfers["a.txt"].status is TransferStatus.SYNCED
+
+    @pytest.mark.parametrize("keep_planned", [True, False])
+    def test_a_reload_within_a_run_keeps_the_pending_downloads(self, qtbot, tmp_path, keep_planned):
+        """They are not on disk, so the scan alone would drop them."""
+        from hsync_desktop.file_panel import FilePanel
+
+        (tmp_path / ".hsyncignore").write_text("*.skip\n", encoding="utf-8")
+        panel = FilePanel()
+        qtbot.addWidget(panel)
+        panel.load_local_files(str(tmp_path))
+        qtbot.waitUntil(lambda: panel._scan_thread is None, timeout=5000)
+        panel.update_file_status("d/new.bin", "to_download", 10, preview=True)
+        panel.update_file_status("d/new.skip", "to_download", 10, preview=True)
+        panel.update_file_status("gone.bin", "synced", 10)
+
+        panel.load_local_files(str(tmp_path), keep_planned=keep_planned)
+        qtbot.waitUntil(lambda: panel._scan_thread is None, timeout=5000)
+
+        rows = panel.table._transfers
+        assert ("d/new.bin" in rows) is keep_planned
+        assert "d/new.skip" not in rows
+        assert "gone.bin" not in rows
+        panel.clear()
 
     def test_a_reload_keeps_the_classifications(self, qtbot, tmp_path):
         """The reload after an import (or a scoped Send now) keeps them."""
@@ -4965,6 +5043,23 @@ class TestFolderDirection:
         assert (data["sending"], data["receiving"]) == (0, 0)
         assert data["status_key"] == "folder.status.local"
 
+    def test_a_failed_child_does_not_hide_the_activity(self, qtbot):
+        table = self._table(qtbot)
+        moving = self._child("dir/a.bin", "↓", TransferStatus.DOWNLOADING)
+        moving.size, moving.bytes_transferred = 100, 50
+        failed = self._child("dir/b.bin", "↓", TransferStatus.ERROR)
+
+        data = self._folder(table, moving, failed)
+
+        assert data["status_key"] == "folder.status.receiving"
+        assert table._model._row_progress(None, data, True) == 50
+        text, status = table._model._row_status(None, data, True)
+        assert text == f"{tr('folder.status.receiving')} · {tr('folder.status.error')}"
+        assert status is TransferStatus.DOWNLOADING
+
+        # Once nothing moves, the failure is the folder's state.
+        assert self._folder(table, failed)["status_key"] == "folder.status.error"
+
     def test_a_settled_row_does_not_count(self, qtbot):
         """``direction`` survives the transfer; only an in-flight status counts."""
         table = self._table(qtbot)
@@ -5108,6 +5203,54 @@ class TestRenameDeleteDebounce:
 
         assert "a.bin" not in table._pending_deletes
         assert table._transfers["a.bin"].status is TransferStatus.SYNCED
+
+    def test_a_new_transfer_cancels_the_pending_delete(self, qtbot):
+        from hsync_desktop.file_panel import transfer_table as tt
+
+        table = self._table(qtbot)
+        self._add(table, "a.bin")
+        table.mark_deleted("a.bin")
+
+        table.update_transfer_progress("a.bin", 1, 10, "download", "t1")
+
+        assert table._pending_deletes == {}
+        qtbot.wait(tt._DELETE_DISPLAY_GRACE_MS + 200)
+        assert table._transfers["a.bin"].status is TransferStatus.DOWNLOADING
+
+    def test_a_file_back_during_the_marker_keeps_its_row(self, qtbot):
+        table = self._table(qtbot)
+        self._add(table, "a.bin")
+        table._commit_deleted("a.bin")
+
+        table.update_transfer_progress("a.bin", 1, 10, "download", "t1")
+        table._remove_file("a.bin")
+
+        assert table._transfers["a.bin"].status is TransferStatus.DOWNLOADING
+
+    def test_the_interrupted_attempt_does_not_undo_a_delete(self, qtbot):
+        table = self._table(qtbot)
+        table.update_transfer_progress("a.bin", 1, 10, "upload", "t1")
+        table.mark_deleted("a.bin")
+
+        table.update_transfer_progress("a.bin", 2, 10, "upload", "t1")
+        assert "a.bin" in table._pending_deletes
+
+        table._commit_deleted("a.bin")
+        table.update_transfer_progress("a.bin", 3, 10, "upload", "t1")
+        assert table._transfers["a.bin"].status is TransferStatus.DELETED
+
+    @pytest.mark.parametrize(
+        ("status", "preview", "cancelled"),
+        [("synced", False, True), ("to_download", True, True), ("synced", True, False)],
+    )
+    def test_only_a_newer_fact_cancels_the_pending_delete(self, qtbot, status, preview, cancelled):
+        table = self._table(qtbot)
+        self._add(table, "a.bin")
+        table.mark_deleted("a.bin")
+
+        table.update_file_status("a.bin", status, preview=preview)
+
+        assert ("a.bin" not in table._pending_deletes) is cancelled
 
     def test_clearing_cancels_pending_deletes(self, qtbot):
         table = self._table(qtbot)

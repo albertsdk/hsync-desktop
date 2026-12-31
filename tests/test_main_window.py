@@ -3389,6 +3389,46 @@ class TestStatusWhileTransferring:
         assert window._status_label.text() == tr("status.connected")
 
 
+class TestBarDuringALiveTransfer:
+    """A transfer outside a cycle has no ``activity`` event, yet the bar shows it."""
+
+    def _synced(self, window, tmp_path) -> str:
+        window._local_path = str(tmp_path)
+        window._file_panel._table.set_base_directory(str(tmp_path))
+        window._set_sync_state("in_sync")
+        path = str(tmp_path / "a.bin")
+        window._on_file_transferred("↓", path, 1000, "first")
+        return path
+
+    def test_the_bar_follows_the_row(self, window, tmp_path):
+        path = self._synced(window, tmp_path)
+        assert window._sync_state_label.text() == tr("sync.state.in_sync")
+
+        window._on_file_progress(path, 100, 1000, "download", "", "second")
+        assert tr("status.transferring") in window._sync_state_label.text()
+        assert window._remaining_ticker.isActive()
+
+        window._on_file_transferred("↓", path, 1000, "second")
+        assert window._sync_state_label.text() == tr("sync.state.in_sync")
+        assert not window._remaining_ticker.isActive()
+
+    def test_a_trailing_sample_does_not_wake_the_bar(self, window, tmp_path):
+        path = self._synced(window, tmp_path)
+
+        window._on_file_progress(path, 900, 1000, "download", "", "first")
+
+        assert window._sync_state_label.text() == tr("sync.state.in_sync")
+
+    def test_the_end_of_the_process_clears_it(self, window, tmp_path):
+        path = self._synced(window, tmp_path)
+        window._on_file_progress(path, 100, 1000, "download", "", "second")
+
+        window._on_process_finished(0, "finished")
+
+        assert not window._live_transfer
+        assert not window._remaining_ticker.isActive()
+
+
 class TestRemainingTransferTotal:
     """The bar names how much is left (and, when measurable, how long)."""
 

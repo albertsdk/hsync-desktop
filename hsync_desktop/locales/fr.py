@@ -157,6 +157,7 @@ translations: dict[str, str] = {
     "detail.to_rename": "À renommer",
     "detail.downloading": "Téléchargement",
     "detail.uploading": "Envoi en cours",
+    "detail.awaiting_confirmation": "En attente de confirmation",
     "detail.deleted": "Supprimé",
     "settings.title": "Paramètres",
     "settings.connection": "Connexion",

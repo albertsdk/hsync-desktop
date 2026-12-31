@@ -592,7 +592,14 @@ class FilePanel(QWidget):
         directory: str,
         *,
         restore_view: tuple[str, str | Sequence[str] | None] | None = None,
+        keep_planned: bool = False,
     ) -> None:
+        """Rebuild the tree of *directory* from disk.
+
+        ``keep_planned`` keeps the transfers of files not on disk yet. It is for
+        a reload within a run: a new run starts from its own plan, and nothing
+        would settle a row left by the previous one.
+        """
         # Keep the classifications the engine already reported: the scan below
         # rebuilds the tree with plain LOCAL placeholders. They belong to the
         # folder being shown, so a reload of a different folder starts clean.
@@ -620,6 +627,8 @@ class FilePanel(QWidget):
         self._ignore_stamp = ignore_file_stamp(directory)
         self._table.set_base_directory(directory)
         self._detail.set_base_directory(directory)
+        if keep_planned:
+            self._table.restore_planned(snapshot, matcher)
         if restore_view is not None:
             # Keep the folder/row the user acted on after the reload clears them.
             self._table.restore_view(*restore_view)
@@ -948,7 +957,9 @@ class FilePanel(QWidget):
             # Reload the local tree (the dropped files are on disk now) while
             # keeping the user in the folder they were browsing.
             self.load_local_files(
-                self._current_directory, restore_view=(self._table.current_path, None)
+                self._current_directory,
+                restore_view=(self._table.current_path, None),
+                keep_planned=True,
             )
         if cancelled:
             self.import_finished.emit(
@@ -1122,7 +1133,7 @@ class FilePanel(QWidget):
         if not written:
             return
         view = (self._table.current_path, [transfer.filepath for transfer in targets])
-        self.load_local_files(self._current_directory, restore_view=view)
+        self.load_local_files(self._current_directory, restore_view=view, keep_planned=True)
 
     def _confirm_ignore_edit(
         self, edits: list[RuleEdit], *, include: bool, targets: list[FileTransfer]
@@ -1347,11 +1358,9 @@ class FilePanel(QWidget):
     ) -> None:
         self._table.rename_file(old_path, new_path, mtime)
 
-    def update_transfer_progress(
-        self, filepath: str, bytes_transferred: int, total_bytes: int, op: str = ""
-    ) -> None:
-        """Update — or create — the row of an in-flight transfer."""
-        self._table.update_transfer_progress(filepath, bytes_transferred, total_bytes, op)
+    def update_transfer_progress(self, *args: Any, **kwargs: Any) -> None:
+        """Forward to ``FileTransferTable.update_transfer_progress`` (same arguments)."""
+        self._table.update_transfer_progress(*args, **kwargs)
 
     def mark_failed(self, filepath: str) -> None:
         """Flag a row whose transfer gave up after retries."""

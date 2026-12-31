@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The file list and the status bar no longer miss transfers under way: re-sent or
+  re-received synced files, files moving next to a failed one, files deleted and
+  recreated, pending downloads after a reload. An upload the other side has not
+  saved yet reads "Awaiting confirmation" instead of "Completed".
 - The Settings banner shown while a sync runs and the temporary-share error text
   follow the dark theme instead of keeping light-theme colours.
 - A folder's progress, speed and time left in the file list, and the bytes left
