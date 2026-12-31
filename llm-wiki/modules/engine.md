@@ -15,7 +15,7 @@ and the event → signal translation.
 | Launch profile | `hsync_desktop/engine/launch.py::EngineLaunchProfile` | start without QSettings (temporary sharing) |
 | Diagnostics | `hsync_desktop/engine/launch_snapshot.py::LaunchSnapshot`, `hsync_desktop/engine/manual_command.py::build_manual_command`, `hsync_desktop/engine_command_dialog.py::EngineCommandDialog` | what actually ran / a portable template (Help → Engine command…) |
 | Binary + probes | `hsync_desktop/engine/cli.py::find_hsync_binary`, `::get_binary_capabilities_cached`, `::BinaryVersionProbe` | discovery, cached version/capabilities, non-blocking startup version |
-| Off-thread probes | `hsync_desktop/engine/async_probe.py::AsyncProbe`, `::AsyncCall` | one blocking call at a time on a `QThread` |
+| Off-thread probes | `hsync_desktop/engine/async_probe.py::AsyncProbe`, `::AsyncCall` | one blocking call at a time on a daemon thread |
 | Trust / state / trash | `hsync_desktop/engine/cli.py::_run_hsync_capture` and its wrappers (`list_server_trust`, `add_peer_pin`, `reset_sync_state`, `list_trash`, …) | `hsync trust|state|trash …` subprocess helpers |
 | Device name | `hsync_desktop/engine/device.py::show_device`, `::rename_device` | `hsync device show --json` / `rename`; the client owns the file, the GUI keeps no copy |
 | HTTP probes | `hsync_desktop/engine/probes.py::probe_server_bucket_access`, `hsync_desktop/engine/endpoints.py` | server health/bucket probes, endpoint normalization |
@@ -68,7 +68,7 @@ Live commands (sync, preview, bandwidth, `ALLOW_EMPTY_FOLDER_DELETION`) are JSON
 Every blocking probe (HTTP in `engine/probes.py`, fingerprint subprocesses in `engine/cli.py`) runs through `AsyncProbe`/`AsyncCall`: on the UI thread it would freeze the window for the whole timeout and the desktop environment would flag the app as unresponsive.
 
 - One job at a time; a new `start` supersedes and a **generation counter** guarantees an abandoned job's result is never delivered.
-- A cancelled job's thread/worker are kept alive in `async_probe.py::_PENDING` until the blocking call returns (destroying a running `QThread` crashes).
+- Jobs run on daemon Python threads, never a `QThread`: a job blocked on the network cannot be stopped, and destroying its running `QThread` at quit aborts the process. `async_probe.py::_PENDING` keeps the signal source of each job alive until the blocking call returns.
 - `probes.py::rendezvous_probe_outcome` is the single rendezvous-list probe (ok when at least one server answered), shared by the Settings test and the temporary-share reach step.
 
 ## Trust, state and trash helpers

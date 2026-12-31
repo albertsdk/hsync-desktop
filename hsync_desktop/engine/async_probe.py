@@ -3,9 +3,11 @@
 
 """Async wrapper that runs a blocking probe off the UI thread.
 
-Mirrors ``file_panel/workers.py::DirectoryScanWorker`` (a ``QObject`` with a
-``@Slot() run()`` moved onto a ``QThread``) and adds a generation counter so a
-result from an abandoned request is never delivered.
+Each job runs on a daemon Python thread, and a generation counter keeps a result
+from an abandoned request from being delivered. Not a ``QThread``: a job blocks
+for as long as its network or subprocess timeout and cannot be interrupted, and
+Qt aborts the process when a running ``QThread`` is destroyed, so quitting during
+a probe would crash. A daemon thread never delays or breaks the exit.
 
 Consumers: the setup wizard connection page, the Settings "Test Connection"
 actions, the trusted-keys "read from server" action and the MainWindow trust
@@ -16,19 +18,19 @@ freezes the window and the desktop environment reports the app as unresponsive.
 
 from __future__ import annotations
 
+import contextlib
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtCore import QObject, Signal, Slot
 
 __all__ = ["AsyncCall", "AsyncProbe", "ProbeOutcome"]
 
-# Probes still in flight, keyed by their thread. Module-level so that a cancelled
-# probe whose owner (a dialog or the main window) is destroyed keeps its thread
-# and worker referenced until the blocking call returns: destroying a running
-# QThread, or a QObject that lives in another thread, aborts the process.
-_PENDING: dict[QThread, QObject] = {}
+# Jobs still in flight. Module-level so that the signal source of a job whose
+# owner (a dialog or the main window) is destroyed outlives the blocking call.
+_PENDING: set[_Job] = set()
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,82 +53,71 @@ class ProbeOutcome:
     pinned: bool = False
 
 
-class _JobWorker(QObject):
-    """Runs one blocking job off the UI thread and emits its result.
+class _Job(QObject):
+    """One blocking job on its own thread; ``finished`` reaches the GUI thread.
 
-    One worker for both runners: they differ only in what a failed job yields
-    (a probe reports an error outcome, a generic call yields ``None``), which the
-    ``on_error`` factory supplies.
+    The object itself stays in the GUI thread, so both connections to
+    ``finished`` are queued there. The two runners differ only in what a failed
+    job yields (a probe reports an error outcome, a generic call yields
+    ``None``), which the ``on_error`` factory supplies.
     """
 
-    finished = Signal(object)
+    finished = Signal(int, object)  # generation, result
 
-    def __init__(self, job: Callable[[], object], *, on_error: Callable[[], object]) -> None:
+    def __init__(
+        self, job: Callable[[], object], generation: int, *, on_error: Callable[[], object]
+    ) -> None:
         super().__init__()
         self._job = job
+        self._generation = generation
         self._on_error = on_error
-        self.cancelled = False
-        self.generation = 0
 
-    def cancel(self) -> None:
-        self.cancelled = True
+    def start(self) -> None:
+        """Run the job; connect ``finished`` first."""
+        _PENDING.add(self)
+        self.finished.connect(self._release)
+        threading.Thread(target=self._run, name="hsync-desktop-probe", daemon=True).start()
 
-    @Slot()
-    def run(self) -> None:
+    def _run(self) -> None:
         try:
             result = self._job()
-        except Exception:  # pragma: no cover - jobs must never crash the UI
+        except Exception:  # jobs must never crash the UI
             result = self._on_error()
-        if not self.cancelled:
-            self.finished.emit(result)
+        # At exit Qt may already have deleted this object: nobody is listening.
+        with contextlib.suppress(RuntimeError):
+            self.finished.emit(self._generation, result)
+
+    @Slot()
+    def _release(self) -> None:
+        _PENDING.discard(self)
 
 
 class _ThreadedRunner(QObject):
     """Runs one job at a time; a new ``start`` (or ``cancel``) drops the old result.
 
-    Owns the parts that must never diverge between the two runners: the generation
-    counter (an abandoned job's result is never delivered), the ``_PENDING``
-    reference that keeps a cancelled thread alive until its blocking call returns,
-    and the cancel path.
+    Owns the part that must never diverge between the two runners: the generation
+    counter, which keeps an abandoned job's result from being delivered.
     """
 
     done = Signal(object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._thread: QThread | None = None
-        self._worker: _JobWorker | None = None
         self._generation = 0
 
     def _start_job(self, job: Callable[[], object], on_error: Callable[[], object]) -> None:
         self.cancel()
-        self._generation += 1
-        thread = QThread()
-        worker = _JobWorker(job, on_error=on_error)
-        worker.generation = self._generation
-        worker.moveToThread(thread)
-        thread.started.connect(worker.run)
-        worker.finished.connect(self._deliver)
-        worker.finished.connect(thread.quit)
-        thread.finished.connect(lambda retired=thread: _PENDING.pop(retired, None))
-        self._thread = thread
-        self._worker = worker
-        _PENDING[thread] = worker
-        thread.start()
+        pending = _Job(job, self._generation, on_error=on_error)
+        pending.finished.connect(self._deliver)
+        pending.start()
 
     def cancel(self) -> None:
+        """Drop the result of the job in flight, which ends on its own."""
         self._generation += 1
-        if self._worker is not None:
-            self._worker.cancel()
-        if self._thread is not None:
-            self._thread.quit()
-        self._thread = None
-        self._worker = None
 
-    @Slot(object)
-    def _deliver(self, result: Any) -> None:
-        worker = cast(_JobWorker | None, self.sender())
-        if worker is not None and worker.generation == self._generation:
+    @Slot(int, object)
+    def _deliver(self, generation: int, result: Any) -> None:
+        if generation == self._generation:
             self.done.emit(result)
 
 
@@ -141,9 +132,7 @@ class AsyncCall(_ThreadedRunner):
     """Runs one off-thread job at a time; a new ``start`` (or ``cancel``) drops the old result.
 
     Generic sibling of ``AsyncProbe`` for a blocking call that returns an
-    arbitrary object (e.g. counting the trash through a ``hsync`` subprocess),
-    sharing the same ``_PENDING`` lifecycle so a cancelled call whose owner is
-    destroyed keeps its thread referenced until the call returns.
+    arbitrary object (e.g. counting the trash through a ``hsync`` subprocess).
     """
 
     def start(self, job: Callable[[], object]) -> None:

@@ -12,8 +12,18 @@ import pytest
 from PySide6.QtWidgets import QMessageBox
 
 from hsync_desktop.app_settings import app_settings
+from hsync_desktop.engine import ProbeOutcome
 from hsync_desktop.engine.process import HsyncEngine
 from tests._helpers import make_share_editor
+
+
+@pytest.fixture
+def no_share_check(monkeypatch):
+    """Keep the editor's automatic share check off the network."""
+    monkeypatch.setattr(
+        "hsync_desktop.settings.share_editor.check_share_access",
+        lambda *_a, **_k: ProbeOutcome(True, 200),
+    )
 
 
 @pytest.mark.parametrize(("mode", "key"), [("p2p", "p2p/key"), ("server", "connection/api_key")])
@@ -48,7 +58,9 @@ def test_the_engine_is_told_to_stop_with_its_parent(qtbot, monkeypatch):
     assert "--exit-on-stdin-eof" not in engine.last_launch.command_line()
 
 
-def test_disabling_the_server_check_asks_before_keeping_an_api_key(qtbot, monkeypatch):
+def test_disabling_the_server_check_asks_before_keeping_an_api_key(
+    qtbot, monkeypatch, no_share_check
+):
     editor = make_share_editor(qtbot)
     editor.mode_server.setChecked(True)
     editor.server_url.setText("https://example.org")
@@ -141,7 +153,9 @@ def test_a_blocking_job_leaves_the_ui_responsive_and_can_be_cancelled(qtbot):
     assert run_in_worker(parent, lambda: cancel.wait(5), label="x", cancel=cancel) is True
 
 
-def test_declining_the_identity_warning_restores_the_previous_policy(qtbot, monkeypatch):
+def test_declining_the_identity_warning_restores_the_previous_policy(
+    qtbot, monkeypatch, no_share_check
+):
     editor = make_share_editor(qtbot)
     editor.mode_server.setChecked(True)
     editor.server_url.setText("https://example.org")

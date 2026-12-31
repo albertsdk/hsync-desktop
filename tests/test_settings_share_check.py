@@ -25,8 +25,7 @@ def server_dialog(dialog, monkeypatch):
     """A dialog in server mode pointed at a host with a key.
 
     ``_start_share_check`` is stubbed: no test may start the off-thread request
-    (a real ``QThread`` outliving the dialog aborts the process), and the job
-    itself is exercised directly. ``dialog.start_calls`` records the attempts.
+    (a real network call), and the job itself is exercised directly. ``dialog.start_calls`` records the attempts.
     """
     started: list = []
     # Stub before touching the fields: a commit during the setup would start the

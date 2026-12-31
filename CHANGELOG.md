@@ -70,6 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `compile.sh`: with a prerelease version, the `deb-all` summary lists the
   packages it built, and the `deb-all` and `rpm-all` install commands name the
   right files.
+- Quitting while a background check (connection test, update check, …) is still running no longer crashes the app.
 
 ## [1.2.0] - 2026-12-05
 

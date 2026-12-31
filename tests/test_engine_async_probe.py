@@ -10,7 +10,13 @@ cancellation and the superseding behaviour the UI relies on.
 
 from __future__ import annotations
 
+import subprocess
+import sys
+import threading
 import time
+
+import pytest
+import shiboken6
 
 from hsync_desktop.engine.async_probe import _PENDING, AsyncProbe, ProbeOutcome
 
@@ -53,9 +59,8 @@ class TestAsyncProbe:
         probe, results = _probe_with_recorder()
         probe.start(_slow(ProbeOutcome(True)))
         probe.cancel()
-        # The cancelled job keeps blocking in its thread: the thread and its
-        # worker must stay referenced until it finishes (a running QThread, or a
-        # QObject destroyed from another thread, aborts the process).
+        # The cancelled job keeps blocking in its thread: its signal source must
+        # stay referenced until it finishes.
         assert _PENDING
         qtbot.waitUntil(lambda: not _PENDING, timeout=5000)
         qtbot.wait(50)
@@ -68,3 +73,60 @@ class TestAsyncProbe:
         qtbot.waitUntil(lambda: bool(results), timeout=5000)
         qtbot.waitUntil(lambda: not _PENDING, timeout=5000)
         assert results == [ProbeOutcome(True)]
+
+    def test_the_result_is_delivered_on_the_gui_thread(self, qtbot):
+        probe = AsyncProbe()
+        threads: list[tuple[str, int]] = []
+        probe.done.connect(lambda _result: threads.append(("done", threading.get_ident())))
+
+        def job() -> ProbeOutcome:
+            threads.append(("job", threading.get_ident()))
+            return ProbeOutcome(True)
+
+        probe.start(job)
+        qtbot.waitUntil(lambda: len(threads) == 2, timeout=5000)
+        seen = dict(threads)
+        assert seen["done"] == threading.get_ident()
+        assert seen["job"] != threading.get_ident()
+
+    def test_an_owner_destroyed_during_the_job_is_never_called(self, qtbot):
+        probe, results = _probe_with_recorder()
+        probe.start(_slow(ProbeOutcome(True)))
+        shiboken6.delete(probe)
+        qtbot.waitUntil(lambda: not _PENDING, timeout=5000)
+        assert results == []
+
+
+_QUIT_DURING_A_PROBE = """
+import sys, threading
+from PySide6.QtCore import QCoreApplication, QTimer
+from hsync_desktop.engine.async_probe import AsyncProbe
+
+app = QCoreApplication([])
+probe = AsyncProbe()
+started = threading.Event()
+
+def job():
+    started.set()
+    threading.Event().wait(60)
+
+probe.start(job)
+assert started.wait(10)
+if sys.argv[1] == "cancelled":
+    probe.cancel()
+QTimer.singleShot(0, app.quit)
+sys.exit(app.exec())
+"""
+
+
+@pytest.mark.parametrize("state", ["running", "cancelled"])
+def test_quitting_during_a_probe_exits_cleanly_and_at_once(state):
+    """Regression: the blocked ``QThread`` aborted the app when it was destroyed at exit."""
+    result = subprocess.run(
+        [sys.executable, "-c", _QUIT_DURING_A_PROBE, state],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
