@@ -33,8 +33,8 @@ from PySide6.QtCore import QSettings
 from hsync_desktop.app_settings import app_settings
 from hsync_desktop.config import DEFAULT_IGNORE_PATTERNS
 
-# What a newly created ``.hsyncignore`` gets: a shared, human-readable text file
-# (owner-only would be a surprise, and the mode travels to the other devices).
+# What a newly created ``.hsyncignore`` gets: a human-readable text file in a
+# shared folder, where owner-only would be a surprise.
 _NEW_RULE_FILE_MODE = 0o644
 
 
