@@ -52,6 +52,7 @@ __all__ = [
     "InviteError",
     "decode_invite",
     "encode_invite",
+    "valid_endpoints",
 ]
 
 INVITE_PREFIX = "hsync-share:v1:"
@@ -165,7 +166,7 @@ def decode_invite(text: str) -> TemporarySharePlan:
         if not _valid_bytes(decoded["bytes"]):
             raise InviteError("invalid_bytes")
         required_bytes = decoded["bytes"]
-    endpoints = _valid_endpoints(decoded["endpoints"]) if "endpoints" in decoded else ()
+    endpoints = valid_endpoints(decoded["endpoints"]) if "endpoints" in decoded else ()
     return TemporarySharePlan(
         role="joiner",
         direction=decoded["direction"],
@@ -205,7 +206,7 @@ def _valid_bytes(value: object) -> bool:
     )
 
 
-def _valid_endpoints(value: object) -> tuple[str, ...]:
+def valid_endpoints(value: object) -> tuple[str, ...]:
     """Validate the optional rendezvous-server list into canonical endpoints.
 
     Each entry must be a bounded ``host``/``host:port`` string the shared

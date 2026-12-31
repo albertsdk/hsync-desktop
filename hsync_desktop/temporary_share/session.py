@@ -44,11 +44,9 @@ from hsync_common.protocol.pairing import SYNC_DIRECTIONS
 from PySide6.QtCore import QObject
 
 from hsync_desktop.engine.async_probe import AsyncCall
-from hsync_desktop.engine.endpoints import normalize_rendezvous_server_endpoints
 from hsync_desktop.fs_ops import copy_file
+from hsync_desktop.temporary_share.invite import InviteError, valid_endpoints
 from hsync_desktop.temporary_share.model import (
-    MAX_ENDPOINT_CHARS,
-    MAX_ENDPOINTS,
     TemporarySharePlan,
     TemporaryShareSession,
 )
@@ -1187,12 +1185,7 @@ def _marker_endpoints(value: object) -> tuple[str, ...]:
     invite enforces are re-applied here: a hand-edited or truncated record
     degrades to an mDNS-only session instead of failing the recovery.
     """
-    if not isinstance(value, list) or not value or len(value) > MAX_ENDPOINTS:
-        return ()
-    if not all(isinstance(entry, str) and 0 < len(entry) <= MAX_ENDPOINT_CHARS for entry in value):
-        return ()
     try:
-        normalized = normalize_rendezvous_server_endpoints(",".join(value))
-    except ValueError:
+        return valid_endpoints(value)
+    except InviteError:
         return ()
-    return tuple(normalized.split(",")) if normalized else ()

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QLabel, QPushButton
 
 from hsync_desktop.i18n import optional_label, tr
 from hsync_desktop.settings.form_helpers import refresh_count_units
@@ -62,138 +62,146 @@ def _set_label_text(dlg: ShareEditor, name: str, key: str) -> None:
         label.setText(optional_label(key) if name in _OPTIONAL_LABELS else tr(key))
 
 
-def apply_translations(dlg: ShareEditor) -> None:
-    """Apply i18n translations to UI elements."""
-    refresh_count_units(dlg)
-
-    # Tab titles
-    dlg._tabs.setTabText(_SYNC_TAB_INDEX, escape_mnemonics(tr("settings.sync")))
-    dlg._tabs.setTabText(_CONNECTION_TAB_INDEX, escape_mnemonics(tr("settings.connection")))
-    dlg._tabs.setTabText(_DELETED_FILES_TAB_INDEX, escape_mnemonics(tr("settings.deleted_files")))
-    dlg._tabs.setTabText(_ADVANCED_TAB_INDEX, escape_mnemonics(tr("settings.advanced")))
-
-    dlg._name_browse_buttons()
-
-    # Plain labels defined in the .ui file.
-    for name, key in _LABEL_TEXTS.items():
-        _set_label_text(dlg, name, key)
-
-    # Server Mode tab labels
-    dlg._lbl_insecure.setText(tr("settings.insecure"))
-    dlg._lbl_server_trust.setText(tr("settings.server_trust"))
-    dlg._populate_server_trust()
-    dlg.btn_test_connection.setText(
-        escape_mnemonics(
-            tr("common.checking")
-            if getattr(dlg, "_probe_target", None) == "server"
-            else tr("settings.test_connection")
-        )
+def _set_probe_button_text(dlg: ShareEditor, button: QPushButton, target: str) -> None:
+    """Label a connection-test button; it reads "checking" while its probe runs."""
+    checking = getattr(dlg, "_probe_target", None) == target
+    button.setText(
+        escape_mnemonics(tr("common.checking") if checking else tr("settings.test_connection"))
     )
 
-    # Sync tab labels
-    dlg._lbl_continuous.setText(tr("settings.watch"))
-    dlg._lbl_deletion_policy.setText(tr("settings.deletion_policy"))
-    dlg._populate_deletion_policy()
-    dlg._lbl_sync_direction.setText(tr("settings.sync_direction"))
+
+def _apply_label_texts(dlg: ShareEditor) -> None:
+    """Translate the captions, the notes and the two connection-mode options."""
+    for name, key in _LABEL_TEXTS.items():
+        _set_label_text(dlg, name, key)
+    dlg._lbl_p2p_rendezvous.setText(optional_label("settings.p2p_rendezvous"))
+    for widget, key in (
+        (dlg._lbl_insecure, "settings.insecure"),
+        (dlg._lbl_server_trust, "settings.server_trust"),
+        (dlg._lbl_continuous, "settings.watch"),
+        (dlg._lbl_deletion_policy, "settings.deletion_policy"),
+        (dlg._lbl_sync_direction, "settings.sync_direction"),
+        (dlg._lbl_min_free_disk_space, "settings.min_free_disk_space"),
+        (dlg._lbl_max_inbound_size, "settings.max_inbound_size"),
+        (dlg._lbl_compression_enabled, "settings.compression_enabled"),
+        (dlg._lbl_dry_run, "settings.dry_run"),
+        (dlg._lbl_auto_sync, "settings.auto_sync"),
+        (dlg._lbl_auto_apply, "settings.auto_apply"),
+        (dlg._lbl_trash_enabled, "settings.trash_enabled"),
+        (dlg._lbl_trash_retention, "settings.trash_retention"),
+        (dlg._lbl_trash_max_size, "settings.trash_max_size"),
+        (dlg._lbl_ignore_patterns, "settings.ignore_patterns"),
+        (dlg._lbl_reset_state, "settings.reset_state.hint"),
+        (dlg.mode_direct, "settings.p2p"),
+        (dlg.mode_server, "settings.server_mode"),
+        (dlg._lbl_mode_direct_desc, "settings.p2p.description"),
+        (dlg._lbl_mode_server_desc, "settings.server_mode.description"),
+        (dlg._lbl_p2p_rendezvous_trust, "settings.p2p_rendezvous_trust"),
+        (dlg._lbl_p2p_rendezvous_transport, "settings.p2p_rendezvous_transport"),
+        (dlg._lbl_p2p_upnp, "settings.p2p_upnp"),
+        (dlg._lbl_no_mdns, "settings.p2p_no_mdns"),
+        (dlg._lbl_p2p_key_rdv_warning, "settings.p2p_key_rdv_warning"),
+        (dlg._lbl_ntp_hosts, "settings.ntp_hosts"),
+        (dlg._lbl_prefer_master, "settings.prefer_master"),
+        (dlg._lbl_never_master, "settings.never_master"),
+        (dlg._lbl_p2p_trust, "settings.p2p_trust"),
+        (dlg._lbl_serve_blocks, "settings.serve_blocks"),
+        (dlg._lbl_fetch_from_peers, "settings.fetch_from_peers"),
+        (dlg._lbl_publish_inventory, "settings.publish_inventory"),
+        (dlg._lbl_peer_read_cap, "settings.peer_read_cap"),
+        (dlg._lbl_peer_sources_max, "settings.peer_sources_max"),
+        (dlg._lbl_autotune, "settings.autotune"),
+        (dlg._lbl_max_concurrent, "settings.max_concurrent_transfers"),
+        (dlg._lbl_delta_enabled, "settings.delta_enabled"),
+        (dlg._lbl_delta_min, "settings.delta_min_file_size"),
+        (dlg._lbl_delta_min_p2p, "settings.delta_min_file_size"),
+        (dlg._lbl_early_transfer, "settings.early_transfer"),
+        (dlg._lbl_early_transfer_note, "settings.early_transfer_note"),
+        (dlg._lbl_mass_delete_guard, "settings.mass_delete_guard"),
+        (dlg._lbl_guard_threshold, "settings.mass_delete_threshold"),
+        (dlg._lbl_guard_percent, "settings.mass_delete_percent"),
+    ):
+        widget.setText(tr(key))
+
+
+def _apply_group_titles(dlg: ShareEditor) -> None:
+    for group, key in (
+        (dlg._grp_path, "settings.group.path_bucket"),
+        (dlg._grp_sync, "settings.group.sync_mode"),
+        (dlg._grp_scope, "settings.group.what_to_sync"),
+        (dlg._grp_timing, "settings.group.timing"),
+        (dlg._grp_transfer, "settings.group.transfer"),
+        (dlg._grp_mode, "settings.group.connection_mode"),
+        (dlg._grp_p2p_group, "settings.group.p2p_group"),
+        (dlg._grp_p2p_clock, "settings.group.p2p_clock"),
+        (dlg._grp_p2p_rendezvous, "settings.group.p2p_rendezvous"),
+        (dlg._grp_p2p_role, "settings.group.p2p_role"),
+        (dlg._grp_p2p_sharing, "settings.group.sharing"),
+        (dlg._grp_server, "settings.group.server"),
+        (dlg._grp_server_certificates, "settings.group.server_certificates"),
+        (dlg._grp_trash, "settings.group.trash"),
+        (dlg._grp_deletion_guard, "settings.group.deletion_protection"),
+        (dlg._grp_advanced_perf, "settings.group.performance"),
+        (dlg._grp_advanced_delta, "settings.group.delta"),
+        (dlg._grp_advanced_early, "settings.group.early_transfer"),
+        (dlg._grp_advanced_logging, "settings.group.logging"),
+        (dlg._grp_advanced_maintenance, "settings.group.maintenance"),
+    ):
+        group.setTitle(escape_mnemonics(tr(key)))
+
+
+def _apply_button_texts(dlg: ShareEditor) -> None:
+    dlg._name_browse_buttons()
+    for button, key in (
+        (dlg.btn_edit_hsyncignore, "settings.edit_hsyncignore"),
+        (dlg.btn_reset_state, "settings.reset_state.button"),
+        (dlg.btn_manage_trusted_keys, "settings.manage_trusted_keys"),
+        (dlg.btn_manage_trusted_keys_server, "settings.manage_trusted_keys"),
+        (dlg.btn_show_group_key, "settings.show_group_key"),
+    ):
+        button.setText(escape_mnemonics(tr(key)))
+    _set_probe_button_text(dlg, dlg.btn_test_connection, "server")
+    _set_probe_button_text(dlg, dlg.btn_test_rendezvous, "rendezvous")
+
+
+def _apply_field_texts(dlg: ShareEditor) -> None:
+    """Translate what the fields themselves show: units, choices, special values."""
+    refresh_count_units(dlg)
+    for field, key in (
+        (dlg.resync, "settings.disabled"),
+        (dlg.stability_delay, "settings.auto"),
+        (dlg.min_free_disk_space, "settings.disabled"),
+        (dlg.max_inbound_size, "settings.disabled"),
+        (dlg.trash_max_size, "settings.auto"),
+        (dlg.max_concurrent_transfers, "settings.auto"),
+        (dlg.mass_delete_threshold, "settings.disabled"),
+        (dlg.mass_delete_percent, "settings.disabled"),
+    ):
+        field.setSpecialValueText(tr(key))
     dlg.sync_direction_combo.setItemText(0, tr("settings.sync_direction.bidirectional"))
     dlg.sync_direction_combo.setItemText(1, tr("settings.sync_direction.upload_only"))
     dlg.sync_direction_combo.setItemText(2, tr("settings.sync_direction.download_only"))
-    dlg.resync.setSpecialValueText(tr("settings.disabled"))
-    dlg.stability_delay.setSpecialValueText(tr("settings.auto"))
-    dlg._lbl_min_free_disk_space.setText(tr("settings.min_free_disk_space"))
-    dlg.min_free_disk_space.setSpecialValueText(tr("settings.disabled"))
-    dlg._lbl_max_inbound_size.setText(tr("settings.max_inbound_size"))
-    dlg.max_inbound_size.setSpecialValueText(tr("settings.disabled"))
-    dlg._lbl_compression_enabled.setText(tr("settings.compression_enabled"))
-    dlg._lbl_dry_run.setText(tr("settings.dry_run"))
-    dlg._lbl_auto_sync.setText(tr("settings.auto_sync"))
-    dlg._lbl_auto_apply.setText(tr("settings.auto_apply"))
-    dlg._lbl_trash_enabled.setText(tr("settings.trash_enabled"))
-    dlg._lbl_trash_retention.setText(tr("settings.trash_retention"))
-    dlg._lbl_trash_max_size.setText(tr("settings.trash_max_size"))
-    dlg.trash_max_size.setSpecialValueText(tr("settings.auto"))
-    dlg._lbl_ignore_patterns.setText(tr("settings.ignore_patterns"))
-    dlg.btn_edit_hsyncignore.setText(escape_mnemonics(tr("settings.edit_hsyncignore")))
-    dlg.btn_reset_state.setText(escape_mnemonics(tr("settings.reset_state.button")))
-
-    # Sync tab group box titles
-    dlg._grp_path.setTitle(escape_mnemonics(tr("settings.group.path_bucket")))
-    dlg._grp_sync.setTitle(escape_mnemonics(tr("settings.group.sync_mode")))
-    dlg._grp_scope.setTitle(escape_mnemonics(tr("settings.group.what_to_sync")))
-    dlg._grp_timing.setTitle(escape_mnemonics(tr("settings.group.timing")))
-    dlg._grp_transfer.setTitle(escape_mnemonics(tr("settings.group.transfer")))
-    dlg._grp_mode.setTitle(escape_mnemonics(tr("settings.group.connection_mode")))
-    dlg._grp_p2p_group.setTitle(escape_mnemonics(tr("settings.group.p2p_group")))
-    dlg._grp_p2p_clock.setTitle(escape_mnemonics(tr("settings.group.p2p_clock")))
-    dlg._grp_p2p_rendezvous.setTitle(escape_mnemonics(tr("settings.group.p2p_rendezvous")))
-    dlg._grp_p2p_role.setTitle(escape_mnemonics(tr("settings.group.p2p_role")))
-    dlg._grp_p2p_sharing.setTitle(escape_mnemonics(tr("settings.group.sharing")))
-    dlg._grp_server.setTitle(escape_mnemonics(tr("settings.group.server")))
-    dlg._grp_server_certificates.setTitle(
-        escape_mnemonics(tr("settings.group.server_certificates"))
-    )
-
-    # Deleted files tab group box titles
-    dlg._grp_trash.setTitle(escape_mnemonics(tr("settings.group.trash")))
-    dlg._grp_deletion_guard.setTitle(escape_mnemonics(tr("settings.group.deletion_protection")))
-
-    # Advanced tab group box titles
-    dlg._grp_advanced_perf.setTitle(escape_mnemonics(tr("settings.group.performance")))
-    dlg._grp_advanced_delta.setTitle(escape_mnemonics(tr("settings.group.delta")))
-    dlg._grp_advanced_early.setTitle(escape_mnemonics(tr("settings.group.early_transfer")))
-    dlg._lbl_reset_state.setText(tr("settings.reset_state.hint"))
-    dlg._grp_advanced_logging.setTitle(escape_mnemonics(tr("settings.group.logging")))
-    dlg._grp_advanced_maintenance.setTitle(escape_mnemonics(tr("settings.group.maintenance")))
-
-    # p2p tab labels
-    dlg.mode_direct.setText(tr("settings.p2p"))
-    dlg.mode_server.setText(tr("settings.server_mode"))
-    dlg._lbl_mode_direct_desc.setText(tr("settings.p2p.description"))
-    dlg._lbl_mode_server_desc.setText(tr("settings.server_mode.description"))
-    dlg._apply_connection_mode()
-    dlg._lbl_p2p_rendezvous.setText(optional_label("settings.p2p_rendezvous"))
-    dlg._lbl_p2p_rendezvous_trust.setText(tr("settings.p2p_rendezvous_trust"))
+    dlg._populate_server_trust()
+    dlg._populate_deletion_policy()
     dlg._populate_rendezvous_trust()
-    dlg._lbl_p2p_rendezvous_transport.setText(tr("settings.p2p_rendezvous_transport"))
     dlg._populate_rendezvous_transport()
-    dlg.btn_manage_trusted_keys.setText(escape_mnemonics(tr("settings.manage_trusted_keys")))
-    dlg.btn_manage_trusted_keys_server.setText(escape_mnemonics(tr("settings.manage_trusted_keys")))
-    dlg.btn_show_group_key.setText(escape_mnemonics(tr("settings.show_group_key")))
-    dlg.btn_test_rendezvous.setText(
-        escape_mnemonics(
-            tr("common.checking")
-            if getattr(dlg, "_probe_target", None) == "rendezvous"
-            else tr("settings.test_connection")
-        )
-    )
-    dlg._lbl_p2p_upnp.setText(tr("settings.p2p_upnp"))
-    dlg._lbl_no_mdns.setText(tr("settings.p2p_no_mdns"))
-    dlg._lbl_p2p_key_rdv_warning.setText(tr("settings.p2p_key_rdv_warning"))
-    dlg._lbl_ntp_hosts.setText(tr("settings.ntp_hosts"))
-    dlg._lbl_prefer_master.setText(tr("settings.prefer_master"))
-    dlg._lbl_never_master.setText(tr("settings.never_master"))
-    dlg._lbl_p2p_trust.setText(tr("settings.p2p_trust"))
     dlg._populate_p2p_trust()
-    dlg._lbl_serve_blocks.setText(tr("settings.serve_blocks"))
-    dlg._lbl_fetch_from_peers.setText(tr("settings.fetch_from_peers"))
-    dlg._lbl_publish_inventory.setText(tr("settings.publish_inventory"))
-    dlg._lbl_peer_read_cap.setText(tr("settings.peer_read_cap"))
-    dlg._lbl_peer_sources_max.setText(tr("settings.peer_sources_max"))
 
-    # Advanced tab labels (engine tuning + logging)
-    dlg._lbl_autotune.setText(tr("settings.autotune"))
-    dlg._lbl_max_concurrent.setText(tr("settings.max_concurrent_transfers"))
-    dlg._lbl_delta_enabled.setText(tr("settings.delta_enabled"))
-    dlg._lbl_delta_min.setText(tr("settings.delta_min_file_size"))
-    dlg._lbl_delta_min_p2p.setText(tr("settings.delta_min_file_size"))
-    dlg._lbl_early_transfer.setText(tr("settings.early_transfer"))
-    dlg._lbl_early_transfer_note.setText(tr("settings.early_transfer_note"))
-    dlg._lbl_mass_delete_guard.setText(tr("settings.mass_delete_guard"))
-    dlg._lbl_guard_threshold.setText(tr("settings.mass_delete_threshold"))
-    dlg._lbl_guard_percent.setText(tr("settings.mass_delete_percent"))
-    dlg.max_concurrent_transfers.setSpecialValueText(tr("settings.auto"))
-    dlg.mass_delete_threshold.setSpecialValueText(tr("settings.disabled"))
-    dlg.mass_delete_percent.setSpecialValueText(tr("settings.disabled"))
+
+def apply_translations(dlg: ShareEditor) -> None:
+    """Apply i18n translations to UI elements."""
+    for index, key in (
+        (_SYNC_TAB_INDEX, "settings.sync"),
+        (_CONNECTION_TAB_INDEX, "settings.connection"),
+        (_DELETED_FILES_TAB_INDEX, "settings.deleted_files"),
+        (_ADVANCED_TAB_INDEX, "settings.advanced"),
+    ):
+        dlg._tabs.setTabText(index, escape_mnemonics(tr(key)))
+    _apply_label_texts(dlg)
+    _apply_group_titles(dlg)
+    _apply_button_texts(dlg)
+    _apply_field_texts(dlg)
+    dlg._apply_connection_mode()
 
     # Contextual documentation links: one per tab, above its first group (fixed
     # URLs; only the text is localized).
