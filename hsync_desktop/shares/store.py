@@ -402,14 +402,8 @@ class ShareStore:
             self.snapshot_active()
             book = self._book()
             source = next((s for s in book.shares if s.id == book.active), None)
-        values = copy.deepcopy(source.values) if source is not None else self._capture()
-        values["path/local"] = folder
-        values["sync/bucket"] = self.bucket_for(name, folder)
-        share = Share(id=self.new_share_id(), name=name.strip(), values=values)
-        self._scope_secrets(share.id, values)
-        book.shares.append(share)
-        self._write(book)
-        return share
+        values = source.values if source is not None else self._capture()
+        return self._append_copy(book, values, name, folder)
 
     def duplicate(self, share_id: str, name: str, folder: str) -> Share:
         """Append a copy of *share_id* with a new name/folder (active unchanged)."""
@@ -423,7 +417,11 @@ class ShareStore:
             source = next((s for s in book.shares if s.id == share_id), None)
             if source is None:
                 raise KeyError(share_id)
-        values = copy.deepcopy(source.values)
+        return self._append_copy(book, source.values, name, folder)
+
+    def _append_copy(self, book: ShareBook, source_values: dict, name: str, folder: str) -> Share:
+        """Append a share holding a copy of *source_values* with a new name/folder."""
+        values = copy.deepcopy(source_values)
         values["path/local"] = folder
         values["sync/bucket"] = self.bucket_for(name, folder)
         share = Share(id=self.new_share_id(), name=name.strip(), values=values)

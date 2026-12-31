@@ -306,24 +306,29 @@ class SharesMixin(MainWindowState):
     def _warn(self, message: str) -> None:
         QMessageBox.warning(dialog_parent(self), tr("shares.manage.title"), message)
 
+    def _new_share_is_valid(self, name: str, folder: str) -> bool:
+        """Warn and return False when a new share's name or folder is missing or taken."""
+        store = self._share_store
+        if not name:
+            error = "shares.error.name_required"
+        elif store.name_in_use(name):
+            error = "shares.error.name_duplicate"
+        elif not folder:
+            error = "shares.error.folder_required"
+        elif store.folder_in_use(folder):
+            error = "shares.error.folder_duplicate"
+        else:
+            return True
+        self._warn(tr(error))
+        return False
+
     def _create_share(
         self, name: str, folder: str, *, on_done: Callable[[str], None] | None = None
     ) -> bool:
-        store = self._share_store
         name = name.strip()
-        if not name:
-            self._warn(tr("shares.error.name_required"))
+        if not self._new_share_is_valid(name, folder):
             return False
-        if store.name_in_use(name):
-            self._warn(tr("shares.error.name_duplicate"))
-            return False
-        if not folder:
-            self._warn(tr("shares.error.folder_required"))
-            return False
-        if store.folder_in_use(folder):
-            self._warn(tr("shares.error.folder_duplicate"))
-            return False
-        active = store.active()
+        active = self._share_store.active()
         values = dict(active.values) if active is not None else {}
         if self._new_share_bucket_taken(name, folder, values):
             return False
@@ -337,21 +342,10 @@ class SharesMixin(MainWindowState):
         *,
         on_done: Callable[[str], None] | None = None,
     ) -> bool:
-        store = self._share_store
         name = name.strip()
-        if not name:
-            self._warn(tr("shares.error.name_required"))
+        if not self._new_share_is_valid(name, folder):
             return False
-        if store.name_in_use(name):
-            self._warn(tr("shares.error.name_duplicate"))
-            return False
-        if not folder:
-            self._warn(tr("shares.error.folder_required"))
-            return False
-        if store.folder_in_use(folder):
-            self._warn(tr("shares.error.folder_duplicate"))
-            return False
-        source = store.get(share_id)
+        source = self._share_store.get(share_id)
         values = dict(source.values) if source is not None else {}
         if self._new_share_bucket_taken(name, folder, values):
             return False

@@ -155,6 +155,20 @@ class TestCreateRenameDelete:
         assert window._create_share("Other", str(tmp_path / "team")) is False
         assert len(window._share_store.shares()) == 1
 
+    def test_duplicate_rejects_a_taken_or_missing_name_and_folder(self, window, tmp_path):
+        _configure(window, tmp_path, bucket="team")
+        share = window._share_store.active()
+        free = str(tmp_path / "other")
+
+        for name, folder in (
+            ("team", free),
+            (" ", free),
+            ("Other", str(tmp_path / "team")),
+            ("Other", ""),
+        ):
+            assert window._duplicate_share(share.id, name, folder) is False, (name, folder)
+        assert len(window._share_store.shares()) == 1
+
     def _renamed_team(self, window, tmp_path, *, direct: bool):
         """One share labelled "Alpha" that still syncs the bucket "team"."""
         _configure(window, tmp_path, bucket="team")
