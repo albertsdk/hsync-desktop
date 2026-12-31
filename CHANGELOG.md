@@ -67,6 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The **clock** warning states its cause once and names only the action (an SNTP
   source or a search server on the device that serves the group); a clock step,
   which re-anchors the timestamps itself, no longer carries a remedy.
+- `compile.sh`: with a prerelease version, the `deb-all` summary lists the
+  packages it built, and the `deb-all` and `rpm-all` install commands name the
+  right files.
 
 ## [1.2.0] - 2026-12-05
 
