@@ -220,7 +220,7 @@ translations: dict[str, str] = {
     "settings.disabled": "Wyłączone",
     "settings.filter_path": "Synchronizuj tylko określony podfolder",
     "settings.ignore_patterns": "Ignoruj tylko na tym urządzeniu",
-    "settings.edit_hsyncignore": "Wspólne reguły ignorowania…",
+    "settings.edit_hsyncignore": "Reguły ignorowania dla folderu…",
     "settings.reset_state.button": "Zresetuj historię synchronizacji…",
     "settings.reset_state.hint": "Usuwa historię synchronizacji tego folderu: następna synchronizacja ponownie porówna każdy plik. Twoje pliki pozostają nietknięte.",
     "settings.reset_state.action": "Resetuj",

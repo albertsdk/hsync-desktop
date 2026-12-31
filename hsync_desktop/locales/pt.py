@@ -216,7 +216,7 @@ translations: dict[str, str] = {
     "settings.disabled": "Desativado",
     "settings.filter_path": "Sincronizar apenas uma subpasta específica",
     "settings.ignore_patterns": "Excluir apenas neste dispositivo",
-    "settings.edit_hsyncignore": "Regras de exclusão partilhadas…",
+    "settings.edit_hsyncignore": "Regras de exclusão da pasta…",
     "settings.reset_state.button": "Redefinir o histórico de sincronização…",
     "settings.reset_state.hint": "Esquece o histórico de sincronização desta pasta: a próxima sincronização volta a comparar cada ficheiro. Os seus ficheiros não são alterados.",
     "settings.reset_state.action": "Redefinir",

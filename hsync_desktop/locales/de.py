@@ -216,7 +216,7 @@ translations: dict[str, str] = {
     "settings.disabled": "Deaktiviert",
     "settings.filter_path": "Nur einen bestimmten Unterordner synchronisieren",
     "settings.ignore_patterns": "Nur auf diesem Gerät ignorieren",
-    "settings.edit_hsyncignore": "Gemeinsame Ignorierregeln…",
+    "settings.edit_hsyncignore": "Ignorierregeln des Ordners…",
     "settings.reset_state.button": "Synchronisierungsverlauf zurücksetzen…",
     "settings.reset_state.hint": "Vergisst den Synchronisierungsverlauf dieses Ordners: Die nächste Synchronisierung vergleicht jede Datei erneut. Ihre Dateien bleiben unberührt.",
     "settings.reset_state.action": "Zurücksetzen",

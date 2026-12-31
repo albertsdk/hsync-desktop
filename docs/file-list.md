@@ -180,7 +180,7 @@ becomes transferable.
 
 Right-click a file or folder and pick **Exclude from sync…** to stop transferring
 it: HSYNC adds one anchored rule for it to the folder's `.hsyncignore` (the file
-**Shared ignore rules…** edits), so nothing else with the same name is affected.
+**Folder ignore rules…** edits), so nothing else with the same name is affected.
 Select several rows to exclude them in one go — one rule per row.
 
 An excluded row offers **Include in sync again…**, which removes that rule and

@@ -218,7 +218,7 @@ translations: dict[str, str] = {
     "settings.disabled": "Отключено",
     "settings.filter_path": "Синхронизировать только определённую подпапку",
     "settings.ignore_patterns": "Игнорировать только на этом устройстве",
-    "settings.edit_hsyncignore": "Общие правила игнорирования…",
+    "settings.edit_hsyncignore": "Правила игнорирования для папки…",
     "settings.reset_state.button": "Сбросить историю синхронизации…",
     "settings.reset_state.hint": "Забывает историю синхронизации этой папки: следующая синхронизация заново сравнит каждый файл. Ваши файлы не затрагиваются.",
     "settings.reset_state.action": "Сбросить",

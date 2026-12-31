@@ -216,7 +216,7 @@ translations: dict[str, str] = {
     "settings.disabled": "Disabled",
     "settings.filter_path": "Sync only a specific subfolder",
     "settings.ignore_patterns": "Ignore on this device only",
-    "settings.edit_hsyncignore": "Shared ignore rules…",
+    "settings.edit_hsyncignore": "Folder ignore rules…",
     "settings.reset_state.button": "Reset sync history…",
     "settings.reset_state.hint": "Forgets this folder's sync history: the next sync compares every file again. Your files are not touched.",
     "settings.reset_state.action": "Reset",

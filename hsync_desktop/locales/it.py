@@ -213,7 +213,7 @@ translations: dict[str, str] = {
     "settings.disabled": "Disabilitato",
     "settings.filter_path": "Sincronizza solo una sottocartella specifica",
     "settings.ignore_patterns": "Escludi solo su questo dispositivo",
-    "settings.edit_hsyncignore": "Regole di esclusione condivise…",
+    "settings.edit_hsyncignore": "Regole di esclusione della cartella…",
     "settings.reset_state.button": "Azzera cronologia di sincronizzazione…",
     "settings.reset_state.hint": "Dimentica la cronologia di sincronizzazione di questa cartella: la prossima sincronizzazione confronta di nuovo ogni file. I tuoi file non vengono toccati.",
     "settings.reset_state.action": "Azzera",

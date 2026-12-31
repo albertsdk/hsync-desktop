@@ -212,7 +212,7 @@ translations: dict[str, str] = {
     "settings.disabled": "無効",
     "settings.filter_path": "特定のサブフォルダーのみを同期",
     "settings.ignore_patterns": "このデバイスでのみ除外",
-    "settings.edit_hsyncignore": "共有の除外ルール…",
+    "settings.edit_hsyncignore": "フォルダーの除外ルール…",
     "settings.reset_state.button": "同期履歴をリセット…",
     "settings.reset_state.hint": "このフォルダーの同期履歴を消去します。次回の同期ですべてのファイルを改めて比較します。ファイル自体は変更されません。",
     "settings.reset_state.action": "リセット",

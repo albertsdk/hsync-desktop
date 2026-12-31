@@ -212,7 +212,7 @@ translations: dict[str, str] = {
     "settings.disabled": "已禁用",
     "settings.filter_path": "仅同步特定的子文件夹",
     "settings.ignore_patterns": "仅在此设备上忽略",
-    "settings.edit_hsyncignore": "共享忽略规则…",
+    "settings.edit_hsyncignore": "文件夹忽略规则…",
     "settings.reset_state.button": "重置同步历史…",
     "settings.reset_state.hint": "清除此文件夹的同步历史：下次同步会重新比较每个文件。你的文件不会被改动。",
     "settings.reset_state.action": "重置",

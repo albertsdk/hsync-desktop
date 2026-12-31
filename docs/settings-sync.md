@@ -75,7 +75,7 @@ This group decides *which files* the folder syncs.
 - **Ignore on this device only** — gitignore-style patterns this computer skips,
   in addition to the folder's `.hsyncignore`. They never reach the other devices.
   Separate entries with commas.
-- **Shared ignore rules…** — edit the folder's `.hsyncignore`. The file is not
+- **Folder ignore rules…** — edit the folder's `.hsyncignore`. The file is not
   sent to the other devices: add the rules on each one that needs them. The
   syntax and the common cases are in [Ignore files you do not want to sync](ignore-rules.md).
 

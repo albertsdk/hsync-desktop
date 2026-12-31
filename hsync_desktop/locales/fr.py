@@ -215,7 +215,7 @@ translations: dict[str, str] = {
     "settings.disabled": "Désactivé",
     "settings.filter_path": "Synchroniser uniquement un sous-dossier précis",
     "settings.ignore_patterns": "Exclure sur cet appareil uniquement",
-    "settings.edit_hsyncignore": "Règles d'exclusion partagées…",
+    "settings.edit_hsyncignore": "Règles d'exclusion du dossier…",
     "settings.reset_state.button": "Réinitialiser l'historique de synchronisation…",
     "settings.reset_state.hint": "Oublie l’historique de synchronisation de ce dossier : la prochaine synchronisation compare à nouveau chaque fichier. Vos fichiers ne sont pas modifiés.",
     "settings.reset_state.action": "Réinitialiser",

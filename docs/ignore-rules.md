@@ -7,7 +7,7 @@ file as if it were not there — it is never uploaded, downloaded or deleted.
 Patterns come from two places, applied together:
 
 - the folder's **`.hsyncignore`** file, edited from **Shares → Sync →
-  What to sync → Shared ignore rules…** (or with any text editor, at the root of
+  What to sync → Folder ignore rules…** (or with any text editor, at the root of
   the shared folder). HSYNC never sends this file to the other devices, so its
   rules apply **on this computer**: add them on each device that needs them;
 - the **Ignore on this device only** field in the same group, for patterns kept
@@ -71,7 +71,7 @@ so two places tell you what is excluded:
   the same for the rules in force, including folders you have not opened.
 
 The editor and the report's **Edit ignore rules…** button are disabled while a
-sync runs (a banner in **Shares → Sync → Shared ignore rules…** explains it);
+sync runs (a banner in **Shares → Sync → Folder ignore rules…** explains it);
 the report stays readable.
 
 If the folder's `.hsyncignore` cannot be read (permissions, or a file that is

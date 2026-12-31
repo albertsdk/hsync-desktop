@@ -214,7 +214,7 @@ translations: dict[str, str] = {
     "settings.disabled": "Uitgeschakeld",
     "settings.filter_path": "Alleen een specifieke submap synchroniseren",
     "settings.ignore_patterns": "Alleen op dit apparaat negeren",
-    "settings.edit_hsyncignore": "Gedeelde negeerregels…",
+    "settings.edit_hsyncignore": "Negeerregels van de map…",
     "settings.reset_state.button": "Synchronisatiegeschiedenis resetten…",
     "settings.reset_state.hint": "Vergeet de synchronisatiegeschiedenis van deze map: de volgende synchronisatie vergelijkt elk bestand opnieuw. Je bestanden blijven onaangeroerd.",
     "settings.reset_state.action": "Resetten",
