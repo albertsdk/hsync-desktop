@@ -115,7 +115,7 @@ def _release(tmp_path: Path, *, checksum: str | None) -> dict[str, str]:
     (payload / "hsync-desktop").write_text("#!/bin/sh\n")
     release.mkdir()
     machine = os.uname().machine
-    system = "macos" if sys.platform == "darwin" else "linux"
+    system = "darwin" if sys.platform == "darwin" else "linux"
     arch = "arm64" if machine in ("arm64", "aarch64") else "amd64"
     asset = f"hsync-desktop-1.0.0-{system}-{arch}.tar.gz"
     subprocess.run(
