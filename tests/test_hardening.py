@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import signal
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -91,7 +92,7 @@ def test_macos_open_with_passes_the_path_as_an_argument(qtbot, monkeypatch):
 
     table.open_with(FileTransfer(filepath=name, direction="↓", size=1))
 
-    assert calls[0][-1] == f"/base/{name}"
+    assert calls[0][-1] == str(Path("/base") / name)
     assert not any(name in part for part in calls[0][:-1])
 
 
